@@ -1,7 +1,7 @@
 # Lumen
 
 Eine selbst gehostete Chat- und Voice-Plattform im Stil von Discord – für Linux, Windows und den Browser.
-Gebaut für die Community vom Cousin SMP. Der ganze Plan steht in [PLAN.md](PLAN.md).
+Gebaut für die Community vom CousinSMP. Der ganze Plan steht in [PLAN.md](PLAN.md).
 
 > Status: **Phase 0** (Fundament). Noch nicht für den echten Einsatz gedacht.
 

@@ -81,7 +81,7 @@ interface Session { id: string; device_name: string; ip: string; created_at: num
 | POST | `/dms` | `{user_ids: string[]}` → `DmChannel`. 1 id = 1:1 DM (returns existing). 2–9 ids = new group DM (max 10 members incl. me). Blocked users rejected. |
 | PATCH | `/dms/{id}` | `{name}` (group only) → `DmChannel` |
 | PUT/DELETE | `/dms/{id}/recipients/{user_id}` | add/remove group member (owner removes others; anyone may remove self = leave) |
-| GET | `/spaces` | → `Space[]` (the default space "Cousin SMP" is seeded on first start with the categories/channels from `apps/client/src/lib/space.ts`; every verified user is a member) |
+| GET | `/spaces` | → `Space[]` (the default space "CousinSMP" is seeded on first start with the categories/channels from `apps/client/src/lib/space.ts`; every verified user is a member) |
 | GET | `/channels/{id}/messages?before=&after=&limit=50` | → `Message[]` ascending, from the relay cache only (≤ 7 days) |
 | POST | `/channels/{id}/messages` | `{content, nonce?, reply_to?}` → `Message` (same as WS send; used by bots later) |
 | PATCH | `/channels/{id}/messages/{mid}` | `{content}` → `Message` (author only) |

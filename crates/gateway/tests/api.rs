@@ -14,7 +14,7 @@ async fn default_space_is_seeded_with_first_user_as_owner() {
     let (s, spaces) = app.call("GET", "/spaces", None, Some(&b)).await;
     assert_eq!(s, StatusCode::OK);
     let space = &spaces[0];
-    assert_eq!(space["name"], "Cousin SMP");
+    assert_eq!(space["name"], "CousinSMP");
     assert_eq!(space["owner_id"], a_id.as_str());
     let members = space["members"].as_array().unwrap();
     assert_eq!(members.len(), 2);

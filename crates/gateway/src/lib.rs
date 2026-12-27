@@ -61,10 +61,11 @@ impl AppState {
 }
 
 pub fn router(state: Arc<AppState>) -> Router {
-    let web = state.config.web_dir.as_ref().map(|dir| {
+    let web_app = state.config.web_dir.as_ref().map(|dir| {
         ServeDir::new(dir).fallback(ServeFile::new(dir.join("index.html")))
     });
-    let api = Router::new()
+    let site = state.config.site_dir.as_ref().map(ServeDir::new);
+    let mut app = Router::new()
         .route("/health", get(health))
         .route("/ws", get(realtime::upgrade))
         .route("/voice/token", post(voice::issue_token))
@@ -74,16 +75,28 @@ pub fn router(state: Arc<AppState>) -> Router {
         .merge(dms::routes())
         .merge(spaces::routes())
         .merge(messages::routes());
-    let app = match web {
-        Some(web) => api.fallback_service(web),
-        None => api,
-    };
+    if let Some(web_app) = web_app {
+        app = app
+            .nest_service("/app", web_app)
+            // Mail links from before the client moved to /app.
+            .route("/verify", get(legacy_app_link))
+            .route("/reset", get(legacy_app_link));
+    }
+    if let Some(site) = site {
+        app = app.fallback_service(site);
+    }
     app
         // Permissive CORS (any origin incl. `null` from Electron's file://, any method/header,
         // no credentials): auth is a bearer header, never a cookie. Must stay the outermost layer.
         .layer(CorsLayer::permissive())
         .layer(TraceLayer::new_for_http())
         .with_state(state)
+}
+
+/// `/verify?token=…` -> `/app/verify?token=…` (same for `/reset`).
+async fn legacy_app_link(uri: axum::http::Uri) -> axum::response::Redirect {
+    let query = uri.query().map(|q| format!("?{q}")).unwrap_or_default();
+    axum::response::Redirect::permanent(&format!("/app{}{query}", uri.path()))
 }
 
 async fn health() -> Json<serde_json::Value> {

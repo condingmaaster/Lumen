@@ -17,7 +17,7 @@ export interface Category {
 const id = (n: number) => `0190a000-0000-7000-8000-${n.toString().padStart(12, '0')}`
 
 export const SPACE: { name: string; categories: Category[] } = {
-  name: 'Cousin SMP',
+  name: 'CousinSMP',
   categories: [
     {
       name: 'Allgemein',

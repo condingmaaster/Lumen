@@ -8,13 +8,15 @@ type Mode = 'login' | 'register' | 'check-mail' | 'forgot' | 'forgot-sent' | 're
 
 function initialMode(): { mode: Mode; token: string | null } {
   const token = new URLSearchParams(location.search).get('token')
-  if (location.pathname.startsWith('/verify') && token) return { mode: 'verify', token }
-  if (location.pathname.startsWith('/reset') && token) return { mode: 'reset', token }
+  // Mail links point at <base>/verify and <base>/reset (base is /app on the hosted site).
+  const path = location.pathname.replace(/\/+$/, '')
+  if (path.endsWith('/verify') && token) return { mode: 'verify', token }
+  if (path.endsWith('/reset') && token) return { mode: 'reset', token }
   return { mode: 'login', token: null }
 }
 
 function clearUrl() {
-  history.replaceState(null, '', '/')
+  history.replaceState(null, '', location.pathname.replace(/\/(verify|reset)\/?$/, '/'))
 }
 
 export function AuthScreen() {
@@ -85,7 +87,7 @@ export function AuthScreen() {
           <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="h-11 w-11" />
           <div>
             <div className="font-display text-2xl font-bold tracking-tight">Lumen</div>
-            <div className="text-sm text-muted">Die Community-Plattform vom Cousin SMP</div>
+            <div className="text-sm text-muted">Die Community-Plattform vom CousinSMP</div>
           </div>
         </div>
 

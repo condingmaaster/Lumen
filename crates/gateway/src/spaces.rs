@@ -9,7 +9,7 @@ use sqlx::SqlitePool;
 use crate::{AppState, error::ApiError, extract::AuthUser, now_millis, realtime::Audience};
 
 pub const DEFAULT_SPACE_ID: &str = "0190a000-0000-7000-8000-000000000100";
-const DEFAULT_SPACE_NAME: &str = "Cousin SMP";
+const DEFAULT_SPACE_NAME: &str = "CousinSMP";
 
 /// Same ids as `apps/client/src/lib/space.ts`.
 const fn seed_id(n: u32) -> &'static str {
@@ -109,6 +109,12 @@ pub async fn ensure_default_space(db: &SqlitePool) -> anyhow::Result<()> {
         tx.commit().await?;
         tracing::info!("seeded default space {DEFAULT_SPACE_NAME}");
     }
+    // Spaces seeded before the rename still carry the old spelling.
+    sqlx::query("UPDATE spaces SET name = ? WHERE id = ? AND name = 'Cousin SMP'")
+        .bind(DEFAULT_SPACE_NAME)
+        .bind(DEFAULT_SPACE_ID)
+        .execute(db)
+        .await?;
     sqlx::query(
         "UPDATE spaces SET owner_id = (SELECT id FROM users WHERE email_verified_at IS NOT NULL \
          ORDER BY created_at, id LIMIT 1) WHERE id = ? AND owner_id IS NULL",

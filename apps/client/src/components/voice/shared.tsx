@@ -7,7 +7,7 @@ import { useUi } from '../../lib/ui'
 
 export interface ChannelLabel {
   name: string
-  /** "Cousin SMP" for space channels, "Direktnachricht" / "Gruppe" for calls */
+  /** "CousinSMP" for space channels, "Direktnachricht" / "Gruppe" for calls */
   context: string
   kind: 'voice' | 'dm' | 'group_dm' | 'unknown'
   spaceId?: string

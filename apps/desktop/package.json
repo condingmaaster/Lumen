@@ -2,7 +2,7 @@
   "name": "lumen-desktop",
   "private": true,
   "version": "0.1.2",
-  "description": "Lumen Desktop – Chat und Voice für die Cousin-SMP-Community",
+  "description": "Lumen Desktop – Chat und Voice für die CousinSMP-Community",
   "main": "main.cjs",
   "scripts": {
     "dev": "LUMEN_DEV_URL=http://localhost:5173 electron .",
@@ -15,7 +15,7 @@
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0"
   },
-  "author": "Cousin SMP",
+  "author": "CousinSMP",
   "homepage": "https://github.com/condingmaaster/Lumen",
   "build": {
     "appId": "org.cousinsmp.lumen",
@@ -36,7 +36,7 @@
       ],
       "icon": "icon.png",
       "category": "Network",
-      "maintainer": "Cousin SMP",
+      "maintainer": "CousinSMP",
       "artifactName": "Lumen-Linux.${ext}"
     },
     "deb": {

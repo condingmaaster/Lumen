@@ -119,7 +119,7 @@ const b = await ensureAccount('E2E_Beta')
 const A = await connect(a.token)
 const B = await connect(b.token)
 const ready = A.ready()
-ok(ready.spaces.length >= 1 && ready.spaces[0].name === 'Cousin SMP', 'READY contains the Cousin SMP space')
+ok(ready.spaces.length >= 1 && ready.spaces[0].name === 'CousinSMP', 'READY contains the CousinSMP space')
 ok((ready.spaces[0].members ?? []).some((u) => u.id === b.id), 'space members include the other account')
 const textChannels = ready.spaces[0].categories.flatMap((c) => c.channels).filter((c) => c.kind === 'text')
 const text = textChannels.find((c) => c.name === 'memes') ?? textChannels[0]

@@ -37,7 +37,8 @@ function jwtExpiry(token: string): number {
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [stored, setStored] = useState<Stored | null>(() => load<Stored | null>(KEY, null))
-  const [demo, setDemo] = useState(false)
+  // `?demo` opens the offline preview directly (used by the live preview on the landing page).
+  const [demo, setDemo] = useState(() => new URLSearchParams(location.search).has('demo'))
   const refreshing = useRef<Promise<string | null> | null>(null)
   // The latest tokens, updated synchronously on refresh: refresh tokens rotate, and replaying an
   // old one (from a stale render) makes the gateway revoke the whole session.

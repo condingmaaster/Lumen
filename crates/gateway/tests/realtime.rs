@@ -36,7 +36,7 @@ async fn hello_rejects_bad_token_and_accepts_valid_one() {
             assert_eq!(ready.protocol, PROTOCOL_VERSION);
             assert_eq!(ready.user.user.username, "wsuser");
             assert_eq!(ready.spaces.len(), 1);
-            assert_eq!(ready.spaces[0].name, "Cousin SMP");
+            assert_eq!(ready.spaces[0].name, "CousinSMP");
         }
         other => panic!("expected ready, got {other:?}"),
     }

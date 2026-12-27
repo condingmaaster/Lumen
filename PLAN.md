@@ -1,7 +1,7 @@
 # Lumen – Projektplan
 
 > Eine eigene Chat- und Voice-Plattform im Stil von Discord – für Linux, Windows und den Browser,
-> gebaut für die Community vom Cousin-SMP. Stand: 27.12.2026
+> gebaut für die Community vom CousinSMP. Stand: 27.12.2026
 
 ---
 
@@ -23,7 +23,7 @@ die richtig gut aussieht.
 | Punkt | Entscheidung |
 |---|---|
 | Nutzer gleichzeitig | bis ca. 20 |
-| Spaces | erst einer (Cousin-SMP), Technik vorbereitet für mehrere |
+| Spaces | erst einer (CousinSMP), Technik vorbereitet für mehrere |
 | Apps | Linux + Windows (Desktop), Web-Version im Browser, Handy später |
 | Login | **eigener Login mit E-Mail + Passwort** (Standard); Discord- und Microsoft-Login optional, später |
 | Beitritt | offen für alle |

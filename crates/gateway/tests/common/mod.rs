@@ -42,6 +42,7 @@ pub fn test_config() -> Config {
         argon2_params: argon2::Params::new(8, 1, 1, None).unwrap(),
         media_dir: std::env::temp_dir().join(format!("lumen-test-media-{}", uuid::Uuid::now_v7())),
         web_dir: None,
+        site_dir: None,
         voice_grace: std::time::Duration::from_millis(300),
         ring_timeout: std::time::Duration::from_millis(300),
     }
