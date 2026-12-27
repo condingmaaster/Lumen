@@ -1,0 +1,156 @@
+import { LoaderCircle, LogOut, RefreshCw, WifiOff } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { ChatView, findChannel } from './components/ChatView'
+import { HomeSidebar, SpaceSidebar } from './components/ChannelSidebar'
+import { GroupDialogHost } from './components/DmList'
+import { FriendsPage } from './components/FriendsPage'
+import { GroupMemberList, SpaceMemberList } from './components/MemberList'
+import { DmProfilePanel, ProfileModalHost, UserPopoutHost } from './components/Profile'
+import { ServerRail } from './components/ServerRail'
+import { SettingsModal } from './components/SettingsModal'
+import { CallOverlay } from './components/voice/CallOverlay'
+import { VoiceStage } from './components/voice/VoiceStage'
+import { applyOwnPresence } from './lib/actions'
+import { onFrame, useConnection } from './lib/connection'
+import { startDemo, stopDemo } from './lib/demo'
+import { useNotifications } from './lib/notify'
+import { useSession } from './lib/session'
+import { useStore } from './lib/store'
+import { useUi } from './lib/ui'
+import { AuthScreen } from './screens/AuthScreen'
+
+export default function App() {
+  const { user, demo } = useSession()
+  if (!user) return <AuthScreen />
+  // Remount the client when switching between demo and a real account.
+  return <Client key={demo ? 'demo' : user.id} />
+}
+
+function Client() {
+  const { user, demo } = useSession()
+  useConnection()
+  useNotifications()
+
+  useEffect(() => {
+    if (!demo || !user) return
+    startDemo(user.username)
+    return () => stopDemo()
+  }, [demo, user])
+
+  // The gateway resets presence to "online" for every new socket: re-apply the chosen status after READY.
+  useEffect(() => onFrame((f) => f.op === 'ready' && applyOwnPresence()), [])
+
+  const me = useStore((s) => s.me)
+  if (!me) return <Connecting />
+
+  return (
+    <>
+      <div className="flex h-full">
+        <ServerRail />
+        <Shell />
+      </div>
+      <SettingsModal />
+      <UserPopoutHost />
+      <ProfileModalHost />
+      <GroupDialogHost />
+      <CallOverlay />
+    </>
+  )
+}
+
+/** Sidebar + main view for the current navigation target; repairs stale targets after READY. */
+function Shell() {
+  const view = useUi((s) => s.view)
+  const spaces = useStore((s) => s.spaces)
+  const dms = useStore((s) => s.dms)
+  const showMembers = useUi((s) => s.showMembers)
+  const space = view.kind === 'space' ? spaces.find((s) => s.id === view.spaceId) : undefined
+  const channel = view.kind === 'space' && view.channelId ? findChannel(spaces, view.channelId) : undefined
+  const dm = view.kind === 'home' && view.dmId ? dms[view.dmId] : undefined
+
+  useEffect(() => {
+    const ui = useUi.getState()
+    if (view.kind === 'space') {
+      if (!space) {
+        if (spaces.length) ui.openSpace(spaces[0].id)
+        else ui.openHome(null)
+      } else if (!channel || channel.space_id !== space.id) {
+        const first = space.categories.flatMap((c) => c.channels).find((c) => c.kind === 'text')
+        if (first) ui.openSpace(space.id, first.id)
+      }
+    } else if (view.dmId && !dm) ui.openHome(null)
+  }, [view, space, channel, dm, spaces])
+
+  let main: React.ReactNode
+  let side: React.ReactNode = null
+  if (view.kind === 'space' && space) {
+    if (channel?.kind === 'voice') main = <VoiceStage key={channel.id} channelId={channel.id} />
+    else if (channel) {
+      main = <ChatView key={channel.id} channelId={channel.id} />
+      if (showMembers) side = <SpaceMemberList space={space} />
+    } else main = <div className="flex-1 bg-surface" />
+  } else if (dm) {
+    main = <ChatView key={dm.id} channelId={dm.id} />
+    if (showMembers) side = dm.kind === 'group_dm' ? <GroupMemberList dm={dm} /> : dm.recipients[0] ? <DmProfilePanel userId={dm.recipients[0].id} /> : null
+  } else main = <FriendsPage />
+
+  return (
+    <>
+      {view.kind === 'space' && space ? <SpaceSidebar space={space} /> : <HomeSidebar />}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <ConnectionBanner />
+        <div className="flex min-h-0 flex-1">
+          {main}
+          {side}
+        </div>
+      </div>
+    </>
+  )
+}
+
+function ConnectionBanner() {
+  const conn = useStore((s) => s.conn)
+  const { demo } = useSession()
+  // Only show after a short delay so quick reconnects don't flash.
+  const [visible, setVisible] = useState(false)
+  useEffect(() => {
+    if (conn === 'online' || demo) return setVisible(false)
+    const t = setTimeout(() => setVisible(true), 1200)
+    return () => clearTimeout(t)
+  }, [conn, demo])
+  if (!visible) return null
+  return (
+    <div className={`flex h-8 shrink-0 items-center justify-center gap-2 text-sm font-medium text-white animate-in ${conn === 'connecting' ? 'bg-warning/90' : 'bg-danger/90'}`}>
+      {conn === 'connecting' ? <RefreshCw size={14} className="animate-spin" /> : <WifiOff size={14} />}
+      {conn === 'connecting' ? 'Verbindung wird wiederhergestellt…' : 'Keine Verbindung zum Server – neuer Versuch läuft automatisch.'}
+    </div>
+  )
+}
+
+function Connecting() {
+  const conn = useStore((s) => s.conn)
+  const { signOut } = useSession()
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    const t = setTimeout(() => setSlow(true), 6000)
+    return () => clearTimeout(t)
+  }, [])
+  return (
+    <div className="grid h-full place-items-center p-6">
+      <div className="glass flex w-full max-w-sm flex-col items-center rounded-card border border-line bg-surface p-8 text-center shadow-2xl animate-in">
+        <div className="mb-4 grid h-16 w-16 place-items-center rounded-2xl bg-accent text-on-accent neon-glow pixel-edge">
+          <LoaderCircle size={30} className="animate-spin" />
+        </div>
+        <h1 className="font-display text-xl font-bold">Lumen wird geladen…</h1>
+        <p className="mt-1 text-sm text-muted">
+          {conn === 'offline' ? 'Server nicht erreichbar – wir versuchen es weiter.' : 'Verbinde mit dem Server.'}
+        </p>
+        {slow && (
+          <button onClick={() => void signOut()} className="mt-6 flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm text-muted hover:bg-surface-2 hover:text-fg">
+            <LogOut size={15} /> Abmelden
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,301 @@
+// Central client state, fed by the gateway WebSocket (see connection.ts) and REST calls.
+// UI reads slices with `useStore(s => …)`; only connection.ts and REST helpers write.
+
+import { create } from 'zustand'
+import type {
+  Call,
+  DmChannel,
+  Friend,
+  Me,
+  Message,
+  Presence,
+  PublicUser,
+  ServerFrame,
+  Space,
+  VoiceState,
+} from './protocol'
+
+export type ConnState = 'connecting' | 'online' | 'offline'
+
+const TYPING_MS = 8000
+
+export interface LumenState {
+  conn: ConnState
+  me: Me | null
+  spaces: Space[]
+  dms: Record<string, DmChannel>
+  friends: Record<string, Friend>
+  users: Record<string, PublicUser>
+  presences: Record<string, Presence>
+  /** Messages per channel, ascending by created_at. */
+  messages: Record<string, Message[]>
+  /** channel_id → user_id → typing-until timestamp */
+  typing: Record<string, Record<string, number>>
+  /** Voice states by user id (a user is in at most one voice channel). */
+  voice: Record<string, VoiceState>
+  calls: Record<string, Call>
+  /** Channels whose cached history was already fetched. */
+  historyLoaded: Record<string, boolean>
+  unread: Record<string, number>
+  activeChannelId: string | null
+
+  setConn: (c: ConnState) => void
+  apply: (frame: ServerFrame) => void
+  addOptimistic: (m: Message) => void
+  /** Mark an optimistic message (by nonce) as not delivered. */
+  markFailed: (channelId: string, nonce: string) => void
+  /** Remove a client-only message (failed send) by id. */
+  dropLocal: (channelId: string, id: string) => void
+  setHistory: (channelId: string, msgs: Message[]) => void
+  setActiveChannel: (id: string | null) => void
+  upsertDm: (dm: DmChannel) => void
+  upsertFriend: (f: Friend) => void
+  removeFriend: (userId: string) => void
+  setMe: (me: Me) => void
+  reset: () => void
+}
+
+const empty = {
+  conn: 'offline' as ConnState,
+  me: null,
+  spaces: [],
+  dms: {},
+  friends: {},
+  users: {},
+  presences: {},
+  messages: {},
+  typing: {},
+  voice: {},
+  calls: {},
+  historyLoaded: {},
+  unread: {},
+  activeChannelId: null,
+}
+
+function rememberUsers(users: Record<string, PublicUser>, list: PublicUser[]) {
+  const next = { ...users }
+  for (const u of list) next[u.id] = u
+  return next
+}
+
+/** Ids deleted via live frames; a history snapshot fetched earlier must not bring them back. */
+const deletedIds = new Set<string>()
+
+function upsertMessage(list: Message[] = [], m: Message): Message[] {
+  const byNonce = m.nonce ? list.findIndex((x) => x.pending && x.nonce === m.nonce) : -1
+  const byId = list.findIndex((x) => x.id === m.id)
+  const i = byNonce >= 0 ? byNonce : byId
+  if (i >= 0) {
+    const copy = list.slice()
+    copy[i] = m
+    return copy
+  }
+  const copy = [...list, m]
+  // Keep ascending order even if frames arrive out of order.
+  if (copy.length > 1 && copy[copy.length - 2].created_at > m.created_at) copy.sort((a, b) => a.created_at - b.created_at)
+  return copy
+}
+
+export const useStore = create<LumenState>((set, get) => ({
+  ...empty,
+
+  setConn: (conn) => set({ conn }),
+
+  apply: (f) => {
+    const s = get()
+    switch (f.op) {
+      case 'ready': {
+        let users = rememberUsers({}, [f.user])
+        f.dms.forEach((d) => (users = rememberUsers(users, d.recipients)))
+        f.spaces.forEach((sp) => (users = rememberUsers(users, sp.members ?? [])))
+        users = rememberUsers(
+          users,
+          f.friends.map((x) => x.user),
+        )
+        const messages = { ...s.messages }
+        for (const t of f.tombstones) {
+          if (messages[t.channel_id]) messages[t.channel_id] = messages[t.channel_id].filter((m) => m.id !== t.message_id)
+        }
+        set({
+          me: f.user,
+          spaces: f.spaces,
+          dms: Object.fromEntries(f.dms.map((d) => [d.id, d])),
+          friends: Object.fromEntries(f.friends.map((x) => [x.user.id, x])),
+          presences: Object.fromEntries(f.presences.map((p) => [p.user_id, p])),
+          voice: Object.fromEntries(f.voice_states.map((v) => [v.user_id, v])),
+          calls: Object.fromEntries(f.calls.map((c) => [c.channel_id, c])),
+          users,
+          messages,
+          historyLoaded: {},
+        })
+        break
+      }
+      case 'message_create': {
+        const m = f.message
+        const isActive = s.activeChannelId === m.channel_id
+        const mine = m.author.id === s.me?.id
+        const dm = s.dms[m.channel_id]
+        set({
+          messages: { ...s.messages, [m.channel_id]: upsertMessage(s.messages[m.channel_id], m) },
+          users: rememberUsers(s.users, [m.author]),
+          unread: isActive || mine ? s.unread : { ...s.unread, [m.channel_id]: (s.unread[m.channel_id] ?? 0) + 1 },
+          typing: { ...s.typing, [m.channel_id]: { ...s.typing[m.channel_id], [m.author.id]: 0 } },
+          dms: dm ? { ...s.dms, [dm.id]: { ...dm, last_message_at: m.created_at } } : s.dms,
+        })
+        break
+      }
+      case 'message_update':
+        set({ messages: { ...s.messages, [f.message.channel_id]: upsertMessage(s.messages[f.message.channel_id], f.message) } })
+        break
+      case 'message_delete':
+        deletedIds.add(f.message_id)
+        set({
+          messages: {
+            ...s.messages,
+            [f.channel_id]: (s.messages[f.channel_id] ?? []).filter((m) => m.id !== f.message_id),
+          },
+        })
+        break
+      case 'reaction_update':
+        set({
+          messages: {
+            ...s.messages,
+            [f.channel_id]: (s.messages[f.channel_id] ?? []).map((m) =>
+              m.id === f.message_id ? { ...m, reactions: f.reactions } : m,
+            ),
+          },
+        })
+        break
+      case 'typing':
+        if (f.user_id === s.me?.id) break
+        set({ typing: { ...s.typing, [f.channel_id]: { ...s.typing[f.channel_id], [f.user_id]: Date.now() + TYPING_MS } } })
+        break
+      case 'presence_update':
+        set({ presences: { ...s.presences, [f.presence.user_id]: f.presence } })
+        break
+      case 'user_update':
+        set({ users: rememberUsers(s.users, [f.user]), me: s.me?.id === f.user.id ? { ...s.me, ...f.user } : s.me })
+        break
+      case 'dm_create':
+      case 'dm_update':
+        get().upsertDm(f.dm)
+        break
+      case 'dm_delete': {
+        const dms = { ...s.dms }
+        delete dms[f.channel_id]
+        set({ dms })
+        break
+      }
+      case 'friend_update':
+        get().upsertFriend(f.friend)
+        break
+      case 'friend_remove':
+        get().removeFriend(f.user_id)
+        break
+      case 'voice_state_update':
+        set({ voice: { ...s.voice, [f.state.user_id]: f.state } })
+        break
+      case 'voice_state_remove': {
+        const voice = { ...s.voice }
+        if (voice[f.user_id]?.channel_id === f.channel_id) delete voice[f.user_id]
+        set({ voice })
+        break
+      }
+      case 'call_update':
+        set({ calls: { ...s.calls, [f.call.channel_id]: f.call } })
+        break
+      case 'call_end': {
+        const calls = { ...s.calls }
+        delete calls[f.channel_id]
+        set({ calls })
+        break
+      }
+      case 'pong':
+        break
+      case 'error':
+        console.warn('[gateway]', f.code, f.message)
+        break
+    }
+  },
+
+  addOptimistic: (m) => {
+    const s = get()
+    set({ messages: { ...s.messages, [m.channel_id]: [...(s.messages[m.channel_id] ?? []), m] } })
+  },
+
+  markFailed: (channelId, nonce) => {
+    const s = get()
+    const list = s.messages[channelId]
+    if (!list?.some((m) => m.pending && m.nonce === nonce)) return
+    set({
+      messages: {
+        ...s.messages,
+        [channelId]: list.map((m) => (m.pending && m.nonce === nonce ? { ...m, pending: false, failed: true } : m)),
+      },
+    })
+  },
+
+  dropLocal: (channelId, id) => {
+    const s = get()
+    set({ messages: { ...s.messages, [channelId]: (s.messages[channelId] ?? []).filter((m) => m.id !== id) } })
+  },
+
+  setHistory: (channelId, msgs) => {
+    const s = get()
+    let list = s.messages[channelId] ?? []
+    for (const m of msgs) {
+      // Never resurrect a live-deleted message; only take the snapshot's copy if it was edited later
+      // than ours (so a reload after reconnect picks up offline edits, but can't undo a newer live edit).
+      if (deletedIds.has(m.id)) continue
+      const have = list.find((x) => x.id === m.id)
+      const keepLocal = have && !have.pending && (m.edited_at ?? 0) <= (have.edited_at ?? 0)
+      // Reactions don't touch edited_at, so always take them from the snapshot.
+      list = upsertMessage(list, keepLocal ? { ...have, reactions: m.reactions } : m)
+    }
+    set({
+      messages: { ...s.messages, [channelId]: list },
+      historyLoaded: { ...s.historyLoaded, [channelId]: true },
+      users: rememberUsers(
+        s.users,
+        msgs.map((m) => m.author),
+      ),
+    })
+  },
+
+  setActiveChannel: (id) => {
+    const s = get()
+    set({ activeChannelId: id, unread: id ? { ...s.unread, [id]: 0 } : s.unread })
+  },
+
+  upsertDm: (dm) => {
+    const s = get()
+    set({ dms: { ...s.dms, [dm.id]: dm }, users: rememberUsers(s.users, dm.recipients) })
+  },
+  upsertFriend: (f) => {
+    const s = get()
+    set({ friends: { ...s.friends, [f.user.id]: f }, users: rememberUsers(s.users, [f.user]) })
+  },
+  removeFriend: (userId) => {
+    const friends = { ...get().friends }
+    delete friends[userId]
+    set({ friends })
+  },
+  setMe: (me) => set((s) => ({ me, users: rememberUsers(s.users, [me]) })),
+  reset: () => set({ ...empty }),
+}))
+
+/** Users currently typing in a channel (excluding me). */
+export function typingIn(s: LumenState, channelId: string): PublicUser[] {
+  const now = Date.now()
+  return Object.entries(s.typing[channelId] ?? {})
+    .filter(([, until]) => until > now)
+    .map(([id]) => s.users[id])
+    .filter(Boolean)
+}
+
+/** Voice states of everyone in a given voice channel or call. */
+export function voiceIn(s: LumenState, channelId: string): VoiceState[] {
+  return Object.values(s.voice)
+    .filter((v) => v.channel_id === channelId)
+    .sort((a, b) => a.joined_at - b.joined_at)
+}

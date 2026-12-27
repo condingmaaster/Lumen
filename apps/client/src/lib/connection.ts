@@ -1,0 +1,182 @@
+// Single gateway WebSocket for the whole app + authenticated REST helper.
+
+import { useEffect } from 'react'
+import { ApiError } from './api'
+import { GATEWAY_URL, GATEWAY_WS_URL, PROTOCOL_VERSION } from './config'
+import type { ClientFrame, Message, ServerFrame } from './protocol'
+import { useSession } from './session'
+import { useStore } from './store'
+
+let socket: WebSocket | null = null
+let tokenGetter: () => Promise<string | null> = async () => null
+
+type FrameListener = (frame: ServerFrame) => void
+const frameListeners = new Set<FrameListener>()
+
+/** Subscribe to every server frame (called after the store applied it). Returns an unsubscribe function. */
+export function onFrame(cb: FrameListener): () => void {
+  frameListeners.add(cb)
+  return () => frameListeners.delete(cb)
+}
+
+/** Feed a frame through the store and listeners as if it came from the gateway (used by demo mode). */
+export function dispatchLocal(frame: ServerFrame) {
+  useStore.getState().apply(frame)
+  frameListeners.forEach((cb) => cb(frame))
+}
+
+/** Demo mode: no gateway, actions are applied locally. */
+let demoMode = false
+export const setDemoMode = (on: boolean) => {
+  demoMode = on
+}
+export const isDemoMode = () => demoMode
+
+/** Send a frame if connected; returns false when offline. */
+export function send(frame: ClientFrame): boolean {
+  if (socket?.readyState !== WebSocket.OPEN) return false
+  socket.send(JSON.stringify(frame))
+  return true
+}
+
+/** Authenticated REST call against the gateway. Throws ApiError. */
+export async function rest<T>(method: string, path: string, body?: unknown, rawContentType?: string): Promise<T> {
+  const token = await tokenGetter()
+  const headers: Record<string, string> = {}
+  if (token) headers.authorization = `Bearer ${token}`
+  if (body !== undefined) headers['content-type'] = rawContentType ?? 'application/json'
+  let res: Response
+  try {
+    res = await fetch(GATEWAY_URL + path, {
+      method,
+      headers,
+      body: body === undefined ? undefined : rawContentType ? (body as BodyInit) : JSON.stringify(body),
+    })
+  } catch {
+    throw new ApiError('network', 'Server nicht erreichbar.', 0)
+  }
+  if (res.status === 204) return undefined as T
+  const data = await res.json().catch(() => null)
+  if (!res.ok) throw new ApiError(data?.error ?? `http_${res.status}`, data?.message ?? `Fehler ${res.status}`, res.status)
+  return data as T
+}
+
+/** Absolute URL for gateway-hosted media (avatars, banners). */
+export const mediaUrl = (path: string | null) => (path ? (/^(https?|blob|data):/.test(path) ? path : GATEWAY_URL + path) : null)
+
+/** Load the server-side cached history for a channel once. */
+export async function loadHistory(channelId: string) {
+  if (useStore.getState().historyLoaded[channelId]) return
+  const msgs = await rest<Message[]>('GET', `/channels/${channelId}/messages?limit=100`)
+  useStore.getState().setHistory(channelId, msgs)
+}
+
+export function sendMessage(channelId: string, content: string, replyTo?: string) {
+  const { me, addOptimistic, messages } = useStore.getState()
+  if (!me) return
+  const nonce = crypto.randomUUID()
+  const target = replyTo ? messages[channelId]?.find((m) => m.id === replyTo) : undefined
+  const msg: Message = {
+    id: nonce,
+    channel_id: channelId,
+    author: me,
+    content,
+    nonce,
+    reply_to: target ? { id: target.id, author: target.author, content: target.content.slice(0, 200) } : null,
+    reactions: [],
+    created_at: Date.now(),
+    edited_at: null,
+    pending: true,
+  }
+  if (demoMode) {
+    dispatchLocal({ op: 'message_create', message: { ...msg, pending: false } })
+    return
+  }
+  addOptimistic(msg)
+  const markFailed = () => useStore.getState().markFailed(channelId, nonce)
+  if (!send({ op: 'send_message', channel_id: channelId, nonce, content, reply_to: replyTo })) markFailed()
+  // Error frames carry no nonce, so an unconfirmed send (rate limit, rejection) times out instead.
+  else setTimeout(markFailed, SEND_TIMEOUT_MS)
+}
+
+const SEND_TIMEOUT_MS = 10_000
+
+/** Newest confirmed message timestamp the client has, so READY can include tombstones since then. */
+function newestLocal(): number | undefined {
+  let newest = 0
+  for (const list of Object.values(useStore.getState().messages)) {
+    for (const m of list) if (!m.pending && !m.failed && m.created_at > newest) newest = m.created_at
+  }
+  return newest || undefined
+}
+
+/** Keeps the socket connected while a user is signed in. Mount once (in App). */
+export function useConnection() {
+  const { user, demo, accessToken } = useSession()
+
+  // Assigned during render (idempotent) so it also survives a hot reload of this module.
+  tokenGetter = accessToken
+
+  useEffect(() => {
+    if (!user || demo) return
+    const store = useStore.getState()
+    let closed = false
+    let retry = 0
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let ping: ReturnType<typeof setInterval> | undefined
+
+    const connect = async () => {
+      store.setConn('connecting')
+      // Always use the current token getter: the effect's closure would hold a stale refresh token,
+      // and replaying a rotated refresh token makes the gateway revoke the whole session.
+      const token = await tokenGetter()
+      if (closed) return
+      if (!token) {
+        // Network error while refreshing (a revoked session signs out and unmounts this effect).
+        store.setConn('offline')
+        retry = Math.min(retry + 1, 6)
+        timer = setTimeout(connect, 500 * 2 ** retry)
+        return
+      }
+      const ws = new WebSocket(GATEWAY_WS_URL)
+      socket = ws
+      ws.onopen = () => ws.send(JSON.stringify({ op: 'hello', protocol: PROTOCOL_VERSION, token, since: newestLocal() }))
+      ws.onmessage = (ev) => {
+        let frame: ServerFrame
+        try {
+          frame = JSON.parse(ev.data) as ServerFrame
+        } catch {
+          console.warn('[gateway] malformed frame')
+          return
+        }
+        // Apply READY before flipping to online, so 'online' subscribers see the fresh state.
+        useStore.getState().apply(frame)
+        if (frame.op === 'ready') {
+          retry = 0
+          useStore.getState().setConn('online')
+        }
+        frameListeners.forEach((cb) => cb(frame))
+      }
+      ws.onclose = () => {
+        clearInterval(ping)
+        if (socket === ws) socket = null
+        if (closed) return
+        useStore.getState().setConn('offline')
+        retry = Math.min(retry + 1, 6)
+        timer = setTimeout(connect, 500 * 2 ** retry)
+      }
+      ping = setInterval(() => send({ op: 'ping' }), 30_000)
+    }
+    void connect()
+    return () => {
+      closed = true
+      clearTimeout(timer)
+      clearInterval(ping)
+      socket?.close()
+      socket = null
+      useStore.getState().reset()
+    }
+    // Reconnect only when the signed-in user changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id, demo])
+}

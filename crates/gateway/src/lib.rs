@@ -1,0 +1,91 @@
+//! Lumen gateway: accounts, realtime relay and voice token issuer.
+
+pub mod auth;
+pub mod config;
+pub mod db;
+pub mod dms;
+pub mod error;
+pub mod extract;
+pub mod mail;
+pub mod messages;
+pub mod ratelimit;
+pub mod realtime;
+pub mod social;
+pub mod spaces;
+pub mod users;
+pub mod voice;
+
+use std::sync::Arc;
+
+use axum::{
+    Json, Router,
+    routing::{get, post},
+};
+use serde_json::json;
+use sqlx::SqlitePool;
+use tower_http::{cors::CorsLayer, trace::TraceLayer};
+
+use crate::{auth::{jwt::JwtKeys, password::Passwords}, config::Config, mail::Mailer, ratelimit::RateLimiter};
+
+pub struct AppState {
+    pub config: Config,
+    pub db: SqlitePool,
+    pub jwt: JwtKeys,
+    pub passwords: Passwords,
+    pub mailer: Mailer,
+    pub limiter: RateLimiter,
+    pub hub: realtime::Hub,
+    /// Serializes friend/block and group-membership changes (read-check-write).
+    pub social_lock: tokio::sync::Mutex<()>,
+}
+
+impl AppState {
+    pub fn new(config: Config, db: SqlitePool, mailer: Mailer) -> anyhow::Result<Arc<Self>> {
+        let jwt = JwtKeys::new(&config.jwt_secret)?;
+        let passwords = Passwords::new(config.argon2_params.clone());
+        Ok(Arc::new(Self {
+            config,
+            db,
+            jwt,
+            passwords,
+            mailer,
+            limiter: RateLimiter::default(),
+            hub: realtime::Hub::new(),
+            social_lock: tokio::sync::Mutex::new(()),
+        }))
+    }
+}
+
+pub fn router(state: Arc<AppState>) -> Router {
+    Router::new()
+        .route("/health", get(health))
+        .route("/ws", get(realtime::upgrade))
+        .route("/voice/token", post(voice::issue_token))
+        .merge(auth::routes())
+        .merge(users::routes())
+        .merge(social::routes())
+        .merge(dms::routes())
+        .merge(spaces::routes())
+        .merge(messages::routes())
+        // Permissive CORS (any origin incl. `null` from Electron's file://, any method/header,
+        // no credentials): auth is a bearer header, never a cookie. Must stay the outermost layer.
+        .layer(CorsLayer::permissive())
+        .layer(TraceLayer::new_for_http())
+        .with_state(state)
+}
+
+async fn health() -> Json<serde_json::Value> {
+    Json(json!({
+        "status": "ok",
+        "protocol": lumen_protocol::PROTOCOL_VERSION,
+        "version": env!("CARGO_PKG_VERSION"),
+    }))
+}
+
+/// Current time as unix milliseconds.
+pub fn now_millis() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or_default()
+}

@@ -1,0 +1,105 @@
+import { useState } from 'react'
+import { mediaUrl } from '../lib/connection'
+import type { PublicUser, UserStatus } from '../lib/protocol'
+import { displayName } from '../lib/protocol'
+import { useStore } from '../lib/store'
+
+const HUES = [262, 280, 300, 330, 200, 170, 140, 30]
+
+function hue(name: string) {
+  let h = 0
+  for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0
+  return HUES[h % HUES.length]
+}
+
+export const STATUS_LABEL: Record<UserStatus | 'invisible', string> = {
+  online: 'Online',
+  idle: 'Abwesend',
+  dnd: 'Nicht stören',
+  offline: 'Offline',
+  invisible: 'Unsichtbar',
+}
+
+export const STATUS_COLOR: Record<UserStatus, string> = {
+  online: 'bg-success',
+  idle: 'bg-warning',
+  dnd: 'bg-danger',
+  offline: 'bg-faint',
+}
+
+/** Presence dot; `ring` is the color class of the surface behind it (for the cut-out look). */
+export function StatusDot({ status, size = 12, ring = 'border-app', className = '' }: { status: UserStatus; size?: number; ring?: string; className?: string }) {
+  return (
+    <span
+      title={STATUS_LABEL[status]}
+      className={`grid shrink-0 place-items-center rounded-full border-[3px] ${ring} ${STATUS_COLOR[status]} ${className}`}
+      style={{ width: size + 6, height: size + 6, boxSizing: 'border-box' }}
+    >
+      {status === 'dnd' && <span className="block h-[2px] w-[55%] rounded bg-black/45" />}
+      {status === 'idle' && <span className="block h-[45%] w-[45%] -translate-x-[30%] -translate-y-[30%] rounded-full bg-black/35" />}
+    </span>
+  )
+}
+
+interface AvatarProps {
+  name: string
+  size?: number
+  speaking?: boolean
+  src?: string | null
+  status?: UserStatus
+  /** Background class behind the status dot. */
+  ring?: string
+}
+
+export function Avatar({ name, size = 40, speaking = false, src, status, ring }: AvatarProps) {
+  const h = hue(name)
+  const [broken, setBroken] = useState<string | null>(null)
+  const url = mediaUrl(src ?? null)
+  const dot = Math.max(8, Math.round(size * 0.28))
+  return (
+    <div className="relative shrink-0" style={{ width: size, height: size }}>
+      {url && broken !== url ? (
+        <img
+          src={url}
+          alt=""
+          onError={() => setBroken(url)}
+          className={`h-full w-full rounded-full object-cover transition-shadow ${speaking ? 'ring-2 ring-success ring-offset-2 ring-offset-transparent' : ''}`}
+          draggable={false}
+        />
+      ) : (
+        <div
+          className={`grid h-full w-full place-items-center rounded-full font-semibold text-white transition-shadow select-none ${
+            speaking ? 'ring-2 ring-success ring-offset-2 ring-offset-transparent' : ''
+          }`}
+          style={{
+            fontSize: size * 0.4,
+            background: `linear-gradient(135deg, hsl(${h} 70% 62%), hsl(${h + 25} 65% 42%))`,
+          }}
+          aria-hidden
+        >
+          {name.slice(0, 1).toUpperCase()}
+        </div>
+      )}
+      {status && <StatusDot status={status} size={dot - 4} ring={ring} className="absolute -bottom-0.5 -right-0.5" />}
+    </div>
+  )
+}
+
+/** Avatar for a known user id, with live presence from the store. */
+export function UserAvatar({
+  user,
+  size = 40,
+  showStatus = false,
+  ring,
+  speaking,
+}: {
+  user: PublicUser
+  size?: number
+  showStatus?: boolean
+  ring?: string
+  speaking?: boolean
+}) {
+  const status = useStore((s) => (showStatus ? (s.presences[user.id]?.status ?? 'offline') : undefined))
+  const live = useStore((s) => s.users[user.id]) ?? user
+  return <Avatar name={displayName(live)} src={live.avatar_url} size={size} status={status} ring={ring} speaking={speaking} />
+}

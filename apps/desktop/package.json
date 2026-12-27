@@ -1,0 +1,58 @@
+{
+  "name": "lumen-desktop",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Lumen Desktop – Chat und Voice für die Cousin-SMP-Community",
+  "main": "main.cjs",
+  "scripts": {
+    "dev": "LUMEN_DEV_URL=http://localhost:5173 electron .",
+    "start": "electron .",
+    "build:client": "npm --prefix ../client run build && rm -rf renderer && cp -r ../client/dist renderer",
+    "dist:linux": "npm run build:client && electron-builder --linux --publish never",
+    "dist:win": "npm run build:client && electron-builder --win --publish never"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "author": "Cousin SMP",
+  "homepage": "https://github.com/condingmaaster/Lumen",
+  "build": {
+    "appId": "org.cousinsmp.lumen",
+    "productName": "Lumen",
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "icon.png",
+      "renderer/**"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "icon": "icon.png",
+      "category": "Network",
+      "maintainer": "Cousin SMP",
+      "artifactName": "Lumen-Linux.${ext}"
+    },
+    "deb": {
+      "artifactName": "Lumen-Linux.deb"
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "icon.png",
+      "artifactName": "Lumen-Setup.exe"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "Lumen-Setup.exe"
+    }
+  }
+}

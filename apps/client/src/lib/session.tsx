@@ -1,0 +1,141 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
+import { ApiError, api } from './api'
+import type { AuthResult, User } from './api'
+import { load, save } from './storage'
+
+// TODO(phase 1): keep the refresh token in the OS keychain on desktop instead of localStorage.
+const KEY = 'lumen.session'
+
+interface Stored {
+  user: User
+  access_token: string
+  refresh_token: string
+}
+
+interface SessionApi {
+  user: User | null
+  /** Demo mode: browse the UI without a gateway. */
+  demo: boolean
+  signIn: (result: AuthResult) => void
+  signOut: () => Promise<void>
+  enterDemo: () => void
+  /** Returns a valid access token, refreshing it if needed. */
+  accessToken: () => Promise<string | null>
+}
+
+const Ctx = createContext<SessionApi | null>(null)
+
+function jwtExpiry(token: string): number {
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')))
+    return typeof payload.exp === 'number' ? payload.exp * 1000 : 0
+  } catch {
+    return 0
+  }
+}
+
+export function SessionProvider({ children }: { children: ReactNode }) {
+  const [stored, setStored] = useState<Stored | null>(() => load<Stored | null>(KEY, null))
+  const [demo, setDemo] = useState(false)
+  const refreshing = useRef<Promise<string | null> | null>(null)
+  // The latest tokens, updated synchronously on refresh: refresh tokens rotate, and replaying an
+  // old one (from a stale render) makes the gateway revoke the whole session.
+  // Kept in sync wherever `stored` is set (not during render, which could briefly restore an old value).
+  const latest = useRef(stored)
+
+  useEffect(() => {
+    save(KEY, stored)
+  }, [stored])
+
+  const signIn = useCallback((r: AuthResult) => {
+    setDemo(false)
+    latest.current = { user: r.user, access_token: r.access_token, refresh_token: r.refresh_token }
+    setStored(latest.current)
+  }, [])
+
+  const signOut = useCallback(async () => {
+    const rt = stored?.refresh_token
+    latest.current = null
+    setStored(null)
+    setDemo(false)
+    if (rt) await api.logout(rt).catch(() => {})
+  }, [stored])
+
+
+  // Another tab may have rotated the tokens: pick them up.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== KEY) return
+      const next = load<Stored | null>(KEY, null)
+      if (next && latest.current && next.user.id === latest.current.user.id) {
+        latest.current = next
+        setStored(next)
+      }
+    }
+    addEventListener('storage', onStorage)
+    return () => removeEventListener('storage', onStorage)
+  }, [])
+
+  const accessToken = useCallback(async () => {
+    const fresh = (s: Stored | null) => !!s && jwtExpiry(s.access_token) - Date.now() > 30_000
+    if (!latest.current) return null
+    if (fresh(latest.current)) return latest.current.access_token
+    // Only one tab refreshes at a time; inside the lock, re-read storage in case another tab just did.
+    const withLock = <T,>(fn: () => Promise<T>) =>
+      navigator.locks ? navigator.locks.request('lumen-refresh', fn) : fn()
+    refreshing.current ??= withLock(async () => {
+      const disk = load<Stored | null>(KEY, null)
+      if (disk && latest.current && disk.user.id === latest.current.user.id && disk.refresh_token !== latest.current.refresh_token) {
+        latest.current = disk
+        setStored(disk)
+      }
+      const cur = latest.current
+      if (!cur) return null
+      if (fresh(cur)) return cur.access_token
+      const t = await api.refresh(cur.refresh_token)
+      // Persist synchronously so other tabs never see the rotated-away token.
+      latest.current = { ...cur, ...t }
+      save(KEY, latest.current)
+      return t
+    })
+      .then((t) => {
+        if (t === null || typeof t === 'string') return t
+        setStored((s) => (s ? { ...s, ...t } : s))
+        return t.access_token
+      })
+      .catch((e) => {
+        // A rejected refresh token means the session is gone; network errors keep it.
+        if (e instanceof ApiError && e.status >= 400 && e.status < 500) {
+          latest.current = null
+          setStored(null)
+        }
+        return null
+      })
+      .finally(() => {
+        refreshing.current = null
+      })
+    return refreshing.current
+  }, [])
+
+  const value = useMemo<SessionApi>(
+    () => ({
+      user: demo ? DEMO_USER : (stored?.user ?? null),
+      demo,
+      signIn,
+      signOut,
+      enterDemo: () => setDemo(true),
+      accessToken,
+    }),
+    [stored, demo, signIn, signOut, accessToken],
+  )
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>
+}
+
+export const DEMO_USER: User = { id: 'demo', email: 'demo@lumen.local', username: 'Jona', created_at: 0 }
+
+export function useSession(): SessionApi {
+  const ctx = useContext(Ctx)
+  if (!ctx) throw new Error('useSession outside SessionProvider')
+  return ctx
+}

@@ -1,0 +1,340 @@
+@import "tailwindcss";
+
+/*
+ * Lumen design tokens.
+ * A theme is only a token table: <html data-theme="…" data-mode="dark|light">.
+ * Components use the Tailwind names mapped in @theme below (bg-surface, text-muted, …).
+ */
+
+@theme inline {
+  --color-app: var(--lm-bg);
+  --color-rail: var(--lm-rail);
+  --color-sidebar: var(--lm-sidebar);
+  --color-surface: var(--lm-surface);
+  --color-surface-2: var(--lm-surface-2);
+  --color-elevated: var(--lm-elevated);
+  --color-line: var(--lm-border);
+  --color-fg: var(--lm-text);
+  --color-muted: var(--lm-text-muted);
+  --color-faint: var(--lm-text-faint);
+  --color-accent: var(--lm-accent);
+  --color-accent-hover: var(--lm-accent-hover);
+  --color-accent-soft: var(--lm-accent-soft);
+  --color-on-accent: var(--lm-on-accent);
+  --color-danger: var(--lm-danger);
+  --color-success: var(--lm-success);
+  --color-warning: var(--lm-warning);
+  --radius-card: var(--lm-radius);
+  --font-sans: "Inter", ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+  --font-display: var(--lm-font-display);
+}
+
+/* ---------- Glass Dark (default): Clean Dark + frosted panels ---------- */
+:root,
+[data-theme="glass-dark"] {
+  --lm-bg: #0b0a12;
+  --lm-bg-art:
+    radial-gradient(1200px 600px at 10% -10%, rgb(124 58 237 / 0.28), transparent 60%),
+    radial-gradient(900px 500px at 110% 110%, rgb(56 189 248 / 0.12), transparent 60%);
+  --lm-rail: rgb(12 11 20 / 0.72);
+  --lm-sidebar: rgb(22 20 34 / 0.62);
+  --lm-surface: rgb(18 17 28 / 0.55);
+  --lm-surface-2: rgb(255 255 255 / 0.05);
+  --lm-elevated: rgb(30 27 46 / 0.86);
+  --lm-border: rgb(255 255 255 / 0.08);
+  --lm-text: #ecebf5;
+  --lm-text-muted: #a3a0b8;
+  --lm-text-faint: #6c6884;
+  --lm-accent: #8b5cf6;
+  --lm-accent-hover: #7c3aed;
+  --lm-accent-soft: rgb(139 92 246 / 0.16);
+  --lm-on-accent: #ffffff;
+  --lm-danger: #f43f5e;
+  --lm-success: #22c55e;
+  --lm-warning: #f59e0b;
+  --lm-blur: 22px;
+  --lm-radius: 14px;
+  --lm-font-display: var(--font-sans);
+  color-scheme: dark;
+}
+[data-theme="glass-dark"][data-mode="light"] {
+  --lm-bg: #f3f1fb;
+  --lm-bg-art:
+    radial-gradient(1200px 600px at 10% -10%, rgb(167 139 250 / 0.45), transparent 60%),
+    radial-gradient(900px 500px at 110% 110%, rgb(125 211 252 / 0.35), transparent 60%);
+  --lm-rail: rgb(255 255 255 / 0.55);
+  --lm-sidebar: rgb(255 255 255 / 0.5);
+  --lm-surface: rgb(255 255 255 / 0.62);
+  --lm-surface-2: rgb(20 10 60 / 0.05);
+  --lm-elevated: rgb(255 255 255 / 0.92);
+  --lm-border: rgb(30 20 80 / 0.1);
+  --lm-text: #1c1830;
+  --lm-text-muted: #5b5675;
+  --lm-text-faint: #8f8aa8;
+  --lm-accent-soft: rgb(139 92 246 / 0.14);
+  color-scheme: light;
+}
+
+/* ---------- Clean Dark: flat, crisp, no blur ---------- */
+[data-theme="clean-dark"] {
+  --lm-bg: #111116;
+  --lm-bg-art: none;
+  --lm-rail: #0c0c10;
+  --lm-sidebar: #17171d;
+  --lm-surface: #1c1c23;
+  --lm-surface-2: #24242d;
+  --lm-elevated: #26262f;
+  --lm-border: #2a2a33;
+  --lm-text: #eeeef2;
+  --lm-text-muted: #a1a1ad;
+  --lm-text-faint: #6b6b78;
+  --lm-accent: #8b5cf6;
+  --lm-accent-hover: #7c3aed;
+  --lm-accent-soft: rgb(139 92 246 / 0.15);
+  --lm-on-accent: #fff;
+  --lm-danger: #f43f5e;
+  --lm-success: #22c55e;
+  --lm-warning: #f59e0b;
+  --lm-blur: 0px;
+  --lm-radius: 10px;
+  --lm-font-display: var(--font-sans);
+  color-scheme: dark;
+}
+[data-theme="clean-dark"][data-mode="light"] {
+  --lm-bg: #f6f6f8;
+  --lm-rail: #e7e7ec;
+  --lm-sidebar: #efeff3;
+  --lm-surface: #ffffff;
+  --lm-surface-2: #f1f1f5;
+  --lm-elevated: #ffffff;
+  --lm-border: #e1e1e8;
+  --lm-text: #18181f;
+  --lm-text-muted: #5d5d6b;
+  --lm-text-faint: #9a9aa8;
+  color-scheme: light;
+}
+
+/* ---------- Modern Glass: brighter, airier glass ---------- */
+[data-theme="modern-glass"] {
+  --lm-bg: #0d0b1a;
+  --lm-bg-art:
+    radial-gradient(800px 800px at 0% 0%, rgb(168 85 247 / 0.45), transparent 55%),
+    radial-gradient(700px 700px at 100% 20%, rgb(236 72 153 / 0.28), transparent 55%),
+    radial-gradient(900px 700px at 50% 120%, rgb(59 130 246 / 0.32), transparent 60%);
+  --lm-rail: rgb(255 255 255 / 0.06);
+  --lm-sidebar: rgb(255 255 255 / 0.07);
+  --lm-surface: rgb(255 255 255 / 0.05);
+  --lm-surface-2: rgb(255 255 255 / 0.08);
+  --lm-elevated: rgb(40 32 70 / 0.8);
+  --lm-border: rgb(255 255 255 / 0.14);
+  --lm-text: #f5f3ff;
+  --lm-text-muted: #c4bde6;
+  --lm-text-faint: #857dab;
+  --lm-accent: #a78bfa;
+  --lm-accent-hover: #8b5cf6;
+  --lm-accent-soft: rgb(167 139 250 / 0.2);
+  --lm-on-accent: #1a1033;
+  --lm-danger: #fb7185;
+  --lm-success: #4ade80;
+  --lm-warning: #fbbf24;
+  --lm-blur: 32px;
+  --lm-radius: 20px;
+  --lm-font-display: var(--font-sans);
+  color-scheme: dark;
+}
+[data-theme="modern-glass"][data-mode="light"] {
+  --lm-bg: #fbf8ff;
+  --lm-bg-art:
+    radial-gradient(800px 800px at 0% 0%, rgb(196 181 253 / 0.7), transparent 55%),
+    radial-gradient(700px 700px at 100% 20%, rgb(249 168 212 / 0.55), transparent 55%),
+    radial-gradient(900px 700px at 50% 120%, rgb(147 197 253 / 0.6), transparent 60%);
+  --lm-rail: rgb(255 255 255 / 0.45);
+  --lm-sidebar: rgb(255 255 255 / 0.5);
+  --lm-surface: rgb(255 255 255 / 0.4);
+  --lm-surface-2: rgb(255 255 255 / 0.6);
+  --lm-elevated: rgb(255 255 255 / 0.9);
+  --lm-border: rgb(255 255 255 / 0.7);
+  --lm-text: #221a3d;
+  --lm-text-muted: #5f5685;
+  --lm-text-faint: #958cb8;
+  --lm-accent: #7c3aed;
+  --lm-accent-hover: #6d28d9;
+  --lm-on-accent: #fff;
+  color-scheme: light;
+}
+
+/* ---------- Minecraft: blocky, pixel accents ---------- */
+[data-theme="minecraft"] {
+  --lm-bg: #1b1a17;
+  --lm-bg-art:
+    repeating-linear-gradient(0deg, rgb(255 255 255 / 0.018) 0 2px, transparent 2px 16px),
+    repeating-linear-gradient(90deg, rgb(255 255 255 / 0.018) 0 2px, transparent 2px 16px);
+  --lm-rail: #14130f;
+  --lm-sidebar: #23211c;
+  --lm-surface: #2a2822;
+  --lm-surface-2: #34312a;
+  --lm-elevated: #3a362e;
+  --lm-border: #4a4538;
+  --lm-text: #f1ecdc;
+  --lm-text-muted: #b9b29b;
+  --lm-text-faint: #7d775f;
+  --lm-accent: #9d6bff;
+  --lm-accent-hover: #8452f0;
+  --lm-accent-soft: rgb(157 107 255 / 0.18);
+  --lm-on-accent: #fff;
+  --lm-danger: #e5484d;
+  --lm-success: #5fbf3a;
+  --lm-warning: #f0b232;
+  --lm-blur: 0px;
+  --lm-radius: 4px;
+  --lm-font-display: "Silkscreen", "Press Start 2P", ui-monospace, monospace;
+  color-scheme: dark;
+}
+[data-theme="minecraft"][data-mode="light"] {
+  --lm-bg: #e9e2cc;
+  --lm-rail: #c9bf9f;
+  --lm-sidebar: #ddd4b8;
+  --lm-surface: #f3edd9;
+  --lm-surface-2: #e6dec4;
+  --lm-elevated: #fbf7ea;
+  --lm-border: #b8ad8a;
+  --lm-text: #2b2719;
+  --lm-text-muted: #5f573f;
+  --lm-text-faint: #8f8667;
+  color-scheme: light;
+}
+
+/* ---------- Neon / Gamer ---------- */
+[data-theme="neon"] {
+  --lm-bg: #07060d;
+  --lm-bg-art:
+    radial-gradient(600px 300px at 20% 0%, rgb(217 70 239 / 0.22), transparent 70%),
+    radial-gradient(600px 300px at 80% 100%, rgb(34 211 238 / 0.18), transparent 70%);
+  --lm-rail: #0a0913;
+  --lm-sidebar: rgb(15 13 28 / 0.9);
+  --lm-surface: rgb(12 11 22 / 0.85);
+  --lm-surface-2: rgb(168 85 247 / 0.08);
+  --lm-elevated: #151228;
+  --lm-border: rgb(192 132 252 / 0.22);
+  --lm-text: #f4f0ff;
+  --lm-text-muted: #b6a9e0;
+  --lm-text-faint: #6f6396;
+  --lm-accent: #c026d3;
+  --lm-accent-hover: #a21caf;
+  --lm-accent-soft: rgb(192 38 211 / 0.18);
+  --lm-on-accent: #fff;
+  --lm-danger: #ff3d71;
+  --lm-success: #00e5a0;
+  --lm-warning: #ffd23f;
+  --lm-blur: 8px;
+  --lm-radius: 12px;
+  --lm-font-display: var(--font-sans);
+  color-scheme: dark;
+}
+[data-theme="neon"][data-mode="light"] {
+  --lm-bg: #fdf7ff;
+  --lm-rail: #f3e8ff;
+  --lm-sidebar: #faf3ff;
+  --lm-surface: #ffffff;
+  --lm-surface-2: #f5ebff;
+  --lm-elevated: #ffffff;
+  --lm-border: #ead5ff;
+  --lm-text: #1d1235;
+  --lm-text-muted: #5f4b8b;
+  --lm-text-faint: #9d8cc4;
+  color-scheme: light;
+}
+
+/* ---------- Base ---------- */
+html,
+body,
+#root {
+  height: 100%;
+}
+body {
+  margin: 0;
+  background: var(--lm-bg);
+  background-image: var(--lm-bg-art);
+  background-attachment: fixed;
+  color: var(--lm-text);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+/* Frosted panel; collapses to a flat panel in themes with --lm-blur: 0 */
+.glass {
+  backdrop-filter: blur(var(--lm-blur)) saturate(140%);
+  -webkit-backdrop-filter: blur(var(--lm-blur)) saturate(140%);
+}
+
+[data-theme="neon"] .neon-glow {
+  box-shadow: 0 0 0 1px rgb(192 38 211 / 0.5), 0 0 18px rgb(192 38 211 / 0.35);
+}
+[data-theme="minecraft"] .pixel-edge {
+  box-shadow: inset -3px -3px 0 rgb(0 0 0 / 0.35), inset 3px 3px 0 rgb(255 255 255 / 0.12);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--lm-surface-2);
+  border-radius: 8px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+@keyframes lm-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.animate-in {
+  animation: lm-in 160ms ease-out both;
+}
+
+@keyframes lm-flash {
+  0%,
+  60% {
+    background-color: var(--lm-accent-soft);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+.lm-flash {
+  animation: lm-flash 1.6s ease-out;
+}
+
+@keyframes lm-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.animate-pop {
+  animation: lm-pop 140ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

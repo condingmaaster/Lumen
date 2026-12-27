@@ -1,0 +1,194 @@
+# Lumen protocol v1 (source of truth for gateway and clients)
+
+All REST bodies are JSON. Auth: `Authorization: Bearer <access_token>`.
+Errors: `{"error":"<snake_code>","message":"<German text>"}`. IDs are UUID v7 strings.
+Timestamps are unix **milliseconds** (number). Rust types live in `crates/protocol`,
+TypeScript mirrors in `apps/client/src/lib/protocol.ts` — keep both in sync with this file.
+
+## Objects
+
+```ts
+type UserStatus = 'online' | 'idle' | 'dnd' | 'offline'      // 'invisible' is sent by clients, shown to others as 'offline'
+
+interface PublicUser {            // what others see
+  id: string; username: string; display_name: string | null
+  avatar_url: string | null       // absolute path on gateway, e.g. "/media/avatars/<id>.webp?v=3"
+  banner_url: string | null
+  accent_color: string | null     // "#8b5cf6"
+  bio: string | null              // max 190 chars
+  created_at: number
+}
+interface Me extends PublicUser { email: string }
+
+interface Presence { user_id: string; status: UserStatus; custom_status: string | null }  // custom_status max 128
+
+interface Space { id: string; name: string; icon_url: string | null; owner_id: string; categories: Category[]
+  members: PublicUser[] }        // every verified user; new members arrive via user_update
+interface Category { id: string; name: string; position: number; channels: Channel[] }
+interface Channel {
+  id: string; kind: 'text' | 'voice'; name: string; topic: string | null; position: number
+  space_id: string; category_id: string | null
+}
+interface DmChannel {
+  id: string; kind: 'dm' | 'group_dm'
+  name: string | null             // group DMs only
+  owner_id: string | null         // group DMs only
+  recipients: PublicUser[]        // everyone except me
+  last_message_at: number | null
+}
+interface Message {
+  id: string; channel_id: string; author: PublicUser
+  content: string                 // max 4000
+  nonce: string | null            // echoed to the sender only
+  reply_to: { id: string; author: PublicUser; content: string } | null   // content truncated to 200
+  reactions: Reaction[]
+  created_at: number; edited_at: number | null
+}
+interface Reaction { emoji: string; user_ids: string[] }   // emoji = unicode emoji (custom emoji later)
+interface VoiceState {
+  user_id: string; channel_id: string   // a space voice channel OR a dm/group_dm channel (calls)
+  self_mute: boolean; self_deaf: boolean; video: boolean; streaming: boolean
+  joined_at: number
+}
+interface Call {                  // a ringing/active call in a DM or group DM
+  channel_id: string; started_by: string; started_at: number
+  ringing: string[]               // user ids still being rung
+}
+interface Friend { user: PublicUser; kind: 'friend' | 'incoming' | 'outgoing' | 'blocked'; since: number }
+interface Session { id: string; device_name: string; ip: string; created_at: number; last_used_at: number; current: boolean }
+```
+
+## REST
+
+| Method | Path | Body → Response |
+|---|---|---|
+| GET | `/me` | → `Me` |
+| PATCH | `/me` | `{display_name?, bio?, accent_color?}` (null clears) → `Me` |
+| PUT | `/me/avatar` / `/me/banner` | raw body, `content-type: image/png|jpeg|gif|webp`, max 8 MB (avatar) / 10 MB (banner) → `Me`. Animated GIF allowed. |
+| DELETE | `/me/avatar` / `/me/banner` | → `Me` |
+| POST | `/me/password` | `{current_password, new_password}` → 204; revokes other sessions; sends `password_changed` mail |
+| GET | `/me/sessions` | → `Session[]` |
+| DELETE | `/me/sessions/{id}` | → 204 (`/me/sessions` without id = all except current) |
+| GET | `/users/{id}` | → `PublicUser` |
+| GET | `/users/search?q=` | → `PublicUser[]` (prefix match on username, max 20, excludes blocked) |
+| GET | `/media/{kind}/{file}` | serves avatars/banners (public, cacheable) |
+| GET | `/friends` | → `Friend[]` |
+| POST | `/friends` | `{username}` → `Friend` (outgoing; if they already requested me it becomes `friend`) |
+| PUT | `/friends/{user_id}` | accept incoming → `Friend` |
+| DELETE | `/friends/{user_id}` | remove friend / cancel / decline → 204 |
+| PUT | `/blocks/{user_id}` / DELETE | block / unblock → 204 (block also removes friendship) |
+| GET | `/dms` | → `DmChannel[]` (sorted by last_message_at desc) |
+| POST | `/dms` | `{user_ids: string[]}` → `DmChannel`. 1 id = 1:1 DM (returns existing). 2–9 ids = new group DM (max 10 members incl. me). Blocked users rejected. |
+| PATCH | `/dms/{id}` | `{name}` (group only) → `DmChannel` |
+| PUT/DELETE | `/dms/{id}/recipients/{user_id}` | add/remove group member (owner removes others; anyone may remove self = leave) |
+| GET | `/spaces` | → `Space[]` (the default space "Cousin SMP" is seeded on first start with the categories/channels from `apps/client/src/lib/space.ts`; every verified user is a member) |
+| GET | `/channels/{id}/messages?before=&after=&limit=50` | → `Message[]` ascending, from the relay cache only (≤ 7 days) |
+| POST | `/channels/{id}/messages` | `{content, nonce?, reply_to?}` → `Message` (same as WS send; used by bots later) |
+| PATCH | `/channels/{id}/messages/{mid}` | `{content}` → `Message` (author only) |
+| DELETE | `/channels/{id}/messages/{mid}` | → 204 (author, or space admin) |
+| PUT/DELETE | `/channels/{id}/messages/{mid}/reactions/{emoji}` | (url-encoded emoji) → 204 |
+| POST | `/voice/token` | `{room}` → `{url, token}` — room = space voice channel id or a dm/group_dm id the caller is a member of; 403 otherwise |
+
+Permissions (Phase 1, simple): every verified user is a member of the default space; the space owner
+(first registered user) is admin. Full roles come later.
+
+## Relay cache (privacy model, see PLAN.md 2.3)
+- Messages are kept server-side **max 7 days** (purged hourly), then only clients have them.
+- Edits replace the cached copy; deletes remove it and leave a tombstone `{channel_id, message_id, deleted_at}` kept 30 days.
+- `GET …/messages` returns cached messages; `READY` includes tombstones since `since` if the client sends it.
+
+## WebSocket `/ws`
+
+Client → server:
+```ts
+{op:'hello', protocol:1, token, since?: number}       // since = newest created_at the client has locally (for tombstones)
+{op:'ping'}
+{op:'send_message', channel_id, nonce, content, reply_to?: string}
+{op:'typing', channel_id}
+{op:'set_presence', status: 'online'|'idle'|'dnd'|'invisible', custom_status?: string|null}
+{op:'voice_join', channel_id, self_mute, self_deaf}   // also used to join/start a DM call
+{op:'voice_update', self_mute?, self_deaf?, video?, streaming?}
+{op:'voice_leave'}
+{op:'call_ring', channel_id}                           // start ringing the other members (caller must voice_join too)
+{op:'call_decline', channel_id}                        // stop ringing me
+```
+
+Server → client:
+```ts
+{op:'ready', protocol, session_id, user: Me, spaces: Space[], dms: DmChannel[], friends: Friend[],
+  presences: Presence[], voice_states: VoiceState[], calls: Call[], tombstones: Tombstone[]}
+{op:'pong'}
+{op:'error', code, message}
+{op:'message_create', message}
+{op:'message_update', message}
+{op:'message_delete', channel_id, message_id}
+{op:'reaction_update', channel_id, message_id, reactions: Reaction[]}
+{op:'typing', channel_id, user_id}
+{op:'presence_update', presence}
+{op:'user_update', user: PublicUser}                   // profile changed
+{op:'dm_create' | 'dm_update', dm: DmChannel}
+{op:'dm_delete', channel_id}                           // left/removed
+{op:'friend_update', friend}                           // created/changed
+{op:'friend_remove', user_id}
+{op:'voice_state_update', state: VoiceState}
+{op:'voice_state_remove', user_id, channel_id}
+{op:'call_update', call}                               // ringing list changed
+{op:'call_end', channel_id}                            // nobody left in the call
+```
+
+Delivery rules: space events go to all space members; DM events only to its members; presence and
+profile updates go to users who share a space, a DM or a friendship. A user is `online` while at least one
+socket is connected (status from `set_presence`, default online), `offline` when the last one closes.
+A user can be in **one** voice channel at a time (joining another leaves the first). Closing the socket
+removes the voice state after a 15 s grace period (a reconnecting client keeps it by re-sending `voice_join`). A call ends when the last voice
+state in that DM leaves; ringing times out after 45 s.
+
+## Gateway implementation notes (v1 details the tables above leave open)
+
+- **Ids.** Default space `0190a000-0000-7000-8000-000000000100`, categories `…000000000101`–`…103`;
+  channel ids as in `apps/client/src/lib/space.ts`. Seeded on every start if missing.
+  `owner_id` = first verified user (`""` while there is none). `members` = all verified users, oldest
+  first; when a user verifies their email, `user_update` with their profile goes to everyone connected, so
+  clients add unknown `user_update` users to the member list.
+- **Status codes.** Successful `POST /friends`, `POST /dms`, `PUT /friends/{id}`, `PUT /dms/{id}/recipients/{uid}`
+  return `200` with the object. `DELETE /me/sessions` (no id) revokes all sessions except the current one.
+  Revoking sessions (logout, session delete, password change/reset) also closes their WebSockets, and
+  `hello` with an access token whose session is revoked gets `error unauthorized`.
+- **Messages.** `before`/`after` are **message ids** (UUID v7 sort by time); `limit` default 50, clamped to
+  1–100. Without `after` you get the newest messages (before `before`), with `after` the oldest after it;
+  always ascending. `reply_to` must be a message still in the relay cache **in the same channel**, otherwise
+  `400 invalid_reply`. Empty/whitespace-only content → `400 empty_message`; > 4000 chars →
+  `400 message_too_long`. Nonce max 64 chars. Messages cannot be sent to voice channels. Sends are rate-limited
+  to 10 per 10 s per user (`429 rate_limited` / WS `error rate_limited`); edits/deletes/reactions share 30 per 10 s.
+  In DMs only the author may delete; in space channels the author or the space owner.
+- **Reactions.** Emoji = 1–16 chars, at least one non-ASCII char, no whitespace; max 20 distinct emojis per message.
+  `reaction_update` always carries the full reaction list of the message.
+- **Blocks.** A block in either direction stops friend requests, creating/adding to DMs with that user, and in an
+  existing 1:1 DM: sending, reacting, typing, voice/calls and voice tokens (`403 user_blocked`).
+- **DMs.** `dm_create` is sent to every member when a DM/group is created (also 1:1), and to a newly added
+  member; the others get `dm_update`. If the owner leaves a group, the longest-standing member becomes owner;
+  when the last member leaves, the group and its cached messages are deleted. DM ids of channels you are not
+  a member of answer `404` (not 403).
+- **Profiles.** `PATCH /me`: absent field = unchanged, `null` or empty string = cleared. `display_name` max 32
+  chars, `bio` max 190, `accent_color` `#rrggbb` (stored lowercase). Changes are broadcast as `user_update`.
+  `GET /users/{id}` only returns verified users.
+- **Media.** `content-type` must be one of the four image types (`415 unsupported_media_type` otherwise), but the
+  stored type is decided by the magic bytes (`400 invalid_image` if they are not PNG/JPEG/GIF/WebP);
+  too large → `413 file_too_large`. Files are served from `/media/{avatars|banners}/<user_id>.<ext>` with
+  `Cache-Control: public, max-age=31536000, immutable`; the `?v=` in the URL changes on every upload/delete.
+- **Presence.** `set_presence.custom_status`: absent = keep, `null` = clear (max 128 chars). The last status
+  survives reconnects (in memory only). READY `presences` lists everyone online except invisible users.
+  Since every verified user shares the default space, presence/profile updates go to all connected users.
+- **Voice/calls.** `voice_join` into a DM creates a `Call` (with empty `ringing`) if none exists and removes
+  the joiner from `ringing` (= answering). `call_ring` sets `ringing` to all DM members not in the call's
+  voice; after 45 s ringing is cleared (and the call ends if nobody is in voice). `call_decline` ending the last
+  ringing with nobody in voice also ends the call. The 15 s grace starts when the user's **last** socket closes;
+  only a `voice_join` (re-announce) within it keeps the voice state — a plain new `hello` does not, so a
+  restarted client that doesn't rejoin leaves no ghost behind.
+- **Voice token.** Identity (`sub`) = **user id** (no longer the username); `name` = display name or username;
+  `metadata` = JSON string `{username, avatar_url, accent_color}`. The unauthenticated dev path
+  (`LUMEN_DEV=1` + `LUMEN_INSECURE_DEV_TOKENS=1`, body `{room, identity}`) is unchanged and skips room checks.
+- **Tombstones in READY:** only with `since` (deleted_at > since); without `since` the list is empty.
+- **WS error codes.** `bad_frame`, `not_identified`, `protocol_mismatch`, `message_too_long`, `unauthorized`,
+  `forbidden`, `not_found`, `invalid_request`, `rate_limited`, `internal`. The `message` is German text.
+- **CORS.** Any origin (incl. `null` from Electron `file://`), any method and header, no credentials.

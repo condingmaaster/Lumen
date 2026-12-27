@@ -1,0 +1,123 @@
+import { Compass, MessageCircle, Plus } from 'lucide-react'
+import { useState } from 'react'
+import type { ReactNode } from 'react'
+import { useShallow } from 'zustand/react/shallow'
+import { mediaUrl } from '../lib/connection'
+import type { Space } from '../lib/protocol'
+import { useStore } from '../lib/store'
+import { useUi } from '../lib/ui'
+import { Badge } from './DmList'
+import { Portal } from './Overlay'
+
+function RailButton({
+  label,
+  active,
+  unread,
+  badge,
+  onClick,
+  disabled,
+  children,
+}: {
+  label: string
+  active?: boolean
+  unread?: boolean
+  badge?: number
+  onClick?: () => void
+  disabled?: boolean
+  children: ReactNode
+}) {
+  const [tip, setTip] = useState<{ x: number; y: number } | null>(null)
+  return (
+    <div
+      className="group relative flex w-full justify-center"
+      onMouseEnter={(e) => {
+        const r = e.currentTarget.getBoundingClientRect()
+        setTip({ x: r.right + 4, y: r.top + r.height / 2 })
+      }}
+      onMouseLeave={() => setTip(null)}
+    >
+      <span
+        className={`absolute top-1/2 left-0 w-1 -translate-y-1/2 rounded-r-full bg-fg transition-all duration-200 ${
+          active ? 'h-10' : unread ? 'h-2 group-hover:h-5' : 'h-0 group-hover:h-5'
+        }`}
+      />
+      <button
+        aria-label={label}
+        onClick={onClick}
+        disabled={disabled}
+        className={`relative grid h-12 w-12 place-items-center transition-all duration-200 ${
+          active
+            ? 'rounded-2xl bg-accent text-on-accent neon-glow pixel-edge'
+            : disabled
+              ? 'cursor-default rounded-3xl bg-surface-2 text-faint'
+              : 'rounded-3xl bg-surface-2 text-muted hover:rounded-2xl hover:bg-accent hover:text-on-accent'
+        }`}
+      >
+        <span className="grid h-full w-full place-items-center overflow-hidden rounded-[inherit]">{children}</span>
+        {!!badge && <Badge count={badge} className="absolute -right-1 -bottom-1 ring-4 ring-[var(--lm-bg)]" />}
+      </button>
+      {tip && (
+        <Portal>
+          <span
+            className="pointer-events-none fixed z-[80] -translate-y-1/2 rounded-lg border border-line bg-elevated px-3 py-1.5 text-sm font-semibold whitespace-nowrap text-fg shadow-xl animate-in"
+            style={{ left: tip.x, top: tip.y }}
+          >
+            {label}
+          </span>
+        </Portal>
+      )}
+    </div>
+  )
+}
+
+const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .map((w) => w[0])
+    .join('')
+    .slice(0, 3)
+    .toUpperCase()
+
+function SpaceButton({ space, active }: { space: Space; active: boolean }) {
+  const channelIds = space.categories.flatMap((c) => c.channels.filter((ch) => ch.kind === 'text').map((ch) => ch.id))
+  const unread = useStore((s) => channelIds.reduce((n, id) => n + (s.unread[id] ?? 0), 0))
+  const openSpace = useUi((s) => s.openSpace)
+  const icon = mediaUrl(space.icon_url)
+  return (
+    <RailButton label={space.name} active={active} unread={unread > 0} onClick={() => openSpace(space.id)}>
+      {icon ? <img src={icon} alt="" className="h-full w-full object-cover" /> : <span className="font-display text-base font-bold">{initials(space.name)}</span>}
+    </RailButton>
+  )
+}
+
+export function ServerRail() {
+  const spaces = useStore((s) => s.spaces)
+  const view = useUi((s) => s.view)
+  const openHome = useUi((s) => s.openHome)
+  // DM unread total + incoming friend requests on the home button.
+  const dmUnread = useStore(useShallow((s) => Object.keys(s.dms).reduce((n, id) => n + (s.unread[id] ?? 0), 0)))
+  const incoming = useStore((s) => Object.values(s.friends).filter((f) => f.kind === 'incoming').length)
+
+  return (
+    <nav className="glass flex w-[72px] shrink-0 flex-col items-center gap-2 overflow-y-auto border-r border-line bg-rail py-3">
+      <RailButton
+        label="Direktnachrichten"
+        active={view.kind === 'home'}
+        badge={dmUnread + incoming}
+        onClick={() => openHome(view.kind === 'home' ? null : useUi.getState().lastDm)}
+      >
+        <MessageCircle size={24} />
+      </RailButton>
+      <div className="my-0.5 h-0.5 w-8 rounded-full bg-line" />
+      {spaces.map((sp) => (
+        <SpaceButton key={sp.id} space={sp} active={view.kind === 'space' && view.spaceId === sp.id} />
+      ))}
+      <RailButton label="Space erstellen (bald)" disabled>
+        <Plus size={22} />
+      </RailButton>
+      <RailButton label="Entdecken (bald)" disabled>
+        <Compass size={22} />
+      </RailButton>
+    </nav>
+  )
+}

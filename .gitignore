@@ -1,0 +1,12 @@
+INFRA.local.md
+*.local.*
+.env
+.env.*
+target/
+node_modules/
+dist/
+*.db
+*.db-*
+data/
+renderer/
+release/

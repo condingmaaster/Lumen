@@ -1,0 +1,198 @@
+// User actions: REST calls against the gateway, with local fallbacks in demo mode.
+// The gateway echoes changes as WS frames; responses are applied right away too so the UI feels instant.
+
+import { dispatchLocal, isDemoMode, rest, send } from './connection'
+import { usePrefs } from './prefs'
+import type { DmChannel, Friend, Me, Message, OwnStatus, PublicUser } from './protocol'
+import { useStore } from './store'
+
+const enc = encodeURIComponent
+
+export async function editMessage(m: Message, content: string) {
+  if (isDemoMode()) {
+    dispatchLocal({ op: 'message_update', message: { ...m, content, edited_at: Date.now() } })
+    return
+  }
+  const res = await rest<Message>('PATCH', `/channels/${m.channel_id}/messages/${m.id}`, { content })
+  useStore.getState().apply({ op: 'message_update', message: res })
+}
+
+export async function deleteMessage(m: Message) {
+  if (!isDemoMode()) await rest<void>('DELETE', `/channels/${m.channel_id}/messages/${m.id}`)
+  dispatchLocal({ op: 'message_delete', channel_id: m.channel_id, message_id: m.id })
+}
+
+export async function toggleReaction(m: Message, emoji: string) {
+  const me = useStore.getState().me
+  if (!me) return
+  const current = useStore.getState().messages[m.channel_id]?.find((x) => x.id === m.id) ?? m
+  const has = current.reactions.some((r) => r.emoji === emoji && r.user_ids.includes(me.id))
+  // Optimistic update; the gateway's reaction_update frame is authoritative.
+  const reactions = current.reactions
+    .map((r) => (r.emoji === emoji ? { ...r, user_ids: has ? r.user_ids.filter((u) => u !== me.id) : [...r.user_ids, me.id] } : r))
+    .filter((r) => r.user_ids.length > 0)
+  if (!has && !reactions.some((r) => r.emoji === emoji)) reactions.push({ emoji, user_ids: [me.id] })
+  useStore.getState().apply({ op: 'reaction_update', channel_id: m.channel_id, message_id: m.id, reactions })
+  if (isDemoMode()) return
+  try {
+    await rest<void>(has ? 'DELETE' : 'PUT', `/channels/${m.channel_id}/messages/${m.id}/reactions/${enc(emoji)}`)
+  } catch (e) {
+    // Undo only our own toggle on the latest state, so concurrent reaction updates survive.
+    const latest = useStore.getState().messages[m.channel_id]?.find((x) => x.id === m.id)
+    if (latest) {
+      const undone = latest.reactions
+        .map((r) => (r.emoji === emoji ? { ...r, user_ids: has ? [...new Set([...r.user_ids, me.id])] : r.user_ids.filter((u) => u !== me.id) } : r))
+        .filter((r) => r.user_ids.length > 0)
+      if (has && !undone.some((r) => r.emoji === emoji)) undone.push({ emoji, user_ids: [me.id] })
+      useStore.getState().apply({ op: 'reaction_update', channel_id: m.channel_id, message_id: m.id, reactions: undone })
+    }
+    throw e
+  }
+}
+
+const lastTyping: Record<string, number> = {}
+/** Sends a typing frame at most every 5 s per channel. */
+export function notifyTyping(channelId: string) {
+  const now = Date.now()
+  if (now - (lastTyping[channelId] ?? 0) < 5000) return
+  lastTyping[channelId] = now
+  send({ op: 'typing', channel_id: channelId })
+}
+export function resetTyping(channelId: string) {
+  lastTyping[channelId] = 0
+}
+
+// ---------- Presence ----------
+
+export function setOwnPresence(status: OwnStatus, customStatus: string | null = usePrefs.getState().customStatus) {
+  usePrefs.getState().set({ status, customStatus })
+  applyOwnPresence()
+}
+
+/** Sends the stored presence to the gateway and mirrors it locally (the server may not echo it to me). */
+export function applyOwnPresence() {
+  const { status, customStatus } = usePrefs.getState()
+  const me = useStore.getState().me
+  send({ op: 'set_presence', status, custom_status: customStatus })
+  if (me)
+    useStore.getState().apply({
+      op: 'presence_update',
+      presence: { user_id: me.id, status: status === 'invisible' ? 'offline' : status, custom_status: customStatus },
+    })
+}
+
+// ---------- DMs ----------
+
+export async function openDm(userIds: string[]): Promise<DmChannel> {
+  if (isDemoMode()) {
+    const s = useStore.getState()
+    const existing = userIds.length === 1 ? Object.values(s.dms).find((d) => d.kind === 'dm' && d.recipients[0]?.id === userIds[0]) : undefined
+    if (existing) return existing
+    const dm: DmChannel = {
+      id: crypto.randomUUID(),
+      kind: userIds.length === 1 ? 'dm' : 'group_dm',
+      name: null,
+      owner_id: s.me?.id ?? null,
+      recipients: userIds.map((id) => s.users[id]).filter(Boolean),
+      last_message_at: Date.now(),
+    }
+    dispatchLocal({ op: 'dm_create', dm })
+    return dm
+  }
+  const dm = await rest<DmChannel>('POST', '/dms', { user_ids: userIds })
+  useStore.getState().upsertDm(dm)
+  return dm
+}
+
+export async function renameGroup(dmId: string, name: string) {
+  if (isDemoMode()) {
+    const dm = useStore.getState().dms[dmId]
+    if (dm) dispatchLocal({ op: 'dm_update', dm: { ...dm, name: name || null } })
+    return
+  }
+  useStore.getState().upsertDm(await rest<DmChannel>('PATCH', `/dms/${dmId}`, { name }))
+}
+
+export async function addGroupMember(dmId: string, userId: string) {
+  if (isDemoMode()) {
+    const s = useStore.getState()
+    const dm = s.dms[dmId]
+    const u = s.users[userId]
+    if (dm && u) dispatchLocal({ op: 'dm_update', dm: { ...dm, recipients: [...dm.recipients, u] } })
+    return
+  }
+  const res = await rest<DmChannel | undefined>('PUT', `/dms/${dmId}/recipients/${userId}`)
+  if (res && typeof res === 'object' && 'id' in res) useStore.getState().upsertDm(res)
+}
+
+export async function removeGroupMember(dmId: string, userId: string) {
+  const s = useStore.getState()
+  if (!isDemoMode()) await rest<void>('DELETE', `/dms/${dmId}/recipients/${userId}`)
+  if (userId === s.me?.id) dispatchLocal({ op: 'dm_delete', channel_id: dmId })
+  else {
+    const dm = useStore.getState().dms[dmId]
+    if (dm) dispatchLocal({ op: 'dm_update', dm: { ...dm, recipients: dm.recipients.filter((r) => r.id !== userId) } })
+  }
+}
+
+// ---------- Friends ----------
+
+export async function addFriend(username: string): Promise<Friend> {
+  if (isDemoMode()) throw new Error('Im Vorschau-Modus nicht verfügbar.')
+  const f = await rest<Friend>('POST', '/friends', { username })
+  useStore.getState().upsertFriend(f)
+  return f
+}
+export async function acceptFriend(userId: string) {
+  if (isDemoMode()) {
+    const f = useStore.getState().friends[userId]
+    if (f) useStore.getState().upsertFriend({ ...f, kind: 'friend', since: Date.now() })
+    return
+  }
+  useStore.getState().upsertFriend(await rest<Friend>('PUT', `/friends/${userId}`))
+}
+export async function removeFriend(userId: string) {
+  if (!isDemoMode()) await rest<void>('DELETE', `/friends/${userId}`)
+  useStore.getState().removeFriend(userId)
+}
+export async function blockUser(user: PublicUser) {
+  if (!isDemoMode()) await rest<void>('PUT', `/blocks/${user.id}`)
+  useStore.getState().upsertFriend({ user, kind: 'blocked', since: Date.now() })
+}
+export async function unblockUser(userId: string) {
+  if (!isDemoMode()) await rest<void>('DELETE', `/blocks/${userId}`)
+  useStore.getState().removeFriend(userId)
+}
+
+// ---------- Users / profile ----------
+
+const fetching = new Set<string>()
+/** Makes sure a user's public profile is in the store (fetches unknown ids once). */
+export function ensureUser(id: string) {
+  const s = useStore.getState()
+  if (s.users[id] || fetching.has(id) || isDemoMode()) return
+  fetching.add(id)
+  rest<PublicUser>('GET', `/users/${id}`)
+    .then((u) => useStore.getState().apply({ op: 'user_update', user: u }))
+    .catch(() => {})
+    .finally(() => fetching.delete(id))
+}
+
+export async function updateProfile(patch: { display_name?: string | null; bio?: string | null; accent_color?: string | null }) {
+  const s = useStore.getState()
+  if (isDemoMode()) {
+    if (s.me) s.setMe({ ...s.me, ...patch })
+    return
+  }
+  s.setMe(await rest<Me>('PATCH', '/me', patch))
+}
+
+export async function uploadImage(kind: 'avatar' | 'banner', file: File | null) {
+  const s = useStore.getState()
+  if (isDemoMode()) {
+    if (s.me) s.setMe({ ...s.me, [`${kind}_url`]: file ? URL.createObjectURL(file) : null })
+    return
+  }
+  const me = file ? await rest<Me>('PUT', `/me/${kind}`, file, file.type) : await rest<Me>('DELETE', `/me/${kind}`)
+  s.setMe(me)
+}

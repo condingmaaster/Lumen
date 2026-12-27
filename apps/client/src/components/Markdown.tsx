@@ -1,0 +1,103 @@
+import type { ReactNode } from 'react'
+
+// Small, safe subset: ```code blocks```, **bold**, *italic*, __underline__, ~~strike~~, `code`, ||spoiler||,
+// links and @mentions. Builds React nodes, never HTML strings.
+const TOKEN =
+  /(\*\*[^*]+\*\*|__[^_]+__|~~[^~]+~~|\*[^*\s][^*]*\*|`[^`]+`|\|\|[^|]+\|\||https?:\/\/[^\s<]+|@[a-zA-Z0-9_.-]{2,32})/g
+
+interface Props {
+  text: string
+  /** My username (lowercase), mentions of it are highlighted stronger. */
+  self?: string
+  onMention?: (username: string, el: HTMLElement) => void
+  /** Bigger glyphs for emoji-only messages. */
+  jumbo?: boolean
+}
+
+export function Markdown({ text, self, onMention, jumbo }: Props) {
+  if (jumbo) return <span className="text-[44px] leading-[1.2]">{text}</span>
+  const parts = text.split(/```(?:[a-z0-9]+\n)?([\s\S]*?)```/g)
+  return (
+    <>
+      {parts.map((p, i) =>
+        i % 2 === 1 ? (
+          <pre key={i} className="my-1 max-w-full overflow-x-auto rounded-lg border border-line bg-surface-2 p-2.5 font-mono text-[0.85em] leading-relaxed whitespace-pre-wrap">
+            {p.replace(/^\n|\n$/g, '')}
+          </pre>
+        ) : (
+          <Inline key={i} text={p} self={self} onMention={onMention} />
+        ),
+      )}
+    </>
+  )
+}
+
+function Inline({ text, self, onMention }: Omit<Props, 'jumbo'>) {
+  const out: ReactNode[] = []
+  let last = 0
+  for (const m of text.matchAll(TOKEN)) {
+    const t = m[0]
+    const i = m.index ?? 0
+    if (i > last) out.push(text.slice(last, i))
+    if (t.startsWith('**')) out.push(<strong key={i}>{t.slice(2, -2)}</strong>)
+    else if (t.startsWith('__')) out.push(<u key={i}>{t.slice(2, -2)}</u>)
+    else if (t.startsWith('~~')) out.push(<s key={i}>{t.slice(2, -2)}</s>)
+    else if (t.startsWith('`'))
+      out.push(
+        <code key={i} className="rounded bg-surface-2 px-1 py-0.5 font-mono text-[0.88em]">
+          {t.slice(1, -1)}
+        </code>,
+      )
+    else if (t.startsWith('||')) out.push(<Spoiler key={i}>{t.slice(2, -2)}</Spoiler>)
+    else if (t.startsWith('http'))
+      out.push(
+        <a key={i} href={t} target="_blank" rel="noreferrer" className="text-accent hover:underline">
+          {t}
+        </a>,
+      )
+    else if (t.startsWith('@')) {
+      // Only treat as a mention at a word boundary (not inside e-mail addresses).
+      const before = text[i - 1]
+      if (before && /[\w.]/.test(before)) out.push(t)
+      else {
+        const name = t.slice(1).replace(/[.]+$/, '')
+        const isSelf = !!self && name.toLowerCase() === self
+        out.push(
+          <span
+            key={i}
+            role="button"
+            tabIndex={0}
+            onClick={(e) => onMention?.(name, e.currentTarget)}
+            className={`cursor-pointer rounded px-0.5 font-medium transition-colors ${
+              isSelf ? 'bg-warning/25 text-warning hover:bg-warning/35' : 'bg-accent-soft text-accent hover:bg-accent hover:text-on-accent'
+            }`}
+          >
+            @{name}
+          </span>,
+        )
+        if (name.length + 1 < t.length) out.push(t.slice(name.length + 1))
+      }
+    } else out.push(<em key={i}>{t.slice(1, -1)}</em>)
+    last = i + t.length
+  }
+  if (last < text.length) out.push(text.slice(last))
+  return <>{out}</>
+}
+
+function Spoiler({ children }: { children: ReactNode }) {
+  return (
+    <span
+      tabIndex={0}
+      className="cursor-pointer rounded bg-fg/80 px-1 text-transparent transition-colors hover:bg-surface-2 hover:text-fg focus:bg-surface-2 focus:text-fg"
+    >
+      {children}
+    </span>
+  )
+}
+
+/** True if the text mentions the given username as a standalone @mention. */
+export function mentions(text: string, username: string | undefined): boolean {
+  if (!username) return false
+  const esc = username.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(`(^|[^\\w.])@${esc}(?![\\w-])`, 'i').test(text)
+}

@@ -1,0 +1,18 @@
+LUMEN
+=====
+
+{{ heading }}
+
+{% for p in paragraphs %}{{ p }}
+
+{% endfor %}{% for d in details %}{{ d.label }}: {{ d.value }}
+{% endfor %}{% if details %}
+{% endif %}{% if button %}{{ button.label }}:
+{{ button.url }}
+
+{% endif %}{% if security %}{{ security.title }}
+{{ security.text }}{% if security.url %}
+{{ security.label }}: {{ security.url }}{% endif %}
+
+{% endif %}--
+{{ footer }}

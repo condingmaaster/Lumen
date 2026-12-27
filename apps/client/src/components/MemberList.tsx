@@ -1,0 +1,110 @@
+import { Crown, UserMinus } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
+import { ensureUser, removeGroupMember } from '../lib/actions'
+import type { DmChannel, PublicUser, Space } from '../lib/protocol'
+import { displayName } from '../lib/protocol'
+import { useStore } from '../lib/store'
+import { useUi } from '../lib/ui'
+import { UserAvatar } from './Avatar'
+import { ConfirmDialog } from './Overlay'
+
+/**
+ * Space members: READY seeds `users` with every space member; new members arrive as `user_update`.
+ * Every verified user is a space member in phase 1, so all known users are listed.
+ */
+export function SpaceMemberList({ space }: { space: Space }) {
+  const presenceIds = useStore(useShallow((s) => Object.keys(s.presences)))
+  const users = useStore((s) => s.users)
+  const me = useStore((s) => s.me)
+  useEffect(() => presenceIds.forEach(ensureUser), [presenceIds])
+  const members = useMemo(() => {
+    const ids = new Set([...presenceIds, ...Object.keys(users)])
+    if (me) ids.add(me.id)
+    return [...ids].map((id) => users[id]).filter((u): u is PublicUser => !!u)
+  }, [presenceIds, users, me])
+  return <Grouped users={members} ownerId={space.owner_id} />
+}
+
+export function GroupMemberList({ dm }: { dm: DmChannel }) {
+  const me = useStore((s) => s.me)
+  const members = useMemo(() => (me ? [me, ...dm.recipients] : dm.recipients), [me, dm.recipients])
+  return <Grouped users={members} ownerId={dm.owner_id} dm={dm} />
+}
+
+function Grouped({ users, ownerId, dm }: { users: PublicUser[]; ownerId: string | null; dm?: DmChannel }) {
+  const presences = useStore((s) => s.presences)
+  const { online, offline } = useMemo(() => {
+    const sorted = [...users].sort((a, b) => displayName(a).localeCompare(displayName(b), 'de'))
+    const isOn = (u: PublicUser) => (presences[u.id]?.status ?? 'offline') !== 'offline'
+    return { online: sorted.filter(isOn), offline: sorted.filter((u) => !isOn(u)) }
+  }, [users, presences])
+
+  return (
+    <aside className="glass hidden w-60 shrink-0 overflow-y-auto border-l border-line bg-sidebar px-2 pt-4 pb-6 lg:block">
+      {dm && <h3 className="mb-3 px-2 text-[11px] font-bold uppercase tracking-wider text-faint">Mitglieder — {users.length}</h3>}
+      {online.length > 0 && <Heading>Online — {online.length}</Heading>}
+      {online.map((u) => (
+        <MemberRow key={u.id} user={u} owner={u.id === ownerId} dm={dm} />
+      ))}
+      {offline.length > 0 && <Heading className={online.length ? 'mt-5' : ''}>Offline — {offline.length}</Heading>}
+      {offline.map((u) => (
+        <MemberRow key={u.id} user={u} owner={u.id === ownerId} dm={dm} dim />
+      ))}
+    </aside>
+  )
+}
+
+function Heading({ children, className = '' }: { children: React.ReactNode; className?: string }) {
+  return <h3 className={`mb-1 px-2 text-[11px] font-bold uppercase tracking-wider text-faint ${className}`}>{children}</h3>
+}
+
+function MemberRow({ user, owner, dim, dm }: { user: PublicUser; owner: boolean; dim?: boolean; dm?: DmChannel }) {
+  const custom = useStore((s) => s.presences[user.id]?.custom_status)
+  const meId = useStore((s) => s.me?.id)
+  const openPopout = useUi((s) => s.openPopout)
+  const [confirm, setConfirm] = useState(false)
+  const canKick = !!dm && dm.kind === 'group_dm' && dm.owner_id === meId && user.id !== meId
+  return (
+    <div className="group relative">
+      <button
+        onClick={(e) => openPopout(user.id, e.currentTarget, 'left')}
+        className={`flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left transition-[background,opacity] hover:bg-surface-2 hover:opacity-100 ${dim ? 'opacity-45' : ''}`}
+      >
+        <UserAvatar user={user} size={32} showStatus={!dim} ring="border-app" />
+        <div className="min-w-0 flex-1 leading-tight">
+          <div className="flex items-center gap-1">
+            <span className="truncate text-[15px] font-medium" style={user.accent_color && !dim ? { color: user.accent_color } : undefined}>
+              {displayName(user)}
+            </span>
+            {owner && (
+              <span title={dm ? 'Gruppenbesitzer' : 'Space-Besitzer'}>
+                <Crown size={13} className="shrink-0 text-warning" />
+              </span>
+            )}
+          </div>
+          {custom && !dim && <div className="truncate text-xs text-faint">{custom}</div>}
+        </div>
+      </button>
+      {canKick && (
+        <button
+          onClick={() => setConfirm(true)}
+          title="Aus Gruppe entfernen"
+          className="absolute top-1/2 right-2 hidden -translate-y-1/2 rounded-md p-1 text-faint group-hover:block hover:bg-danger/15 hover:text-danger"
+        >
+          <UserMinus size={16} />
+        </button>
+      )}
+      {confirm && dm && (
+        <ConfirmDialog
+          title={`${displayName(user)} entfernen`}
+          confirmLabel="Entfernen"
+          onConfirm={() => removeGroupMember(dm.id, user.id)}
+          onClose={() => setConfirm(false)}
+        >
+          Willst du <strong className="text-fg">{displayName(user)}</strong> aus der Gruppe entfernen?
+        </ConfirmDialog>
+      )}
+    </div>
+  )
+}

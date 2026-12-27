@@ -1,0 +1,382 @@
+import { Copy, CornerUpLeft, Pencil, Plus, SmilePlus, Trash2 } from 'lucide-react'
+import { memo, useEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
+import { deleteMessage, editMessage, toggleReaction } from '../lib/actions'
+import { sendMessage } from '../lib/connection'
+import { emojiOnlyCount, quickReactions, pushRecent, replaceShortcodes, findEmoji, shortName } from '../lib/emoji'
+import type { Message, PublicUser } from '../lib/protocol'
+import { displayName } from '../lib/protocol'
+import { useStore } from '../lib/store'
+import { useUi } from '../lib/ui'
+import { UserAvatar } from './Avatar'
+import { EmojiPicker } from './EmojiPicker'
+import { Markdown, mentions } from './Markdown'
+import { ConfirmDialog, Floating, anchorOf } from './Overlay'
+import type { Anchor } from './Overlay'
+
+export const timeOf = (t: number) => new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })
+
+export function stampOf(t: number) {
+  const d = new Date(t)
+  const today = new Date()
+  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1)
+  if (d.toDateString() === today.toDateString()) return `Heute um ${timeOf(t)}`
+  if (d.toDateString() === yesterday.toDateString()) return `Gestern um ${timeOf(t)}`
+  return `${d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })} ${timeOf(t)}`
+}
+
+const fullStamp = (t: number) => new Date(t).toLocaleString('de-DE', { dateStyle: 'full', timeStyle: 'short' })
+
+interface Props {
+  message: Message
+  grouped: boolean
+  me: PublicUser | null
+  canModerate: boolean
+  editing: boolean
+  onEdit: (id: string | null) => void
+  onReply: (id: string) => void
+  onJump: (id: string) => void
+}
+
+export const MessageItem = memo(function MessageItem({ message: m, grouped, me, canModerate, editing, onEdit, onReply, onJump }: Props) {
+  const [reactAnchor, setReactAnchor] = useState<Anchor | null>(null)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const mine = m.author.id === me?.id
+  const mentioned = !mine && (mentions(m.content, me?.username) || m.reply_to?.author.id === me?.id)
+  const jumbo = emojiOnlyCount(m.content) > 0
+  const openPopout = useUi((s) => s.openPopout)
+
+  const react = (emoji: string) => {
+    pushRecent(emoji)
+    toggleReaction(m, emoji).catch((e) => setError(e instanceof Error ? e.message : 'Reaktion fehlgeschlagen'))
+  }
+
+  const remove = (skipConfirm: boolean) => {
+    if (skipConfirm) deleteMessage(m).catch((e) => setError(e.message))
+    else setConfirmDelete(true)
+  }
+
+  const author = (
+    <button onClick={(e) => openPopout(m.author.id, e.currentTarget)} className="font-semibold text-fg hover:underline" style={m.author.accent_color ? { color: m.author.accent_color } : undefined}>
+      {displayName(m.author)}
+    </button>
+  )
+
+  return (
+    <div
+      id={`msg-${m.id}`}
+      className={`group relative -mx-4 px-4 transition-colors ${grouped ? 'py-0.5' : 'mt-[17px] pt-0.5 pb-0.5'} ${
+        mentioned ? 'border-l-2 border-warning bg-warning/[0.07] pl-[14px] hover:bg-warning/[0.11]' : 'hover:bg-surface-2/70'
+      } ${editing ? 'bg-surface-2/70' : ''}`}
+    >
+      {m.reply_to && <ReplyQuote reply={m.reply_to} onJump={onJump} />}
+      <div className="flex gap-4">
+        <div className="w-10 shrink-0">
+          {grouped ? (
+            <span className="block pt-[3px] text-right text-[10px] leading-5 text-faint opacity-0 group-hover:opacity-100" title={fullStamp(m.created_at)}>
+              {timeOf(m.created_at)}
+            </span>
+          ) : (
+            <button onClick={(e) => openPopout(m.author.id, e.currentTarget)} className="mt-0.5 block rounded-full transition-transform active:translate-y-px">
+              <UserAvatar user={m.author} size={40} />
+            </button>
+          )}
+        </div>
+        <div className="min-w-0 flex-1">
+          {!grouped && (
+            <div className="flex items-baseline gap-2 leading-snug">
+              {author}
+              <span className="text-xs text-faint" title={fullStamp(m.created_at)}>
+                {stampOf(m.created_at)}
+              </span>
+            </div>
+          )}
+          {editing ? (
+            <EditBox message={m} onDone={() => onEdit(null)} />
+          ) : (
+            <div className={`break-words whitespace-pre-wrap leading-relaxed ${m.pending ? 'text-faint' : m.failed ? 'text-danger/80' : 'text-fg/95'}`}>
+              <Markdown
+                text={m.content}
+                self={me?.username.toLowerCase()}
+                jumbo={jumbo}
+                onMention={(name, el) => {
+                  const u = Object.values(useStore.getState().users).find((x) => x.username.toLowerCase() === name.toLowerCase())
+                  if (u) openPopout(u.id, el)
+                }}
+              />
+              {m.edited_at && (
+                <span className="ml-1 align-baseline text-[10px] text-faint select-none" title={`Bearbeitet: ${fullStamp(m.edited_at)}`}>
+                  (bearbeitet)
+                </span>
+              )}
+            </div>
+          )}
+          {m.failed && (
+            <div className="text-xs text-danger">
+              Nicht gesendet.{' '}
+              <button
+                className="underline hover:text-fg"
+                onClick={() => {
+                  useStore.getState().dropLocal(m.channel_id, m.id)
+                  sendMessage(m.channel_id, m.content, m.reply_to?.id)
+                }}
+              >
+                Erneut senden
+              </button>{' '}
+              ·{' '}
+              <button className="underline hover:text-fg" onClick={() => useStore.getState().dropLocal(m.channel_id, m.id)}>
+                Verwerfen
+              </button>
+            </div>
+          )}
+          {m.reactions.length > 0 && <Reactions message={m} meId={me?.id} onToggle={react} onAdd={(a) => setReactAnchor(a)} />}
+          {error && (
+            <div className="text-xs text-danger">
+              {error}{' '}
+              <button className="underline" onClick={() => setError(null)}>
+                OK
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {!editing && !m.pending && !m.failed && (
+        <div
+          className={`glass absolute -top-4 right-4 z-10 items-center rounded-lg border border-line bg-elevated p-0.5 shadow-lg ${
+            reactAnchor ? 'flex' : 'hidden group-hover:flex'
+          }`}
+        >
+          {quickReactions()
+            .slice(0, 3)
+            .map((e) => (
+              <BarButton key={e} label={`Mit ${e} reagieren`} onClick={() => react(e)}>
+                <span className="text-[17px] leading-none">{e}</span>
+              </BarButton>
+            ))}
+          <div className="mx-0.5 h-5 w-px bg-line" />
+          <BarButton label="Reaktion hinzufügen" onClick={(el) => setReactAnchor(anchorOf(el))}>
+            <SmilePlus size={18} />
+          </BarButton>
+          <BarButton label="Antworten" onClick={() => onReply(m.id)}>
+            <CornerUpLeft size={18} />
+          </BarButton>
+          {mine && (
+            <BarButton label="Bearbeiten" onClick={() => onEdit(m.id)}>
+              <Pencil size={17} />
+            </BarButton>
+          )}
+          <BarButton label="Text kopieren" onClick={() => void navigator.clipboard?.writeText(m.content)}>
+            <Copy size={17} />
+          </BarButton>
+          {(mine || canModerate) && (
+            <BarButton label="Löschen (Shift: ohne Nachfrage)" danger onClick={(_, ev) => remove(ev.shiftKey)}>
+              <Trash2 size={17} />
+            </BarButton>
+          )}
+        </div>
+      )}
+
+      {reactAnchor && <ReactionPopover anchor={reactAnchor} onPick={react} onClose={() => setReactAnchor(null)} />}
+      {confirmDelete && (
+        <ConfirmDialog title="Nachricht löschen" confirmLabel="Löschen" onConfirm={() => deleteMessage(m)} onClose={() => setConfirmDelete(false)}>
+          <p className="mb-3">Willst du diese Nachricht wirklich löschen?</p>
+          <div className="flex gap-3 rounded-lg border border-line bg-surface p-3 text-fg">
+            <UserAvatar user={m.author} size={32} />
+            <div className="min-w-0">
+              <div className="text-sm font-semibold">
+                {displayName(m.author)} <span className="text-xs font-normal text-faint">{stampOf(m.created_at)}</span>
+              </div>
+              <div className="line-clamp-4 break-words whitespace-pre-wrap">{m.content}</div>
+            </div>
+          </div>
+          <p className="mt-3 text-xs text-faint">Tipp: Halte Shift gedrückt, um ohne Nachfrage zu löschen.</p>
+        </ConfirmDialog>
+      )}
+    </div>
+  )
+})
+
+function BarButton({
+  label,
+  onClick,
+  children,
+  danger,
+}: {
+  label: string
+  onClick: (el: HTMLElement, ev: React.MouseEvent) => void
+  children: ReactNode
+  danger?: boolean
+}) {
+  return (
+    <button
+      title={label}
+      aria-label={label}
+      onClick={(e) => onClick(e.currentTarget, e)}
+      className={`grid h-8 w-8 place-items-center rounded-md text-muted transition-colors ${danger ? 'hover:bg-danger/15 hover:text-danger' : 'hover:bg-surface-2 hover:text-fg'}`}
+    >
+      {children}
+    </button>
+  )
+}
+
+function ReplyQuote({ reply, onJump }: { reply: NonNullable<Message['reply_to']>; onJump: (id: string) => void }) {
+  const openPopout = useUi((s) => s.openPopout)
+  return (
+    <div className="relative mb-0.5 ml-[18px] flex items-center gap-1.5 pl-9 text-[13px] leading-5 text-muted">
+      <span className="absolute top-[9px] left-0 h-3 w-8 rounded-tl-md border-t-2 border-l-2 border-line" />
+      <UserAvatar user={reply.author} size={16} />
+      <button onClick={(e) => openPopout(reply.author.id, e.currentTarget)} className="shrink-0 font-semibold text-fg/90 hover:underline">
+        @{displayName(reply.author)}
+      </button>
+      <button onClick={() => onJump(reply.id)} className="min-w-0 truncate text-left hover:text-fg">
+        {reply.content || <em>Originalnachricht gelöscht</em>}
+      </button>
+    </div>
+  )
+}
+
+function Reactions({
+  message,
+  meId,
+  onToggle,
+  onAdd,
+}: {
+  message: Message
+  meId?: string
+  onToggle: (emoji: string) => void
+  onAdd: (a: Anchor) => void
+}) {
+  const users = useStore((s) => s.users)
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-1">
+      {message.reactions.map((r) => {
+        const mine = !!meId && r.user_ids.includes(meId)
+        const names = r.user_ids.map((id) => (id === meId ? 'Du' : users[id] ? displayName(users[id]) : 'Jemand'))
+        const e = findEmoji(r.emoji)
+        return (
+          <button
+            key={r.emoji}
+            onClick={() => onToggle(r.emoji)}
+            title={`${names.slice(0, 6).join(', ')}${names.length > 6 ? ` und ${names.length - 6} weitere` : ''} ${names.length === 1 && names[0] !== 'Du' ? 'hat' : 'haben'} mit ${e ? `:${shortName(e)}:` : r.emoji} reagiert`}
+            className={`flex h-7 items-center gap-1.5 rounded-lg border px-2 text-sm transition-colors animate-in ${
+              mine ? 'border-accent/70 bg-accent-soft text-fg' : 'border-transparent bg-surface-2 text-muted hover:border-line'
+            }`}
+          >
+            <span className="text-[16px] leading-none">{r.emoji}</span>
+            <span className={`text-xs font-semibold tabular-nums ${mine ? 'text-accent' : ''}`}>{r.user_ids.length}</span>
+          </button>
+        )
+      })}
+      <button
+        onClick={(e) => onAdd(anchorOf(e.currentTarget))}
+        title="Reaktion hinzufügen"
+        className="grid h-7 w-8 place-items-center rounded-lg bg-surface-2 text-faint opacity-0 transition-opacity group-hover:opacity-100 hover:text-fg"
+      >
+        <SmilePlus size={16} />
+      </button>
+    </div>
+  )
+}
+
+/** Quick-react row with 6 favourites; "more" swaps to the full picker. */
+export function ReactionPopover({ anchor, onPick, onClose }: { anchor: Anchor; onPick: (e: string) => void; onClose: () => void }) {
+  const [full, setFull] = useState(false)
+  const [quick] = useState(() => quickReactions())
+  return (
+    <Floating anchor={anchor} side={full ? 'left' : 'top'} align={full ? 'start' : 'end'} onClose={onClose}>
+      {full ? (
+        <EmojiPicker onPick={onPick} onClose={onClose} />
+      ) : (
+        <div className="glass flex items-center gap-0.5 rounded-full border border-line bg-elevated p-1 shadow-2xl">
+          {quick.map((e) => (
+            <button
+              key={e}
+              onClick={() => {
+                onPick(e)
+                onClose()
+              }}
+              className="grid h-9 w-9 place-items-center rounded-full text-[22px] transition-transform hover:scale-125 hover:bg-surface-2"
+            >
+              {e}
+            </button>
+          ))}
+          <div className="mx-0.5 h-6 w-px bg-line" />
+          <button onClick={() => setFull(true)} title="Mehr Emojis" className="grid h-9 w-9 place-items-center rounded-full text-muted hover:bg-surface-2 hover:text-fg">
+            <Plus size={20} />
+          </button>
+        </div>
+      )}
+    </Floating>
+  )
+}
+
+function EditBox({ message, onDone }: { message: Message; onDone: () => void }) {
+  const [text, setText] = useState(message.content)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const ref = useRef<HTMLTextAreaElement>(null)
+
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    el.focus()
+    el.setSelectionRange(el.value.length, el.value.length)
+  }, [])
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(el.scrollHeight, 300)}px`
+  }, [text])
+
+  const save = async () => {
+    const content = replaceShortcodes(text.trim())
+    if (!content) return setError('Leere Nachrichten kannst du löschen statt speichern.')
+    if (content === message.content) return onDone()
+    setBusy(true)
+    try {
+      await editMessage(message, content)
+      onDone()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Speichern fehlgeschlagen')
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="mt-1">
+      <textarea
+        ref={ref}
+        value={text}
+        disabled={busy}
+        maxLength={4000}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault()
+            void save()
+          } else if (e.key === 'Escape') {
+            e.preventDefault()
+            e.stopPropagation()
+            onDone()
+          }
+        }}
+        rows={1}
+        className="w-full resize-none rounded-lg border border-line bg-surface-2 px-3 py-2 leading-relaxed outline-none focus:border-accent"
+      />
+      <div className="mt-1 text-xs text-muted">
+        Escape zum{' '}
+        <button onClick={onDone} className="text-accent hover:underline">
+          Abbrechen
+        </button>{' '}
+        · Enter zum{' '}
+        <button onClick={() => void save()} className="text-accent hover:underline">
+          Speichern
+        </button>
+        {error && <span className="ml-2 text-danger">{error}</span>}
+      </div>
+    </div>
+  )
+}

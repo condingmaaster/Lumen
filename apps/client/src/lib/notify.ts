@@ -1,0 +1,115 @@
+// Desktop notifications, message sounds, window title and desktop badge for new messages.
+
+import { useEffect } from 'react'
+import { mentions } from '../components/Markdown'
+import { mediaUrl, onFrame } from './connection'
+import { usePrefs } from './prefs'
+import { displayName } from './protocol'
+import type { Message } from './protocol'
+import { playMessageSound } from './sounds'
+import { useStore } from './store'
+import { useUi } from './ui'
+
+/** Mentions per (space) channel since it was last opened. */
+const mentionCounts: Record<string, number> = {}
+
+function channelInfo(channelId: string): { title: string; spaceId?: string; isDm: boolean } {
+  const s = useStore.getState()
+  const dm = s.dms[channelId]
+  if (dm) {
+    const title = dm.kind === 'dm' ? displayName(dm.recipients[0] ?? { username: '?', display_name: null }) : dm.name || dm.recipients.map(displayName).join(', ')
+    return { title, isDm: true }
+  }
+  for (const sp of s.spaces)
+    for (const c of sp.categories)
+      for (const ch of c.channels) if (ch.id === channelId) return { title: `#${ch.name} (${sp.name})`, spaceId: sp.id, isDm: false }
+  return { title: 'Lumen', isDm: false }
+}
+
+function open(channelId: string) {
+  const info = channelInfo(channelId)
+  if (info.isDm) useUi.getState().openHome(channelId)
+  else if (info.spaceId) useUi.getState().openSpace(info.spaceId, channelId)
+}
+
+function handle(m: Message) {
+  const s = useStore.getState()
+  const me = s.me
+  if (!me || m.author.id === me.id) return
+  const prefs = usePrefs.getState()
+  const info = channelInfo(m.channel_id)
+  const mentioned = mentions(m.content, me.username) || m.reply_to?.author.id === me.id
+  if (mentioned && !info.isDm && s.activeChannelId !== m.channel_id) {
+    mentionCounts[m.channel_id] = (mentionCounts[m.channel_id] ?? 0) + 1
+    updateBadge()
+  }
+
+  const relevant = prefs.mentionsOnly ? mentioned : info.isDm || mentioned
+  if (!relevant || prefs.status === 'dnd') return
+  const focused = document.hasFocus()
+  const viewing = focused && s.activeChannelId === m.channel_id
+  if (viewing) return
+
+  playMessageSound(mentioned)
+
+  if (focused || !prefs.desktopNotifications || typeof Notification === 'undefined' || Notification.permission !== 'granted') return
+  const body = m.content.length > 180 ? `${m.content.slice(0, 180)}…` : m.content
+  try {
+    const n = new Notification(info.isDm ? displayName(m.author) : `${displayName(m.author)} in ${info.title}`, {
+      body,
+      icon: mediaUrl(m.author.avatar_url) ?? undefined,
+      tag: m.channel_id,
+      silent: true,
+    })
+    n.onclick = () => {
+      window.focus()
+      open(m.channel_id)
+      n.close()
+    }
+  } catch {
+    /* Notification constructor unavailable (e.g. some mobile browsers) */
+  }
+}
+
+function updateBadge() {
+  const s = useStore.getState()
+  let count = 0
+  for (const id of Object.keys(s.dms)) count += s.unread[id] ?? 0
+  for (const [id, n] of Object.entries(mentionCounts)) if (n && !s.dms[id]) count += n
+  document.title = count ? `(${count}) Lumen` : 'Lumen'
+  try {
+    ;(window as unknown as { lumenDesktop?: { setBadge?: (count: number) => void } }).lumenDesktop?.setBadge?.(count)
+  } catch {
+    /* optional desktop bridge */
+  }
+}
+
+/** Mount once in the signed-in app. */
+export function useNotifications() {
+  useEffect(() => {
+    const offFrame = onFrame((f) => {
+      if (f.op === 'message_create') handle(f.message)
+    })
+    let lastActive: string | null = null
+    let lastUnread = useStore.getState().unread
+    const offStore = useStore.subscribe((s) => {
+      if (s.activeChannelId !== lastActive) {
+        lastActive = s.activeChannelId
+        if (lastActive) delete mentionCounts[lastActive]
+      }
+      if (s.unread !== lastUnread) {
+        lastUnread = s.unread
+        updateBadge()
+      }
+    })
+    updateBadge()
+    return () => {
+      offFrame()
+      offStore()
+      document.title = 'Lumen'
+    }
+  }, [])
+}
+
+/** Number of unseen @mentions in a channel (for sidebar badges). */
+export const mentionCount = (channelId: string) => mentionCounts[channelId] ?? 0

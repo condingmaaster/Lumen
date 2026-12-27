@@ -1,0 +1,167 @@
+import { Check, Copy, MessageSquareText, Pencil, Settings, X } from 'lucide-react'
+import { useState } from 'react'
+import { setOwnPresence } from '../lib/actions'
+import { usePrefs } from '../lib/prefs'
+import type { OwnStatus } from '../lib/protocol'
+import { displayName } from '../lib/protocol'
+import { useStore } from '../lib/store'
+import { useUi } from '../lib/ui'
+import { Avatar, STATUS_LABEL, StatusDot } from './Avatar'
+import { Floating, Modal, ModalHeader, useAnchor } from './Overlay'
+
+const OPTIONS: { id: OwnStatus; hint?: string }[] = [
+  { id: 'online' },
+  { id: 'idle' },
+  { id: 'dnd', hint: 'Du erhältst keine Desktop-Benachrichtigungen.' },
+  { id: 'invisible', hint: 'Du wirkst offline, kannst Lumen aber normal nutzen.' },
+]
+
+const shownStatus = (s: OwnStatus) => (s === 'invisible' ? 'offline' : s)
+
+export function UserBar() {
+  const me = useStore((s) => s.me)
+  const conn = useStore((s) => s.conn)
+  const status = usePrefs((s) => s.status)
+  const custom = usePrefs((s) => s.customStatus)
+  const openSettings = useUi((s) => s.openSettings)
+  const { anchor: menu, toggle, close: closeMenu } = useAnchor()
+  const [editCustom, setEditCustom] = useState(false)
+  if (!me) return null
+
+  const sub = conn !== 'online' ? (conn === 'connecting' ? 'Verbinde…' : 'Offline') : custom || STATUS_LABEL[status]
+
+  return (
+    <footer className="flex items-center gap-1 border-t border-line bg-surface/80 px-2 py-1.5">
+      <button
+        onClick={(e) => toggle(e.currentTarget)}
+        className="flex min-w-0 flex-1 items-center gap-2 rounded-lg py-1 pr-1 pl-0.5 text-left transition-colors hover:bg-surface-2"
+        title="Status ändern"
+      >
+        <Avatar name={displayName(me)} src={me.avatar_url} size={34} status={conn === 'online' ? shownStatus(status) : 'offline'} ring="border-app" />
+        <div className="min-w-0 flex-1 leading-tight">
+          <div className="truncate text-sm font-semibold">{displayName(me)}</div>
+          <div className="truncate text-xs text-muted">{sub}</div>
+        </div>
+      </button>
+      <button onClick={() => openSettings('account')} title="Benutzereinstellungen" className="group rounded-lg p-2 text-muted hover:bg-surface-2 hover:text-fg">
+        <Settings size={19} className="transition-transform duration-300 group-hover:rotate-90" />
+      </button>
+
+      {menu && (
+        <Floating anchor={menu} side="top" align="start" onClose={() => closeMenu()}>
+          <div className="glass w-[280px] overflow-hidden rounded-card border border-line bg-elevated shadow-2xl">
+            <div
+              className="h-14 bg-cover bg-center"
+              style={{ background: me.accent_color ? `linear-gradient(135deg, ${me.accent_color}, color-mix(in srgb, ${me.accent_color} 40%, black))` : 'var(--lm-accent)' }}
+            />
+            <div className="-mt-8 px-3">
+              <div className="inline-block rounded-full border-4 border-elevated">
+                <Avatar name={displayName(me)} src={me.avatar_url} size={56} status={shownStatus(status)} ring="border-elevated" />
+              </div>
+              <div className="font-display text-lg font-bold leading-tight">{displayName(me)}</div>
+              <div className="text-sm text-muted">@{me.username}</div>
+            </div>
+            <div className="m-2 rounded-lg bg-surface p-1">
+              {OPTIONS.map((o) => (
+                <button
+                  key={o.id}
+                  onClick={() => {
+                    setOwnPresence(o.id)
+                    closeMenu()
+                  }}
+                  className="flex w-full items-start gap-2.5 rounded-md px-2 py-1.5 text-left text-sm hover:bg-surface-2"
+                >
+                  <StatusDot status={shownStatus(o.id)} size={8} ring="border-surface" className={`mt-0.5 ${o.id === 'invisible' ? 'opacity-70' : ''}`} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium">{STATUS_LABEL[o.id]}</span>
+                    {o.hint && <span className="block text-xs text-faint">{o.hint}</span>}
+                  </span>
+                  {status === o.id && <Check size={16} className="mt-0.5 text-accent" />}
+                </button>
+              ))}
+              <div className="my-1 h-px bg-line" />
+              <button
+                onClick={() => {
+                  closeMenu()
+                  setEditCustom(true)
+                }}
+                className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm hover:bg-surface-2"
+              >
+                <MessageSquareText size={16} className="text-muted" />
+                <span className="min-w-0 flex-1 truncate">{custom ? custom : 'Benutzerdefinierten Status festlegen'}</span>
+                {custom ? <Pencil size={14} className="text-faint" /> : null}
+              </button>
+              <button
+                onClick={() => {
+                  closeMenu()
+                  openSettings('profile')
+                }}
+                className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm hover:bg-surface-2"
+              >
+                <Pencil size={16} className="text-muted" /> Profil bearbeiten
+              </button>
+              <button
+                onClick={() => {
+                  void navigator.clipboard?.writeText(me.username)
+                  closeMenu()
+                }}
+                className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm hover:bg-surface-2"
+              >
+                <Copy size={16} className="text-muted" /> Benutzernamen kopieren
+              </button>
+            </div>
+          </div>
+        </Floating>
+      )}
+      {editCustom && <CustomStatusDialog onClose={() => setEditCustom(false)} />}
+    </footer>
+  )
+}
+
+function CustomStatusDialog({ onClose }: { onClose: () => void }) {
+  const current = usePrefs((s) => s.customStatus)
+  const status = usePrefs((s) => s.status)
+  const [text, setText] = useState(current ?? '')
+  const save = (value: string | null) => {
+    setOwnPresence(status, value?.trim() ? value.trim().slice(0, 128) : null)
+    onClose()
+  }
+  return (
+    <Modal onClose={onClose} label="Benutzerdefinierter Status">
+      <ModalHeader title="Benutzerdefinierten Status festlegen" subtitle="Für alle sichtbar, die dich sehen können." onClose={onClose} />
+      <div className="px-5 pb-5">
+        <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-faint">Was machst du gerade?</label>
+        <div className="flex items-center gap-2 rounded-lg border border-line bg-surface-2 px-3 py-2 focus-within:border-accent">
+          <input
+            autoFocus
+            value={text}
+            maxLength={128}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && save(text)}
+            placeholder="z. B. Baut am Spawn 🏰"
+            className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-faint"
+          />
+          {text && (
+            <button onClick={() => setText('')} className="text-faint hover:text-fg" title="Leeren">
+              <X size={16} />
+            </button>
+          )}
+        </div>
+        <div className="mt-1 text-right text-xs text-faint">{text.length}/128</div>
+      </div>
+      <div className="flex justify-between gap-2 border-t border-line bg-surface px-5 py-3">
+        <button onClick={() => save(null)} disabled={!current} className="rounded-lg px-3 py-2 text-sm text-danger hover:underline disabled:opacity-0">
+          Status entfernen
+        </button>
+        <div className="flex gap-2">
+          <button onClick={onClose} className="rounded-lg px-4 py-2 text-sm text-muted hover:text-fg hover:underline">
+            Abbrechen
+          </button>
+          <button onClick={() => save(text)} className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent hover:bg-accent-hover">
+            Speichern
+          </button>
+        </div>
+      </div>
+    </Modal>
+  )
+}

@@ -1,0 +1,87 @@
+// Client-only UI state (navigation, modals, popouts). Kept separate from the gateway store.
+
+import { create } from 'zustand'
+import { load, save } from './storage'
+
+export type View =
+  | { kind: 'home'; dmId: string | null } // dmId null = friends page
+  | { kind: 'space'; spaceId: string; channelId: string | null }
+
+export type SettingsPage = 'account' | 'profile' | 'appearance' | 'notifications' | 'voice'
+
+export interface Popout {
+  userId: string
+  /** Anchor rectangle in viewport coordinates. */
+  x: number
+  y: number
+  w: number
+  h: number
+  /** Preferred side of the anchor. */
+  side?: 'right' | 'left' | 'top' | 'bottom'
+}
+
+export type GroupDialog = { mode: 'create' } | { mode: 'add'; dmId: string }
+
+interface UiState {
+  view: View
+  /** Last opened channel per space so switching back restores it. */
+  lastChannel: Record<string, string>
+  /** Last opened DM, restored when clicking the home button. */
+  lastDm: string | null
+  settings: SettingsPage | null
+  profileUserId: string | null
+  popout: Popout | null
+  groupDialog: GroupDialog | null
+  showMembers: boolean
+  /** Reply target per channel. */
+  replyTo: Record<string, string | undefined>
+
+  openHome: (dmId?: string | null) => void
+  openSpace: (spaceId: string, channelId?: string | null) => void
+  openSettings: (page?: SettingsPage) => void
+  closeSettings: () => void
+  openProfile: (userId: string | null) => void
+  openPopout: (userId: string, el: Element, side?: Popout['side']) => void
+  closePopout: () => void
+  setGroupDialog: (d: GroupDialog | null) => void
+  toggleMembers: () => void
+  setReply: (channelId: string, messageId: string | undefined) => void
+}
+
+export const useUi = create<UiState>((set, get) => ({
+  view: load<View>('lumen.view', { kind: 'home', dmId: null }),
+  lastChannel: load<Record<string, string>>('lumen.lastChannel', {}),
+  lastDm: null,
+  settings: null,
+  profileUserId: null,
+  popout: null,
+  groupDialog: null,
+  showMembers: load('lumen.showMembers', true),
+  replyTo: {},
+
+  openHome: (dmId = null) => set({ view: { kind: 'home', dmId }, lastDm: dmId }),
+  openSpace: (spaceId, channelId) => {
+    const ch = channelId === undefined ? (get().lastChannel[spaceId] ?? null) : channelId
+    set((s) => ({
+      view: { kind: 'space', spaceId, channelId: ch },
+      lastChannel: ch ? { ...s.lastChannel, [spaceId]: ch } : s.lastChannel,
+    }))
+  },
+  openSettings: (page = 'account') => set({ settings: page, popout: null }),
+  closeSettings: () => set({ settings: null }),
+  openProfile: (userId) => set({ profileUserId: userId, popout: null }),
+  openPopout: (userId, el, side = 'right') => {
+    const r = el.getBoundingClientRect()
+    set({ popout: { userId, x: r.left, y: r.top, w: r.width, h: r.height, side } })
+  },
+  closePopout: () => set({ popout: null }),
+  setGroupDialog: (groupDialog) => set({ groupDialog }),
+  toggleMembers: () => set((s) => ({ showMembers: !s.showMembers })),
+  setReply: (channelId, messageId) => set((s) => ({ replyTo: { ...s.replyTo, [channelId]: messageId } })),
+}))
+
+useUi.subscribe((s) => {
+  save('lumen.view', s.view)
+  save('lumen.lastChannel', s.lastChannel)
+  save('lumen.showMembers', s.showMembers)
+})

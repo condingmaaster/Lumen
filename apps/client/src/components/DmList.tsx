@@ -1,0 +1,250 @@
+import { Plus, Search, Users, X } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
+import { addGroupMember, openDm, removeGroupMember } from '../lib/actions'
+import type { DmChannel, Me, PublicUser } from '../lib/protocol'
+import { displayName } from '../lib/protocol'
+import { useStore } from '../lib/store'
+import { useUi } from '../lib/ui'
+import { Avatar, UserAvatar } from './Avatar'
+import { ConfirmDialog, Modal, ModalHeader } from './Overlay'
+
+export function dmTitle(dm: DmChannel, me: Me | null): string {
+  if (dm.kind === 'dm') return dm.recipients[0] ? displayName(dm.recipients[0]) : 'Unbekannt'
+  if (dm.name) return dm.name
+  const names = dm.recipients.map(displayName)
+  if (!names.length) return me ? `${displayName(me)}s Gruppe` : 'Leere Gruppe'
+  return names.join(', ')
+}
+
+export function GroupIcon({ dm, size = 32 }: { dm: DmChannel; size?: number }) {
+  const seed = dm.name || dm.id
+  const users = dm.recipients.slice(0, 2)
+  if (users.length < 2) return <Avatar name={seed} size={size} />
+  const s = Math.round(size * 0.68)
+  return (
+    <div className="relative shrink-0" style={{ width: size, height: size }}>
+      <div className="absolute top-0 left-0">
+        <UserAvatar user={users[0]} size={s} />
+      </div>
+      <div className="absolute right-0 bottom-0 rounded-full ring-2 ring-[var(--lm-bg)]">
+        <UserAvatar user={users[1]} size={s} />
+      </div>
+    </div>
+  )
+}
+
+/** DM list for the home sidebar, sorted by last activity. */
+export function DmList() {
+  const dms = useStore(useShallow((s) => Object.values(s.dms)))
+  const sorted = useMemo(() => [...dms].sort((a, b) => (b.last_message_at ?? 0) - (a.last_message_at ?? 0)), [dms])
+  const view = useUi((s) => s.view)
+  const activeId = view.kind === 'home' ? view.dmId : null
+
+  return (
+    <div>
+      <div className="group mt-4 mb-1 flex items-center justify-between px-2 text-[11px] font-bold uppercase tracking-wider text-faint">
+        <span className="group-hover:text-muted">Direktnachrichten</span>
+        <button
+          title="Gruppe erstellen"
+          onClick={() => useUi.getState().setGroupDialog({ mode: 'create' })}
+          className="rounded p-0.5 hover:bg-surface-2 hover:text-fg"
+        >
+          <Plus size={16} />
+        </button>
+      </div>
+      {sorted.length === 0 && <p className="px-2 py-2 text-sm text-faint">Noch keine Unterhaltungen. Schreib einem Freund!</p>}
+      {sorted.map((dm) => (
+        <DmRow key={dm.id} dm={dm} active={activeId === dm.id} />
+      ))}
+    </div>
+  )
+}
+
+function DmRow({ dm, active }: { dm: DmChannel; active: boolean }) {
+  const me = useStore((s) => s.me)
+  const unread = useStore((s) => s.unread[dm.id] ?? 0)
+  const other = dm.kind === 'dm' ? dm.recipients[0] : undefined
+  const custom = useStore((s) => (other ? s.presences[other.id]?.custom_status : null))
+  const openHome = useUi((s) => s.openHome)
+  const [leaving, setLeaving] = useState(false)
+
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={() => openHome(dm.id)}
+      onKeyDown={(e) => e.key === 'Enter' && openHome(dm.id)}
+      className={`group relative my-0.5 flex cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 transition-colors ${
+        active ? 'bg-accent-soft text-fg' : unread ? 'text-fg hover:bg-surface-2' : 'text-muted hover:bg-surface-2 hover:text-fg'
+      }`}
+    >
+      {other ? <UserAvatar user={other} size={32} showStatus ring="border-app" /> : <GroupIcon dm={dm} size={32} />}
+      <div className="min-w-0 flex-1 leading-tight">
+        <div className={`truncate text-[15px] ${unread ? 'font-semibold' : 'font-medium'}`}>{dmTitle(dm, me)}</div>
+        {dm.kind === 'group_dm' ? (
+          <div className="truncate text-xs text-faint">{dm.recipients.length + 1} Mitglieder</div>
+        ) : (
+          custom && <div className="truncate text-xs text-faint">{custom}</div>
+        )}
+      </div>
+      {unread > 0 && !active && <Badge count={unread} />}
+      {dm.kind === 'group_dm' && (
+        <button
+          title="Gruppe verlassen"
+          onClick={(e) => {
+            e.stopPropagation()
+            setLeaving(true)
+          }}
+          className={`rounded p-0.5 text-faint hover:text-fg ${unread && !active ? 'hidden' : 'hidden group-hover:block'}`}
+        >
+          <X size={16} />
+        </button>
+      )}
+      {leaving && me && (
+        <ConfirmDialog
+          title={`„${dmTitle(dm, me)}“ verlassen`}
+          confirmLabel="Gruppe verlassen"
+          onConfirm={async () => {
+            await removeGroupMember(dm.id, me.id)
+            if (active) openHome(null)
+          }}
+          onClose={() => setLeaving(false)}
+        >
+          Willst du die Gruppe wirklich verlassen? Du kannst nur wieder beitreten, wenn dich jemand erneut hinzufügt.
+        </ConfirmDialog>
+      )}
+    </div>
+  )
+}
+
+export function Badge({ count, className = '' }: { count: number; className?: string }) {
+  return (
+    <span className={`grid h-[18px] min-w-[18px] place-items-center rounded-full bg-danger px-1.5 text-[11px] font-bold text-white tabular-nums ${className}`}>
+      {count > 99 ? '99+' : count}
+    </span>
+  )
+}
+
+/** "Gruppe erstellen" / "Mitglieder hinzufügen" dialog, driven by ui.groupDialog. */
+export function GroupDialogHost() {
+  const dialog = useUi((s) => s.groupDialog)
+  if (!dialog) return null
+  return <GroupDialog key={dialog.mode === 'add' ? dialog.dmId : 'create'} />
+}
+
+const MAX_OTHERS = 9
+
+function GroupDialog() {
+  const dialog = useUi((s) => s.groupDialog)!
+  const close = () => useUi.getState().setGroupDialog(null)
+  const friends = useStore(useShallow((s) => Object.values(s.friends).filter((f) => f.kind === 'friend').map((f) => f.user)))
+  const dm = useStore((s) => (dialog.mode === 'add' ? s.dms[dialog.dmId] : undefined))
+  const existing = useMemo(() => new Set(dm?.recipients.map((r) => r.id) ?? []), [dm])
+  const [query, setQuery] = useState('')
+  const [picked, setPicked] = useState<PublicUser[]>([])
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const limit = MAX_OTHERS - existing.size
+  const list = friends
+    .filter((u) => !existing.has(u.id))
+    .filter((u) => !query || u.username.toLowerCase().includes(query.toLowerCase()) || (u.display_name ?? '').toLowerCase().includes(query.toLowerCase()))
+    .sort((a, b) => displayName(a).localeCompare(displayName(b)))
+
+  const toggle = (u: PublicUser) =>
+    setPicked((p) => (p.some((x) => x.id === u.id) ? p.filter((x) => x.id !== u.id) : p.length >= limit ? p : [...p, u]))
+
+  const submit = async () => {
+    if (!picked.length) return
+    setBusy(true)
+    setError(null)
+    try {
+      if (dialog.mode === 'add') {
+        for (const u of picked) await addGroupMember(dialog.dmId, u.id)
+        close()
+      } else {
+        const created = await openDm(picked.map((u) => u.id))
+        close()
+        useUi.getState().openHome(created.id)
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Das hat nicht geklappt.')
+      setBusy(false)
+    }
+  }
+
+  const title = dialog.mode === 'add' ? 'Freunde hinzufügen' : 'Gruppe erstellen'
+  return (
+    <Modal onClose={close} label={title} className="max-w-[440px]">
+      <ModalHeader
+        title={title}
+        onClose={close}
+        subtitle={limit > 0 ? `Du kannst noch ${limit - picked.length} ${limit - picked.length === 1 ? 'Freund' : 'Freunde'} hinzufügen.` : 'Diese Gruppe ist voll (max. 10 Mitglieder).'}
+      />
+      <div className="px-5">
+        <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-line bg-surface-2 px-2 py-1.5 focus-within:border-accent">
+          {picked.map((u) => (
+            <button key={u.id} onClick={() => toggle(u)} className="flex items-center gap-1 rounded-md bg-accent-soft px-1.5 py-0.5 text-sm text-fg hover:bg-danger/20">
+              {displayName(u)} <X size={12} />
+            </button>
+          ))}
+          <div className="flex min-w-[140px] flex-1 items-center gap-2">
+            {!picked.length && <Search size={15} className="text-faint" />}
+            <input
+              autoFocus
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => e.key === 'Backspace' && !query && setPicked((p) => p.slice(0, -1))}
+              placeholder="Gib den Benutzernamen eines Freundes ein"
+              className="min-w-0 flex-1 bg-transparent py-0.5 text-sm outline-none placeholder:text-faint"
+            />
+          </div>
+        </div>
+      </div>
+      <div className="mt-3 max-h-72 overflow-y-auto px-3 pb-2">
+        {list.length === 0 && (
+          <div className="py-8 text-center text-sm text-muted">
+            <Users className="mx-auto mb-2 text-faint" size={28} />
+            {friends.length ? 'Keine passenden Freunde gefunden.' : 'Du hast noch keine Freunde, die du hinzufügen kannst.'}
+          </div>
+        )}
+        {list.map((u) => {
+          const on = picked.some((x) => x.id === u.id)
+          const disabled = !on && picked.length >= limit
+          return (
+            <button
+              key={u.id}
+              disabled={disabled}
+              onClick={() => toggle(u)}
+              className="flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left hover:bg-surface-2 disabled:opacity-40"
+            >
+              <UserAvatar user={u} size={32} showStatus ring="border-elevated" />
+              <div className="min-w-0 flex-1 leading-tight">
+                <div className="truncate text-sm font-semibold">{displayName(u)}</div>
+                <div className="truncate text-xs text-faint">@{u.username}</div>
+              </div>
+              <span className={`grid h-5 w-5 place-items-center rounded-md border-2 transition-colors ${on ? 'border-accent bg-accent text-on-accent' : 'border-faint'}`}>
+                {on && (
+                  <svg viewBox="0 0 12 12" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth={2.2}>
+                    <path d="M2.5 6.5l2.2 2.2 4.8-5" />
+                  </svg>
+                )}
+              </span>
+            </button>
+          )
+        })}
+      </div>
+      {error && <p className="px-5 pb-2 text-sm text-danger">{error}</p>}
+      <div className="border-t border-line bg-surface px-5 py-3">
+        <button
+          disabled={!picked.length || busy}
+          onClick={submit}
+          className="w-full rounded-lg bg-accent py-2 text-sm font-semibold text-on-accent transition-colors hover:bg-accent-hover disabled:opacity-40"
+        >
+          {dialog.mode === 'add' ? 'Hinzufügen' : picked.length === 1 ? 'Direktnachricht öffnen' : 'Gruppe erstellen'}
+        </button>
+      </div>
+    </Modal>
+  )
+}

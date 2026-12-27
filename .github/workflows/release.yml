@@ -1,0 +1,43 @@
+# Builds the desktop app for Windows and Linux when a version tag (v*) is pushed and attaches the
+# installers to that GitHub release under fixed names, so the website's
+# /releases/latest/download/<name> links always point at the newest version.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            script: dist:linux
+            files: |
+              apps/desktop/release/Lumen-Linux.AppImage
+              apps/desktop/release/Lumen-Linux.deb
+          - os: windows-latest
+            script: dist:win
+            files: apps/desktop/release/Lumen-Setup.exe
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+        working-directory: apps/client
+      - run: npm ci
+        working-directory: apps/desktop
+      - run: npm run ${{ matrix.script }}
+        working-directory: apps/desktop
+        shell: bash
+        env:
+          VITE_GATEWAY_URL: ${{ vars.LUMEN_GATEWAY_URL }}
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ matrix.files }}

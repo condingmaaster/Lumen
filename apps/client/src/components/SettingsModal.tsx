@@ -1,0 +1,722 @@
+import { Bell, Check, ImagePlus, Laptop, LogOut, Monitor, Moon, Palette, Shield, Sun, Trash2, User, UserCircle, Volume2, X } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
+import { updateProfile, uploadImage } from '../lib/actions'
+import { isDemoMode, mediaUrl, rest } from '../lib/connection'
+import { usePrefs } from '../lib/prefs'
+import type { Me, Session } from '../lib/protocol'
+import { displayName } from '../lib/protocol'
+import { useSession } from '../lib/session'
+import { useStore } from '../lib/store'
+import { THEMES, useTheme } from '../lib/theme'
+import type { ModePref } from '../lib/theme'
+import { useUi } from '../lib/ui'
+import type { SettingsPage } from '../lib/ui'
+import { Avatar } from './Avatar'
+import { ConfirmDialog, Portal, useLayer } from './Overlay'
+import { VoiceSettings } from './voice/VoiceSettings'
+
+const NAV: { group: string; items: [SettingsPage, string, LucideIcon][] }[] = [
+  {
+    group: 'Benutzereinstellungen',
+    items: [
+      ['account', 'Mein Account', UserCircle],
+      ['profile', 'Profil', User],
+    ],
+  },
+  {
+    group: 'App-Einstellungen',
+    items: [
+      ['appearance', 'Darstellung', Palette],
+      ['notifications', 'Benachrichtigungen', Bell],
+      ['voice', 'Sprache & Video', Volume2],
+    ],
+  },
+]
+
+export function SettingsModal() {
+  const page = useUi((s) => s.settings)
+  if (!page) return null
+  return <Settings page={page} />
+}
+
+function Settings({ page }: { page: SettingsPage }) {
+  const { demo, signOut } = useSession()
+  const close = useUi((s) => s.closeSettings)
+  const open = useUi((s) => s.openSettings)
+  const ref = useRef<HTMLDivElement>(null)
+  const [confirmLogout, setConfirmLogout] = useState(false)
+  useLayer(ref, close, false)
+
+  return (
+    <Portal>
+      <div ref={ref} role="dialog" aria-label="Einstellungen" className="fixed inset-0 z-[55] flex bg-app animate-pop" style={{ backgroundImage: 'var(--lm-bg-art)' }}>
+        <nav className="glass flex w-[min(30%,280px)] shrink-0 justify-end overflow-y-auto border-r border-line bg-sidebar py-14 pr-2 pl-4">
+          <div className="w-[200px]">
+            {NAV.map((g) => (
+              <div key={g.group} className="mb-4">
+                <div className="mb-1 px-2.5 text-[11px] font-bold uppercase tracking-wider text-faint">{g.group}</div>
+                {g.items.map(([id, label, Icon]) => (
+                  <button
+                    key={id}
+                    onClick={() => open(id)}
+                    className={`mb-0.5 flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[15px] transition-colors ${
+                      page === id ? 'bg-accent-soft font-medium text-fg' : 'text-muted hover:bg-surface-2 hover:text-fg'
+                    }`}
+                  >
+                    <Icon size={17} />
+                    {label}
+                  </button>
+                ))}
+              </div>
+            ))}
+            <div className="my-2 h-px bg-line" />
+            <button
+              onClick={() => setConfirmLogout(true)}
+              className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[15px] text-danger hover:bg-danger/10"
+            >
+              {demo ? 'Vorschau beenden' : 'Abmelden'} <LogOut size={16} />
+            </button>
+            <p className="mt-6 px-2.5 text-xs text-faint">Lumen · Protokoll v1</p>
+          </div>
+        </nav>
+
+        <div className="relative min-w-0 flex-1 overflow-y-auto">
+          <div className="max-w-[740px] px-10 pt-14 pb-24">
+            {page === 'account' && <AccountPage onLogout={() => setConfirmLogout(true)} />}
+            {page === 'profile' && <ProfilePage />}
+            {page === 'appearance' && <AppearancePage />}
+            {page === 'notifications' && <NotificationsPage />}
+            {page === 'voice' && (
+              <>
+                <PageTitle>Sprache & Video</PageTitle>
+                <VoiceSettings />
+              </>
+            )}
+          </div>
+          <div className="fixed top-14 right-[max(24px,calc(50%-560px))] flex flex-col items-center gap-1">
+            <button onClick={close} title="Schließen (Esc)" className="grid h-9 w-9 place-items-center rounded-full border-2 border-faint text-muted transition-colors hover:border-fg hover:text-fg">
+              <X size={18} />
+            </button>
+            <span className="text-xs font-semibold text-faint">ESC</span>
+          </div>
+        </div>
+      </div>
+      {confirmLogout && (
+        <ConfirmDialog
+          title={demo ? 'Vorschau beenden' : 'Abmelden'}
+          confirmLabel={demo ? 'Beenden' : 'Abmelden'}
+          onConfirm={async () => {
+            close()
+            await signOut()
+          }}
+          onClose={() => setConfirmLogout(false)}
+        >
+          {demo ? 'Willst du den Vorschau-Modus verlassen?' : 'Willst du dich auf diesem Gerät wirklich abmelden?'}
+        </ConfirmDialog>
+      )}
+    </Portal>
+  )
+}
+
+function PageTitle({ children }: { children: ReactNode }) {
+  return <h2 className="mb-5 font-display text-xl font-bold">{children}</h2>
+}
+
+function SectionTitle({ children, className = '' }: { children: ReactNode; className?: string }) {
+  return <h3 className={`mb-2 text-[11px] font-bold uppercase tracking-wider text-faint ${className}`}>{children}</h3>
+}
+
+const inputClass =
+  'w-full rounded-lg border border-line bg-app/50 px-3 py-2 text-[15px] outline-none transition-colors placeholder:text-faint focus:border-accent'
+
+function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: ReactNode }) {
+  return (
+    <label className="block">
+      <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-faint">{label}</span>
+      {children}
+      {hint && <span className="mt-1 block text-xs text-faint">{hint}</span>}
+    </label>
+  )
+}
+
+// ---------- Mein Account ----------
+
+function AccountPage({ onLogout }: { onLogout: () => void }) {
+  const me = useStore((s) => s.me)
+  const { user } = useSession()
+  const open = useUi((s) => s.openSettings)
+  const [showEmail, setShowEmail] = useState(false)
+  if (!me) return null
+  const email = me.email ?? user?.email ?? ''
+  const masked = email.replace(/^(.).*?(@.*)$/, (_, a: string, b: string) => `${a}${'•'.repeat(6)}${b}`)
+
+  return (
+    <>
+      <PageTitle>Mein Account</PageTitle>
+      <div className="overflow-hidden rounded-card border border-line bg-surface">
+        <ProfileBanner me={me} height={100} />
+        <div className="flex items-end gap-4 px-4">
+          <div className="-mt-10 rounded-full border-[6px] border-surface bg-surface">
+            <Avatar name={displayName(me)} src={me.avatar_url} size={80} />
+          </div>
+          <div className="min-w-0 flex-1 pb-2">
+            <div className="truncate font-display text-xl font-bold">{displayName(me)}</div>
+            <div className="text-sm text-muted">@{me.username}</div>
+          </div>
+          <button onClick={() => open('profile')} className="mb-3 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent hover:bg-accent-hover">
+            Profil bearbeiten
+          </button>
+        </div>
+        <div className="m-4 space-y-4 rounded-lg bg-app/40 p-4">
+          <InfoRow label="Anzeigename" value={me.display_name || <span className="text-faint">Nicht festgelegt</span>} />
+          <InfoRow label="Benutzername" value={me.username} />
+          <InfoRow
+            label="E-Mail"
+            value={
+              <>
+                {showEmail ? email : masked}{' '}
+                <button onClick={() => setShowEmail((v) => !v)} className="ml-1 text-sm text-accent hover:underline">
+                  {showEmail ? 'Verbergen' : 'Anzeigen'}
+                </button>
+              </>
+            }
+          />
+        </div>
+      </div>
+
+      <PasswordSection />
+      <SessionsSection />
+
+      <SectionTitle className="mt-10">Abmelden</SectionTitle>
+      <button onClick={onLogout} className="flex items-center gap-2 rounded-lg border border-danger/60 px-4 py-2 text-sm font-semibold text-danger hover:bg-danger hover:text-white">
+        <LogOut size={16} /> Auf diesem Gerät abmelden
+      </button>
+    </>
+  )
+}
+
+function InfoRow({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <div>
+      <div className="text-[11px] font-bold uppercase tracking-wider text-faint">{label}</div>
+      <div className="mt-0.5 text-[15px]">{value}</div>
+    </div>
+  )
+}
+
+function PasswordSection() {
+  const [open, setOpen] = useState(false)
+  const [current, setCurrent] = useState('')
+  const [next, setNext] = useState('')
+  const [repeat, setRepeat] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+
+  const submit = async () => {
+    if (next.length < 8) return setMsg({ ok: false, text: 'Das neue Passwort muss mindestens 8 Zeichen lang sein.' })
+    if (next !== repeat) return setMsg({ ok: false, text: 'Die Passwörter stimmen nicht überein.' })
+    setBusy(true)
+    setMsg(null)
+    try {
+      await rest<void>('POST', '/me/password', { current_password: current, new_password: next })
+      setMsg({ ok: true, text: 'Passwort geändert. Alle anderen Sitzungen wurden abgemeldet.' })
+      setCurrent('')
+      setNext('')
+      setRepeat('')
+      setOpen(false)
+    } catch (e) {
+      setMsg({ ok: false, text: e instanceof Error ? e.message : 'Ändern fehlgeschlagen.' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="mt-10">
+      <SectionTitle>Passwort und Authentifizierung</SectionTitle>
+      {!open ? (
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => setOpen(true)}
+            disabled={isDemoMode()}
+            className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-40"
+          >
+            Passwort ändern
+          </button>
+          {msg && <span className={`text-sm ${msg.ok ? 'text-success' : 'text-danger'}`}>{msg.text}</span>}
+        </div>
+      ) : (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            void submit()
+          }}
+          className="space-y-3 rounded-card border border-line bg-surface p-4 animate-in"
+        >
+          <Field label="Aktuelles Passwort">
+            <input type="password" autoComplete="current-password" required value={current} onChange={(e) => setCurrent(e.target.value)} className={inputClass} />
+          </Field>
+          <Field label="Neues Passwort" hint="Mindestens 8 Zeichen.">
+            <input type="password" autoComplete="new-password" required value={next} onChange={(e) => setNext(e.target.value)} className={inputClass} />
+          </Field>
+          <Field label="Neues Passwort bestätigen">
+            <input type="password" autoComplete="new-password" required value={repeat} onChange={(e) => setRepeat(e.target.value)} className={inputClass} />
+          </Field>
+          {msg && !msg.ok && <p className="text-sm text-danger">{msg.text}</p>}
+          <div className="flex justify-end gap-2 pt-1">
+            <button type="button" onClick={() => setOpen(false)} className="rounded-lg px-4 py-2 text-sm text-muted hover:text-fg hover:underline">
+              Abbrechen
+            </button>
+            <button disabled={busy} className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-50">
+              Fertig
+            </button>
+          </div>
+        </form>
+      )}
+    </div>
+  )
+}
+
+function relTime(t: number) {
+  const diff = Date.now() - t
+  if (diff < 60_000) return 'gerade eben'
+  if (diff < 3_600_000) return `vor ${Math.round(diff / 60_000)} Min.`
+  if (diff < 86_400_000) return `vor ${Math.round(diff / 3_600_000)} Std.`
+  return new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+function SessionsSection() {
+  const [sessions, setSessions] = useState<Session[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [confirmAll, setConfirmAll] = useState(false)
+
+  const load = () =>
+    rest<Session[]>('GET', '/me/sessions')
+      .then((s) => setSessions(s.sort((a, b) => Number(b.current) - Number(a.current) || b.last_used_at - a.last_used_at)))
+      .catch((e) => setError(e instanceof Error ? e.message : 'Sitzungen konnten nicht geladen werden.'))
+  useEffect(() => {
+    if (isDemoMode()) {
+      setSessions([{ id: 'demo', device_name: 'Browser · Vorschau', ip: '127.0.0.1', created_at: Date.now(), last_used_at: Date.now(), current: true }])
+      return
+    }
+    void load()
+  }, [])
+
+  const revoke = async (id: string) => {
+    try {
+      await rest<void>('DELETE', `/me/sessions/${id}`)
+      setSessions((s) => s?.filter((x) => x.id !== id) ?? null)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Abmelden fehlgeschlagen.')
+    }
+  }
+
+  const others = sessions?.filter((s) => !s.current) ?? []
+  return (
+    <div className="mt-10">
+      <SectionTitle>Geräte</SectionTitle>
+      <p className="mb-3 text-sm text-muted">Hier siehst du alle Geräte, auf denen du gerade angemeldet bist.</p>
+      {error && <p className="mb-2 text-sm text-danger">{error}</p>}
+      {!sessions && !error && <p className="text-sm text-faint">Wird geladen…</p>}
+      <div className="space-y-2">
+        {sessions?.map((s) => (
+          <div key={s.id} className="flex items-center gap-3 rounded-card border border-line bg-surface px-4 py-3">
+            <div className="grid h-10 w-10 place-items-center rounded-full bg-surface-2 text-muted">
+              {/desktop/i.test(s.device_name) ? <Laptop size={20} /> : <Monitor size={20} />}
+            </div>
+            <div className="min-w-0 flex-1 leading-tight">
+              <div className="truncate font-semibold">
+                {s.device_name}
+                {s.current && <span className="ml-2 rounded bg-success/15 px-1.5 py-0.5 text-[11px] font-bold text-success uppercase">Dieses Gerät</span>}
+              </div>
+              <div className="truncate text-xs text-muted">
+                {s.ip} · zuletzt aktiv {relTime(s.last_used_at)} · angemeldet seit {relTime(s.created_at)}
+              </div>
+            </div>
+            {!s.current && (
+              <button onClick={() => void revoke(s.id)} title="Abmelden" className="rounded-lg p-2 text-muted hover:bg-danger/15 hover:text-danger">
+                <X size={18} />
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+      {others.length > 0 && (
+        <button onClick={() => setConfirmAll(true)} className="mt-3 flex items-center gap-2 rounded-lg border border-danger/60 px-3 py-1.5 text-sm font-semibold text-danger hover:bg-danger hover:text-white">
+          <Shield size={15} /> Alle anderen Geräte abmelden
+        </button>
+      )}
+      {confirmAll && (
+        <ConfirmDialog
+          title="Alle anderen Geräte abmelden"
+          confirmLabel="Abmelden"
+          onConfirm={async () => {
+            await rest<void>('DELETE', '/me/sessions')
+            setSessions((s) => s?.filter((x) => x.current) ?? null)
+          }}
+          onClose={() => setConfirmAll(false)}
+        >
+          {others.length} {others.length === 1 ? 'Gerät wird' : 'Geräte werden'} abgemeldet und {others.length === 1 ? 'muss' : 'müssen'} sich neu anmelden.
+        </ConfirmDialog>
+      )}
+    </div>
+  )
+}
+
+// ---------- Profil ----------
+
+const ACCENTS = ['#8b5cf6', '#ec4899', '#f43f5e', '#f59e0b', '#22c55e', '#06b6d4', '#3b82f6', '#64748b']
+const MAX_AVATAR = 8 * 1024 * 1024
+const MAX_BANNER = 10 * 1024 * 1024
+const IMAGE_TYPES = 'image/png,image/jpeg,image/gif,image/webp'
+
+type ImageEdit = { file: File; url: string } | 'remove' | null
+
+function ProfileBanner({ me, height, override }: { me: Pick<Me, 'banner_url' | 'accent_color'>; height: number; override?: string | null }) {
+  const url = override !== undefined ? override : mediaUrl(me.banner_url)
+  const accent = me.accent_color ?? 'var(--lm-accent)'
+  return (
+    <div
+      className="w-full bg-cover bg-center"
+      style={{
+        height,
+        backgroundColor: accent,
+        backgroundImage: url ? `url("${url}")` : `linear-gradient(135deg, ${accent}, color-mix(in srgb, ${accent} 45%, black))`,
+      }}
+    />
+  )
+}
+
+function ProfilePage() {
+  const me = useStore((s) => s.me)
+  const [displayNameV, setDisplayName] = useState(me?.display_name ?? '')
+  const [bio, setBio] = useState(me?.bio ?? '')
+  const [accent, setAccent] = useState<string | null>(me?.accent_color ?? null)
+  const [avatar, setAvatar] = useState<ImageEdit>(null)
+  const [banner, setBanner] = useState<ImageEdit>(null)
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const avatarInput = useRef<HTMLInputElement>(null)
+  const bannerInput = useRef<HTMLInputElement>(null)
+
+  // Free preview object URLs once they are replaced or the page closes.
+  useEffect(() => () => void (avatar && avatar !== 'remove' && URL.revokeObjectURL(avatar.url)), [avatar])
+  useEffect(() => () => void (banner && banner !== 'remove' && URL.revokeObjectURL(banner.url)), [banner])
+
+  const dirty = useMemo(
+    () =>
+      !!me &&
+      (displayNameV.trim() !== (me.display_name ?? '') || bio !== (me.bio ?? '') || accent !== (me.accent_color ?? null) || avatar !== null || banner !== null),
+    [me, displayNameV, bio, accent, avatar, banner],
+  )
+
+  if (!me) return null
+
+  const pick = (kind: 'avatar' | 'banner', file: File | undefined) => {
+    if (!file) return
+    const max = kind === 'avatar' ? MAX_AVATAR : MAX_BANNER
+    if (!IMAGE_TYPES.split(',').includes(file.type)) return setMsg({ ok: false, text: 'Nur PNG, JPEG, GIF oder WebP.' })
+    if (file.size > max) return setMsg({ ok: false, text: `Die Datei ist zu groß (max. ${max / 1024 / 1024} MB).` })
+    setMsg(null)
+    const edit = { file, url: URL.createObjectURL(file) }
+    if (kind === 'avatar') setAvatar(edit)
+    else setBanner(edit)
+  }
+
+  const reset = () => {
+    setDisplayName(me.display_name ?? '')
+    setBio(me.bio ?? '')
+    setAccent(me.accent_color ?? null)
+    setAvatar(null)
+    setBanner(null)
+    setMsg(null)
+  }
+
+  const save = async () => {
+    setBusy(true)
+    setMsg(null)
+    try {
+      const patch: { display_name?: string | null; bio?: string | null; accent_color?: string | null } = {}
+      if (displayNameV.trim() !== (me.display_name ?? '')) patch.display_name = displayNameV.trim() || null
+      if (bio !== (me.bio ?? '')) patch.bio = bio.trim() || null
+      if (accent !== (me.accent_color ?? null)) patch.accent_color = accent
+      if (Object.keys(patch).length) await updateProfile(patch)
+      if (avatar) await uploadImage('avatar', avatar === 'remove' ? null : avatar.file)
+      if (banner) await uploadImage('banner', banner === 'remove' ? null : banner.file)
+      setAvatar(null)
+      setBanner(null)
+      setMsg({ ok: true, text: 'Profil gespeichert.' })
+    } catch (e) {
+      setMsg({ ok: false, text: e instanceof Error ? e.message : 'Speichern fehlgeschlagen.' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const avatarPreview = avatar === 'remove' ? null : avatar ? avatar.url : me.avatar_url
+  const bannerPreview = banner === 'remove' ? null : banner ? banner.url : mediaUrl(me.banner_url)
+  const previewName = displayNameV.trim() || me.username
+
+  return (
+    <>
+      <PageTitle>Profil</PageTitle>
+      <div className="grid gap-8 lg:grid-cols-[1fr_300px]">
+        <div className="space-y-6">
+          <Field label="Anzeigename" hint="So sehen dich andere. Leer lassen, um deinen Benutzernamen zu verwenden.">
+            <input value={displayNameV} maxLength={32} onChange={(e) => setDisplayName(e.target.value)} placeholder={me.username} className={inputClass} />
+          </Field>
+
+          <div>
+            <SectionTitle>Avatar</SectionTitle>
+            <div className="flex gap-2">
+              <button onClick={() => avatarInput.current?.click()} className="flex items-center gap-2 rounded-lg bg-accent px-3 py-1.5 text-sm font-semibold text-on-accent hover:bg-accent-hover">
+                <ImagePlus size={16} /> Avatar ändern
+              </button>
+              {(me.avatar_url || (avatar && avatar !== 'remove')) && avatar !== 'remove' && (
+                <button onClick={() => setAvatar(me.avatar_url ? 'remove' : null)} className="flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm text-muted hover:text-danger">
+                  <Trash2 size={15} /> Entfernen
+                </button>
+              )}
+            </div>
+            <p className="mt-1 text-xs text-faint">PNG, JPEG, WebP oder animiertes GIF, max. 8 MB.</p>
+            <input ref={avatarInput} type="file" accept={IMAGE_TYPES} hidden onChange={(e) => (pick('avatar', e.target.files?.[0]), (e.target.value = ''))} />
+          </div>
+
+          <div>
+            <SectionTitle>Profilbanner</SectionTitle>
+            <div className="flex gap-2">
+              <button onClick={() => bannerInput.current?.click()} className="flex items-center gap-2 rounded-lg bg-accent px-3 py-1.5 text-sm font-semibold text-on-accent hover:bg-accent-hover">
+                <ImagePlus size={16} /> Banner ändern
+              </button>
+              {(me.banner_url || (banner && banner !== 'remove')) && banner !== 'remove' && (
+                <button onClick={() => setBanner(me.banner_url ? 'remove' : null)} className="flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm text-muted hover:text-danger">
+                  <Trash2 size={15} /> Entfernen
+                </button>
+              )}
+            </div>
+            <p className="mt-1 text-xs text-faint">Empfohlen 600 × 240, max. 10 MB.</p>
+            <input ref={bannerInput} type="file" accept={IMAGE_TYPES} hidden onChange={(e) => (pick('banner', e.target.files?.[0]), (e.target.value = ''))} />
+          </div>
+
+          <div>
+            <SectionTitle>Akzentfarbe</SectionTitle>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                onClick={() => setAccent(null)}
+                title="Standard"
+                className={`grid h-9 w-9 place-items-center rounded-lg border-2 bg-surface-2 text-xs text-muted ${accent === null ? 'border-fg' : 'border-transparent'}`}
+              >
+                Std
+              </button>
+              {ACCENTS.map((c) => (
+                <button
+                  key={c}
+                  onClick={() => setAccent(c)}
+                  title={c}
+                  className={`grid h-9 w-9 place-items-center rounded-lg border-2 transition-transform hover:scale-105 ${accent === c ? 'border-fg' : 'border-transparent'}`}
+                  style={{ background: c }}
+                >
+                  {accent === c && <Check size={16} className="text-white" />}
+                </button>
+              ))}
+              <label className="relative grid h-9 w-9 cursor-pointer place-items-center overflow-hidden rounded-lg border-2 border-dashed border-faint text-faint hover:text-fg" title="Eigene Farbe">
+                <Palette size={16} />
+                <input type="color" value={accent ?? '#8b5cf6'} onChange={(e) => setAccent(e.target.value)} className="absolute inset-0 cursor-pointer opacity-0" />
+              </label>
+              {accent && !ACCENTS.includes(accent) && <span className="font-mono text-xs text-muted">{accent}</span>}
+            </div>
+          </div>
+
+          <Field label="Über mich">
+            <div className="relative">
+              <textarea
+                value={bio}
+                maxLength={190}
+                rows={4}
+                onChange={(e) => setBio(e.target.value)}
+                placeholder="Erzähl etwas über dich…"
+                className={`${inputClass} resize-none pb-6`}
+              />
+              <span className={`absolute right-3 bottom-2 text-xs tabular-nums ${bio.length >= 180 ? 'text-warning' : 'text-faint'}`}>{190 - bio.length}</span>
+            </div>
+          </Field>
+        </div>
+
+        <div>
+          <SectionTitle>Vorschau</SectionTitle>
+          <div className="overflow-hidden rounded-card border border-line bg-elevated shadow-xl">
+            <ProfileBanner me={{ banner_url: null, accent_color: accent }} height={110} override={bannerPreview} />
+            <div className="-mt-11 px-4">
+              <div className="inline-block rounded-full border-[6px] border-elevated bg-elevated">
+                <Avatar name={previewName} src={avatarPreview} size={80} status="online" ring="border-elevated" />
+              </div>
+              <div className="font-display text-xl font-bold leading-tight">{previewName}</div>
+              <div className="text-sm text-muted">@{me.username}</div>
+            </div>
+            <div className="space-y-3 p-4">
+              <div className="h-px bg-line" />
+              <div>
+                <div className="mb-1 text-[11px] font-bold uppercase tracking-wider text-faint">Über mich</div>
+                <p className="text-sm break-words whitespace-pre-wrap">{bio || <span className="text-faint">Noch keine Beschreibung.</span>}</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {msg && !dirty && <p className={`mt-6 text-sm ${msg.ok ? 'text-success' : 'text-danger'}`}>{msg.text}</p>}
+
+      {dirty && (
+        <div className="sticky bottom-4 mt-8 flex items-center gap-3 rounded-card border border-line bg-elevated px-4 py-2.5 shadow-2xl animate-in">
+          <span className="min-w-0 flex-1 text-sm">{msg && !msg.ok ? <span className="text-danger">{msg.text}</span> : 'Achtung – du hast ungespeicherte Änderungen!'}</span>
+          <button onClick={reset} className="rounded-lg px-3 py-1.5 text-sm text-muted hover:text-fg hover:underline">
+            Zurücksetzen
+          </button>
+          <button onClick={() => void save()} disabled={busy} className="rounded-lg bg-success px-4 py-1.5 text-sm font-semibold text-white hover:brightness-110 disabled:opacity-50">
+            {busy ? 'Speichert…' : 'Änderungen speichern'}
+          </button>
+        </div>
+      )}
+    </>
+  )
+}
+
+// ---------- Darstellung ----------
+
+const SWATCH: Record<string, string> = {
+  'glass-dark': 'linear-gradient(135deg,#1b1530,#7c3aed 140%)',
+  'clean-dark': 'linear-gradient(135deg,#17171d,#26262f)',
+  'modern-glass': 'linear-gradient(135deg,#a855f7,#ec4899 60%,#3b82f6)',
+  minecraft: 'repeating-linear-gradient(90deg,#5fbf3a 0 12px,#4a9a2c 12px 24px)',
+  neon: 'linear-gradient(135deg,#07060d 30%,#c026d3 70%,#22d3ee)',
+}
+
+function AppearancePage() {
+  const { theme, mode, setTheme, setMode } = useTheme()
+  const modes: [ModePref, string, typeof Sun][] = [
+    ['system', 'System', Monitor],
+    ['dark', 'Dunkel', Moon],
+    ['light', 'Hell', Sun],
+  ]
+  return (
+    <>
+      <PageTitle>Darstellung</PageTitle>
+      <SectionTitle>Design</SectionTitle>
+      <div className="mb-8 grid grid-cols-2 gap-3 sm:grid-cols-3">
+        {THEMES.map((t) => (
+          <button
+            key={t.id}
+            onClick={() => setTheme(t.id)}
+            className={`overflow-hidden rounded-card border text-left transition-all hover:-translate-y-0.5 ${theme === t.id ? 'border-accent ring-2 ring-accent/40' : 'border-line'}`}
+          >
+            <div className="relative h-20" style={{ background: SWATCH[t.id] }}>
+              {theme === t.id && (
+                <span className="absolute top-2 right-2 grid h-6 w-6 place-items-center rounded-full bg-accent text-on-accent">
+                  <Check size={14} />
+                </span>
+              )}
+            </div>
+            <div className="bg-surface p-2.5">
+              <div className="text-sm font-semibold">{t.name}</div>
+              <div className="text-xs text-muted">{t.hint}</div>
+            </div>
+          </button>
+        ))}
+      </div>
+
+      <SectionTitle>Hell / Dunkel</SectionTitle>
+      <div className="inline-flex rounded-card border border-line bg-surface p-1">
+        {modes.map(([id, label, Icon]) => (
+          <button
+            key={id}
+            onClick={() => setMode(id)}
+            className={`flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm ${mode === id ? 'bg-accent text-on-accent' : 'text-muted hover:text-fg'}`}
+          >
+            <Icon size={15} /> {label}
+          </button>
+        ))}
+      </div>
+    </>
+  )
+}
+
+// ---------- Benachrichtigungen ----------
+
+function Toggle({ on, onChange, disabled }: { on: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
+  return (
+    <button
+      role="switch"
+      aria-checked={on}
+      disabled={disabled}
+      onClick={() => onChange(!on)}
+      className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-40 ${on ? 'bg-success' : 'bg-faint/60'}`}
+    >
+      <span className={`absolute top-0.5 grid h-5 w-5 place-items-center rounded-full bg-white shadow transition-all ${on ? 'left-[22px]' : 'left-0.5'}`}>
+        {on ? <Check size={12} className="text-success" /> : <X size={12} className="text-faint" />}
+      </span>
+    </button>
+  )
+}
+
+function ToggleRow({ title, desc, on, onChange, disabled, children }: { title: string; desc: ReactNode; on: boolean; onChange: (v: boolean) => void; disabled?: boolean; children?: ReactNode }) {
+  return (
+    <div className="border-b border-line py-4">
+      <div className="flex items-center gap-4">
+        <div className="min-w-0 flex-1">
+          <div className="font-medium">{title}</div>
+          <div className="text-sm text-muted">{desc}</div>
+        </div>
+        <Toggle on={on} onChange={onChange} disabled={disabled} />
+      </div>
+      {children}
+    </div>
+  )
+}
+
+function NotificationsPage() {
+  const prefs = usePrefs()
+  const supported = typeof Notification !== 'undefined'
+  const [permission, setPermission] = useState<NotificationPermission | 'unsupported'>(supported ? Notification.permission : 'unsupported')
+
+  const request = async () => {
+    if (!supported) return
+    const p = await Notification.requestPermission()
+    setPermission(p)
+    if (p === 'granted') prefs.set({ desktopNotifications: true })
+  }
+
+  return (
+    <>
+      <PageTitle>Benachrichtigungen</PageTitle>
+      <ToggleRow
+        title="Desktop-Benachrichtigungen aktivieren"
+        desc="Bei Direktnachrichten und Erwähnungen, wenn Lumen nicht im Vordergrund ist."
+        on={prefs.desktopNotifications && permission === 'granted'}
+        disabled={permission === 'unsupported' || permission === 'denied'}
+        onChange={(v) => (v && permission !== 'granted' ? void request() : prefs.set({ desktopNotifications: v }))}
+      >
+        {permission === 'default' && (
+          <div className="mt-3 flex items-center gap-3 rounded-lg border border-accent/40 bg-accent-soft px-3 py-2 text-sm">
+            <Bell size={16} className="text-accent" />
+            <span className="flex-1">Dein Browser muss Benachrichtigungen erst erlauben.</span>
+            <button onClick={() => void request()} className="rounded-md bg-accent px-3 py-1 font-semibold text-on-accent hover:bg-accent-hover">
+              Erlauben
+            </button>
+          </div>
+        )}
+        {permission === 'denied' && <p className="mt-2 text-sm text-danger">Benachrichtigungen sind blockiert. Erlaube sie in den Browser- bzw. Systemeinstellungen.</p>}
+        {permission === 'unsupported' && <p className="mt-2 text-sm text-faint">Diese Umgebung unterstützt keine Desktop-Benachrichtigungen.</p>}
+      </ToggleRow>
+      <ToggleRow
+        title="Nur bei Erwähnungen"
+        desc="Nur benachrichtigen, wenn dich jemand @erwähnt oder dir antwortet – auch in Direktnachrichten."
+        on={prefs.mentionsOnly}
+        onChange={(v) => prefs.set({ mentionsOnly: v })}
+      />
+      <ToggleRow title="Sounds" desc="Töne für Nachrichten, Anrufe und Sprachkanäle abspielen." on={prefs.sounds} onChange={(v) => prefs.set({ sounds: v })} />
+      <p className="mt-4 text-xs text-faint">Im Status „Nicht stören“ werden keine Desktop-Benachrichtigungen und Nachrichtentöne ausgegeben.</p>
+    </>
+  )
+}

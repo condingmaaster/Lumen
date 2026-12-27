@@ -1,0 +1,464 @@
+import { ArrowDown, AtSign, Check, Hash, LogOut, MoreHorizontal, Pencil, Search, UserPlus, Users } from 'lucide-react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { removeGroupMember, renameGroup } from '../lib/actions'
+import { isDemoMode, loadHistory } from '../lib/connection'
+import type { Channel, DmChannel, Message, PublicUser } from '../lib/protocol'
+import { displayName } from '../lib/protocol'
+import { typingIn, useStore } from '../lib/store'
+import { useUi } from '../lib/ui'
+import { useShallow } from 'zustand/react/shallow'
+import { UserAvatar } from './Avatar'
+import { MessageItem } from './MessageItem'
+import { Composer } from './Composer'
+import { ConfirmDialog, Floating, MenuItem, anchorOf, menuClass } from './Overlay'
+import type { Anchor } from './Overlay'
+import { CallButton } from './voice/CallButton'
+import { dmTitle, GroupIcon } from './DmList'
+
+const EMPTY: Message[] = []
+const GROUP_GAP_MS = 7 * 60_000
+
+const dayLabel = (t: number) => new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' })
+
+export function ChatView({ channelId }: { channelId: string }) {
+  const channel = useStore((s) => findChannel(s.spaces, channelId))
+  const dm = useStore((s) => s.dms[channelId])
+  const space = useStore((s) => (channel ? s.spaces.find((x) => x.id === channel.space_id) : undefined))
+  const me = useStore((s) => s.me)
+  const conn = useStore((s) => s.conn)
+  const messages = useStore((s) => s.messages[channelId] ?? EMPTY)
+  const loaded = useStore((s) => !!s.historyLoaded[channelId])
+  const setActiveChannel = useStore((s) => s.setActiveChannel)
+  const setReply = useUi((s) => s.setReply)
+  const [editing, setEditing] = useState<string | null>(null)
+  const [historyError, setHistoryError] = useState<string | null>(null)
+
+  useEffect(() => {
+    setActiveChannel(channelId)
+    setEditing(null)
+    const onFocus = () => useStore.getState().setActiveChannel(channelId)
+    addEventListener('focus', onFocus)
+    return () => {
+      removeEventListener('focus', onFocus)
+      if (useStore.getState().activeChannelId === channelId) useStore.getState().setActiveChannel(null)
+    }
+  }, [channelId, setActiveChannel])
+
+  // (Re)load cached history on open and after every reconnect (READY resets historyLoaded).
+  useEffect(() => {
+    if (conn !== 'online' || isDemoMode()) return
+    let stale = false
+    setHistoryError(null)
+    loadHistory(channelId).catch(
+      (e) => !stale && setHistoryError(e instanceof Error ? e.message : 'Verlauf konnte nicht geladen werden.'),
+    )
+    return () => {
+      stale = true
+    }
+  }, [channelId, conn])
+
+  // ---------- scrolling ----------
+  const scroller = useRef<HTMLDivElement>(null)
+  const atBottom = useRef(true)
+  const [showJump, setShowJump] = useState(false)
+  const [unseen, setUnseen] = useState(0)
+  const lastCount = useRef(0)
+
+  const scrollToBottom = useCallback((smooth = false) => {
+    const el = scroller.current
+    if (!el) return
+    el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' })
+    atBottom.current = true
+    setShowJump(false)
+    setUnseen(0)
+  }, [])
+
+  useLayoutEffect(() => {
+    lastCount.current = 0
+    scrollToBottom()
+  }, [channelId, scrollToBottom])
+
+  useLayoutEffect(() => {
+    const added = messages.length - lastCount.current
+    const lastMine = messages[messages.length - 1]?.author.id === me?.id
+    if (atBottom.current || (added > 0 && lastMine)) scrollToBottom()
+    else if (added > 0 && lastCount.current > 0) setUnseen((n) => n + added)
+    lastCount.current = messages.length
+  }, [messages, me?.id, scrollToBottom])
+
+  // Keep pinned to the bottom when content grows (images, reactions, edits).
+  useEffect(() => {
+    const el = scroller.current?.firstElementChild
+    if (!el) return
+    const ro = new ResizeObserver(() => atBottom.current && scroller.current && (scroller.current.scrollTop = scroller.current.scrollHeight))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [channelId])
+
+  const onScroll = () => {
+    const el = scroller.current
+    if (!el) return
+    const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 60
+    atBottom.current = bottom
+    setShowJump(!bottom)
+    if (bottom) setUnseen(0)
+  }
+
+  const jumpTo = useCallback((id: string) => {
+    const el = document.getElementById(`msg-${id}`)
+    if (!el) return
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    el.classList.add('lm-flash')
+    setTimeout(() => el.classList.remove('lm-flash'), 1600)
+  }, [])
+
+  const onReply = useCallback((id: string) => setReply(channelId, id), [channelId, setReply])
+  const onEdit = useCallback((id: string | null) => setEditing(id), [])
+  const editLast = useCallback(() => {
+    const own = [...messages].reverse().find((m) => m.author.id === me?.id && !m.pending)
+    if (own) setEditing(own.id)
+  }, [messages, me?.id])
+
+  const canModerate = !!space && !!me && space.owner_id === me.id
+
+  // Mentionable users: DM recipients or everyone known in the space context.
+  const users = useStore((s) => s.users)
+  const mentionable = useMemo<PublicUser[]>(() => {
+    if (dm) return dm.recipients
+    return Object.values(users)
+  }, [dm, users])
+
+  if (!channel && !dm) {
+    return (
+      <main className="grid min-w-0 flex-1 place-items-center bg-surface text-muted">
+        <p>Dieser Kanal existiert nicht mehr.</p>
+      </main>
+    )
+  }
+
+  const title = channel ? `#${channel.name}` : dmTitle(dm!, me)
+  const placeholder = channel ? `Nachricht an #${channel.name}` : dm!.kind === 'dm' ? `Nachricht an @${displayName(dm!.recipients[0] ?? { username: '?', display_name: null })}` : `Nachricht an ${title}`
+
+  return (
+    <main className="flex min-w-0 flex-1 flex-col bg-surface">
+      {channel ? <ChannelHeader channel={channel} /> : <DmHeader dm={dm!} />}
+
+      <div className="relative flex min-h-0 flex-1">
+        <div ref={scroller} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+          <div className="flex min-h-full flex-col justify-end px-4 pt-6 pb-4">
+            {channel ? <ChannelWelcome channel={channel} /> : <DmWelcome dm={dm!} />}
+            {!loaded && conn === 'online' && !isDemoMode() && !historyError && messages.length === 0 && <Skeleton />}
+            {historyError && <div className="my-3 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">{historyError}</div>}
+            {messages.map((m, i) => {
+              const prev = messages[i - 1]
+              const newDay = !prev || new Date(prev.created_at).toDateString() !== new Date(m.created_at).toDateString()
+              const grouped =
+                !!prev && !newDay && !m.reply_to && prev.author.id === m.author.id && m.created_at - prev.created_at < GROUP_GAP_MS
+              return (
+                <div key={m.id}>
+                  {newDay && (
+                    <div className="mt-6 mb-2 flex items-center gap-3 text-[11px] font-semibold text-faint">
+                      <div className="h-px flex-1 bg-line" />
+                      {dayLabel(m.created_at)}
+                      <div className="h-px flex-1 bg-line" />
+                    </div>
+                  )}
+                  <MessageItem
+                    message={m}
+                    grouped={grouped}
+                    me={me}
+                    canModerate={canModerate}
+                    editing={editing === m.id}
+                    onEdit={onEdit}
+                    onReply={onReply}
+                    onJump={jumpTo}
+                  />
+                </div>
+              )
+            })}
+          </div>
+        </div>
+
+        {(showJump || unseen > 0) && (
+          <button
+            onClick={() => scrollToBottom(true)}
+            className="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2 rounded-full bg-accent px-4 py-1.5 text-sm font-semibold text-on-accent shadow-xl animate-in hover:bg-accent-hover"
+          >
+            {unseen > 0 ? `${unseen} neue ${unseen === 1 ? 'Nachricht' : 'Nachrichten'}` : 'Zu den neuesten Nachrichten'}
+            <ArrowDown size={15} />
+          </button>
+        )}
+      </div>
+
+      <Composer channelId={channelId} placeholder={placeholder} mentionable={mentionable} onEditLast={editLast} />
+      <TypingLine channelId={channelId} />
+    </main>
+  )
+}
+
+export function findChannel(spaces: { categories: { channels: Channel[] }[] }[], id: string): Channel | undefined {
+  for (const s of spaces) for (const c of s.categories) for (const ch of c.channels) if (ch.id === id) return ch
+  return undefined
+}
+
+function Skeleton() {
+  return (
+    <div className="space-y-5 py-4" aria-hidden>
+      {[0.7, 0.45, 0.85].map((w, i) => (
+        <div key={i} className="flex gap-4 opacity-60">
+          <div className="h-10 w-10 animate-pulse rounded-full bg-surface-2" />
+          <div className="flex-1 space-y-2 pt-1">
+            <div className="h-3 w-32 animate-pulse rounded bg-surface-2" />
+            <div className="h-3 animate-pulse rounded bg-surface-2" style={{ width: `${w * 100}%` }} />
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function TypingLine({ channelId }: { channelId: string }) {
+  const raw = useStore((s) => s.typing[channelId])
+  const [, tick] = useState(0)
+  const typers = useStore(useShallow((s) => typingIn(s, channelId)))
+  useEffect(() => {
+    if (!raw) return
+    const t = setInterval(() => tick((n) => n + 1), 1000)
+    return () => clearInterval(t)
+  }, [raw])
+  const names = typers.map((u) => displayName(u))
+  return (
+    <div className="h-6 truncate px-5 pt-0.5 text-xs text-muted">
+      {names.length > 0 && (
+        <span className="inline-flex items-center gap-1.5 animate-in">
+          <span className="inline-flex gap-0.5">
+            {[0, 1, 2].map((i) => (
+              <span key={i} className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted" style={{ animationDelay: `${i * 0.15}s` }} />
+            ))}
+          </span>
+          {names.length > 3 ? (
+            <span>Mehrere Leute schreiben gerade…</span>
+          ) : (
+            <span>
+              <strong className="text-fg">{names.join(', ')}</strong> {names.length === 1 ? 'schreibt' : 'schreiben'} gerade…
+            </span>
+          )}
+        </span>
+      )}
+    </div>
+  )
+}
+
+function HeaderButton({ title, onClick, active, children }: { title: string; onClick?: (el: HTMLElement) => void; active?: boolean; children: React.ReactNode }) {
+  return (
+    <button
+      title={title}
+      onClick={(e) => onClick?.(e.currentTarget)}
+      className={`rounded-lg p-1.5 transition-colors hover:bg-surface-2 hover:text-fg ${active ? 'text-fg' : 'text-muted'}`}
+    >
+      {children}
+    </button>
+  )
+}
+
+function SearchStub() {
+  return (
+    <div className="ml-2 hidden w-40 items-center gap-2 rounded-lg bg-surface-2 px-2 py-1 text-sm text-faint lg:flex" title="Suche kommt bald">
+      <Search size={15} /> Suchen
+    </div>
+  )
+}
+
+function ChannelHeader({ channel }: { channel: Channel }) {
+  const showMembers = useUi((s) => s.showMembers)
+  const toggle = useUi((s) => s.toggleMembers)
+  return (
+    <header className="glass flex h-12 shrink-0 items-center gap-3 border-b border-line px-4 shadow-sm">
+      <Hash size={22} className="shrink-0 text-faint" />
+      <h1 className="shrink-0 font-display font-semibold">{channel.name}</h1>
+      {channel.topic && (
+        <>
+          <div className="h-6 w-px shrink-0 bg-line" />
+          <p className="truncate text-sm text-muted" title={channel.topic}>
+            {channel.topic}
+          </p>
+        </>
+      )}
+      <div className="ml-auto flex shrink-0 items-center gap-1">
+        <HeaderButton title={showMembers ? 'Mitgliederliste ausblenden' : 'Mitgliederliste anzeigen'} onClick={toggle} active={showMembers}>
+          <Users size={20} />
+        </HeaderButton>
+        <SearchStub />
+      </div>
+    </header>
+  )
+}
+
+function DmHeader({ dm }: { dm: DmChannel }) {
+  const me = useStore((s) => s.me)
+  const showMembers = useUi((s) => s.showMembers)
+  const toggle = useUi((s) => s.toggleMembers)
+  const openPopout = useUi((s) => s.openPopout)
+  const presence = useStore((s) => (dm.kind === 'dm' && dm.recipients[0] ? s.presences[dm.recipients[0].id] : undefined))
+  const [renaming, setRenaming] = useState(false)
+  const [name, setName] = useState('')
+  const [menu, setMenu] = useState<Anchor | null>(null)
+  const [leave, setLeave] = useState(false)
+  const other = dm.kind === 'dm' ? dm.recipients[0] : undefined
+  const title = dmTitle(dm, me)
+
+  const saveName = async () => {
+    setRenaming(false)
+    if (name.trim() !== (dm.name ?? '')) await renameGroup(dm.id, name.trim()).catch(() => {})
+  }
+
+  return (
+    <header className="glass flex h-12 shrink-0 items-center gap-3 border-b border-line px-4 shadow-sm">
+      {other ? (
+        <button onClick={(e) => openPopout(other.id, e.currentTarget, 'bottom')} className="flex min-w-0 items-center gap-2.5">
+          <UserAvatar user={other} size={28} showStatus ring="border-app" />
+          <h1 className="truncate font-display font-semibold hover:underline">{displayName(other)}</h1>
+        </button>
+      ) : (
+        <>
+          <GroupIcon dm={dm} size={28} />
+          {renaming ? (
+            <input
+              autoFocus
+              value={name}
+              maxLength={100}
+              onChange={(e) => setName(e.target.value)}
+              onBlur={() => void saveName()}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') void saveName()
+                if (e.key === 'Escape') setRenaming(false)
+              }}
+              placeholder="Gruppenname"
+              className="w-56 rounded-md bg-surface-2 px-2 py-1 font-display font-semibold outline-none ring-2 ring-accent/50"
+            />
+          ) : (
+            <button
+              onClick={() => {
+                setName(dm.name ?? '')
+                setRenaming(true)
+              }}
+              title="Gruppe umbenennen"
+              className="group/name flex min-w-0 items-center gap-1.5 rounded-md px-1 py-0.5 hover:bg-surface-2"
+            >
+              <h1 className="truncate font-display font-semibold">{title}</h1>
+              <Pencil size={13} className="shrink-0 text-faint opacity-0 group-hover/name:opacity-100" />
+            </button>
+          )}
+        </>
+      )}
+      {other && presence?.custom_status && <p className="hidden truncate text-sm text-muted md:block">{presence.custom_status}</p>}
+      {other && !presence?.custom_status && (
+        <span className="hidden text-xs text-faint md:block">@{other.username}</span>
+      )}
+
+      <div className="ml-auto flex shrink-0 items-center gap-1 text-muted">
+        <CallButton channelId={dm.id} />
+        {dm.kind === 'group_dm' && (
+          <>
+            <HeaderButton title="Freunde hinzufügen" onClick={() => useUi.getState().setGroupDialog({ mode: 'add', dmId: dm.id })}>
+              <UserPlus size={20} />
+            </HeaderButton>
+            <HeaderButton title={showMembers ? 'Mitgliederliste ausblenden' : 'Mitgliederliste anzeigen'} onClick={toggle} active={showMembers}>
+              <Users size={20} />
+            </HeaderButton>
+            <HeaderButton title="Mehr" onClick={(el) => setMenu(anchorOf(el))}>
+              <MoreHorizontal size={20} />
+            </HeaderButton>
+          </>
+        )}
+        {dm.kind === 'dm' && (
+          <HeaderButton title={showMembers ? 'Profil ausblenden' : 'Profil anzeigen'} onClick={toggle} active={showMembers}>
+            <AtSign size={20} />
+          </HeaderButton>
+        )}
+        <SearchStub />
+      </div>
+
+      {menu && (
+        <Floating anchor={menu} side="bottom" align="end" onClose={() => setMenu(null)}>
+          <div className={menuClass}>
+            <MenuItem
+              icon={<Pencil size={15} />}
+              label="Gruppe umbenennen"
+              onClick={() => {
+                setMenu(null)
+                setName(dm.name ?? '')
+                setRenaming(true)
+              }}
+            />
+            <MenuItem icon={<UserPlus size={15} />} label="Mitglieder hinzufügen" onClick={() => (setMenu(null), useUi.getState().setGroupDialog({ mode: 'add', dmId: dm.id }))} />
+            <div className="my-1 h-px bg-line" />
+            <MenuItem icon={<LogOut size={15} />} label="Gruppe verlassen" danger onClick={() => (setMenu(null), setLeave(true))} />
+          </div>
+        </Floating>
+      )}
+      {leave && me && (
+        <ConfirmDialog
+          title={`„${title}“ verlassen`}
+          confirmLabel="Gruppe verlassen"
+          onConfirm={async () => {
+            await removeGroupMember(dm.id, me.id)
+            useUi.getState().openHome(null)
+          }}
+          onClose={() => setLeave(false)}
+        >
+          Willst du die Gruppe wirklich verlassen? Du kannst nur wieder beitreten, wenn dich jemand erneut hinzufügt.
+        </ConfirmDialog>
+      )}
+    </header>
+  )
+}
+
+function ChannelWelcome({ channel }: { channel: Channel }) {
+  return (
+    <div className="mb-4 animate-in">
+      <div className="mb-3 grid h-[68px] w-[68px] place-items-center rounded-full bg-accent-soft text-accent">
+        <Hash size={38} />
+      </div>
+      <h2 className="font-display text-3xl font-bold">Willkommen in #{channel.name}!</h2>
+      <p className="mt-1 text-muted">
+        Das ist der Anfang von #{channel.name}. Der Server hält Nachrichten nur 7 Tage vor – danach liegen sie nur noch auf deinem Gerät.
+      </p>
+    </div>
+  )
+}
+
+function DmWelcome({ dm }: { dm: DmChannel }) {
+  const me = useStore((s) => s.me)
+  const other = dm.kind === 'dm' ? dm.recipients[0] : undefined
+  return (
+    <div className="mb-4 animate-in">
+      {other ? <UserAvatar user={other} size={80} /> : <GroupIcon dm={dm} size={80} />}
+      <h2 className="mt-3 font-display text-3xl font-bold">{dmTitle(dm, me)}</h2>
+      {other && <div className="text-lg text-muted">@{other.username}</div>}
+      <p className="mt-2 text-muted">
+        {other ? (
+          <>
+            Das ist der Anfang deines Direktnachrichtenverlaufs mit <strong className="text-fg">{displayName(other)}</strong>.
+          </>
+        ) : (
+          <>
+            Willkommen am Anfang der Gruppe <strong className="text-fg">{dmTitle(dm, me)}</strong>.
+          </>
+        )}
+      </p>
+      {other && <ProfileHint userId={other.id} />}
+    </div>
+  )
+}
+
+function ProfileHint({ userId }: { userId: string }) {
+  const friend = useStore((s) => s.friends[userId])
+  if (friend?.kind === 'friend')
+    return (
+      <p className="mt-2 inline-flex items-center gap-1.5 text-sm text-success">
+        <Check size={15} /> Ihr seid befreundet
+      </p>
+    )
+  return null
+}

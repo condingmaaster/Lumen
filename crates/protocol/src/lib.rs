@@ -1,0 +1,412 @@
+//! Shared wire types between the Lumen gateway, clients and bots (see `docs/protocol.md`).
+//!
+//! Every frame on the realtime WebSocket is one JSON object tagged by `op`.
+//! IDs are UUID v7 strings, timestamps unix milliseconds.
+
+use serde::{Deserialize, Serialize};
+
+pub const PROTOCOL_VERSION: u32 = 1;
+
+pub const MAX_MESSAGE_LEN: usize = 4000;
+pub const MAX_BIO_LEN: usize = 190;
+pub const MAX_CUSTOM_STATUS_LEN: usize = 128;
+pub const MAX_DISPLAY_NAME_LEN: usize = 32;
+/// Reply previews are truncated to this many characters.
+pub const REPLY_PREVIEW_LEN: usize = 200;
+
+// ---- objects --------------------------------------------------------------------------------
+
+/// Status as others see it.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum UserStatus {
+    Online,
+    Idle,
+    Dnd,
+    Offline,
+}
+
+/// Status a client may set for itself. `invisible` is shown to others as `offline`.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum OwnStatus {
+    Online,
+    Idle,
+    Dnd,
+    Invisible,
+}
+
+impl OwnStatus {
+    pub fn visible(self) -> UserStatus {
+        match self {
+            Self::Online => UserStatus::Online,
+            Self::Idle => UserStatus::Idle,
+            Self::Dnd => UserStatus::Dnd,
+            Self::Invisible => UserStatus::Offline,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct PublicUser {
+    pub id: String,
+    pub username: String,
+    pub display_name: Option<String>,
+    pub avatar_url: Option<String>,
+    pub banner_url: Option<String>,
+    pub accent_color: Option<String>,
+    pub bio: Option<String>,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Me {
+    #[serde(flatten)]
+    pub user: PublicUser,
+    pub email: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Presence {
+    pub user_id: String,
+    pub status: UserStatus,
+    pub custom_status: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Space {
+    pub id: String,
+    pub name: String,
+    pub icon_url: Option<String>,
+    pub owner_id: String,
+    pub categories: Vec<Category>,
+    /// All members (every verified user is a member of the default space).
+    pub members: Vec<PublicUser>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Category {
+    pub id: String,
+    pub name: String,
+    pub position: i64,
+    pub channels: Vec<Channel>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ChannelKind {
+    Text,
+    Voice,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Channel {
+    pub id: String,
+    pub kind: ChannelKind,
+    pub name: String,
+    pub topic: Option<String>,
+    pub position: i64,
+    pub space_id: String,
+    pub category_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum DmKind {
+    Dm,
+    GroupDm,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct DmChannel {
+    pub id: String,
+    pub kind: DmKind,
+    /// Group DMs only.
+    pub name: Option<String>,
+    /// Group DMs only.
+    pub owner_id: Option<String>,
+    /// Everyone except the receiving user.
+    pub recipients: Vec<PublicUser>,
+    pub last_message_at: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ReplyPreview {
+    pub id: String,
+    pub author: PublicUser,
+    /// Truncated to [`REPLY_PREVIEW_LEN`] characters.
+    pub content: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Message {
+    pub id: String,
+    pub channel_id: String,
+    pub author: PublicUser,
+    pub content: String,
+    /// Echoed to the sender only; `null` for everyone else.
+    pub nonce: Option<String>,
+    pub reply_to: Option<ReplyPreview>,
+    pub reactions: Vec<Reaction>,
+    pub created_at: i64,
+    pub edited_at: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Reaction {
+    pub emoji: String,
+    pub user_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct VoiceState {
+    pub user_id: String,
+    /// A space voice channel or a dm/group_dm channel (calls).
+    pub channel_id: String,
+    pub self_mute: bool,
+    pub self_deaf: bool,
+    pub video: bool,
+    pub streaming: bool,
+    pub joined_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Call {
+    pub channel_id: String,
+    pub started_by: String,
+    pub started_at: i64,
+    /// User ids still being rung.
+    pub ringing: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum FriendKind {
+    Friend,
+    Incoming,
+    Outgoing,
+    Blocked,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Friend {
+    pub user: PublicUser,
+    pub kind: FriendKind,
+    pub since: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Session {
+    pub id: String,
+    pub device_name: String,
+    pub ip: String,
+    pub created_at: i64,
+    pub last_used_at: i64,
+    pub current: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Tombstone {
+    pub channel_id: String,
+    pub message_id: String,
+    pub deleted_at: i64,
+}
+
+/// Distinguishes an absent field (`None`) from an explicit `null` (`Some(None)`).
+/// Use with `#[serde(default, with = "double_option")]`.
+pub mod double_option {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    pub fn deserialize<'de, T: Deserialize<'de>, D: Deserializer<'de>>(d: D) -> Result<Option<Option<T>>, D::Error> {
+        Option::<T>::deserialize(d).map(Some)
+    }
+
+    pub fn serialize<T: Serialize, S: Serializer>(v: &Option<Option<T>>, s: S) -> Result<S::Ok, S::Error> {
+        match v {
+            Some(inner) => inner.serialize(s),
+            None => s.serialize_none(),
+        }
+    }
+}
+
+// ---- frames ---------------------------------------------------------------------------------
+
+/// Frames sent by a client to the gateway.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "op", rename_all = "snake_case")]
+pub enum ClientFrame {
+    /// First frame on a connection. `token` is an access token from `/auth/login` or `/auth/refresh`.
+    /// `since` = newest `created_at` the client has locally (for tombstones).
+    Hello {
+        protocol: u32,
+        token: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        since: Option<i64>,
+    },
+    Ping,
+    SendMessage {
+        channel_id: String,
+        nonce: String,
+        content: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reply_to: Option<String>,
+    },
+    Typing {
+        channel_id: String,
+    },
+    /// `custom_status`: absent = keep the current one, `null` = clear.
+    SetPresence {
+        status: OwnStatus,
+        #[serde(default, skip_serializing_if = "Option::is_none", with = "double_option")]
+        custom_status: Option<Option<String>>,
+    },
+    VoiceJoin {
+        channel_id: String,
+        #[serde(default)]
+        self_mute: bool,
+        #[serde(default)]
+        self_deaf: bool,
+    },
+    VoiceUpdate {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        self_mute: Option<bool>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        self_deaf: Option<bool>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        video: Option<bool>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        streaming: Option<bool>,
+    },
+    VoiceLeave,
+    CallRing {
+        channel_id: String,
+    },
+    CallDecline {
+        channel_id: String,
+    },
+}
+
+/// Frames sent by the gateway to a client.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "op", rename_all = "snake_case")]
+pub enum ServerFrame {
+    Ready(Box<Ready>),
+    Pong,
+    Error { code: ErrorCode, message: String },
+    MessageCreate { message: Message },
+    MessageUpdate { message: Message },
+    MessageDelete { channel_id: String, message_id: String },
+    ReactionUpdate { channel_id: String, message_id: String, reactions: Vec<Reaction> },
+    Typing { channel_id: String, user_id: String },
+    PresenceUpdate { presence: Presence },
+    UserUpdate { user: PublicUser },
+    DmCreate { dm: DmChannel },
+    DmUpdate { dm: DmChannel },
+    DmDelete { channel_id: String },
+    FriendUpdate { friend: Friend },
+    FriendRemove { user_id: String },
+    VoiceStateUpdate { state: VoiceState },
+    VoiceStateRemove { user_id: String, channel_id: String },
+    CallUpdate { call: Call },
+    CallEnd { channel_id: String },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Ready {
+    pub protocol: u32,
+    pub session_id: String,
+    pub user: Me,
+    pub spaces: Vec<Space>,
+    pub dms: Vec<DmChannel>,
+    pub friends: Vec<Friend>,
+    pub presences: Vec<Presence>,
+    pub voice_states: Vec<VoiceState>,
+    pub calls: Vec<Call>,
+    pub tombstones: Vec<Tombstone>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ErrorCode {
+    BadFrame,
+    NotIdentified,
+    ProtocolMismatch,
+    MessageTooLong,
+    /// The hello token was missing, invalid or expired; the gateway closes the connection.
+    Unauthorized,
+    /// Not a member of / no access to the channel.
+    Forbidden,
+    NotFound,
+    InvalidRequest,
+    RateLimited,
+    Internal,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn client_frame_round_trips_with_op_tag() {
+        let json = r#"{"op":"hello","protocol":1,"token":"eyJ.abc.def"}"#;
+        let frame: ClientFrame = serde_json::from_str(json).unwrap();
+        assert_eq!(
+            frame,
+            ClientFrame::Hello { protocol: 1, token: "eyJ.abc.def".into(), since: None }
+        );
+        assert_eq!(serde_json::to_string(&frame).unwrap(), json);
+    }
+
+    #[test]
+    fn unauthorized_error_code_is_snake_case() {
+        let json = serde_json::to_string(&ErrorCode::Unauthorized).unwrap();
+        assert_eq!(json, r#""unauthorized""#);
+    }
+
+    #[test]
+    fn ready_is_flat_and_me_flattens_user() {
+        let user = PublicUser {
+            id: "u".into(),
+            username: "a".into(),
+            display_name: None,
+            avatar_url: None,
+            banner_url: None,
+            accent_color: None,
+            bio: None,
+            created_at: 1,
+        };
+        let frame = ServerFrame::Ready(Box::new(Ready {
+            protocol: 1,
+            session_id: "s".into(),
+            user: Me { user, email: "a@b.de".into() },
+            spaces: vec![],
+            dms: vec![],
+            friends: vec![],
+            presences: vec![],
+            voice_states: vec![],
+            calls: vec![],
+            tombstones: vec![],
+        }));
+        let v: serde_json::Value = serde_json::to_value(&frame).unwrap();
+        assert_eq!(v["op"], "ready");
+        assert_eq!(v["session_id"], "s");
+        assert_eq!(v["user"]["email"], "a@b.de");
+        assert_eq!(v["user"]["username"], "a");
+        assert_eq!(serde_json::from_value::<ServerFrame>(v).unwrap(), frame);
+    }
+
+    #[test]
+    fn op_names_match_spec() {
+        let f = ServerFrame::MessageDelete { channel_id: "c".into(), message_id: "m".into() };
+        assert_eq!(serde_json::to_value(&f).unwrap()["op"], "message_delete");
+        let f = ServerFrame::Typing { channel_id: "c".into(), user_id: "u".into() };
+        assert_eq!(serde_json::to_string(&f).unwrap(), r#"{"op":"typing","channel_id":"c","user_id":"u"}"#);
+        let f: ClientFrame = serde_json::from_str(r#"{"op":"set_presence","status":"invisible"}"#).unwrap();
+        assert_eq!(f, ClientFrame::SetPresence { status: OwnStatus::Invisible, custom_status: None });
+        let f: ClientFrame =
+            serde_json::from_str(r#"{"op":"set_presence","status":"dnd","custom_status":null}"#).unwrap();
+        assert_eq!(f, ClientFrame::SetPresence { status: OwnStatus::Dnd, custom_status: Some(None) });
+        let f: ClientFrame = serde_json::from_str(r#"{"op":"voice_leave"}"#).unwrap();
+        assert_eq!(f, ClientFrame::VoiceLeave);
+    }
+}

@@ -1,0 +1,538 @@
+import {
+  EllipsisVertical,
+  Headphones,
+  HeadphoneOff,
+  LoaderCircle,
+  Maximize,
+  Mic,
+  MicOff,
+  Minimize2,
+  MonitorOff,
+  MonitorUp,
+  PhoneCall,
+  PhoneOff,
+  RotateCcw,
+  Users,
+  Video,
+  VideoOff,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { MouseEvent as ReactMouseEvent, RefObject } from 'react'
+import type { Track } from 'livekit-client'
+import { useShallow } from 'zustand/react/shallow'
+import { Avatar } from '../Avatar'
+import { displayName } from '../../lib/protocol'
+import type { VoiceState } from '../../lib/protocol'
+import { useStore, voiceIn } from '../../lib/store'
+import {
+  attachTrack,
+  dismissVoiceNotice,
+  setUserLocalMute,
+  setUserVolume,
+  useAllMedia,
+  useSpeaking,
+  useUserAudioPref,
+  useVoice,
+  useVoiceNotice,
+  useVoiceReconnecting,
+} from '../../lib/voice'
+import { RoundButton, clamp, useChannelLabel } from './shared'
+
+/* ------------------------------------------------------------- video */
+
+function TrackVideo({ track, mirror = false, fit = 'cover' }: { track: Track; mirror?: boolean; fit?: 'cover' | 'contain' }) {
+  const ref = useRef<HTMLVideoElement>(null)
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    return attachTrack(track, el)
+  }, [track])
+  return (
+    <video
+      ref={ref}
+      autoPlay
+      playsInline
+      muted
+      className={`absolute inset-0 h-full w-full ${fit === 'contain' ? 'object-contain' : 'object-cover'}`}
+      style={mirror ? { transform: 'scaleX(-1)' } : undefined}
+    />
+  )
+}
+
+/* ------------------------------------------------------------- grid fit */
+
+/** Picks the column count that makes 16:9 tiles as large as possible inside the container. */
+function useFitGrid(ref: RefObject<HTMLDivElement | null>, count: number, gap = 12) {
+  const [fit, setFit] = useState({ cols: 1, w: 0 })
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const calc = () => {
+      const W = el.clientWidth
+      const H = el.clientHeight
+      if (!W || !H || count === 0) return
+      let best = { cols: 1, w: 0 }
+      for (let cols = 1; cols <= count; cols++) {
+        const rows = Math.ceil(count / cols)
+        const wByWidth = (W - gap * (cols - 1)) / cols
+        const wByHeight = ((H - gap * (rows - 1)) / rows) * (16 / 9)
+        const w = Math.min(wByWidth, wByHeight)
+        if (w > best.w) best = { cols, w }
+      }
+      setFit((f) => (f.cols === best.cols && Math.abs(f.w - best.w) < 1 ? f : { cols: best.cols, w: Math.floor(best.w) }))
+    }
+    calc()
+    const ro = new ResizeObserver(calc)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [ref, count, gap])
+  return fit
+}
+
+/* ------------------------------------------------------------- per-user menu */
+
+interface MenuState {
+  userId: string
+  x: number
+  y: number
+}
+
+function UserMenu({ menu, onClose }: { menu: MenuState; onClose: () => void }) {
+  const user = useStore((s) => s.users[menu.userId])
+  const pref = useUserAudioPref(menu.userId)
+  const ref = useRef<HTMLDivElement>(null)
+  const [pos, setPos] = useState({ left: menu.x, top: menu.y })
+
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const r = el.getBoundingClientRect()
+    setPos({
+      left: clamp(menu.x, 8, window.innerWidth - r.width - 8),
+      top: clamp(menu.y, 8, window.innerHeight - r.height - 8),
+    })
+  }, [menu.x, menu.y])
+
+  useEffect(() => {
+    const down = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) onClose()
+    }
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('mousedown', down)
+    window.addEventListener('keydown', key)
+    window.addEventListener('resize', onClose)
+    return () => {
+      window.removeEventListener('mousedown', down)
+      window.removeEventListener('keydown', key)
+      window.removeEventListener('resize', onClose)
+    }
+  }, [onClose])
+
+  const name = user ? displayName(user) : 'Benutzer'
+  return (
+    <div
+      ref={ref}
+      role="menu"
+      className="glass fixed z-50 w-64 rounded-card border border-line bg-elevated p-3 shadow-2xl animate-in"
+      style={pos}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      <div className="mb-3 flex items-center gap-2">
+        <Avatar name={name} src={user?.avatar_url} size={28} />
+        <div className="min-w-0 truncate text-sm font-semibold">{name}</div>
+      </div>
+      <div className="mb-1.5 flex items-center justify-between text-xs font-bold uppercase tracking-wider text-faint">
+        <span>Benutzerlautstärke</span>
+        <span className={`tabular-nums ${pref.volume > 100 ? 'text-warning' : 'text-muted'}`}>{pref.volume}%</span>
+      </div>
+      <input
+        type="range"
+        min={0}
+        max={200}
+        step={1}
+        value={pref.volume}
+        onChange={(e) => setUserVolume(menu.userId, Number(e.target.value))}
+        onDoubleClick={() => setUserVolume(menu.userId, 100)}
+        className="w-full accent-[var(--lm-accent)]"
+        aria-label={`Lautstärke von ${name}`}
+      />
+      <div className="mt-0.5 flex justify-between text-[10px] text-faint">
+        <span>0%</span>
+        <button type="button" className="hover:text-fg" onClick={() => setUserVolume(menu.userId, 100)}>
+          100%
+        </button>
+        <span>200%</span>
+      </div>
+      <div className="my-2.5 h-px bg-line" />
+      <button
+        type="button"
+        role="menuitemcheckbox"
+        aria-checked={pref.muted}
+        onClick={() => setUserLocalMute(menu.userId, !pref.muted)}
+        className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-sm hover:bg-surface-2"
+      >
+        <span className="flex items-center gap-2">
+          {pref.muted ? <VolumeX size={16} className="text-danger" /> : <Volume2 size={16} className="text-muted" />}
+          Für mich stummschalten
+        </span>
+        <span
+          className={`grid h-4 w-4 place-items-center rounded border ${
+            pref.muted ? 'border-danger bg-danger text-white' : 'border-line'
+          }`}
+        >
+          {pref.muted && <X size={11} strokeWidth={3} />}
+        </span>
+      </button>
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------- tiles */
+
+function tileBg(accent: string | null | undefined) {
+  const c = accent || 'var(--lm-accent)'
+  return `radial-gradient(120% 120% at 50% 0%, color-mix(in srgb, ${c} 38%, transparent), color-mix(in srgb, ${c} 12%, var(--lm-elevated)))`
+}
+
+interface TileProps {
+  state: VoiceState
+  isMe: boolean
+  live: boolean
+  compact?: boolean
+  focused?: boolean
+  onClick?: () => void
+  onMenu: (e: ReactMouseEvent, userId: string) => void
+}
+
+function UserTile({ state, isMe, live, compact, focused, onClick, onMenu }: TileProps) {
+  const v = useVoice()
+  const user = useStore((s) => s.users[state.user_id])
+  const media = useAllMedia()[state.user_id]
+  const speakingRaw = useSpeaking(state.user_id)
+  const pref = useUserAudioPref(state.user_id)
+  const name = user ? displayName(user) : 'Unbekannt'
+  const muted = isMe && live ? v.muted : state.self_mute || state.self_deaf
+  const deaf = isMe && live ? v.deafened : state.self_deaf
+  const speaking = live && speakingRaw && !muted
+  const camera = live ? media?.camera : undefined
+  const avatarSize = compact ? 44 : focused ? 112 : 80
+
+  return (
+    <div
+      onClick={onClick}
+      onContextMenu={(e) => !isMe && onMenu(e, state.user_id)}
+      className={`group relative h-full w-full overflow-hidden rounded-card border transition-[box-shadow,border-color] duration-150 ${
+        speaking ? 'border-success shadow-[0_0_0_2px_var(--lm-success),0_0_24px_-4px_var(--lm-success)]' : 'border-line'
+      } ${onClick ? 'cursor-pointer' : ''}`}
+      style={{ background: tileBg(user?.accent_color) }}
+    >
+      {camera ? (
+        <TrackVideo track={camera} mirror={isMe} fit={focused ? 'contain' : 'cover'} />
+      ) : (
+        <div className="absolute inset-0 grid place-items-center">
+          <div className={`rounded-full transition-shadow ${speaking ? 'shadow-[0_0_0_4px_var(--lm-success)]' : ''}`}>
+            <Avatar name={name} src={user?.avatar_url} size={avatarSize} />
+          </div>
+        </div>
+      )}
+
+      {!isMe && pref.muted && (
+        <span
+          title="Von dir stummgeschaltet"
+          className="absolute left-2 top-2 grid h-7 w-7 place-items-center rounded-full bg-black/55 text-danger"
+        >
+          <VolumeX size={15} />
+        </span>
+      )}
+
+      {!isMe && (
+        <button
+          type="button"
+          title="Optionen"
+          aria-label={`Optionen für ${name}`}
+          onClick={(e) => {
+            e.stopPropagation()
+            onMenu(e, state.user_id)
+          }}
+          className="absolute right-2 top-2 grid h-7 w-7 place-items-center rounded-full bg-black/55 text-white opacity-0 transition-opacity hover:bg-black/75 focus:opacity-100 group-hover:opacity-100"
+        >
+          <EllipsisVertical size={15} />
+        </button>
+      )}
+
+      <div className="absolute bottom-2 left-2 flex max-w-[calc(100%-16px)] items-center gap-1.5 rounded-lg bg-black/55 px-2 py-1 text-white backdrop-blur-sm">
+        {deaf ? (
+          <HeadphoneOff size={13} className="shrink-0 text-danger" />
+        ) : muted ? (
+          <MicOff size={13} className="shrink-0 text-danger" />
+        ) : null}
+        <span className={`truncate font-medium ${compact ? 'text-[11px]' : 'text-xs'}`}>
+          {name}
+          {isMe && <span className="text-white/60"> (du)</span>}
+        </span>
+        {state.streaming && !compact && (
+          <span className="ml-0.5 rounded bg-danger px-1 text-[9px] font-bold uppercase leading-4 tracking-wide">Live</span>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function ScreenTile({
+  userId,
+  track,
+  isMe,
+  focused,
+  compact,
+  onClick,
+}: {
+  userId: string
+  track: Track
+  isMe: boolean
+  focused?: boolean
+  compact?: boolean
+  onClick: () => void
+}) {
+  const user = useStore((s) => s.users[userId])
+  const ref = useRef<HTMLDivElement>(null)
+  const [fs, setFs] = useState(false)
+  useEffect(() => {
+    const on = () => setFs(document.fullscreenElement === ref.current)
+    document.addEventListener('fullscreenchange', on)
+    return () => document.removeEventListener('fullscreenchange', on)
+  }, [])
+  const toggleFs = () => {
+    if (document.fullscreenElement) void document.exitFullscreen()
+    else void ref.current?.requestFullscreen?.().catch(() => {})
+  }
+  const name = user ? displayName(user) : 'Unbekannt'
+  return (
+    <div
+      ref={ref}
+      onClick={onClick}
+      onDoubleClick={toggleFs}
+      className="group relative h-full w-full cursor-pointer overflow-hidden rounded-card border border-line bg-black"
+    >
+      <TrackVideo track={track} fit="contain" />
+      <div className="absolute bottom-2 left-2 flex max-w-[calc(100%-16px)] items-center gap-1.5 rounded-lg bg-black/60 px-2 py-1 text-white backdrop-blur-sm">
+        <span className="rounded bg-danger px-1 text-[9px] font-bold uppercase leading-4 tracking-wide">Live</span>
+        <span className={`truncate font-medium ${compact ? 'text-[11px]' : 'text-xs'}`}>
+          {isMe ? 'Dein Bildschirm' : `Bildschirm von ${name}`}
+        </span>
+      </div>
+      {!compact && (
+        <div className="absolute right-2 top-2 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+          {focused && (
+            <button
+              type="button"
+              title="Fokus beenden"
+              onClick={(e) => {
+                e.stopPropagation()
+                onClick()
+              }}
+              className="grid h-8 w-8 place-items-center rounded-full bg-black/60 text-white hover:bg-black/80"
+            >
+              <Minimize2 size={15} />
+            </button>
+          )}
+          <button
+            type="button"
+            title={fs ? 'Vollbild verlassen' : 'Vollbild'}
+            onClick={(e) => {
+              e.stopPropagation()
+              toggleFs()
+            }}
+            className="grid h-8 w-8 place-items-center rounded-full bg-black/60 text-white hover:bg-black/80"
+          >
+            {fs ? <Minimize2 size={15} /> : <Maximize size={15} />}
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------- stage */
+
+type Tile = { key: string; kind: 'user'; state: VoiceState } | { key: string; kind: 'screen'; userId: string; track: Track }
+
+/** Main view of a voice channel or DM call. */
+export function VoiceStage({ channelId }: { channelId: string }) {
+  const v = useVoice()
+  const reconnecting = useVoiceReconnecting()
+  const notice = useVoiceNotice()
+  const states = useStore(useShallow((s) => voiceIn(s, channelId)))
+  const me = useStore((s) => s.me?.id)
+  const media = useAllMedia()
+  const label = useChannelLabel(channelId)
+  const here = v.channelId === channelId
+  const live = here && v.state === 'connected'
+  const [focus, setFocus] = useState<string | null>(null)
+  const [menu, setMenu] = useState<MenuState | null>(null)
+  const gridRef = useRef<HTMLDivElement>(null)
+
+  const tiles: Tile[] = []
+  for (const s of states) {
+    const screen = live ? media[s.user_id]?.screen : undefined
+    if (screen) tiles.push({ key: `${s.user_id}:screen`, kind: 'screen', userId: s.user_id, track: screen })
+  }
+  for (const s of states) tiles.push({ key: s.user_id, kind: 'user', state: s })
+
+  const focused = focus ? tiles.find((t) => t.key === focus) : undefined
+  const rest = focused ? tiles.filter((t) => t !== focused) : tiles
+  const fit = useFitGrid(gridRef, focused ? 0 : tiles.length)
+
+  const openMenu = (e: ReactMouseEvent, userId: string) => {
+    e.preventDefault()
+    setMenu({ userId, x: e.clientX, y: e.clientY })
+  }
+
+  const renderTile = (t: Tile, opts: { compact?: boolean; focused?: boolean }) =>
+    t.kind === 'screen' ? (
+      <ScreenTile
+        userId={t.userId}
+        track={t.track}
+        isMe={t.userId === me}
+        focused={opts.focused}
+        compact={opts.compact}
+        onClick={() => setFocus((f) => (f === t.key ? null : t.key))}
+      />
+    ) : (
+      <UserTile
+        state={t.state}
+        isMe={t.state.user_id === me}
+        live={live}
+        compact={opts.compact}
+        focused={opts.focused}
+        onMenu={openMenu}
+        onClick={live && media[t.state.user_id]?.camera ? () => setFocus((f) => (f === t.key ? null : t.key)) : undefined}
+      />
+    )
+
+  return (
+    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-black/20">
+      {/* header */}
+      <div className="flex h-12 shrink-0 items-center gap-2 px-4">
+        <Volume2 size={18} className="text-muted" />
+        <span className="truncate font-semibold">{label?.name ?? 'Sprachkanal'}</span>
+        {states.length > 0 && (
+          <span className="flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-xs text-muted">
+            <Users size={12} /> {states.length}
+          </span>
+        )}
+        {here && reconnecting && (
+          <span className="ml-auto flex items-center gap-1.5 text-xs text-warning">
+            <LoaderCircle size={13} className="animate-spin" /> Verbindung wird wiederhergestellt…
+          </span>
+        )}
+      </div>
+
+      {notice && here && (
+        <div className="absolute left-1/2 top-14 z-10 flex max-w-[90%] -translate-x-1/2 items-center gap-2 rounded-full border border-warning/30 bg-elevated px-4 py-2 text-sm shadow-xl glass animate-in">
+          <span>{notice}</span>
+          <button type="button" onClick={dismissVoiceNotice} className="text-muted hover:text-fg" aria-label="Schließen">
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
+      {/* stage */}
+      <div className="flex min-h-0 flex-1 flex-col px-4 pb-2">
+        {tiles.length === 0 ? (
+          <div className="grid flex-1 place-items-center">
+            <div className="flex flex-col items-center text-center animate-in">
+              <div className="mb-4 grid h-20 w-20 place-items-center rounded-full bg-accent-soft text-accent">
+                <Volume2 size={36} />
+              </div>
+              <div className="font-display text-xl font-bold">{label?.name ?? 'Sprachkanal'}</div>
+              <div className="mt-1 text-sm text-muted">
+                {v.state === 'connecting' && here ? 'Verbinde…' : 'Hier ist gerade niemand. Komm rein und warte auf die anderen!'}
+              </div>
+            </div>
+          </div>
+        ) : focused ? (
+          <div className="flex min-h-0 flex-1 flex-col gap-3">
+            <div className="relative min-h-0 flex-1">{renderTile(focused, { focused: true })}</div>
+            {rest.length > 0 && (
+              <div className="flex h-28 shrink-0 justify-center gap-3 overflow-x-auto pb-1">
+                {rest.map((t) => (
+                  <div key={t.key} className="aspect-video h-full shrink-0">
+                    {renderTile(t, { compact: true })}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div ref={gridRef} className="flex min-h-0 flex-1 items-center justify-center">
+            <div
+              className="grid gap-3"
+              style={{ gridTemplateColumns: `repeat(${fit.cols}, ${fit.w || 320}px)`, justifyContent: 'center' }}
+            >
+              {tiles.map((t) => (
+                <div key={t.key} className="aspect-video animate-in">
+                  {renderTile(t, {})}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* error for this channel */}
+      {here && v.state === 'error' && (
+        <div className="mx-auto mb-2 flex items-center gap-2 rounded-full border border-danger/30 bg-danger/10 px-4 py-1.5 text-sm text-danger animate-in">
+          {v.error}
+        </div>
+      )}
+
+      {/* control bar */}
+      <div className="flex shrink-0 items-center justify-center gap-3 px-4 pb-5 pt-2">
+        <RoundButton onClick={v.toggleMute} danger={v.muted} title={v.muted ? 'Stummschaltung aufheben' : 'Stummschalten'}>
+          {v.muted ? <MicOff size={20} /> : <Mic size={20} />}
+        </RoundButton>
+        {live && (
+          <>
+            <RoundButton onClick={v.toggleVideo} active={v.video} title={v.video ? 'Kamera ausschalten' : 'Kamera einschalten'}>
+              {v.video ? <Video size={20} /> : <VideoOff size={20} />}
+            </RoundButton>
+            <RoundButton
+              onClick={v.toggleScreen}
+              active={v.streaming}
+              title={v.streaming ? 'Übertragung beenden' : 'Bildschirm teilen'}
+            >
+              {v.streaming ? <MonitorOff size={20} /> : <MonitorUp size={20} />}
+            </RoundButton>
+          </>
+        )}
+        <RoundButton
+          onClick={v.toggleDeafen}
+          danger={v.deafened}
+          title={v.deafened ? 'Ton wieder einschalten' : 'Ton ausschalten'}
+        >
+          {v.deafened ? <HeadphoneOff size={20} /> : <Headphones size={20} />}
+        </RoundButton>
+        {here && (v.state === 'connected' || v.state === 'connecting') ? (
+          <RoundButton onClick={v.leave} danger title="Verbindung trennen">
+            <PhoneOff size={20} />
+          </RoundButton>
+        ) : (
+          <button
+            type="button"
+            onClick={() => void v.join(channelId)}
+            disabled={here && v.state === 'connecting'}
+            className="flex h-12 items-center gap-2 rounded-full bg-success px-6 font-semibold text-white shadow-sm transition-all hover:brightness-110 active:scale-95 disabled:opacity-60"
+          >
+            {here && v.state === 'error' ? <RotateCcw size={18} /> : <PhoneCall size={18} />}
+            {here && v.state === 'error' ? 'Erneut versuchen' : v.channelId && v.state === 'connected' ? 'Hierher wechseln' : 'Beitreten'}
+          </button>
+        )}
+      </div>
+
+      {menu && <UserMenu menu={menu} onClose={() => setMenu(null)} />}
+    </div>
+  )
+}

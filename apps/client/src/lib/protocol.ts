@@ -1,0 +1,154 @@
+// TypeScript mirror of docs/protocol.md – keep in sync.
+
+export type UserStatus = 'online' | 'idle' | 'dnd' | 'offline'
+export type OwnStatus = 'online' | 'idle' | 'dnd' | 'invisible'
+
+export interface PublicUser {
+  id: string
+  username: string
+  display_name: string | null
+  avatar_url: string | null
+  banner_url: string | null
+  accent_color: string | null
+  bio: string | null
+  created_at: number
+}
+export interface Me extends PublicUser {
+  email: string
+}
+export interface Presence {
+  user_id: string
+  status: UserStatus
+  custom_status: string | null
+}
+export interface Channel {
+  id: string
+  kind: 'text' | 'voice'
+  name: string
+  topic: string | null
+  position: number
+  space_id: string
+  category_id: string | null
+}
+export interface Category {
+  id: string
+  name: string
+  position: number
+  channels: Channel[]
+}
+export interface Space {
+  id: string
+  name: string
+  icon_url: string | null
+  owner_id: string
+  categories: Category[]
+  /** All members (every verified user). */
+  members?: PublicUser[]
+}
+export interface DmChannel {
+  id: string
+  kind: 'dm' | 'group_dm'
+  name: string | null
+  owner_id: string | null
+  recipients: PublicUser[]
+  last_message_at: number | null
+}
+export interface Reaction {
+  emoji: string
+  user_ids: string[]
+}
+export interface Message {
+  id: string
+  channel_id: string
+  author: PublicUser
+  content: string
+  nonce: string | null
+  reply_to: { id: string; author: PublicUser; content: string } | null
+  reactions: Reaction[]
+  created_at: number
+  edited_at: number | null
+  /** Client-only: optimistic message not yet confirmed by the gateway. */
+  pending?: boolean
+  /** Client-only: the gateway never confirmed this optimistic message. */
+  failed?: boolean
+}
+export interface VoiceState {
+  user_id: string
+  channel_id: string
+  self_mute: boolean
+  self_deaf: boolean
+  video: boolean
+  streaming: boolean
+  joined_at: number
+}
+export interface Call {
+  channel_id: string
+  started_by: string
+  started_at: number
+  ringing: string[]
+}
+export interface Friend {
+  user: PublicUser
+  kind: 'friend' | 'incoming' | 'outgoing' | 'blocked'
+  since: number
+}
+export interface Session {
+  id: string
+  device_name: string
+  ip: string
+  created_at: number
+  last_used_at: number
+  current: boolean
+}
+export interface Tombstone {
+  channel_id: string
+  message_id: string
+  deleted_at: number
+}
+
+export type ClientFrame =
+  | { op: 'hello'; protocol: number; token: string; since?: number }
+  | { op: 'ping' }
+  | { op: 'send_message'; channel_id: string; nonce: string; content: string; reply_to?: string }
+  | { op: 'typing'; channel_id: string }
+  | { op: 'set_presence'; status: OwnStatus; custom_status?: string | null }
+  | { op: 'voice_join'; channel_id: string; self_mute: boolean; self_deaf: boolean }
+  | { op: 'voice_update'; self_mute?: boolean; self_deaf?: boolean; video?: boolean; streaming?: boolean }
+  | { op: 'voice_leave' }
+  | { op: 'call_ring'; channel_id: string }
+  | { op: 'call_decline'; channel_id: string }
+
+export type ServerFrame =
+  | {
+      op: 'ready'
+      protocol: number
+      session_id: string
+      user: Me
+      spaces: Space[]
+      dms: DmChannel[]
+      friends: Friend[]
+      presences: Presence[]
+      voice_states: VoiceState[]
+      calls: Call[]
+      tombstones: Tombstone[]
+    }
+  | { op: 'pong' }
+  | { op: 'error'; code: string; message: string }
+  | { op: 'message_create'; message: Message }
+  | { op: 'message_update'; message: Message }
+  | { op: 'message_delete'; channel_id: string; message_id: string }
+  | { op: 'reaction_update'; channel_id: string; message_id: string; reactions: Reaction[] }
+  | { op: 'typing'; channel_id: string; user_id: string }
+  | { op: 'presence_update'; presence: Presence }
+  | { op: 'user_update'; user: PublicUser }
+  | { op: 'dm_create'; dm: DmChannel }
+  | { op: 'dm_update'; dm: DmChannel }
+  | { op: 'dm_delete'; channel_id: string }
+  | { op: 'friend_update'; friend: Friend }
+  | { op: 'friend_remove'; user_id: string }
+  | { op: 'voice_state_update'; state: VoiceState }
+  | { op: 'voice_state_remove'; user_id: string; channel_id: string }
+  | { op: 'call_update'; call: Call }
+  | { op: 'call_end'; channel_id: string }
+
+export const displayName = (u: Pick<PublicUser, 'username' | 'display_name'>) => u.display_name || u.username

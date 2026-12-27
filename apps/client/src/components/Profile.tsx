@@ -1,0 +1,294 @@
+import { Ban, Check, Clock, MessageCircle, MoreHorizontal, Pencil, UserMinus, UserPlus, UserX } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
+import type { ReactNode } from 'react'
+import { acceptFriend, addFriend, blockUser, ensureUser, openDm, removeFriend, unblockUser } from '../lib/actions'
+import { mediaUrl } from '../lib/connection'
+import type { PublicUser } from '../lib/protocol'
+import { displayName } from '../lib/protocol'
+import { useStore } from '../lib/store'
+import { useUi } from '../lib/ui'
+import { Avatar, STATUS_LABEL } from './Avatar'
+import { ConfirmDialog, Floating, MenuItem, Modal, menuClass, anchorOf } from './Overlay'
+import type { Anchor } from './Overlay'
+
+const memberSince = (t: number) => new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'short', year: 'numeric' })
+
+function Banner({ user, height }: { user: PublicUser; height: number }) {
+  const url = mediaUrl(user.banner_url)
+  const accent = user.accent_color ?? 'var(--lm-accent)'
+  return (
+    <div
+      className="w-full bg-cover bg-center"
+      style={{
+        height,
+        backgroundColor: accent,
+        backgroundImage: url ? `url("${url}")` : `linear-gradient(135deg, ${accent}, color-mix(in srgb, ${accent} 45%, black))`,
+      }}
+    />
+  )
+}
+
+function useUser(userId: string | null): PublicUser | undefined {
+  const user = useStore((s) => (userId ? (s.users[userId] ?? (s.me?.id === userId ? s.me : undefined)) : undefined))
+  useEffect(() => {
+    if (userId && !user) ensureUser(userId)
+  }, [userId, user])
+  return user
+}
+
+/** Message / friend buttons shared by popout and modal. */
+function ProfileActions({ user, compact, onDone }: { user: PublicUser; compact?: boolean; onDone: () => void }) {
+  const me = useStore((s) => s.me)
+  const friend = useStore((s) => s.friends[user.id])
+  const { openHome, openSettings } = useUi.getState()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [menu, setMenu] = useState<Anchor | null>(null)
+  const [confirm, setConfirm] = useState<'remove' | 'block' | null>(null)
+
+  const run = async (fn: () => Promise<unknown>) => {
+    setBusy(true)
+    setError(null)
+    try {
+      await fn()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Fehler')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (user.id === me?.id)
+    return (
+      <button
+        onClick={() => {
+          onDone()
+          openSettings('profile')
+        }}
+        className="flex w-full items-center justify-center gap-2 rounded-lg bg-surface-2 px-3 py-2 text-sm font-semibold hover:bg-accent hover:text-on-accent"
+      >
+        <Pencil size={15} /> Profil bearbeiten
+      </button>
+    )
+
+  const blocked = friend?.kind === 'blocked'
+  const btn = 'flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition-colors disabled:opacity-50'
+  return (
+    <div>
+      <div className="flex gap-2">
+        {!blocked && (
+          <button
+            disabled={busy}
+            onClick={() =>
+              run(async () => {
+                const dm = await openDm([user.id])
+                onDone()
+                openHome(dm.id)
+              })
+            }
+            className={`${btn} flex-1 bg-accent text-on-accent hover:bg-accent-hover`}
+          >
+            <MessageCircle size={16} /> Nachricht
+          </button>
+        )}
+        {!friend && (
+          <button disabled={busy} onClick={() => run(() => addFriend(user.username))} className={`${btn} ${compact ? '' : 'flex-1'} bg-surface-2 hover:bg-success hover:text-white`} title="Freund hinzufügen">
+            <UserPlus size={16} /> {!compact && 'Freund hinzufügen'}
+          </button>
+        )}
+        {friend?.kind === 'incoming' && (
+          <button disabled={busy} onClick={() => run(() => acceptFriend(user.id))} className={`${btn} bg-success text-white hover:brightness-110`} title="Anfrage annehmen">
+            <Check size={16} /> {!compact && 'Annehmen'}
+          </button>
+        )}
+        {friend?.kind === 'outgoing' && (
+          <button disabled className={`${btn} bg-surface-2 text-muted`} title="Anfrage gesendet">
+            <Clock size={16} /> {!compact && 'Gesendet'}
+          </button>
+        )}
+        {blocked && (
+          <button disabled={busy} onClick={() => run(() => unblockUser(user.id))} className={`${btn} flex-1 bg-surface-2 hover:bg-surface`}>
+            <Ban size={16} /> Blockierung aufheben
+          </button>
+        )}
+        {!blocked && (
+          <button onClick={(e) => setMenu(anchorOf(e.currentTarget))} className={`${btn} bg-surface-2 hover:bg-surface`} title="Mehr">
+            <MoreHorizontal size={16} />
+          </button>
+        )}
+      </div>
+      {error && <p className="mt-2 text-xs text-danger">{error}</p>}
+      {menu && (
+        <Floating anchor={menu} side="bottom" align="end" onClose={() => setMenu(null)}>
+          <div className={menuClass}>
+            {friend?.kind === 'friend' && (
+              <MenuItem icon={<UserMinus size={15} />} label="Freund entfernen" danger onClick={() => (setMenu(null), setConfirm('remove'))} />
+            )}
+            {(friend?.kind === 'incoming' || friend?.kind === 'outgoing') && (
+              <MenuItem icon={<UserX size={15} />} label={friend.kind === 'incoming' ? 'Anfrage ablehnen' : 'Anfrage zurückziehen'} onClick={() => (setMenu(null), void run(() => removeFriend(user.id)))} />
+            )}
+            <MenuItem icon={<Ban size={15} />} label="Blockieren" danger onClick={() => (setMenu(null), setConfirm('block'))} />
+          </div>
+        </Floating>
+      )}
+      {confirm === 'remove' && (
+        <ConfirmDialog title={`${displayName(user)} entfernen`} confirmLabel="Freund entfernen" onConfirm={() => removeFriend(user.id)} onClose={() => setConfirm(null)}>
+          Willst du <strong className="text-fg">{displayName(user)}</strong> wirklich aus deiner Freundesliste entfernen?
+        </ConfirmDialog>
+      )}
+      {confirm === 'block' && (
+        <ConfirmDialog title={`${displayName(user)} blockieren`} confirmLabel="Blockieren" onConfirm={() => blockUser(user)} onClose={() => setConfirm(null)}>
+          Blockierte Nutzer können dir keine Nachrichten schicken. Eine bestehende Freundschaft wird dabei entfernt.
+        </ConfirmDialog>
+      )}
+    </div>
+  )
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div>
+      <h4 className="mb-1 text-[11px] font-bold uppercase tracking-wider text-faint">{title}</h4>
+      <div className="text-sm text-fg">{children}</div>
+    </div>
+  )
+}
+
+function StatusLine({ userId }: { userId: string }) {
+  const p = useStore((s) => s.presences[userId])
+  if (!p?.custom_status) return null
+  return <div className="mt-2 rounded-lg bg-surface-2 px-2.5 py-1.5 text-sm text-muted">💬 {p.custom_status}</div>
+}
+
+function Identity({ user, size }: { user: PublicUser; size: 'sm' | 'lg' }) {
+  const status = useStore((s) => s.presences[user.id]?.status ?? 'offline')
+  return (
+    <div className={`relative ${size === 'lg' ? '-mt-14 px-5' : '-mt-10 px-4'}`}>
+      <div className={`inline-block rounded-full border-[6px] border-elevated bg-elevated`}>
+        <Avatar name={displayName(user)} src={user.avatar_url} size={size === 'lg' ? 104 : 76} status={status} ring="border-elevated" />
+      </div>
+      <div className="mt-2">
+        <h3 className={`font-display font-bold leading-tight ${size === 'lg' ? 'text-2xl' : 'text-xl'}`}>{displayName(user)}</h3>
+        <div className="text-sm text-muted">
+          @{user.username} <span className="text-faint">· {STATUS_LABEL[status]}</span>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Small profile card anchored to an avatar or name (driven by ui.popout). */
+export function UserPopoutHost() {
+  const popout = useUi((s) => s.popout)
+  const close = useUi((s) => s.closePopout)
+  const user = useUser(popout?.userId ?? null)
+  if (!popout) return null
+  return (
+    <Floating anchor={popout} side={popout.side ?? 'right'} onClose={close} gap={10}>
+      <div className="glass w-[300px] overflow-hidden rounded-card border border-line bg-elevated shadow-2xl">
+        {user ? (
+          <>
+            <Banner user={user} height={96} />
+            <Identity user={user} size="sm" />
+            <div className="space-y-3 px-4 pt-1 pb-4">
+              <StatusLine userId={user.id} />
+              <div className="h-px bg-line" />
+              {user.bio && <Section title="Über mich">{<p className="whitespace-pre-wrap break-words">{user.bio}</p>}</Section>}
+              <Section title="Mitglied seit">{memberSince(user.created_at)}</Section>
+              <ProfileActions user={user} compact onDone={close} />
+              <button
+                onClick={() => useUi.getState().openProfile(user.id)}
+                className="w-full text-center text-xs font-medium text-muted hover:text-fg hover:underline"
+              >
+                Vollständiges Profil anzeigen
+              </button>
+            </div>
+          </>
+        ) : (
+          <div className="p-6 text-center text-sm text-muted">Profil wird geladen…</div>
+        )}
+      </div>
+    </Floating>
+  )
+}
+
+/** Full profile dialog (driven by ui.profileUserId). */
+export function ProfileModalHost() {
+  const userId = useUi((s) => s.profileUserId)
+  const close = () => useUi.getState().openProfile(null)
+  const user = useUser(userId)
+  const sharedGroups = useStore((s) =>
+    userId ? Object.values(s.dms).filter((d) => d.kind === 'group_dm' && d.recipients.some((r) => r.id === userId)).length : 0,
+  )
+  const friend = useStore((s) => (userId ? s.friends[userId] : undefined))
+  if (!userId) return null
+  return (
+    <Modal onClose={close} label="Profil" className="max-w-xl">
+      {user ? (
+        <>
+          <Banner user={user} height={150} />
+          <Identity user={user} size="lg" />
+          <div className="grid gap-5 px-5 pt-3 pb-5 sm:grid-cols-[1fr_200px]">
+            <div className="space-y-4">
+              <StatusLine userId={user.id} />
+              <Section title="Über mich">
+                {user.bio ? <p className="whitespace-pre-wrap break-words">{user.bio}</p> : <p className="text-muted">Noch keine Beschreibung.</p>}
+              </Section>
+              <Section title="Mitglied seit">{memberSince(user.created_at)}</Section>
+              {friend?.kind === 'friend' && <Section title="Befreundet seit">{memberSince(friend.since)}</Section>}
+            </div>
+            <div className="space-y-3">
+              <ProfileActions user={user} onDone={close} />
+              {sharedGroups > 0 && (
+                <div className="rounded-lg bg-surface-2 px-3 py-2 text-xs text-muted">
+                  {sharedGroups} gemeinsame {sharedGroups === 1 ? 'Gruppe' : 'Gruppen'}
+                </div>
+              )}
+              {user.accent_color && (
+                <div className="flex items-center gap-2 text-xs text-muted">
+                  <span className="h-4 w-4 rounded-full border border-line" style={{ background: user.accent_color }} /> Akzentfarbe {user.accent_color}
+                </div>
+              )}
+            </div>
+          </div>
+        </>
+      ) : (
+        <div className="p-10 text-center text-sm text-muted">Profil wird geladen…</div>
+      )}
+    </Modal>
+  )
+}
+
+/** Right-hand profile panel in 1:1 DMs. */
+export function DmProfilePanel({ userId }: { userId: string }) {
+  const user = useUser(userId)
+  const sharedGroups = useStore(useShallow((s) => Object.values(s.dms).filter((d) => d.kind === 'group_dm' && d.recipients.some((r) => r.id === userId))))
+  if (!user) return null
+  return (
+    <aside className="glass hidden w-[300px] shrink-0 overflow-y-auto border-l border-line bg-sidebar lg:block">
+      <Banner user={user} height={120} />
+      <Identity user={user} size="sm" />
+      <div className="space-y-4 px-4 pt-2 pb-6">
+        <StatusLine userId={user.id} />
+        <div className="space-y-3 rounded-card bg-surface-2/70 p-3">
+          {user.bio && <Section title="Über mich">{<p className="whitespace-pre-wrap break-words">{user.bio}</p>}</Section>}
+          <Section title="Mitglied seit">{memberSince(user.created_at)}</Section>
+        </div>
+        {sharedGroups.length > 0 && (
+          <div className="rounded-card bg-surface-2/70 p-3">
+            <h4 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-faint">Gemeinsame Gruppen — {sharedGroups.length}</h4>
+            {sharedGroups.map((g) => (
+              <button key={g.id} onClick={() => useUi.getState().openHome(g.id)} className="block w-full truncate rounded-md px-2 py-1 text-left text-sm text-muted hover:bg-surface hover:text-fg">
+                {g.name || g.recipients.map(displayName).join(', ')}
+              </button>
+            ))}
+          </div>
+        )}
+        <button onClick={() => useUi.getState().openProfile(user.id)} className="w-full rounded-lg bg-surface-2 py-2 text-sm font-medium text-muted hover:text-fg">
+          Vollständiges Profil anzeigen
+        </button>
+      </div>
+    </aside>
+  )
+}
