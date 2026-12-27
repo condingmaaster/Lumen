@@ -6,6 +6,7 @@ import { updateProfile, uploadImage } from '../lib/actions'
 import { api } from '../lib/api'
 import type { DiscordStart } from '../lib/api'
 import { discordErrorMessage, runDiscordFlow, takePendingDiscord } from '../lib/discord'
+import { hasDiscordActivity } from '../lib/discord-activity'
 import type { DiscordReturn } from '../lib/discord'
 import { isDemoMode, mediaUrl, rest } from '../lib/connection'
 import { usePrefs } from '../lib/prefs'
@@ -402,7 +403,21 @@ function DiscordSection({ me }: { me: Me }) {
       </div>
       {waiting && 'lumenDesktop' in window && <p className="mt-2 text-sm text-muted">Melde dich im Browser bei Discord an …</p>}
       {msg && <p className={`mt-2 text-sm ${msg.ok ? 'text-success' : 'text-danger'}`}>{msg.text}</p>}
+      {hasDiscordActivity() && <ActivityToggle />}
     </div>
+  )
+}
+
+function ActivityToggle() {
+  const on = usePrefs((s) => s.discordActivity)
+  const set = usePrefs((s) => s.set)
+  return (
+    <ToggleRow
+      title="Lumen als Aktivität in Discord zeigen"
+      desc="Deine Discord-Freunde sehen „Lumen“ in deinem Profil, mit einem Download-Knopf. Klappt, wenn Discord auf diesem PC läuft."
+      on={on}
+      onChange={(v) => set({ discordActivity: v })}
+    />
   )
 }
 

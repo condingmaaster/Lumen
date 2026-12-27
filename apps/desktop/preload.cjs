@@ -8,6 +8,8 @@ contextBridge.exposeInMainWorld('lumenDesktop', {
   discordListen: () => ipcRenderer.invoke('discord:listen'),
   discordOpen: (url) => ipcRenderer.invoke('discord:open', url),
   discordCancel: () => ipcRenderer.invoke('discord:cancel'),
+  // Rich Presence: { enabled, activity: { details, state, start } | null }.
+  setDiscordActivity: (payload) => ipcRenderer.send('rpc:update', payload),
   // Screenshare source picker (see main.cjs). Absent on Wayland, where the system picker is used.
   ...(ipcRenderer.sendSync('screen:picker-supported')
     ? {

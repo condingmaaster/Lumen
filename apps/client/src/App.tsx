@@ -13,6 +13,7 @@ import { VoiceStage } from './components/voice/VoiceStage'
 import { applyOwnPresence } from './lib/actions'
 import { onFrame, useConnection } from './lib/connection'
 import { setPendingDiscord, takeDiscordReturn } from './lib/discord'
+import { useDiscordActivity } from './lib/discord-activity'
 import { startDemo, stopDemo } from './lib/demo'
 import { useNotifications } from './lib/notify'
 import { useSession } from './lib/session'
@@ -31,6 +32,7 @@ function Client() {
   const { user, demo } = useSession()
   useConnection()
   useNotifications()
+  useDiscordActivity(!demo)
 
   useEffect(() => {
     if (!demo || !user) return

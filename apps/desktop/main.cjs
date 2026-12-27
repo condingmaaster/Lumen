@@ -1,6 +1,8 @@
 // Lumen desktop shell: a hardened Electron window around the web client in apps/client.
 const { app, BrowserWindow, desktopCapturer, ipcMain, screen, session, shell } = require('electron')
+const { randomUUID } = require('node:crypto')
 const http = require('node:http')
+const net = require('node:net')
 const path = require('node:path')
 
 const DEV_URL = process.env.LUMEN_DEV_URL
@@ -166,6 +168,121 @@ ipcMain.handle('discord:open', (event, url) => {
 })
 
 ipcMain.handle('discord:cancel', () => closeDiscordServer())
+
+/* ------------------------------------------------------- discord activity */
+
+// Rich Presence over Discord's local IPC socket (frames: uint32 op, uint32 length, JSON). The
+// renderer sends { enabled, activity } via `rpc:update`; without a running Discord client this
+// retries quietly every 30 s.
+const DISCORD_APP_ID = '1586827715900735641'
+const RPC_RETRY_MS = 30_000
+let rpc = null // { socket, ready }
+let rpcWanted = null // last { details, state, start } from the renderer, or null
+let rpcEnabled = false
+let rpcRetry = null
+
+function rpcPaths() {
+  const n = [...Array(10).keys()]
+  if (process.platform === 'win32') return n.map((i) => `\\\\?\\pipe\\discord-ipc-${i}`)
+  const bases = [...new Set([process.env.XDG_RUNTIME_DIR, process.env.TMPDIR, '/tmp'].filter(Boolean))]
+  // Plain install, Flatpak, Snap.
+  const subs = ['', 'app/com.discordapp.Discord', 'snap.discord']
+  return bases.flatMap((b) => subs.flatMap((s) => n.map((i) => path.join(b, s, `discord-ipc-${i}`))))
+}
+
+function rpcSend(op, data) {
+  const body = Buffer.from(JSON.stringify(data))
+  const head = Buffer.alloc(8)
+  head.writeUInt32LE(op, 0)
+  head.writeUInt32LE(body.length, 4)
+  rpc?.socket.write(Buffer.concat([head, body]))
+}
+
+const clip = (s) => (typeof s === 'string' && s.length >= 2 ? s.slice(0, 128) : undefined)
+
+function rpcPush() {
+  if (!rpc?.ready) return
+  const a = rpcEnabled ? rpcWanted : null
+  const activity = a && {
+    details: clip(a.details),
+    state: clip(a.state),
+    timestamps: Number.isFinite(a.start) && a.start > 0 ? { start: Math.floor(a.start) } : undefined,
+    assets: { large_image: 'https://lumen.cousinsmp.de/lumen-logo-1024.png', large_text: 'Lumen' },
+    buttons: [{ label: 'Download now!', url: 'https://lumen.cousinsmp.de' }],
+  }
+  rpcSend(1, { cmd: 'SET_ACTIVITY', args: { pid: process.pid, activity: activity || undefined }, nonce: randomUUID() })
+}
+
+function rpcScheduleRetry() {
+  if (!rpcEnabled || rpcRetry) return
+  rpcRetry = setTimeout(() => {
+    rpcRetry = null
+    void rpcConnect()
+  }, RPC_RETRY_MS)
+}
+
+function tryConnect(p) {
+  return new Promise((resolve) => {
+    const s = net.createConnection(p)
+    s.once('connect', () => resolve(s))
+    s.once('error', () => resolve(null))
+  })
+}
+
+async function rpcConnect() {
+  if (rpc || !rpcEnabled) return
+  for (const p of rpcPaths()) {
+    const socket = await tryConnect(p)
+    if (!socket) continue
+    if (rpc || !rpcEnabled) return socket.destroy()
+    const conn = { socket, ready: false }
+    rpc = conn
+    let buf = Buffer.alloc(0)
+    socket.on('data', (chunk) => {
+      buf = Buffer.concat([buf, chunk])
+      while (buf.length >= 8) {
+        const op = buf.readUInt32LE(0)
+        const len = buf.readUInt32LE(4)
+        if (buf.length < 8 + len) break
+        let msg = null
+        try {
+          msg = JSON.parse(buf.subarray(8, 8 + len).toString())
+        } catch {}
+        buf = buf.subarray(8 + len)
+        if (op === 2) return socket.destroy() // CLOSE (e.g. invalid client id)
+        if (op === 3) rpcSend(4, msg) // PING -> PONG
+        if (op === 1 && msg?.evt === 'READY') {
+          conn.ready = true
+          rpcPush()
+        }
+      }
+    })
+    socket.on('error', () => {})
+    socket.on('close', () => {
+      if (rpc === conn) rpc = null
+      rpcScheduleRetry()
+    })
+    rpcSend(0, { v: 1, client_id: DISCORD_APP_ID })
+    return
+  }
+  rpcScheduleRetry()
+}
+
+ipcMain.on('rpc:update', (_event, payload) => {
+  rpcEnabled = !!payload?.enabled
+  rpcWanted = payload?.activity ?? null
+  if (rpcEnabled) {
+    if (rpc) rpcPush()
+    else void rpcConnect()
+    return
+  }
+  clearTimeout(rpcRetry)
+  rpcRetry = null
+  if (rpc) {
+    rpcPush() // clears the activity
+    rpc.socket.end()
+  }
+})
 
 app.whenReady().then(() => {
   const ses = session.defaultSession
