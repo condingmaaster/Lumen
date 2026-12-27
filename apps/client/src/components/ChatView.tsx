@@ -21,6 +21,10 @@ const RENDER_STEP = 150
 
 const dayLabel = (t: number) => new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' })
 
+// Sidebar row of the previously open chat, so switching can slide in from the right side.
+let lastRow = -1
+let lastDir = '15px'
+
 export function ChatView({ channelId }: { channelId: string }) {
   const channel = useStore((s) => findChannel(s.spaces, channelId))
   const dm = useStore((s) => s.dms[channelId])
@@ -171,6 +175,18 @@ export function ChatView({ channelId }: { channelId: string }) {
     return Object.values(users)
   }, [dm, users])
 
+  const feed = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const rows = [...document.querySelectorAll('.lm-chan')]
+    const row = rows.findIndex((r) => r.hasAttribute('data-active'))
+    // Effects run twice in dev; only a real switch changes the direction.
+    if (row !== lastRow) {
+      lastDir = row >= 0 && lastRow >= 0 && row < lastRow ? '-15px' : '15px'
+      lastRow = row
+    }
+    feed.current?.style.setProperty('--lm-dir', lastDir)
+  }, [])
+
   if (!channel && !dm) {
     return (
       <main className="grid min-w-0 flex-1 place-items-center bg-surface text-muted">
@@ -183,7 +199,7 @@ export function ChatView({ channelId }: { channelId: string }) {
   const placeholder = channel ? `Nachricht an #${channel.name}` : dm!.kind === 'dm' ? `Nachricht an @${displayName(dm!.recipients[0] ?? { username: '?', display_name: null })}` : `Nachricht an ${title}`
 
   return (
-    <main className="flex min-w-0 flex-1 flex-col bg-surface">
+    <main className="lm-main flex min-w-0 flex-1 flex-col bg-surface">
       {channel ? <ChannelHeader channel={channel} search={search} onSearch={setSearch} /> : <DmHeader dm={dm!} search={search} onSearch={setSearch} />}
 
       <div className="relative flex min-h-0 flex-1">
@@ -198,7 +214,7 @@ export function ChatView({ channelId }: { channelId: string }) {
           </div>
         )}
         <div ref={scroller} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
-          <div className="flex min-h-full flex-col justify-end px-4 pt-6 pb-4">
+          <div ref={feed} className="lm-feed flex min-h-full flex-col justify-end px-4 pt-6 pb-4">
             {start > 0 ? (
               <div className="py-4 text-center text-xs text-faint">Ältere Nachrichten werden geladen …</div>
             ) : channel ? (
@@ -215,7 +231,7 @@ export function ChatView({ channelId }: { channelId: string }) {
               const grouped =
                 !!prev && !newDay && !m.reply_to && prev.author.id === m.author.id && m.created_at - prev.created_at < GROUP_GAP_MS
               return (
-                <div key={m.id} className={m.created_at > openedAt ? 'animate-in' : undefined}>
+                <div key={m.id} className={m.created_at > openedAt ? 'lm-arrive animate-in' : undefined}>
                   {m.id === firstUnread && (
                     <div className="relative mt-4 -mb-2 flex items-center" aria-label="Neue Nachrichten">
                       <div className="h-px flex-1 bg-danger/70" />

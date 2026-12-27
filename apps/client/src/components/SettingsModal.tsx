@@ -15,6 +15,8 @@ import { displayName } from '../lib/protocol'
 import { useSession } from '../lib/session'
 import { useStore } from '../lib/store'
 import { THEMES, useTheme } from '../lib/theme'
+import { setMotion, useMotion } from '../lib/motion'
+import type { MotionPref } from '../lib/motion'
 import type { ModePref } from '../lib/theme'
 import { useUi } from '../lib/ui'
 import type { SettingsPage } from '../lib/ui'
@@ -786,6 +788,34 @@ function AppearancePage() {
           </button>
         ))}
       </div>
+
+      <SectionTitle className="mt-8">Animationen</SectionTitle>
+      <MotionPicker />
+    </>
+  )
+}
+
+function MotionPicker() {
+  const motion = useMotion((s) => s.motion)
+  const options: [MotionPref, string][] = [
+    ['on', 'Immer an'],
+    ['system', 'Wie im System'],
+    ['off', 'Aus'],
+  ]
+  return (
+    <>
+      <div className="inline-flex rounded-card border border-line bg-surface p-1">
+        {options.map(([id, label]) => (
+          <button
+            key={id}
+            onClick={() => setMotion(id)}
+            className={`rounded-lg px-3 py-1.5 text-sm ${motion === id ? 'bg-accent text-on-accent' : 'text-muted hover:text-fg'}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <p className="mt-2 text-xs text-faint">Übergänge, Nebel, Funken und die Anruf-Animation. „Aus“ hält alles still.</p>
     </>
   )
 }

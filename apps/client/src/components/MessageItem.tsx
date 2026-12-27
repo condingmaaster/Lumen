@@ -7,6 +7,7 @@ import { AttachmentList } from './Attachments'
 import { emojiOnlyCount, quickReactions, pushRecent, replaceShortcodes, findEmoji, shortName } from '../lib/emoji'
 import type { Message, PublicUser } from '../lib/protocol'
 import { displayName } from '../lib/protocol'
+import { burst, replay } from '../lib/fx'
 import { useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { UserAvatar } from './Avatar'
@@ -157,7 +158,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
 
       {!editing && !m.pending && !m.failed && (
         <div
-          className={`glass absolute -top-4 right-4 z-10 items-center rounded-xl border border-line bg-elevated p-0.5 shadow-card ${
+          className={`lm-actions glass absolute -top-4 right-4 z-10 items-center rounded-xl border border-line bg-elevated p-0.5 shadow-card ${
             reactAnchor ? 'flex' : menu.isOpen ? 'hidden' : 'hidden group-hover:flex'
           }`}
         >
@@ -291,8 +292,24 @@ function Reactions({
   onAdd: (a: Anchor) => void
 }) {
   const users = useStore((s) => s.users)
+  // Pop + sparks when one of my reactions appears (chip click, quick bar or picker).
+  const row = useRef<HTMLDivElement>(null)
+  const mineBefore = useRef<Set<string> | null>(null)
+  useEffect(() => {
+    const now = new Set(message.reactions.filter((r) => !!meId && r.user_ids.includes(meId)).map((r) => r.emoji))
+    const before = mineBefore.current
+    mineBefore.current = now
+    if (!before) return
+    for (const emoji of now) {
+      if (before.has(emoji)) continue
+      const chip = row.current?.querySelector(`[data-emoji="${CSS.escape(emoji)}"]`)
+      if (!chip) continue
+      replay(chip, 'lm-pop')
+      burst(chip, emoji)
+    }
+  }, [message.reactions, meId])
   return (
-    <div className="mt-1 flex flex-wrap items-center gap-1">
+    <div ref={row} className="mt-1 flex flex-wrap items-center gap-1">
       {message.reactions.map((r) => {
         const mine = !!meId && r.user_ids.includes(meId)
         const names = r.user_ids.map((id) => (id === meId ? 'Du' : users[id] ? displayName(users[id]) : 'Jemand'))
@@ -303,6 +320,7 @@ function Reactions({
             onClick={() => onToggle(r.emoji)}
             title={`${names.slice(0, 6).join(', ')}${names.length > 6 ? ` und ${names.length - 6} weitere` : ''} ${names.length === 1 && names[0] !== 'Du' ? 'hat' : 'haben'} mit ${e ? `:${shortName(e)}:` : r.emoji} reagiert`}
             data-mine={mine || undefined}
+            data-emoji={r.emoji}
             className={`lm-react flex h-7 items-center gap-1.5 rounded-lg border px-2 text-sm transition-colors animate-in ${
               mine ? 'border-accent/70 bg-accent-soft text-fg' : 'border-transparent bg-surface-2 text-muted hover:border-line'
             }`}

@@ -481,21 +481,14 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .lm-call-backdrop,
-  .lm-call,
-  .lm-call *,
-  .lm-call-pill,
-  .lm-call-pill * {
+[data-motion="reduced"] .lm-call-backdrop, [data-motion="reduced"] .lm-call, [data-motion="reduced"] .lm-call *, [data-motion="reduced"] .lm-call-pill, [data-motion="reduced"] .lm-call-pill * {
     animation: none !important;
     transition: none !important;
   }
-  .lm-call-pill-av::before {
+[data-motion="reduced"] .lm-call-pill-av::before {
     animation: none !important;
     display: none;
   }
-  .lm-call-ring,
-  .lm-call-fog {
+[data-motion="reduced"] .lm-call-ring, [data-motion="reduced"] .lm-call-fog {
     display: none !important;
   }
-}

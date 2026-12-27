@@ -175,7 +175,7 @@ function Lightbox({
         </div>
         <div className="relative flex min-h-0 flex-1 items-center justify-center px-4 pb-6" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
           {src.state === 'ready' ? (
-            <img key={a.id} src={src.url} alt={a.filename} className="max-h-full max-w-full rounded-lg object-contain shadow-2xl animate-pop" />
+            <img key={a.id} src={src.url} alt={a.filename} className="lm-picture max-h-full max-w-full rounded-lg object-contain shadow-2xl animate-pop" />
           ) : src.state === 'expired' ? (
             <span className="flex flex-col items-center gap-2 text-white/70">
               <ImageOff size={36} />

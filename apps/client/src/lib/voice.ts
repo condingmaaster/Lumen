@@ -272,6 +272,47 @@ const myId = () => useStore.getState().me?.id ?? null
 let micLevelDb = -100
 /** Current mic level (dBFS, after input gain) while connected — for meters. */
 export const getMicLevelDb = () => micLevelDb
+
+/** Remote audio taps (track key → analyser) so the voice dock can draw live levels. */
+const levelTaps = new Map<string, { src: MediaStreamAudioSourceNode; an: AnalyserNode }>()
+const levelBuf = new Float32Array(512)
+
+function tapLevel(key: string, track: MediaStreamTrack) {
+  untapLevel(key)
+  try {
+    const ctx = sharedAudioContext()
+    const src = ctx.createMediaStreamSource(new MediaStream([track]))
+    const an = ctx.createAnalyser()
+    an.fftSize = 512
+    src.connect(an)
+    levelTaps.set(key, { src, an })
+  } catch {
+    // No level for this track; the dock just stays calmer.
+  }
+}
+
+function untapLevel(key: string) {
+  const t = levelTaps.get(key)
+  if (!t) return
+  t.src.disconnect()
+  levelTaps.delete(key)
+}
+
+/** dBFS → 0..1 for meters (-58 dB and below is silence). */
+const dbToLevel = (db: number) => Math.min(1, Math.max(0, (db + 58) / 46))
+
+/** Loudest voice in the call right now (me or anyone else), 0..1. */
+export function getVoiceLevel(): number {
+  const s = useCore.getState()
+  let level = s.selfMuted || s.deafened ? 0 : dbToLevel(micLevelDb)
+  for (const { an } of levelTaps.values()) {
+    an.getFloatTimeDomainData(levelBuf)
+    let sum = 0
+    for (let i = 0; i < levelBuf.length; i++) sum += levelBuf[i] * levelBuf[i]
+    level = Math.max(level, dbToLevel(20 * Math.log10(Math.sqrt(sum / levelBuf.length) || 1e-5)))
+  }
+  return level
+}
 /** Status of the AI noise filter on the live mic, shown in the voice settings. */
 export type AiNoiseStatus = 'off' | 'active' | 'failed'
 export const useAiNoiseStatus = create<{ status: AiNoiseStatus; reason: string | null }>(() => ({ status: 'off', reason: null }))
@@ -758,6 +799,7 @@ function teardownRoom() {
   }
   audioEls.forEach((els) => els.forEach((el) => el.remove()))
   audioEls.clear()
+  for (const key of [...levelTaps.keys()]) untapLevel(key)
   micLevelDb = -100
   useLive.setState({ speaking: {}, media: {}, quality: 'unknown', rtt: null })
 }
@@ -779,6 +821,7 @@ function wire(r: Room, L: LiveKit) {
         const key = track.sid ?? participant.identity + track.source
         audioEls.set(key, [...(audioEls.get(key) ?? []), el])
         applyVolumes()
+        tapLevel(key, track.mediaStreamTrack)
       }
       syncMedia()
     })
@@ -787,6 +830,7 @@ function wire(r: Room, L: LiveKit) {
       track.detach().forEach((el) => el.remove())
       audioEls.get(key)?.forEach((el) => el.remove())
       audioEls.delete(key)
+      untapLevel(key)
       onMedia()
     })
     .on(E.TrackMuted, onMedia)

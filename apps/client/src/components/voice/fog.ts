@@ -2,6 +2,8 @@
 // Two angled side jets entrain the surrounding air, a divergence-free curl field folds the smoke.
 // Ported from the Nebula Float design (fog.js).
 
+import { reducedMotion } from '../../lib/motion'
+
 function fogField(W: number, H: number) {
   const N = W * H
   const rgba = new Uint8ClampedArray(N * 4)
@@ -100,7 +102,7 @@ function fogField(W: number, H: number) {
   return { advance }
 }
 
-export const prefersReducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+export const prefersReducedMotion = reducedMotion
 
 /** Animates the fog into `canvas` until the returned stop function runs or the canvas leaves the DOM. */
 export function runFog(canvas: HTMLCanvasElement): () => void {

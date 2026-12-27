@@ -1,0 +1,131 @@
+/* Profile window from the Nebula Float design: glass card, mist over the banner, squircle avatar. */
+.pf-clouds {
+  display: none;
+}
+[data-theme="nebula"] .pf-clouds {
+  display: block;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  border-radius: 20px 20px 0 0;
+}
+[data-theme="nebula"] .pf-mist {
+  position: absolute;
+  width: 110%;
+  height: 100%;
+  background-size: 100% 100%;
+  transform-origin: 50% 80%;
+  mix-blend-mode: screen;
+  will-change: transform;
+}
+[data-theme="nebula"] .pf-mist.west {
+  left: -36%;
+  bottom: -34%;
+  opacity: 0.46;
+  animation:
+    pf-west 1.6s cubic-bezier(0.16, 1, 0.3, 1) both,
+    pf-drift 9s 1.6s ease-in-out infinite alternate;
+}
+[data-theme="nebula"] .pf-mist.east {
+  right: -37%;
+  bottom: -50%;
+  opacity: 0.49;
+  animation:
+    pf-east 1.7s cubic-bezier(0.16, 1, 0.3, 1) both,
+    pf-drift 7s 1.7s ease-in-out infinite alternate-reverse;
+}
+@keyframes pf-west {
+  from {
+    transform: translate(-45%, 30%) scale(0.84);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes pf-east {
+  from {
+    transform: translate(48%, 33%) scale(0.72);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes pf-drift {
+  to {
+    translate: 8% -10%;
+    scale: 1.16;
+  }
+}
+
+/* Glass card (dark Nebula); the user's accent tint gives way to the design's glass. */
+[data-theme="nebula"]:not([data-mode="light"]) .pf-card {
+  background:
+    radial-gradient(ellipse at 4% 0%, #a58cdd1c, transparent 64%),
+    linear-gradient(155deg, #262136de, #161422e6) !important;
+  border-color: #ffffff30 !important;
+  box-shadow:
+    inset 0 1px #ffffff30,
+    inset 0 -1px #ffffff0c,
+    0 22px 80px #04011083;
+  backdrop-filter: blur(20px) saturate(135%);
+  -webkit-backdrop-filter: blur(20px) saturate(135%);
+  --pf-top: #252034;
+}
+[data-theme="nebula"][data-mode="light"] .pf-card {
+  background: var(--lm-elevated) !important;
+  border-color: var(--lm-border) !important;
+  --pf-top: var(--lm-elevated);
+}
+[data-theme="nebula"] .pf-popout {
+  border-radius: 20px;
+}
+
+/* Banner: 142px in the full profile, the Nebula art when the user has none. */
+[data-theme="nebula"] .pf-banner {
+  position: relative;
+}
+[data-theme="nebula"] .pf-modal .pf-banner {
+  height: 142px !important;
+}
+[data-theme="nebula"] .pf-banner[data-default] {
+  background: var(--lm-banner) 70% center / cover !important;
+}
+
+/* Avatar: squircle with a soft double ring, rises in like the design. */
+[data-theme="nebula"] .pf-av {
+  border: 0;
+  border-radius: 34%;
+  box-shadow:
+    0 0 0 4px var(--pf-top),
+    0 0 0 5px #fff3;
+  margin: 6px 0 0 6px;
+  animation: pf-appear 0.72s cubic-bezier(0.16, 1, 0.3, 1);
+}
+[data-theme="nebula"] .pf-av > div > img,
+[data-theme="nebula"] .pf-av > div > div:first-child {
+  border-radius: 34%;
+}
+[data-theme="nebula"] .pf-name {
+  margin-top: 12px;
+  letter-spacing: -0.6px;
+}
+[data-theme="nebula"]:not([data-mode="light"]) .pf-card p {
+  color: #d5cfe4;
+  line-height: 1.6;
+}
+@keyframes pf-appear {
+  from {
+    transform: translateY(10px) scale(0.8);
+    opacity: 0;
+  }
+}
+
+[data-motion="reduced"][data-theme="nebula"] .pf-clouds {
+  display: none;
+}
+[data-motion="reduced"][data-theme="nebula"] .pf-av {
+  animation: none;
+}

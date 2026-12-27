@@ -10,6 +10,8 @@ import { useStore } from '../lib/store'
 import { load, save } from '../lib/storage'
 import { useUi } from '../lib/ui'
 import { Avatar, STATUS_LABEL } from './Avatar'
+import { useMist } from './mist'
+import './profile.css'
 import { ConfirmDialog, Floating, MenuItem, Modal, menuClass, anchorOf } from './Overlay'
 import type { Anchor } from './Overlay'
 
@@ -18,15 +20,24 @@ const memberSince = (t: number) => new Date(t).toLocaleDateString('de-DE', { day
 function Banner({ user, height }: { user: PublicUser; height: number }) {
   const url = mediaUrl(user.banner_url)
   const accent = user.accent_color ?? 'var(--lm-accent)'
+  const mist = useMist()
   return (
     <div
-      className="w-full bg-cover bg-center"
+      className="pf-banner w-full bg-cover bg-center"
+      data-default={url ? undefined : ''}
       style={{
         height,
         backgroundColor: accent,
         backgroundImage: url ? `url("${url}")` : `linear-gradient(135deg, ${accent}, color-mix(in srgb, ${accent} 45%, black))`,
       }}
-    />
+    >
+      {mist && (
+        <div className="pf-clouds" aria-hidden>
+          <div className="pf-mist west" style={{ backgroundImage: `url(${mist[0]})` }} />
+          <div className="pf-mist east" style={{ backgroundImage: `url(${mist[1]})` }} />
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -236,11 +247,11 @@ function Identity({ user, size }: { user: PublicUser; size: 'sm' | 'lg' }) {
   const status = useStore((s) => s.presences[user.id]?.status ?? 'offline')
   return (
     <div className={`relative ${size === 'lg' ? '-mt-14 px-5' : '-mt-10 px-4'}`}>
-      <div className="inline-block rounded-full border-[6px] border-[color:var(--pf-top,var(--lm-elevated))] bg-[var(--pf-top,var(--lm-elevated))]">
+      <div className="pf-av inline-block rounded-full border-[6px] border-[color:var(--pf-top,var(--lm-elevated))] bg-[var(--pf-top,var(--lm-elevated))]">
         <Avatar name={displayName(user)} src={user.avatar_url} size={size === 'lg' ? 104 : 76} status={status} ring="border-[color:var(--pf-top,var(--lm-elevated))]" />
       </div>
       <div className="mt-2">
-        <h3 className={`font-display font-bold leading-tight ${size === 'lg' ? 'text-2xl' : 'text-xl'}`}>{displayName(user)}</h3>
+        <h3 className={`pf-name font-display font-bold leading-tight ${size === 'lg' ? 'text-2xl' : 'text-xl'}`}>{displayName(user)}</h3>
         <div className="text-sm text-muted">
           @{user.username} <span className="text-faint">· {STATUS_LABEL[status]}</span>
         </div>
@@ -257,7 +268,7 @@ export function UserPopoutHost() {
   if (!popout) return null
   return (
     <Floating anchor={popout} side={popout.side ?? 'right'} onClose={close} gap={10}>
-      <div className="glass w-[300px] overflow-hidden rounded-card border border-line bg-elevated shadow-2xl animate-pop" style={user ? themeStyle(user) : undefined}>
+      <div className="pf-card pf-popout glass w-[300px] overflow-hidden rounded-card border border-line bg-elevated shadow-2xl animate-pop" style={user ? themeStyle(user) : undefined}>
         {user ? (
           <>
             <Banner user={user} height={96} />
@@ -299,7 +310,7 @@ export function ProfileModalHost() {
   return (
     <Modal onClose={close} label="Profil" className="max-w-xl">
       {user ? (
-        <div className="border-0" style={themeStyle(user)}>
+        <div className="pf-card pf-modal border-0" style={themeStyle(user)}>
           <Banner user={user} height={150} />
           <Identity user={user} size="lg" />
           <div className="grid gap-5 px-5 pt-3 pb-5 sm:grid-cols-[1fr_200px]">

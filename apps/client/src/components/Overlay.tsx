@@ -67,13 +67,13 @@ export function Modal({
   useLayer(ref, onClose, false)
   return (
     <Portal>
-      <div ref={ref} className="fixed inset-0 z-[60] grid place-items-center bg-black/55 p-4 animate-in" onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+      <div ref={ref} className="lm-backdrop fixed inset-0 z-[60] grid place-items-center bg-black/55 p-4 animate-in" onMouseDown={(e) => e.target === e.currentTarget && onClose()}
         {...stopBubbling}
       >
         <div
           role="dialog"
           aria-label={label}
-          className={`glass relative w-full overflow-hidden rounded-card border border-line bg-elevated shadow-2xl ${className}`}
+          className={`lm-modal glass relative w-full overflow-hidden rounded-card border border-line bg-elevated shadow-2xl ${className}`}
         >
           {children}
         </div>
@@ -211,7 +211,7 @@ export function Floating({
       <div
         ref={ref}
         {...stopBubbling}
-        className={`fixed z-[70] ${pos ? 'animate-in' : 'pointer-events-none opacity-0'} ${className}`}
+        className={`lm-float fixed z-[70] ${pos ? 'animate-in' : 'pointer-events-none opacity-0'} ${className}`}
         style={{ left: pos?.left ?? 0, top: pos?.top ?? 0 }}
       >
         {children}
@@ -248,7 +248,7 @@ export function MenuItem({
   )
 }
 
-export const menuClass = 'glass min-w-[200px] rounded-card border border-line bg-elevated p-1.5 shadow-2xl'
+export const menuClass = 'lm-menu glass min-w-[200px] rounded-card border border-line bg-elevated p-1.5 shadow-2xl'
 
 /** Anchor state for a toggle button + floating panel (ignores the click that just closed it). */
 export function useAnchor() {
