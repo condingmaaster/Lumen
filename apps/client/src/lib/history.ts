@@ -11,6 +11,8 @@ const MAX_PER_CHANNEL = 10_000
 let db: IDBDatabase | null = null
 let unsubscribe: (() => void) | null = null
 let flushNow: (() => void) | null = null
+/** Bumped on every start/stop; a start that was overtaken while awaiting gives up. */
+let generation = 0
 
 function open(userId: string): Promise<IDBDatabase | null> {
   return new Promise((resolve) => {
@@ -50,10 +52,13 @@ const storable = (m: Message) => !m.pending && !m.failed
  */
 export async function startHistory(userId: string): Promise<void> {
   stopHistory()
+  const gen = ++generation
   const d = await open(userId)
   if (!d) return
-  db = d
+  if (gen !== generation) return d.close()
   const all = await readAll(d)
+  if (gen !== generation) return d.close()
+  db = d
   const byChannel: Record<string, Message[]> = {}
   for (const m of all) (byChannel[m.channel_id] ??= []).push(m)
   for (const list of Object.values(byChannel)) list.sort((a, b) => a.created_at - b.created_at || (a.id < b.id ? -1 : 1))
@@ -118,6 +123,7 @@ function trim(s: IDBObjectStore, channelId: string) {
 }
 
 export function stopHistory() {
+  generation++
   if (flushNow) {
     flushNow()
     removeEventListener('pagehide', flushNow)

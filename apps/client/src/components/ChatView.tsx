@@ -17,6 +17,7 @@ import { dmTitle, GroupIcon } from './DmList'
 
 const EMPTY: Message[] = []
 const GROUP_GAP_MS = 7 * 60_000
+const RENDER_STEP = 150
 
 const dayLabel = (t: number) => new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' })
 
@@ -103,9 +104,23 @@ export function ChatView({ channelId }: { channelId: string }) {
     return () => ro.disconnect()
   }, [channelId])
 
+  // Only the newest messages are rendered; scrolling to the top reveals older (local) ones.
+  const [limit, setLimit] = useState(RENDER_STEP)
+  const start = Math.max(0, messages.length - limit)
+  const grow = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    const el = scroller.current
+    if (el && grow.current !== null) el.scrollTop += el.scrollHeight - grow.current
+    grow.current = null
+  }, [limit])
+
   const onScroll = () => {
     const el = scroller.current
     if (!el) return
+    if (el.scrollTop < 300 && start > 0 && grow.current === null) {
+      grow.current = el.scrollHeight
+      setLimit((l) => l + RENDER_STEP)
+    }
     const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 60
     atBottom.current = bottom
     setShowJump(!bottom)
@@ -114,11 +129,22 @@ export function ChatView({ channelId }: { channelId: string }) {
 
   const jumpTo = useCallback((id: string) => {
     const el = document.getElementById(`msg-${id}`)
-    if (!el) return
+    if (!el) {
+      // Not rendered yet: widen the window, then try again once it is on screen.
+      const list = useStore.getState().messages[channelId] ?? []
+      const i = list.findIndex((m) => m.id === id)
+      if (i < 0) return
+      setLimit(list.length - i + 20)
+      requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById(`msg-${id}`) && jumpToRef.current(id)))
+      return
+    }
     el.scrollIntoView({ block: 'center', behavior: 'smooth' })
     el.classList.add('lm-flash')
     setTimeout(() => el.classList.remove('lm-flash'), 1600)
-  }, [])
+  }, [channelId])
+
+  const jumpToRef = useRef(jumpTo)
+  jumpToRef.current = jumpTo
 
   const onReply = useCallback((id: string) => setReply(channelId, id), [channelId, setReply])
   const onEdit = useCallback((id: string | null) => setEditing(id), [])
@@ -154,10 +180,17 @@ export function ChatView({ channelId }: { channelId: string }) {
       <div className="relative flex min-h-0 flex-1">
         <div ref={scroller} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
           <div className="flex min-h-full flex-col justify-end px-4 pt-6 pb-4">
-            {channel ? <ChannelWelcome channel={channel} /> : <DmWelcome dm={dm!} />}
+            {start > 0 ? (
+              <div className="py-4 text-center text-xs text-faint">Ältere Nachrichten werden geladen …</div>
+            ) : channel ? (
+              <ChannelWelcome channel={channel} />
+            ) : (
+              <DmWelcome dm={dm!} />
+            )}
             {!loaded && conn === 'online' && !isDemoMode() && !historyError && messages.length === 0 && <Skeleton />}
             {historyError && <div className="my-3 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">{historyError}</div>}
-            {messages.map((m, i) => {
+            {messages.slice(start).map((m, j) => {
+              const i = start + j
               const prev = messages[i - 1]
               const newDay = !prev || new Date(prev.created_at).toDateString() !== new Date(m.created_at).toDateString()
               const grouped =
