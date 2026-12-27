@@ -163,6 +163,22 @@ async function recall(id: string): Promise<Blob | null> {
   return e?.blob ?? null
 }
 
+/** Deletes every local attachment copy on this device. */
+export async function clearAttachmentCopies() {
+  const d = await db()
+  d?.close()
+  dbPromise = null
+  urls.clear()
+  await new Promise<void>((resolve) => {
+    try {
+      const req = indexedDB.deleteDatabase(DB_NAME)
+      req.onsuccess = req.onerror = req.onblocked = () => resolve()
+    } catch {
+      resolve()
+    }
+  })
+}
+
 /** Drops local copies (message deleted). */
 export async function forgetAttachments(ids: string[]) {
   const d = await db()

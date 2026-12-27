@@ -1,4 +1,4 @@
-import { Bell, Check, ImagePlus, Laptop, LogOut, Monitor, Moon, Palette, Shield, Sun, Trash2, User, UserCircle, Volume2, X } from 'lucide-react'
+import { Bell, Check, ImagePlus, Keyboard, Laptop, LockKeyhole, LogOut, Monitor, Moon, Palette, Shield, Sun, Trash2, User, UserCircle, Volume2, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -20,6 +20,7 @@ import { useUi } from '../lib/ui'
 import type { SettingsPage } from '../lib/ui'
 import { Avatar } from './Avatar'
 import { ConfirmDialog, Portal, useLayer } from './Overlay'
+import { DataPage, ShortcutsPage } from './SettingsExtra'
 import { VoiceSettings } from './voice/VoiceSettings'
 
 const NAV: { group: string; items: [SettingsPage, string, LucideIcon][] }[] = [
@@ -36,6 +37,8 @@ const NAV: { group: string; items: [SettingsPage, string, LucideIcon][] }[] = [
       ['appearance', 'Darstellung', Palette],
       ['notifications', 'Benachrichtigungen', Bell],
       ['voice', 'Sprache & Video', Volume2],
+      ['data', 'Daten & Privatsphäre', LockKeyhole],
+      ['shortcuts', 'Tastenkürzel', Keyboard],
     ],
   },
 ]
@@ -93,6 +96,8 @@ function Settings({ page }: { page: SettingsPage }) {
             {page === 'profile' && <ProfilePage />}
             {page === 'appearance' && <AppearancePage />}
             {page === 'notifications' && <NotificationsPage />}
+            {page === 'data' && <DataPage />}
+            {page === 'shortcuts' && <ShortcutsPage />}
             {page === 'voice' && (
               <>
                 <PageTitle>Sprache & Video</PageTitle>

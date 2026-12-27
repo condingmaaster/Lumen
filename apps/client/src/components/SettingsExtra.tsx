@@ -1,0 +1,153 @@
+import { Database, HardDrive, Server, Trash2 } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
+import { clearAttachmentCopies, formatSize } from '../lib/attachments'
+import { isDemoMode } from '../lib/connection'
+import { clearHistory } from '../lib/history'
+import { useStore } from '../lib/store'
+import { ConfirmDialog } from './Overlay'
+
+function Title({ children }: { children: ReactNode }) {
+  return <h2 className="mb-5 font-display text-xl font-bold">{children}</h2>
+}
+
+function Fact({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
+  return (
+    <div className="lm-card flex gap-3 rounded-2xl border border-line bg-surface-2/60 p-4">
+      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent">{icon}</span>
+      <div className="min-w-0">
+        <div className="font-semibold">{title}</div>
+        <div className="mt-0.5 text-sm text-muted">{children}</div>
+      </div>
+    </div>
+  )
+}
+
+export function DataPage() {
+  const me = useStore((s) => s.me)
+  const count = useStore((s) => Object.values(s.messages).reduce((n, l) => n + l.length, 0))
+  const [usage, setUsage] = useState<number | null>(null)
+  const [confirm, setConfirm] = useState(false)
+
+  useEffect(() => {
+    navigator.storage
+      ?.estimate?.()
+      .then((e) => setUsage(e.usage ?? null))
+      .catch(() => {})
+  }, [])
+
+  return (
+    <>
+      <Title>Daten & Privatsphäre</Title>
+      <div className="lm-hero mb-6 rounded-2xl px-6 py-5">
+        <div className="font-display text-lg font-bold">Deine Nachrichten gehören dir.</div>
+        <p className="mt-1 text-sm text-muted">
+          Der Server ist nur ein Briefkasten: Er hält Nachrichten und Anhänge höchstens 7 Tage, damit sie auch ankommen, wenn jemand offline
+          ist. Dein Verlauf liegt auf diesem Gerät.
+        </p>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Fact icon={<Server size={20} />} title="Auf dem Server">
+          Nachrichten und Anhänge max. 7 Tage. Ungesendete Uploads 1 Stunde. Anrufe werden nie aufgezeichnet.
+        </Fact>
+        <Fact icon={<HardDrive size={20} />} title="Auf diesem Gerät">
+          {count.toLocaleString('de-DE')} Nachrichten geladen
+          {usage !== null && <> · {formatSize(usage)} belegt</>}
+        </Fact>
+      </div>
+
+      <h3 className="mt-8 mb-2 text-[11px] font-bold uppercase tracking-wider text-faint">Lokaler Verlauf</h3>
+      <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-danger/30 bg-danger/[0.06] p-4">
+        <Database size={22} className="shrink-0 text-danger" />
+        <div className="min-w-0 flex-1">
+          <div className="font-semibold">Verlauf auf diesem Gerät löschen</div>
+          <div className="text-sm text-muted">
+            Entfernt alle gespeicherten Nachrichten und Anhänge dieses Accounts von diesem Gerät. Was älter als 7 Tage ist, ist danach weg.
+          </div>
+        </div>
+        <button
+          disabled={isDemoMode() || !me}
+          onClick={() => setConfirm(true)}
+          className="flex items-center gap-2 rounded-lg bg-danger px-4 py-2 text-sm font-semibold text-white transition-all hover:brightness-110 disabled:opacity-40"
+        >
+          <Trash2 size={16} /> Löschen
+        </button>
+      </div>
+      {confirm && me && (
+        <ConfirmDialog
+          title="Lokalen Verlauf löschen"
+          confirmLabel="Endgültig löschen"
+          onConfirm={async () => {
+            await clearHistory(me.id)
+            await clearAttachmentCopies()
+            location.reload()
+          }}
+          onClose={() => setConfirm(false)}
+        >
+          Alle Nachrichten und Anhänge auf diesem Gerät werden gelöscht. Nachrichten der letzten 7 Tage lädt Lumen danach neu vom Server, alles
+          Ältere ist <strong className="text-fg">unwiderruflich weg</strong>.
+        </ConfirmDialog>
+      )}
+    </>
+  )
+}
+
+const mod = navigator.platform.toLowerCase().includes('mac') ? '⌘' : 'Strg'
+const SHORTCUTS: [string, [string, string[]][]][] = [
+  [
+    'Navigation',
+    [
+      ['Schnellwechsel öffnen', [mod, 'K']],
+      ['Im Kanal suchen', [mod, 'F']],
+      ['Einstellungen schließen / Dialog schließen', ['Esc']],
+    ],
+  ],
+  [
+    'Nachrichten',
+    [
+      ['Senden', ['Enter']],
+      ['Neue Zeile', ['Shift', 'Enter']],
+      ['Letzte eigene Nachricht bearbeiten', ['↑']],
+      ['Antwort abbrechen', ['Esc']],
+      ['Emoji per Kürzel', [':', 'name']],
+      ['Jemanden erwähnen', ['@', 'name']],
+      ['Datei einfügen', [mod, 'V']],
+    ],
+  ],
+  [
+    'Bilder',
+    [
+      ['Vorheriges / nächstes Bild', ['←', '→']],
+      ['Bildansicht schließen', ['Esc']],
+    ],
+  ],
+]
+
+export function ShortcutsPage() {
+  return (
+    <>
+      <Title>Tastenkürzel</Title>
+      <div className="space-y-6">
+        {SHORTCUTS.map(([group, items]) => (
+          <section key={group}>
+            <h3 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-faint">{group}</h3>
+            <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface-2/50">
+              {items.map(([label, keys]) => (
+                <div key={label} className="flex items-center justify-between gap-4 px-4 py-2.5">
+                  <span className="text-sm">{label}</span>
+                  <span className="flex shrink-0 items-center gap-1">
+                    {keys.map((k, i) => (
+                      <span key={i} className="lm-kbd">
+                        {k}
+                      </span>
+                    ))}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </section>
+        ))}
+      </div>
+    </>
+  )
+}
