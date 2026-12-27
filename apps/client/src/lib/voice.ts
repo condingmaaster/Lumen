@@ -66,7 +66,7 @@ export interface VoiceSettingsData {
   noiseSuppression: boolean
   /** AI noise suppression (runs locally) – like Discord's Krisp. Replaces the browser's filter. */
   aiNoiseSuppression: boolean
-  /** dfn: DeepFilterNet 3 (strong, keeps the voice, own AGC), rnnoise: light (mostly steady hum) */
+  /** rnnoise: what OBS uses (clean, natural), dfn: DeepFilterNet 3 (stronger, colours the voice a bit) */
   aiNoiseModel: AiNoiseModel
   echoCancellation: boolean
   autoGainControl: boolean
@@ -88,12 +88,15 @@ export const DEFAULT_VOICE_SETTINGS: VoiceSettingsData = {
   vadThreshold: -55,
   noiseSuppression: true,
   aiNoiseSuppression: true,
-  aiNoiseModel: 'dfn',
+  aiNoiseModel: 'rnnoise',
   echoCancellation: true,
   autoGainControl: true,
   soundVolume: 60,
 }
-const AUTO_VAD_DB = -62
+/** Automatic voice gate (OBS noise gate thresholds, peak level). Low enough for quiet mics: RNNoise in front
+ * leaves the pauses near silence, so only real speech crosses it. */
+const AUTO_GATE = { open: -38, close: -44 }
+const AUTO_VAD_DB = AUTO_GATE.open
 /** Set when the AI filter failed on this join; the browser's own NS/AGC then have to stay on (see fallbackIfAiFailed). */
 let aiFallback = false
 /** AI filter requested and not failed on this join – only then the browser's NS/AGC are skipped. */
@@ -101,8 +104,11 @@ const aiActive = (s: VoiceSettingsData) => s.aiNoiseSuppression && !aiFallback
 
 export const useVoiceSettings = create<VoiceSettingsData>(() => {
   const saved = load<Partial<VoiceSettingsData>>(SETTINGS_KEY, {})
-  // 'gtcrn' was an earlier model choice; DeepFilterNet replaced it.
-  if (saved.aiNoiseModel !== 'rnnoise') delete saved.aiNoiseModel
+  // Earlier defaults were 'gtcrn' and then DeepFilterNet; move everyone once to the OBS chain (RNNoise).
+  if (!load<boolean>('lumen.voice.obsChain', false)) {
+    delete saved.aiNoiseModel
+    save('lumen.voice.obsChain', true)
+  } else if (saved.aiNoiseModel !== 'dfn') delete saved.aiNoiseModel
   return { ...DEFAULT_VOICE_SETTINGS, ...saved }
 })
 
@@ -117,9 +123,9 @@ function captureOptions(s = useVoiceSettings.getState()): AudioCaptureOptions {
     // With AI suppression on, the browser's own filter is skipped to avoid double processing artefacts.
     noiseSuppression: s.noiseSuppression && !aiActive(s),
     echoCancellation: s.echoCancellation,
-    // Kept on with DeepFilterNet too: its own AGC only adds a few dB, and on Linux the browser's AGC also
-    // raises the system mic volume – without it quiet mics stay quiet.
-    autoGainControl: s.autoGainControl,
+    // Like OBS: with the AI filter the level is handled by our compressor + limiter. The browser's AGC would
+    // pump the noise floor up in every pause (and on Linux crank the system mic volume).
+    autoGainControl: s.autoGainControl && !aiActive(s),
   }
 }
 
@@ -130,9 +136,9 @@ export function micConstraints(s = useVoiceSettings.getState()): MediaTrackConst
     // With AI suppression on, the browser's own filter is skipped to avoid double processing artefacts.
     noiseSuppression: s.noiseSuppression && !aiActive(s),
     echoCancellation: s.echoCancellation,
-    // Kept on with DeepFilterNet too: its own AGC only adds a few dB, and on Linux the browser's AGC also
-    // raises the system mic volume – without it quiet mics stay quiet.
-    autoGainControl: s.autoGainControl,
+    // Like OBS: with the AI filter the level is handled by our compressor + limiter. The browser's AGC would
+    // pump the noise floor up in every pause (and on Linux crank the system mic volume).
+    autoGainControl: s.autoGainControl && !aiActive(s),
   }
 }
 
@@ -270,6 +276,8 @@ const myId = () => useStore.getState().me?.id ?? null
 /* --------------------------------------------------- mic processing (gain + VAD gate) */
 
 let micLevelDb = -100
+/** Whether the voice gate is open right now (from the mic worklet; the timer fallback leaves it null). */
+let micGateOpen: boolean | null = null
 /** Current mic level (dBFS, after input gain) while connected — for meters. */
 export const getMicLevelDb = () => micLevelDb
 
@@ -306,7 +314,8 @@ export function getVoiceLevel(): number {
   const s = useCore.getState()
   const st = useVoiceSettings.getState()
   // My own share only counts while the others actually hear me (PTT held, or above the voice gate).
-  const sending = !s.selfMuted && !s.deafened && (st.mode === 'ptt' ? s.pttActive : micLevelDb > vadThresholdDb(st))
+  const sending =
+    !s.selfMuted && !s.deafened && (st.mode === 'ptt' ? s.pttActive : (micGateOpen ?? micLevelDb > vadThresholdDb(st)))
   let level = sending ? dbToLevel(micLevelDb) : 0
   for (const { an } of levelTaps.values()) {
     an.getFloatTimeDomainData(levelBuf)
@@ -320,34 +329,74 @@ export function getVoiceLevel(): number {
 export type AiNoiseStatus = 'off' | 'active' | 'failed'
 export const useAiNoiseStatus = create<{ status: AiNoiseStatus; reason: string | null }>(() => ({ status: 'off', reason: null }))
 
-// Gain + voice-activity gate. Runs on the audio thread (AudioWorklet) so it keeps working with
-// sample accuracy even when the window is hidden and timers are throttled (e.g. while gaming).
+// The mic chain after noise suppression, ported 1:1 from OBS's filters (plugins/obs-filters):
+// input gain → noise gate (noise-gate-filter.c) → compressor (compressor-filter.c) → limiter (limiter-filter.c).
+// Runs on the audio thread (AudioWorklet) so it keeps working with sample accuracy even when the window is
+// hidden and timers are throttled (e.g. while gaming).
 const GATE_WORKLET = `
+const dbToMul = (db) => Math.pow(10, db / 20)
+const coef = (t) => Math.exp(-1 / (sampleRate * t))
 class LumenGate extends AudioWorkletProcessor {
   constructor() {
     super()
-    this.gain = 1; this.th = -62; this.always = false; this.g = 1; this.last = -10; this.n = 0
-    this.port.onmessage = (e) => Object.assign(this, e.data)
+    this.gain = 1; this.open = -38; this.close = -44; this.always = false
+    // gate state
+    this.isOpen = false; this.level = 0; this.att = 0; this.held = 0
+    // compressor / limiter envelopes
+    this.cEnv = 0; this.lEnv = 0
+    this.sum = 0; this.cnt = 0
+    this.setup()
+    this.port.onmessage = (e) => { Object.assign(this, e.data); this.setup() }
+  }
+  setup() {
+    const sr = sampleRate
+    // Noise gate: OBS defaults attack 25 ms, hold 200 ms, release 150 ms.
+    this.ot = dbToMul(this.open); this.ct = dbToMul(this.close)
+    this.attackRate = 1 / (0.025 * sr); this.releaseRate = 1 / (0.15 * sr); this.holdTime = 0.2
+    // OBS lets the peak level fall linearly (open→close in 1/75 s), which after a loud word keeps the gate
+    // open for up to ~1.5 s. Same 1/75 s for the open→close distance, but in dB, so it falls equally fast
+    // from any level.
+    this.decay = Math.pow(this.ct / this.ot, 75 / sr)
+    // Compressor: OBS defaults ratio 10:1, threshold -18 dB, attack 6 ms, release 60 ms; +6 dB make-up.
+    this.cA = coef(0.006); this.cR = coef(0.06); this.cSlope = 1 - 1 / 10; this.cTh = -18; this.cOut = dbToMul(6)
+    // Limiter: OBS defaults threshold -6 dB, release 60 ms, attack 0.001 ms (instant).
+    this.lA = coef(0.000001); this.lR = coef(0.06); this.lTh = -6
   }
   process(inputs, outputs) {
     const inp = inputs[0], out = outputs[0]
     if (!inp || !inp[0]) return true
-    const ch0 = inp[0]
-    let sum = 0
-    for (let i = 0; i < ch0.length; i++) { const s = ch0[i] * this.gain; sum += s * s }
-    const db = 20 * Math.log10(Math.sqrt(sum / ch0.length) || 1e-5)
-    if (db > this.th) this.last = currentTime
-    const target = this.always || currentTime - this.last < 0.35 ? 1 : 0
-    const tau = target > this.g ? 0.004 : 0.06
-    const k = 1 - Math.exp(-1 / (tau * sampleRate))
-    let g = this.g
-    for (let c = 0; c < out.length; c++) {
-      const src = inp[c] || ch0, o = out[c]
-      g = this.g
-      for (let i = 0; i < o.length; i++) { g += (target - g) * k; o[i] = src[i] * this.gain * g }
+    const x = inp[0], o = out[0]
+    for (let i = 0; i < x.length; i++) {
+      let v = x[i] * this.gain
+      this.sum += v * v
+      // noise gate
+      const cur = Math.abs(v)
+      if (cur > this.ot && !this.isOpen) this.isOpen = true
+      if (this.level < this.ct && this.isOpen) { this.held = 0; this.isOpen = false }
+      this.level = Math.max(this.level, cur) * this.decay
+      if (this.always || this.isOpen) this.att = Math.min(1, this.att + this.attackRate)
+      else {
+        this.held += 1 / sampleRate
+        if (this.held > this.holdTime) this.att = Math.max(0, this.att - this.releaseRate)
+      }
+      v *= this.att
+      // compressor
+      let e = Math.abs(v)
+      this.cEnv = e + (this.cEnv < e ? this.cA : this.cR) * (this.cEnv - e)
+      v *= dbToMul(Math.min(0, this.cSlope * (this.cTh - 20 * Math.log10(this.cEnv)))) * this.cOut
+      // limiter
+      e = Math.abs(v)
+      this.lEnv = e + (this.lEnv < e ? this.lA : this.lR) * (this.lEnv - e)
+      v *= dbToMul(Math.min(0, this.lTh - 20 * Math.log10(this.lEnv)))
+      o[i] = v
     }
-    this.g = g
-    if ((this.n++ & 7) === 0) this.port.postMessage(db)
+    for (let c = 1; c < out.length; c++) out[c].set(o)
+    // ~every 21 ms: level (dBFS RMS, after input gain) + whether the gate lets the voice through
+    if (++this.cnt >= 8) {
+      const db = 20 * Math.log10(Math.sqrt(this.sum / (this.cnt * x.length)) || 1e-5)
+      this.port.postMessage({ db, open: this.always || this.isOpen })
+      this.sum = 0; this.cnt = 0
+    }
     return true
   }
 }
@@ -367,9 +416,10 @@ function loadGateWorklet(ctx: AudioContext): Promise<void> {
 
 /**
  * AI noise suppression in front of everything else (48 kHz only), fed from the raw mic track.
- * - dfn: DeepFilterNet 3 via the `denoise-voice-clarity` package (Krisp replacement, MIT). Keeps the
- *   voice level (measured +2.5 dB through its AGC) and caps the removal at 30 dB so speech stays natural.
- * - rnnoise: @sapphi-red/web-noise-suppressor, light and cheap, mostly steady hum.
+ * - rnnoise (default): @sapphi-red/web-noise-suppressor – the same RNNoise OBS uses, same 480-sample
+ *   frames and int16 scaling, full strength.
+ * - dfn: DeepFilterNet 3 via the `denoise-voice-clarity` package (MIT). Stronger, but its built-in
+ *   clarity chain (AGC + compressor) colours the voice.
  * Wasm + worklets are fetched lazily on first use.
  */
 export interface Denoiser {
@@ -381,7 +431,8 @@ const rnnoiseLoaded = new WeakMap<AudioContext, Promise<void>>()
 export async function createDenoiser(ctx: AudioContext, track: MediaStreamTrack, model = useVoiceSettings.getState().aiNoiseModel): Promise<Denoiser> {
   if (model === 'dfn') {
     const { DenoiseEngine } = await import('denoise-voice-clarity')
-    const engine = new DenoiseEngine({ attenuationLimitDb: 30, presenceGainDb: 4 })
+    // Full removal and no presence lift: our OBS chain does the level work, not the library's clarity EQ.
+    const engine = new DenoiseEngine({ attenuationLimitDb: 100, presenceGainDb: 0 })
     await engine.init(track, ctx)
     if (!engine.processedTrack) throw new Error('DeepFilterNet lieferte keinen Ton')
     const output = ctx.createMediaStreamSource(new MediaStream([engine.processedTrack]))
@@ -425,7 +476,8 @@ export async function createDenoiser(ctx: AudioContext, track: MediaStreamTrack,
 
 let activeGate: MessagePort | null = null
 function gateParams(s = useVoiceSettings.getState()) {
-  return { gain: s.inputVolume / 100, th: vadThresholdDb(s), always: s.mode === 'ptt' }
+  const open = vadThresholdDb(s)
+  return { gain: s.inputVolume / 100, open, close: s.vadAuto ? AUTO_GATE.close : open - 6, always: s.mode === 'ptt' }
 }
 function pushGateParams() {
   activeGate?.postMessage(gateParams())
@@ -518,10 +570,17 @@ export function createMicProcessor(): TrackProcessor<Track.Kind.Audio, AudioProc
         if (source !== src) return
         const w = new AudioWorkletNode(ctx, 'lumen-gate', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] })
         port = w.port
-        port.onmessage = (e: MessageEvent<number>) => (micLevelDb = Math.max(-100, e.data))
+        port.onmessage = (e: MessageEvent<{ db: number; open: boolean }>) => {
+          micLevelDb = Math.max(-100, e.data.db)
+          micGateOpen = e.data.open
+        }
         port.postMessage(gateParams())
         activeGate = port
-        input.connect(w).connect(dest)
+        // Rumble/handling noise out before the gate (OBS users put this in front with an EQ).
+        const hp = ctx.createBiquadFilter()
+        hp.type = 'highpass'
+        hp.frequency.value = 80
+        input.connect(hp).connect(w).connect(dest)
         node = w
       } catch (e) {
         if (source !== src) return
@@ -536,6 +595,7 @@ export function createMicProcessor(): TrackProcessor<Track.Kind.Audio, AudioProc
     async destroy() {
       teardown()
       micLevelDb = -100
+      micGateOpen = null
     },
   }
   return proc
@@ -804,6 +864,7 @@ function teardownRoom() {
   audioEls.clear()
   for (const key of [...levelTaps.keys()]) untapLevel(key)
   micLevelDb = -100
+  micGateOpen = null
   useLive.setState({ speaking: {}, media: {}, quality: 'unknown', rtt: null })
 }
 

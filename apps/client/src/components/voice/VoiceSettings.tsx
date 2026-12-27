@@ -918,8 +918,8 @@ export function VoiceSettings() {
             <div className="grid grid-cols-2 gap-2 px-3 pb-2">
               {(
                 [
-                  ['dfn', 'DeepFilterNet (empfohlen)', 'Stark: Tastatur, Klicks, Rauschen – deine Stimme bleibt voll da.'],
-                  ['rnnoise', 'Leicht (RNNoise)', 'Nur gleichmäßiges Brummen, z. B. Lüfter. Weniger CPU.'],
+                  ['rnnoise', 'Wie OBS (empfohlen)', 'RNNoise + Noise Gate, Kompressor und Limiter – klar und natürlich.'],
+                  ['dfn', 'DeepFilterNet (extra stark)', 'Entfernt noch mehr, kann die Stimme aber leicht verfärben.'],
                 ] as const
               ).map(([id, title, desc]) => (
                 <button
