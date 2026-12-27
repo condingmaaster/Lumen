@@ -24,6 +24,7 @@ import type { MouseEvent as ReactMouseEvent, RefObject } from 'react'
 import type { Track } from 'livekit-client'
 import { useShallow } from 'zustand/react/shallow'
 import { Avatar } from '../Avatar'
+import './stage.css'
 import { displayName } from '../../lib/protocol'
 import type { VoiceState } from '../../lib/protocol'
 import { useStore, voiceIn } from '../../lib/store'
@@ -192,6 +193,9 @@ function UserMenu({ menu, onClose }: { menu: MenuState; onClose: () => void }) {
 
 /* ------------------------------------------------------------- tiles */
 
+/** Tile glow colour for the Nebula stage (the design's --tone). */
+const toneOf = (accent: string | null | undefined) => `color-mix(in srgb, ${accent || 'var(--lm-accent-2)'} 30%, transparent)`
+
 function tileBg(accent: string | null | undefined) {
   const c = accent || 'var(--lm-accent)'
   return `radial-gradient(120% 120% at 50% 0%, color-mix(in srgb, ${c} 38%, transparent), color-mix(in srgb, ${c} 12%, var(--lm-elevated)))`
@@ -224,16 +228,17 @@ function UserTile({ state, isMe, live, compact, focused, onClick, onMenu }: Tile
     <div
       onClick={onClick}
       onContextMenu={(e) => !isMe && onMenu(e, state.user_id)}
-      className={`group relative h-full w-full overflow-hidden rounded-card border transition-[box-shadow,border-color] duration-150 ${
+      data-speak={speaking || undefined}
+      className={`lm-tile group relative h-full w-full overflow-hidden rounded-card border transition-[box-shadow,border-color] duration-150 ${
         speaking ? 'border-success shadow-[0_0_0_2px_var(--lm-success),0_0_24px_-4px_var(--lm-success)]' : 'border-line'
       } ${onClick ? 'cursor-pointer' : ''}`}
-      style={{ background: tileBg(user?.accent_color) }}
+      style={{ background: tileBg(user?.accent_color), ['--lm-tone' as string]: toneOf(user?.accent_color) }}
     >
       {camera ? (
         <TrackVideo track={camera} mirror={isMe} fit={focused ? 'contain' : 'cover'} />
       ) : (
         <div className="absolute inset-0 grid place-items-center">
-          <div className={`rounded-full transition-transform duration-150 ${speaking ? 'lm-speaking scale-105' : ''}`}>
+          <div className={`lm-tile-av rounded-full transition-transform duration-150 ${speaking ? 'lm-speaking scale-105' : ''}`}>
             <Avatar name={name} src={user?.avatar_url} size={avatarSize} />
           </div>
         </div>
@@ -263,7 +268,7 @@ function UserTile({ state, isMe, live, compact, focused, onClick, onMenu }: Tile
         </button>
       )}
 
-      <div className="absolute bottom-2 left-2 flex max-w-[calc(100%-16px)] items-center gap-1.5 rounded-lg bg-black/55 px-2 py-1 text-white backdrop-blur-sm">
+      <div className="lm-tile-label absolute bottom-2 left-2 flex max-w-[calc(100%-16px)] items-center gap-1.5 rounded-lg bg-black/55 px-2 py-1 text-white backdrop-blur-sm">
         {deaf ? (
           <HeadphoneOff size={13} className="shrink-0 text-danger" />
         ) : muted ? (
@@ -314,10 +319,10 @@ function ScreenTile({
       ref={ref}
       onClick={onClick}
       onDoubleClick={toggleFs}
-      className="group relative h-full w-full cursor-pointer overflow-hidden rounded-card border border-line bg-black"
+      className="lm-tile lm-scene group relative h-full w-full cursor-pointer overflow-hidden rounded-card border border-line bg-black"
     >
       <TrackVideo track={track} fit="contain" />
-      <div className="absolute bottom-2 left-2 flex max-w-[calc(100%-16px)] items-center gap-1.5 rounded-lg bg-black/60 px-2 py-1 text-white backdrop-blur-sm">
+      <div className="lm-tile-label absolute bottom-2 left-2 flex max-w-[calc(100%-16px)] items-center gap-1.5 rounded-lg bg-black/60 px-2 py-1 text-white backdrop-blur-sm">
         <span className="rounded bg-danger px-1 text-[9px] font-bold uppercase leading-4 tracking-wide">Live</span>
         <span className={`truncate font-medium ${compact ? 'text-[11px]' : 'text-xs'}`}>
           {isMe ? 'Dein Bildschirm' : `Bildschirm von ${name}`}
@@ -413,11 +418,11 @@ export function VoiceStage({ channelId }: { channelId: string }) {
     )
 
   return (
-    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-black/20">
+    <div className="lm-stage relative flex min-h-0 min-w-0 flex-1 flex-col bg-black/20">
       {/* header */}
-      <div className="flex h-12 shrink-0 items-center gap-2 px-4">
+      <div className="lm-stage-top flex h-12 shrink-0 items-center gap-2 px-4">
         <Volume2 size={18} className="text-muted" />
-        <span className="truncate font-semibold">{label?.name ?? 'Sprachkanal'}</span>
+        <span className="lm-stage-title truncate font-semibold">{label?.name ?? 'Sprachkanal'}</span>
         {states.length > 0 && (
           <span className="flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-xs text-muted">
             <Users size={12} /> {states.length}
@@ -478,7 +483,7 @@ export function VoiceStage({ channelId }: { channelId: string }) {
             )}
           </div>
         ) : (
-          <div ref={gridRef} className="flex min-h-0 flex-1 items-center justify-center">
+          <div ref={gridRef} className="lm-stagegrid flex min-h-0 flex-1 items-center justify-center">
             <div
               className="grid gap-3"
               style={{ gridTemplateColumns: `repeat(${fit.cols}, ${fit.w || 320}px)`, justifyContent: 'center' }}
@@ -502,7 +507,7 @@ export function VoiceStage({ channelId }: { channelId: string }) {
 
       {/* control bar */}
       <div className="flex shrink-0 justify-center px-4 pb-5 pt-2">
-      <div className="glass flex items-center gap-3 rounded-full border border-line bg-elevated/80 p-2 shadow-card">
+      <div className="lm-callbar glass flex items-center gap-3 rounded-full border border-line bg-elevated/80 p-2 shadow-card">
         <RoundButton onClick={v.toggleMute} danger={v.muted} title={v.muted ? 'Stummschaltung aufheben' : 'Stummschalten'}>
           {v.muted ? <MicOff size={20} /> : <Mic size={20} />}
         </RoundButton>
@@ -528,15 +533,17 @@ export function VoiceStage({ channelId }: { channelId: string }) {
           {v.deafened ? <HeadphoneOff size={20} /> : <Headphones size={20} />}
         </RoundButton>
         {here && (v.state === 'connected' || v.state === 'connecting') ? (
-          <RoundButton onClick={v.leave} danger title="Verbindung trennen">
-            <PhoneOff size={20} />
-          </RoundButton>
+          <span className="lm-hang contents">
+            <RoundButton onClick={v.leave} danger title="Verbindung trennen">
+              <PhoneOff size={20} />
+            </RoundButton>
+          </span>
         ) : (
           <button
             type="button"
             onClick={() => void v.join(channelId)}
             disabled={here && v.state === 'connecting'}
-            className="flex h-12 items-center gap-2 rounded-full bg-success px-6 font-semibold text-white shadow-[0_0_24px_-6px_var(--lm-success)] transition-all hover:brightness-110 active:scale-95 disabled:opacity-60"
+            className="lm-join flex h-12 items-center gap-2 rounded-full bg-success px-6 font-semibold text-white shadow-[0_0_24px_-6px_var(--lm-success)] transition-all hover:brightness-110 active:scale-95 disabled:opacity-60"
           >
             {here && v.state === 'error' ? <RotateCcw size={18} /> : <PhoneCall size={18} />}
             {here && v.state === 'error' ? 'Erneut versuchen' : v.channelId && v.state === 'connected' ? 'Hierher wechseln' : 'Beitreten'}

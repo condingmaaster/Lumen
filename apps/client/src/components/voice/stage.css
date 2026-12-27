@@ -1,0 +1,208 @@
+/* Voice stage (in-call view) from the Nebula Float design. Other themes keep the base look. */
+
+[data-theme="nebula"] .lm-stage {
+  animation: lm-stagein 0.64s var(--lm-ease, ease) both;
+}
+[data-theme="nebula"]:not([data-mode="light"]) .lm-stage {
+  background:
+    radial-gradient(ellipse at 15% 0%, #c2b4ff22, transparent 58%),
+    linear-gradient(145deg, #2c254869, #151125a8 85%);
+}
+[data-theme="nebula"] .lm-stage-top {
+  height: auto;
+  gap: 12px;
+  padding: 18px 23px 0;
+}
+[data-theme="nebula"] .lm-stage-title {
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.7px;
+}
+[data-theme="nebula"] .lm-stage-top .text-xs {
+  font-size: 11px;
+}
+[data-theme="nebula"] .lm-stagegrid .grid {
+  gap: 10px !important;
+}
+
+/* Tiles */
+[data-theme="nebula"] .lm-tile {
+  border: 1px solid #ffffff24;
+  border-radius: 20px;
+  box-shadow: inset 0 1px #ffffff1a;
+  animation: lm-stage-rise 0.6s var(--lm-ease, ease) both;
+}
+[data-theme="nebula"]:not([data-mode="light"]) .lm-tile:not(.lm-scene) {
+  background: radial-gradient(ellipse at 50% 30%, var(--lm-tone), transparent 82%), #16112382 !important;
+}
+[data-theme="nebula"][data-mode="light"] .lm-tile {
+  border-color: var(--lm-border);
+  box-shadow: inset 0 1px #fff, 0 4px 14px #1f10300e;
+}
+[data-theme="nebula"] .lm-tile[data-speak] {
+  border-color: #ffe69db5;
+  box-shadow: inset 0 0 16px #ffdb9321, inset 0 0 0 1px var(--lm-accent), 0 0 26px #ffd25a18;
+}
+[data-theme="nebula"] .lm-scene {
+  border-color: #ffffff21;
+  border-radius: 18px;
+}
+[data-theme="nebula"]:not([data-mode="light"]) .lm-scene {
+  background-color: #0e0a1c7d;
+}
+[data-theme="nebula"] .lm-tile-av {
+  border-radius: 50%;
+  box-shadow: 0 16px 70px #10091460;
+}
+/* The design marks a speaker with the gold tile border only, no avatar ripples. */
+[data-theme="nebula"] .lm-tile-av.lm-speaking::before,
+[data-theme="nebula"] .lm-tile-av.lm-speaking::after {
+  display: none;
+}
+[data-theme="nebula"] .lm-tile-label {
+  bottom: 9px;
+  left: 8px;
+  max-width: calc(100% - 16px);
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: 20px;
+  background: #130e2085;
+  font-size: 12px;
+}
+[data-theme="nebula"] .lm-tile-label svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* Control strip */
+[data-theme="nebula"] .lm-callbar {
+  gap: 7px;
+  padding: 6px;
+  border: 1px solid #ffffff28;
+  border-radius: 40px;
+  background: #ffffff12;
+  box-shadow: 0 5px 18px #120e2329, inset 0 1px #ffffff23;
+  backdrop-filter: blur(11px) saturate(140%);
+  -webkit-backdrop-filter: blur(11px) saturate(140%);
+}
+[data-theme="nebula"][data-mode="light"] .lm-callbar {
+  border-color: var(--lm-border);
+  background: #ffffffb8;
+  box-shadow: 0 5px 18px #1f10301a, inset 0 1px #fff;
+}
+[data-theme="nebula"] .lm-callbar > button:not(.lm-join),
+[data-theme="nebula"] .lm-hang > button {
+  width: 41px;
+  height: 41px;
+  border-radius: 50%;
+  box-shadow: none;
+  transition: background 0.16s, color 0.16s, transform 0.24s var(--lm-ease, ease);
+}
+[data-theme="nebula"]:not([data-mode="light"]) .lm-callbar > button:not(.lm-join) {
+  border: 1px solid #ffffff15;
+  background: #ffffff12;
+  color: #fff;
+}
+[data-theme="nebula"]:not([data-mode="light"]) .lm-callbar > button:not(.lm-join):hover {
+  background: #ffffff29;
+  transform: translateY(-2px);
+}
+/* "Off" toggles (muted, deafened) turn white like the design's .muted */
+[data-theme="nebula"] .lm-callbar > button:not(.lm-join).bg-danger {
+  border-color: transparent;
+  background: #f9f6ff;
+  color: #251c33;
+}
+/* Camera / screen on */
+[data-theme="nebula"] .lm-callbar > button:not(.lm-join)[aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--lm-accent-2);
+  color: #1d1430;
+}
+[data-theme="nebula"] .lm-hang > button {
+  width: 60px;
+  border: 0;
+  border-radius: 32px;
+  background: linear-gradient(#ff687d, #ef3c5a);
+  color: #fff;
+  box-shadow: inset 0 1px #ffffff55;
+}
+[data-theme="nebula"] .lm-hang > button:hover {
+  background: #ff617b;
+  transform: translateY(-2px);
+}
+[data-theme="nebula"] .lm-join {
+  height: 41px;
+  border: 1px solid #fff3;
+  background: linear-gradient(#ffdf94, #ffca67);
+  color: #2c1b07;
+  box-shadow: inset 0 1px #fff7, 0 3px 11px #ffcb6021;
+}
+[data-theme="nebula"] .lm-join:hover {
+  filter: none;
+  transform: translateY(-2px);
+  box-shadow: inset 0 1px #fff7, 0 3px 24px #ffc94d35;
+}
+
+@keyframes lm-stagein {
+  from {
+    opacity: 0;
+    transform: scale(0.93) translateY(28px);
+  }
+}
+@keyframes lm-stage-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+/* Small windows (design: max-width 650px / max-height 510px) */
+@media (max-width: 650px) {
+  [data-theme="nebula"] .lm-stage-top {
+    padding: 15px 12px 0;
+  }
+  [data-theme="nebula"] .lm-stage-title {
+    font-size: 16px;
+  }
+  [data-theme="nebula"] .lm-tile-label {
+    left: 4px;
+    max-width: calc(100% - 8px);
+    gap: 3px;
+    padding: 4px 6px;
+    font-size: 10px;
+  }
+  [data-theme="nebula"] .lm-callbar {
+    gap: 5px;
+  }
+  [data-theme="nebula"] .lm-callbar > button:not(.lm-join) {
+    width: 37px;
+    height: 37px;
+  }
+  [data-theme="nebula"] .lm-hang > button {
+    width: 49px;
+    height: 37px;
+  }
+}
+@media (max-height: 510px) {
+  [data-theme="nebula"] .lm-callbar {
+    padding: 4px;
+  }
+  [data-theme="nebula"] .lm-callbar > button:not(.lm-join) {
+    width: 34px;
+    height: 34px;
+  }
+  [data-theme="nebula"] .lm-hang > button {
+    width: 49px;
+    height: 34px;
+  }
+}
+
+[data-motion="reduced"] .lm-stage,
+[data-motion="reduced"] .lm-tile,
+[data-motion="reduced"] .lm-callbar > button:not(.lm-join),
+[data-motion="reduced"] .lm-hang > button,
+[data-motion="reduced"] .lm-join {
+  animation: none !important;
+  transition: none !important;
+}

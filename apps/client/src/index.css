@@ -738,6 +738,7 @@ body::before {
   display: none;
 }
 [data-theme="nebula"] .lm-chan {
+  position: relative;
   height: 36px;
   margin-bottom: 2px;
   gap: 10px;

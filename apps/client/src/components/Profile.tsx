@@ -45,6 +45,7 @@ function Banner({ user, height }: { user: PublicUser; height: number }) {
 function themeStyle(user: PublicUser): CSSProperties {
   const accent = user.accent_color ?? 'var(--lm-accent)'
   return {
+    ...(user.accent_color ? { ['--pf-accent' as string]: user.accent_color } : {}),
     ['--pf-top' as string]: `color-mix(in srgb, ${accent} 26%, var(--lm-elevated))`,
     backgroundImage: `linear-gradient(180deg, var(--pf-top) 0%, var(--lm-elevated) 75%)`,
     borderColor: `color-mix(in srgb, ${accent} 35%, var(--lm-border))`,

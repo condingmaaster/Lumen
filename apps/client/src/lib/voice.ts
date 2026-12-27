@@ -304,7 +304,10 @@ const dbToLevel = (db: number) => Math.min(1, Math.max(0, (db + 58) / 46))
 /** Loudest voice in the call right now (me or anyone else), 0..1. */
 export function getVoiceLevel(): number {
   const s = useCore.getState()
-  let level = s.selfMuted || s.deafened ? 0 : dbToLevel(micLevelDb)
+  const st = useVoiceSettings.getState()
+  // My own share only counts while the others actually hear me (PTT held, or above the voice gate).
+  const sending = !s.selfMuted && !s.deafened && (st.mode === 'ptt' ? s.pttActive : micLevelDb > vadThresholdDb(st))
+  let level = sending ? dbToLevel(micLevelDb) : 0
   for (const { an } of levelTaps.values()) {
     an.getFloatTimeDomainData(levelBuf)
     let sum = 0

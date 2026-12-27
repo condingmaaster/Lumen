@@ -71,7 +71,7 @@ function PanelButton({
       onClick={onClick}
       title={title}
       aria-pressed={on}
-      className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors ${
+      className={`flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors ${
         on ? 'bg-accent text-on-accent hover:bg-accent-hover' : 'bg-surface-2 text-muted hover:bg-elevated hover:text-fg'
       }`}
     >

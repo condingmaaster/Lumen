@@ -249,6 +249,28 @@
     radial-gradient(ellipse 66% 40% at var(--gx) var(--gy), #ffffff0d, transparent 95%),
     linear-gradient(119deg, #ffffff0d, transparent 42%, #eee5ff05);
 }
+/* Light-catching rim: follows the pointer through --gx/--gy */
+[data-theme='nebula'] .lm-call::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 14;
+  border-radius: inherit;
+  pointer-events: none;
+  padding: 1.6px;
+  background:
+    radial-gradient(ellipse 52% 64% at var(--gx) var(--gy), #ffffff48, transparent),
+    linear-gradient(133deg, #fff8, transparent 21%, #fff1 37%, #fff6 48%, transparent 56%, #d0bbff14 77%, #fff8);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+@supports not (mask-composite: exclude) {
+  [data-theme='nebula'] .lm-call::after {
+    display: none;
+  }
+}
 
 [data-theme='nebula'] .lm-call-fog {
   display: block;
