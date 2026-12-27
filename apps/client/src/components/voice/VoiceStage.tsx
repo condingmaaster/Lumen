@@ -233,7 +233,7 @@ function UserTile({ state, isMe, live, compact, focused, onClick, onMenu }: Tile
         <TrackVideo track={camera} mirror={isMe} fit={focused ? 'contain' : 'cover'} />
       ) : (
         <div className="absolute inset-0 grid place-items-center">
-          <div className={`rounded-full transition-shadow ${speaking ? 'shadow-[0_0_0_4px_var(--lm-success)]' : ''}`}>
+          <div className={`rounded-full transition-transform duration-150 ${speaking ? 'lm-speaking scale-105' : ''}`}>
             <Avatar name={name} src={user?.avatar_url} size={avatarSize} />
           </div>
         </div>
@@ -423,6 +423,7 @@ export function VoiceStage({ channelId }: { channelId: string }) {
             <Users size={12} /> {states.length}
           </span>
         )}
+        {live && <CallTimer since={states.find((s) => s.user_id === me)?.joined_at} />}
         {here && reconnecting && (
           <span className="ml-auto flex items-center gap-1.5 text-xs text-warning">
             <LoaderCircle size={13} className="animate-spin" /> Verbindung wird wiederhergestellt…
@@ -444,13 +445,23 @@ export function VoiceStage({ channelId }: { channelId: string }) {
         {tiles.length === 0 ? (
           <div className="grid flex-1 place-items-center">
             <div className="flex flex-col items-center text-center animate-in">
-              <div className="mb-4 grid h-20 w-20 place-items-center rounded-full bg-accent-soft text-accent">
-                <Volume2 size={36} />
+              <div className="relative mb-5 animate-float">
+                <div className="absolute inset-0 rounded-[28px] bg-accent opacity-30 blur-2xl" />
+                <div className="relative grid h-24 w-24 place-items-center rounded-[28px] border border-accent/30 bg-accent-soft text-accent shadow-glow">
+                  <Volume2 size={42} />
+                </div>
               </div>
-              <div className="font-display text-xl font-bold">{label?.name ?? 'Sprachkanal'}</div>
-              <div className="mt-1 text-sm text-muted">
-                {v.state === 'connecting' && here ? 'Verbinde…' : 'Hier ist gerade niemand. Komm rein und warte auf die anderen!'}
+              <div className="font-display text-2xl font-bold">{label?.name ?? 'Sprachkanal'}</div>
+              <div className="mt-1.5 max-w-xs text-sm text-muted">
+                {v.state === 'connecting' && here ? 'Verbinde…' : 'Hier ist gerade niemand. Komm rein – die anderen sehen sofort, dass du da bist.'}
               </div>
+              <span className="lm-wave mt-5 text-accent/60" aria-hidden>
+                <span />
+                <span />
+                <span />
+                <span />
+                <span />
+              </span>
             </div>
           </div>
         ) : focused ? (
@@ -490,7 +501,8 @@ export function VoiceStage({ channelId }: { channelId: string }) {
       )}
 
       {/* control bar */}
-      <div className="flex shrink-0 items-center justify-center gap-3 px-4 pb-5 pt-2">
+      <div className="flex shrink-0 justify-center px-4 pb-5 pt-2">
+      <div className="glass flex items-center gap-3 rounded-full border border-line bg-elevated/80 p-2 shadow-card">
         <RoundButton onClick={v.toggleMute} danger={v.muted} title={v.muted ? 'Stummschaltung aufheben' : 'Stummschalten'}>
           {v.muted ? <MicOff size={20} /> : <Mic size={20} />}
         </RoundButton>
@@ -524,15 +536,37 @@ export function VoiceStage({ channelId }: { channelId: string }) {
             type="button"
             onClick={() => void v.join(channelId)}
             disabled={here && v.state === 'connecting'}
-            className="flex h-12 items-center gap-2 rounded-full bg-success px-6 font-semibold text-white shadow-sm transition-all hover:brightness-110 active:scale-95 disabled:opacity-60"
+            className="flex h-12 items-center gap-2 rounded-full bg-success px-6 font-semibold text-white shadow-[0_0_24px_-6px_var(--lm-success)] transition-all hover:brightness-110 active:scale-95 disabled:opacity-60"
           >
             {here && v.state === 'error' ? <RotateCcw size={18} /> : <PhoneCall size={18} />}
             {here && v.state === 'error' ? 'Erneut versuchen' : v.channelId && v.state === 'connected' ? 'Hierher wechseln' : 'Beitreten'}
           </button>
         )}
       </div>
+      </div>
 
       {menu && <UserMenu menu={menu} onClose={() => setMenu(null)} />}
     </div>
+  )
+}
+
+/** "12:34" since joining, ticking every second. */
+function CallTimer({ since }: { since?: number }) {
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(t)
+  }, [])
+  if (!since) return null
+  const sec = Math.max(0, Math.floor((now - since) / 1000))
+  const h = Math.floor(sec / 3600)
+  const mm = String(Math.floor((sec % 3600) / 60)).padStart(h ? 2 : 1, '0')
+  const ss = String(sec % 60).padStart(2, '0')
+  return (
+    <span className="flex items-center gap-1.5 rounded-full bg-success/15 px-2 py-0.5 text-xs font-semibold text-success tabular-nums" title="Seit du im Kanal bist">
+      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-success" />
+      {h ? `${h}:` : ''}
+      {mm}:{ss}
+    </span>
   )
 }
