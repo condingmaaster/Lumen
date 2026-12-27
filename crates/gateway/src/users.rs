@@ -126,8 +126,16 @@ pub fn placeholders(n: usize) -> String {
 
 pub async fn me(db: &SqlitePool, id: &str) -> Result<Me, ApiError> {
     let row = profile(db, id).await?.ok_or_else(ApiError::unauthorized)?;
-    let email: String = sqlx::query_scalar("SELECT email FROM users WHERE id = ?").bind(id).fetch_one(db).await?;
-    Ok(Me { user: row.public(), email })
+    let (email, has_password, discord_username): (String, bool, Option<String>) = sqlx::query_as(
+        "SELECT email, password_hash <> ?, \
+         (SELECT username FROM user_identities WHERE user_id = users.id AND provider = 'discord') \
+         FROM users WHERE id = ?",
+    )
+    .bind(crate::auth::discord::NO_PASSWORD)
+    .bind(id)
+    .fetch_one(db)
+    .await?;
+    Ok(Me { user: row.public(), email, has_password, discord_username })
 }
 
 /// Tells everyone who can see this user about a profile change.

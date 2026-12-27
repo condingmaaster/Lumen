@@ -1,7 +1,8 @@
 import { ArrowLeft, Eye, Loader2, MailCheck, Sparkles } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { ApiError, api, deviceName } from '../lib/api'
+import { discordErrorMessage, runDiscordFlow, takeDiscordReturn } from '../lib/discord'
 import { useSession } from '../lib/session'
 
 type Mode = 'login' | 'register' | 'check-mail' | 'forgot' | 'forgot-sent' | 'reset' | 'reset-done' | 'verify'
@@ -32,6 +33,9 @@ export function AuthScreen() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [unverified, setUnverified] = useState(false)
+  // Desktop only: waiting for the Discord login in the system browser.
+  const [waiting, setWaiting] = useState(false)
+  const discordAbort = useRef<AbortController | null>(null)
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true)
@@ -40,11 +44,38 @@ export function AuthScreen() {
       await fn()
     } catch (e) {
       setUnverified(e instanceof ApiError && e.code === 'email_not_verified')
+      if (e instanceof DOMException && e.name === 'AbortError') return
       setError(e instanceof Error ? e.message : String(e))
     } finally {
       setBusy(false)
     }
   }
+
+  // Back from Discord (web): trade the one-time code for a session.
+  useEffect(() => {
+    const back = takeDiscordReturn()
+    if (back?.error) setError(discordErrorMessage(back.error))
+    if (back?.link) setError('Bitte melde dich zuerst an und verbinde Discord dann in den Einstellungen.')
+    const code = back?.code
+    if (code) void run(async () => signIn(await api.discordExchange(code, deviceName())))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => () => discordAbort.current?.abort(), [])
+
+  const loginWithDiscord = () =>
+    run(async () => {
+      const ctrl = new AbortController()
+      discordAbort.current = ctrl
+      setWaiting(true)
+      try {
+        const r = await runDiscordFlow(api.discordStart, ctrl.signal)
+        if (!r.code) throw new Error(discordErrorMessage(''))
+        signIn(await api.discordExchange(r.code, deviceName()))
+      } finally {
+        setWaiting(false)
+      }
+    })
 
   useEffect(() => {
     if (mode !== 'verify' || !token) return
@@ -209,14 +240,24 @@ export function AuthScreen() {
             <div className="my-5 flex items-center gap-3 text-xs text-faint">
               <div className="h-px flex-1 bg-line" /> oder <div className="h-px flex-1 bg-line" />
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              <button disabled className="rounded-xl border border-line py-2 text-sm text-faint" title="Kommt in Phase 6">
-                Discord (bald)
+            {waiting && 'lumenDesktop' in window ? (
+              <div className="rounded-xl border border-line bg-surface-2 p-3 text-center text-sm text-muted animate-in">
+                <Loader2 size={16} className="mr-1.5 inline animate-spin" />
+                Melde dich im Browser bei Discord an …
+                <button type="button" onClick={() => discordAbort.current?.abort()} className="ml-2 text-accent hover:underline">
+                  Abbrechen
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={loginWithDiscord}
+                disabled={busy}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#5865F2] py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#4752c4] disabled:opacity-60"
+              >
+                <DiscordIcon /> Mit Discord anmelden
               </button>
-              <button disabled className="rounded-xl border border-line py-2 text-sm text-faint" title="Kommt in Phase 6">
-                Microsoft (bald)
-              </button>
-            </div>
+            )}
             <button
               onClick={enterDemo}
               className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl py-2 text-sm text-muted hover:bg-surface-2 hover:text-fg"
@@ -257,5 +298,13 @@ function BackLink({ onClick, label = 'Zurück zum Login' }: { onClick: () => voi
     <button type="button" onClick={onClick} className="mx-auto mt-4 flex items-center gap-1 text-sm text-accent hover:underline">
       <ArrowLeft size={14} /> {label}
     </button>
+  )
+}
+
+function DiscordIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M20.32 4.37a19.8 19.8 0 0 0-4.89-1.52.07.07 0 0 0-.08.04c-.21.38-.44.87-.61 1.25a18.3 18.3 0 0 0-5.49 0 12.6 12.6 0 0 0-.62-1.25.08.08 0 0 0-.08-.04 19.7 19.7 0 0 0-4.88 1.52.07.07 0 0 0-.03.03C.53 9.05-.32 13.58.1 18.06a.08.08 0 0 0 .03.06 19.9 19.9 0 0 0 5.99 3.03.08.08 0 0 0 .08-.03c.46-.63.87-1.3 1.23-1.99a.08.08 0 0 0-.04-.11 13.1 13.1 0 0 1-1.87-.89.08.08 0 0 1-.01-.13l.37-.29a.07.07 0 0 1 .08-.01c3.93 1.79 8.18 1.79 12.06 0a.07.07 0 0 1 .08.01l.37.29a.08.08 0 0 1-.01.13c-.6.35-1.22.65-1.87.89a.08.08 0 0 0-.04.11c.36.7.78 1.36 1.23 1.99a.08.08 0 0 0 .08.03 19.8 19.8 0 0 0 6-3.03.08.08 0 0 0 .03-.06c.5-5.18-.84-9.67-3.55-13.66a.06.06 0 0 0-.03-.03ZM8.02 15.33c-1.18 0-2.16-1.09-2.16-2.42 0-1.33.96-2.42 2.16-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.33-.96 2.42-2.16 2.42Zm7.97 0c-1.18 0-2.15-1.09-2.15-2.42 0-1.33.95-2.42 2.15-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.33-.95 2.42-2.16 2.42Z" />
+    </svg>
   )
 }

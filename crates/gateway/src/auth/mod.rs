@@ -6,6 +6,7 @@
 //! nothing new, except that an existing *unverified* account gets its verification mail
 //! again (subject to the per-email mail limit). `username_taken` is checked before the email and is the one unavoidable leak.
 
+pub mod discord;
 pub mod jwt;
 pub mod password;
 pub mod tokens;
@@ -50,6 +51,7 @@ pub fn routes() -> Router<Arc<AppState>> {
         .route("/auth/logout", post(logout))
         .route("/auth/forgot", post(forgot))
         .route("/auth/reset", post(reset))
+        .merge(discord::routes())
 }
 
 // ---- wire types ---------------------------------------------------------------------------
@@ -377,7 +379,9 @@ async fn login(
     }
 
     let user = user_by_email(&state, &email).await?;
-    let ok = state.passwords.verify(req.password, user.as_ref().map(|u| u.password_hash.clone())).await?;
+    // Discord-only accounts have no password yet: verify against the dummy so it simply fails.
+    let hash = user.as_ref().map(|u| u.password_hash.clone()).filter(|h| h != discord::NO_PASSWORD);
+    let ok = state.passwords.verify(req.password, hash).await?;
     let user = match user {
         Some(u) if ok => u,
         _ => {

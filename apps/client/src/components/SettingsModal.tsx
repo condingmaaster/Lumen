@@ -3,6 +3,10 @@ import type { LucideIcon } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { updateProfile, uploadImage } from '../lib/actions'
+import { api } from '../lib/api'
+import type { DiscordStart } from '../lib/api'
+import { discordErrorMessage, runDiscordFlow, takePendingDiscord } from '../lib/discord'
+import type { DiscordReturn } from '../lib/discord'
 import { isDemoMode, mediaUrl, rest } from '../lib/connection'
 import { usePrefs } from '../lib/prefs'
 import type { Me, Session } from '../lib/protocol'
@@ -186,7 +190,8 @@ function AccountPage({ onLogout }: { onLogout: () => void }) {
         </div>
       </div>
 
-      <PasswordSection />
+      <PasswordSection me={me} />
+      <DiscordSection me={me} />
       <SessionsSection />
 
       <SectionTitle className="mt-10">Abmelden</SectionTitle>
@@ -206,7 +211,7 @@ function InfoRow({ label, value }: { label: string; value: ReactNode }) {
   )
 }
 
-function PasswordSection() {
+function PasswordSection({ me }: { me: Me }) {
   const [open, setOpen] = useState(false)
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
@@ -215,7 +220,7 @@ function PasswordSection() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
 
   const submit = async () => {
-    if (next.length < 8) return setMsg({ ok: false, text: 'Das neue Passwort muss mindestens 8 Zeichen lang sein.' })
+    if (next.length < 10) return setMsg({ ok: false, text: 'Das neue Passwort muss mindestens 10 Zeichen lang sein.' })
     if (next !== repeat) return setMsg({ ok: false, text: 'Die Passwörter stimmen nicht überein.' })
     setBusy(true)
     setMsg(null)
@@ -232,6 +237,38 @@ function PasswordSection() {
       setBusy(false)
     }
   }
+
+  const sendSetLink = async () => {
+    setBusy(true)
+    try {
+      await api.forgot(me.email)
+      setMsg({ ok: true, text: `Wir haben dir einen Link an ${me.email} geschickt.` })
+    } catch (e) {
+      setMsg({ ok: false, text: e instanceof Error ? e.message : 'Senden fehlgeschlagen.' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (me.has_password === false)
+    return (
+      <div className="mt-10">
+        <SectionTitle>Passwort und Authentifizierung</SectionTitle>
+        <p className="mb-3 text-sm text-muted">
+          Du meldest dich mit Discord an und hast noch kein Passwort. Mit einem Passwort kannst du dich auch per E-Mail anmelden.
+        </p>
+        <div className="flex items-center gap-3">
+          <button
+            onClick={sendSetLink}
+            disabled={busy || isDemoMode()}
+            className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-40"
+          >
+            Passwort per E-Mail festlegen
+          </button>
+          {msg && <span className={`text-sm ${msg.ok ? 'text-success' : 'text-danger'}`}>{msg.text}</span>}
+        </div>
+      </div>
+    )
 
   return (
     <div className="mt-10">
@@ -258,7 +295,7 @@ function PasswordSection() {
           <Field label="Aktuelles Passwort">
             <input type="password" autoComplete="current-password" required value={current} onChange={(e) => setCurrent(e.target.value)} className={inputClass} />
           </Field>
-          <Field label="Neues Passwort" hint="Mindestens 8 Zeichen.">
+          <Field label="Neues Passwort" hint="Mindestens 10 Zeichen.">
             <input type="password" autoComplete="new-password" required value={next} onChange={(e) => setNext(e.target.value)} className={inputClass} />
           </Field>
           <Field label="Neues Passwort bestätigen">
@@ -275,6 +312,96 @@ function PasswordSection() {
           </div>
         </form>
       )}
+    </div>
+  )
+}
+
+function DiscordSection({ me }: { me: Me }) {
+  const setMe = useStore((s) => s.setMe)
+  const [busy, setBusy] = useState(false)
+  const [waiting, setWaiting] = useState(false)
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const abort = useRef<AbortController | null>(null)
+  useEffect(() => () => abort.current?.abort(), [])
+
+  const act = async (fn: () => Promise<void>) => {
+    setBusy(true)
+    setMsg(null)
+    try {
+      await fn()
+    } catch (e) {
+      if (!(e instanceof DOMException && e.name === 'AbortError'))
+        setMsg({ ok: false, text: e instanceof Error ? e.message : 'Das hat nicht geklappt.' })
+    } finally {
+      setBusy(false)
+      setWaiting(false)
+    }
+  }
+
+  const finish = async (r: DiscordReturn) => {
+    if (r.error) throw new Error(discordErrorMessage(r.error))
+    if (!r.link) throw new Error(discordErrorMessage(''))
+    await rest<void>('POST', '/auth/discord/link/confirm', { code: r.link })
+    setMe(await rest<Me>('GET', '/me'))
+    setMsg({ ok: true, text: 'Discord ist jetzt verbunden.' })
+  }
+
+  // Web: back from Discord with a page reload (App.tsx opened this page).
+  useEffect(() => {
+    const back = takePendingDiscord()
+    if (back) void act(() => finish(back))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const connect = () =>
+    act(async () => {
+      abort.current = new AbortController()
+      setWaiting(true)
+      const start = (loopback_port?: number) => rest<DiscordStart>('POST', '/auth/discord/link', { loopback_port })
+      await finish(await runDiscordFlow(start, abort.current.signal))
+    })
+
+  const disconnect = () =>
+    act(async () => {
+      await rest<void>('DELETE', '/auth/discord/link')
+      setMe({ ...me, discord_username: null })
+    })
+
+  return (
+    <div className="mt-10">
+      <SectionTitle>Verbindungen</SectionTitle>
+      <div className="flex items-center gap-3 rounded-card border border-line bg-surface p-4">
+        <div className="grid h-10 w-10 place-items-center rounded-full bg-[#5865F2] text-sm font-bold text-white">D</div>
+        <div className="min-w-0 flex-1">
+          <div className="font-semibold">Discord</div>
+          <div className="truncate text-sm text-muted">
+            {me.discord_username ? `Verbunden als @${me.discord_username}` : 'Melde dich auch mit deinem Discord-Account an.'}
+          </div>
+        </div>
+        {waiting && 'lumenDesktop' in window ? (
+          <button onClick={() => abort.current?.abort()} className="rounded-lg px-3 py-2 text-sm text-muted hover:text-fg hover:underline">
+            Abbrechen
+          </button>
+        ) : me.discord_username ? (
+          <button
+            onClick={disconnect}
+            disabled={busy || isDemoMode()}
+            className="rounded-lg border border-line px-4 py-2 text-sm font-semibold hover:border-danger hover:text-danger disabled:opacity-40"
+          >
+            Trennen
+          </button>
+        ) : (
+          <button
+            onClick={connect}
+            disabled={busy || isDemoMode()}
+            className="rounded-lg bg-[#5865F2] px-4 py-2 text-sm font-semibold text-white hover:bg-[#4752c4] disabled:opacity-40"
+          >
+            Verbinden
+          </button>
+        )}
+      </div>
+      {waiting && 'lumenDesktop' in window && <p className="mt-2 text-sm text-muted">Melde dich im Browser bei Discord an …</p>}
+      {msg && <p className={`mt-2 text-sm ${msg.ok ? 'text-success' : 'text-danger'}`}>{msg.text}</p>}
     </div>
   )
 }

@@ -29,6 +29,9 @@ pub const MAIL_PER_EMAIL: Limit = Limit { name: "mail_email", max: 3, window: HO
 /// Coarse per-IP cap for the mail-triggering endpoints, so one IP cannot spray many addresses.
 pub const MAIL_PER_IP: Limit = Limit { name: "mail_ip", max: 20, window: HOUR };
 
+/// Starting a Discord login (per IP) or link (per user).
+pub const DISCORD_START: Limit = Limit { name: "discord_start", max: 30, window: HOUR };
+
 pub const PASSWORD_CHANGE_PER_USER: Limit =
     Limit { name: "password_change", max: 10, window: Duration::from_secs(15 * 60) };
 /// Chat sends (WS and REST): a burst of 10 per 10 s per user.

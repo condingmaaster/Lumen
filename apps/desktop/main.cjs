@@ -1,5 +1,6 @@
 // Lumen desktop shell: a hardened Electron window around the web client in apps/client.
 const { app, BrowserWindow, desktopCapturer, ipcMain, screen, session, shell } = require('electron')
+const http = require('node:http')
 const path = require('node:path')
 
 const DEV_URL = process.env.LUMEN_DEV_URL
@@ -109,6 +110,62 @@ ipcMain.on('screen:picker-supported', (event) => {
   // Wayland: every getSources() call opens a portal dialog → use the system picker there.
   event.returnValue = !isWayland()
 })
+
+/* ------------------------------------------------------------ discord login */
+
+// Login with Discord runs in the system browser. The gateway sends the browser back to a one-shot
+// server on 127.0.0.1 (`discord:listen` returns its port); `discord:open` opens Discord and
+// resolves with the query string of that redirect (one-time code or error), or null.
+let discordServer = null
+const DISCORD_TIMEOUT_MS = 10 * 60_000
+const DISCORD_DONE_PAGE = `<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Lumen</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0a12;color:#ecebf5;font:16px/1.6 system-ui,sans-serif}
+main{max-width:420px;padding:32px;text-align:center;background:#16142299;border:1px solid #ffffff17;border-radius:18px}h1{font-size:24px;margin:0 0 8px}p{color:#a3a0b8;margin:0}</style>
+</head><body><main><h1>Zurück zu Lumen</h1><p>Du kannst dieses Fenster schließen. Lumen macht jetzt weiter.</p></main></body></html>`
+
+function closeDiscordServer() {
+  discordServer?.close()
+  discordServer = null
+}
+
+ipcMain.handle('discord:listen', () => {
+  closeDiscordServer()
+  return new Promise((resolve, reject) => {
+    const server = http.createServer()
+    server.once('error', reject)
+    server.listen(0, '127.0.0.1', () => resolve(server.address().port))
+    discordServer = server
+  })
+})
+
+ipcMain.handle('discord:open', (event, url) => {
+  const server = discordServer
+  if (!server || typeof url !== 'string' || !url.startsWith('https://discord.com/')) return null
+  return new Promise((resolve) => {
+    const timer = setTimeout(closeDiscordServer, DISCORD_TIMEOUT_MS)
+    server.once('close', () => {
+      clearTimeout(timer)
+      resolve(null)
+    })
+    server.on('request', (req, res) => {
+      const u = new URL(req.url ?? '/', 'http://127.0.0.1')
+      if (u.pathname !== '/discord') return res.writeHead(404).end()
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', connection: 'close' }).end(DISCORD_DONE_PAGE)
+      clearTimeout(timer)
+      resolve(u.search)
+      if (discordServer === server) discordServer = null
+      server.close()
+      const win = BrowserWindow.fromWebContents(event.sender)
+      if (win) {
+        if (win.isMinimized()) win.restore()
+        win.focus()
+      }
+    })
+    shell.openExternal(url)
+  })
+})
+
+ipcMain.handle('discord:cancel', () => closeDiscordServer())
 
 app.whenReady().then(() => {
   const ses = session.defaultSession

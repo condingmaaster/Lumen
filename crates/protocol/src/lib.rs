@@ -64,6 +64,16 @@ pub struct Me {
     #[serde(flatten)]
     pub user: PublicUser,
     pub email: String,
+    /// False for accounts created through Discord until a password is set via reset.
+    #[serde(default = "yes")]
+    pub has_password: bool,
+    /// Name of the linked Discord account, if any.
+    #[serde(default)]
+    pub discord_username: Option<String>,
+}
+
+fn yes() -> bool {
+    true
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -378,7 +388,7 @@ mod tests {
         let frame = ServerFrame::Ready(Box::new(Ready {
             protocol: 1,
             session_id: "s".into(),
-            user: Me { user, email: "a@b.de".into() },
+            user: Me { user, email: "a@b.de".into(), has_password: true, discord_username: None },
             spaces: vec![],
             dms: vec![],
             friends: vec![],

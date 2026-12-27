@@ -16,6 +16,10 @@ export interface AuthResult extends Tokens {
   user: User
 }
 
+export interface DiscordStart {
+  url: string
+}
+
 /** Error returned by the gateway: `{ error: "<code>", message: "<German text>" }`. */
 export class ApiError extends Error {
   readonly code: string
@@ -66,6 +70,9 @@ export const api = {
   logout: (refresh_token: string) => post<void>('/auth/logout', { refresh_token }),
   forgot: (email: string) => post<void>('/auth/forgot', { email }),
   reset: (token: string, new_password: string) => post<void>('/auth/reset', { token, new_password }),
+  discordStart: (loopback_port?: number) => post<DiscordStart>('/auth/discord/start', { loopback_port }),
+  discordExchange: (code: string, device_name: string) =>
+    post<AuthResult>('/auth/discord/exchange', { code, device_name }),
   me: (token: string) => request<User>('/me', { token }),
   voiceToken: (token: string, room: string, identity: string) =>
     post<{ url: string; token: string }>('/voice/token', { room, identity }, token),

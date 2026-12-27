@@ -15,6 +15,9 @@ export interface PublicUser {
 }
 export interface Me extends PublicUser {
   email: string
+  /** False for accounts created through Discord until a password is set via reset. */
+  has_password?: boolean
+  discord_username?: string | null
 }
 export interface Presence {
   user_id: string

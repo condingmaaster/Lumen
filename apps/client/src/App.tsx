@@ -12,6 +12,7 @@ import { CallOverlay } from './components/voice/CallOverlay'
 import { VoiceStage } from './components/voice/VoiceStage'
 import { applyOwnPresence } from './lib/actions'
 import { onFrame, useConnection } from './lib/connection'
+import { setPendingDiscord, takeDiscordReturn } from './lib/discord'
 import { startDemo, stopDemo } from './lib/demo'
 import { useNotifications } from './lib/notify'
 import { useSession } from './lib/session'
@@ -36,6 +37,14 @@ function Client() {
     startDemo(user.username)
     return () => stopDemo()
   }, [demo, user])
+
+  // Back from linking Discord (web): the account page confirms the link and shows the result.
+  useEffect(() => {
+    const back = takeDiscordReturn()
+    if (!back) return
+    setPendingDiscord(back)
+    useUi.getState().openSettings('account')
+  }, [])
 
   // The gateway resets presence to "online" for every new socket: re-apply the chosen status after READY.
   useEffect(() => onFrame((f) => f.op === 'ready' && applyOwnPresence()), [])

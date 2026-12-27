@@ -16,6 +16,8 @@ pub struct Config {
     /// Honor `CF-Connecting-IP` (only when running behind cloudflared).
     pub trust_proxy: bool,
     pub livekit: Option<LiveKitConfig>,
+    /// "Login with Discord" (`DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_REDIRECT_URI`).
+    pub discord: Option<DiscordConfig>,
     /// Dev only (requires `dev`): hand out voice tokens without login. Never enable in production.
     pub insecure_dev_tokens: bool,
     /// Argon2id cost. Production uses the OWASP recommendation; tests use cheap params.
@@ -46,6 +48,16 @@ pub struct LiveKitConfig {
     pub url: String,
     pub api_key: String,
     pub api_secret: String,
+}
+
+pub struct DiscordConfig {
+    pub client_id: String,
+    pub client_secret: String,
+    /// Must match a redirect registered in the Discord developer portal, e.g.
+    /// `https://lumen.example.org/auth/discord/callback`.
+    pub redirect_uri: String,
+    /// `https://discord.com`; tests point this at a fake.
+    pub api_base: String,
 }
 
 /// OWASP recommendation for Argon2id: m=19 MiB, t=2, p=1.
@@ -96,6 +108,19 @@ impl Config {
             _ => None,
         };
 
+        let discord = match (
+            std::env::var("DISCORD_CLIENT_ID"),
+            std::env::var("DISCORD_CLIENT_SECRET"),
+            std::env::var("DISCORD_REDIRECT_URI"),
+        ) {
+            (Ok(client_id), Ok(client_secret), Ok(redirect_uri))
+                if !client_id.is_empty() && !client_secret.is_empty() && !redirect_uri.is_empty() =>
+            {
+                Some(DiscordConfig { client_id, client_secret, redirect_uri, api_base: "https://discord.com".into() })
+            }
+            _ => None,
+        };
+
         let mut insecure_dev_tokens = flag("LUMEN_INSECURE_DEV_TOKENS");
         if insecure_dev_tokens && !dev {
             tracing::warn!("LUMEN_INSECURE_DEV_TOKENS=1 is ignored without LUMEN_DEV=1");
@@ -114,6 +139,7 @@ impl Config {
             mail,
             trust_proxy: flag("LUMEN_TRUST_PROXY"),
             livekit,
+            discord,
             insecure_dev_tokens,
             argon2_params: owasp_argon2_params(),
             media_dir: std::env::var("LUMEN_MEDIA_DIR")

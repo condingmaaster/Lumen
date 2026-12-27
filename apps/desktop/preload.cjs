@@ -4,6 +4,10 @@ const { contextBridge, ipcRenderer } = require('electron')
 contextBridge.exposeInMainWorld('lumenDesktop', {
   platform: process.platform,
   version: process.versions.electron,
+  // Login with Discord through the system browser (see main.cjs).
+  discordListen: () => ipcRenderer.invoke('discord:listen'),
+  discordOpen: (url) => ipcRenderer.invoke('discord:open', url),
+  discordCancel: () => ipcRenderer.invoke('discord:cancel'),
   // Screenshare source picker (see main.cjs). Absent on Wayland, where the system picker is used.
   ...(ipcRenderer.sendSync('screen:picker-supported')
     ? {
