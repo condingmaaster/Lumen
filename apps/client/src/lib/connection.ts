@@ -4,6 +4,7 @@ import { useEffect } from 'react'
 import { ApiError } from './api'
 import { GATEWAY_URL, GATEWAY_WS_URL, PROTOCOL_VERSION } from './config'
 import type { Attachment, ClientFrame, Message, ServerFrame } from './protocol'
+import { startHistory, stopHistory } from './history'
 import { useSession } from './session'
 import { useStore } from './store'
 
@@ -131,8 +132,11 @@ export function useConnection() {
     let timer: ReturnType<typeof setTimeout> | undefined
     let ping: ReturnType<typeof setInterval> | undefined
 
+    const history = startHistory(user.id)
     const connect = async () => {
       store.setConn('connecting')
+      // READY's tombstones must also reach messages loaded from this device.
+      await history
       // Always use the current token getter: the effect's closure would hold a stale refresh token,
       // and replaying a rotated refresh token makes the gateway revoke the whole session.
       const token = await tokenGetter()
@@ -180,6 +184,7 @@ export function useConnection() {
       clearInterval(ping)
       socket?.close()
       socket = null
+      stopHistory()
       useStore.getState().reset()
     }
     // Reconnect only when the signed-in user changes.

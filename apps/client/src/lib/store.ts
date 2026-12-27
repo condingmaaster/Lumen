@@ -48,6 +48,8 @@ export interface LumenState {
   /** Remove a client-only message (failed send) by id. */
   dropLocal: (channelId: string, id: string) => void
   setHistory: (channelId: string, msgs: Message[]) => void
+  /** Merge the device's stored history (doesn't mark channels as loaded from the gateway). */
+  loadLocal: (byChannel: Record<string, Message[]>) => void
   setActiveChannel: (id: string | null) => void
   upsertDm: (dm: DmChannel) => void
   upsertFriend: (f: Friend) => void
@@ -272,6 +274,25 @@ export const useStore = create<LumenState>((set, get) => ({
         msgs.map((m) => m.author),
       ),
     })
+  },
+
+  loadLocal: (byChannel) => {
+    const s = get()
+    const messages = { ...s.messages }
+    let users = s.users
+    for (const [channelId, stored] of Object.entries(byChannel)) {
+      const have = messages[channelId] ?? []
+      const known = new Set(have.map((m) => m.id))
+      const merged = [...stored.filter((m) => !known.has(m.id) && !deletedIds.has(m.id)), ...have]
+      merged.sort((a, b) => a.created_at - b.created_at)
+      messages[channelId] = merged
+      users = rememberUsers(
+        users,
+        stored.slice(-50).map((m) => m.author),
+      )
+    }
+    // Live user data wins over the copies stored with old messages.
+    set({ messages, users: { ...users, ...s.users } })
   },
 
   setActiveChannel: (id) => {
