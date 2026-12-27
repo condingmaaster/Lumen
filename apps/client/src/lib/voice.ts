@@ -325,13 +325,6 @@ function myLevel(): number {
   return sending ? dbToLevel(micLevelDb) : 0
 }
 
-/** Loudest voice in the call right now (me or anyone else), 0..1. */
-export function getVoiceLevel(): number {
-  let level = myLevel()
-  for (const { an } of levelTaps.values()) level = Math.max(level, dbToLevel(tapDb(an)))
-  return level
-}
-
 /** One person's voice level right now (their microphone only), 0..1. */
 export function getUserLevel(userId: string): number {
   if (userId === myId()) return myLevel()

@@ -21,7 +21,6 @@ import type { ReactNode } from 'react'
 import { useStore, voiceIn } from '../../lib/store'
 import {
   dismissVoiceNotice,
-  getVoiceLevel,
   useConnectionStats,
   usePttActive,
   useVoice,
@@ -31,7 +30,6 @@ import {
 } from '../../lib/voice'
 import type { ConnectionQualityLevel } from '../../lib/voice'
 import { openVoiceChannel, useChannelLabel } from './shared'
-import { VoiceWave } from './Wave'
 
 const QUALITY: Record<ConnectionQualityLevel, { icon: typeof SignalHigh; color: string; label: string }> = {
   excellent: { icon: SignalHigh, color: 'text-success', label: 'Hervorragend' },
@@ -183,7 +181,6 @@ export function VoicePanel({ userControls = true }: { userControls?: boolean }) 
               <PhoneOff size={18} />
             </button>
           </div>
-          {v.state === 'connected' && <DockWave />}
           {v.state === 'connected' && (
             <div className="mt-2 flex gap-1.5">
               <PanelButton
@@ -274,9 +271,4 @@ function DockTime({ channelId }: { channelId: string | null }) {
       {mm}:{String(sec % 60).padStart(2, '0')}
     </span>
   )
-}
-
-/** Live voice waveform: the loudest voice in the call scrolls in from the right. */
-function DockWave() {
-  return <VoiceWave read={getVoiceLevel} className="lm-radio-wave" />
 }
