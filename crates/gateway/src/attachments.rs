@@ -1,5 +1,6 @@
-//! Message attachments: upload (pending until a message claims them), serving, and purging.
-//! Files live in `<media_dir>/attachments/<uuid>` and never outlive the 7-day relay cache.
+//! Message attachments: upload (pending until a message claims them), serving, delivery receipts
+//! and purging. Files live in `<media_dir>/attachments/<uuid>` only until every recipient's client
+//! confirmed it saved a copy (store-and-forward), or [`MAX_WAIT_MS`] at the latest.
 
 use std::{collections::HashMap, path::PathBuf, sync::Arc};
 
@@ -19,7 +20,7 @@ use crate::{
     AppState,
     error::ApiError,
     extract::AuthUser,
-    messages::{MESSAGE_TTL_MS, writable},
+    messages::writable,
     now_millis,
     ratelimit::ATTACHMENT_PER_USER,
     users::{not_found, placeholders, sniff_image},
@@ -28,6 +29,10 @@ use crate::{
 pub const MAX_ATTACHMENT_BYTES: usize = 25 * 1024 * 1024;
 pub const MAX_ATTACHMENTS_PER_MESSAGE: usize = 10;
 const MAX_PENDING_PER_USER: i64 = 30;
+/// Sent files of one user still waiting on the server for someone to pick them up.
+pub const MAX_WAITING_PER_USER: i64 = 100;
+/// A file nobody picked up by then is deleted anyway (e.g. a recipient who never comes back).
+pub const MAX_WAIT_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 /// Uploads nobody sent within this time are dropped.
 const PENDING_TTL_MS: i64 = 60 * 60 * 1000;
 const MAX_FILENAME_LEN: usize = 200;
@@ -39,6 +44,7 @@ pub fn routes() -> Router<Arc<AppState>> {
             post(upload).layer(DefaultBodyLimit::max(MAX_ATTACHMENT_BYTES + 1024)),
         )
         .route("/attachments/{id}/{filename}", get(serve))
+        .route("/attachments/{id}/received", post(received))
 }
 
 fn dir(state: &AppState) -> PathBuf {
@@ -174,6 +180,22 @@ pub async fn claim(
         if done != 1 {
             return Err(invalid_attachment());
         }
+        // Everyone who can read the channel except the sender (whose client keeps the original):
+        // the DM's members, or every verified user for a space channel.
+        sqlx::query(
+            "INSERT INTO attachment_recipients (attachment_id, user_id) \
+             SELECT ?, user_id FROM dm_members WHERE channel_id = ? AND user_id != ? \
+             UNION SELECT ?, id FROM users WHERE email_verified_at IS NOT NULL AND id != ? \
+                 AND EXISTS (SELECT 1 FROM channels WHERE id = ?)",
+        )
+        .bind(id)
+        .bind(channel_id)
+        .bind(user_id)
+        .bind(id)
+        .bind(user_id)
+        .bind(channel_id)
+        .execute(&mut *tx)
+        .await?;
     }
     Ok(())
 }
@@ -206,6 +228,18 @@ async fn upload(
         .await?;
     if pending >= MAX_PENDING_PER_USER {
         return Err(ApiError::bad_request("too_many_uploads", "Du hast zu viele ungesendete Anhänge. Sende oder entferne erst welche."));
+    }
+    let waiting: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM attachments WHERE uploader_id = ? AND attached_at IS NOT NULL AND file_gone_at IS NULL",
+    )
+    .bind(user)
+    .fetch_one(&state.db)
+    .await?;
+    if waiting >= MAX_WAITING_PER_USER {
+        return Err(ApiError::bad_request(
+            "too_many_waiting",
+            "Schon 100 deiner Dateien warten auf dem Server darauf, abgeholt zu werden. Sobald die Empfänger sie geladen haben (spätestens nach 30 Tagen), kannst du wieder welche senden.",
+        ));
     }
     let filename = clean_filename(&decode(header_str(&headers, "x-filename").unwrap_or("datei")));
     // Only sniffed images are served inline; everything else is a download.
@@ -265,12 +299,14 @@ async fn upload(
 
 /// Unauthenticated like avatars: ids are random UUIDs and only reach channel members.
 async fn serve(State(state): State<Arc<AppState>>, Path((id, _name)): Path<(String, String)>) -> Response {
-    let missing = || not_found("attachment_not_found", "Dieser Anhang ist abgelaufen.").into_response();
+    let missing = || not_found("attachment_not_found", "Dieser Anhang liegt nicht mehr auf dem Server.").into_response();
     if Uuid::parse_str(&id).is_err() {
         return missing();
     }
     let row: Option<(String, String)> =
-        match sqlx::query_as("SELECT filename, content_type FROM attachments WHERE id = ? AND message_id IS NOT NULL")
+        match sqlx::query_as(
+            "SELECT filename, content_type FROM attachments WHERE id = ? AND message_id IS NOT NULL AND file_gone_at IS NULL",
+        )
             .bind(&id)
             .fetch_optional(&state.db)
             .await
@@ -296,6 +332,39 @@ async fn serve(State(state): State<Arc<AppState>>, Path((id, _name)): Path<(Stri
     res
 }
 
+/// The caller's client saved its copy: they no longer need the server's. Idempotent, and a no-op
+/// for anyone who isn't a recipient. The last receipt deletes the file.
+async fn received(State(state): State<Arc<AppState>>, AuthUser(claims): AuthUser, Path(id): Path<String>) -> Result<StatusCode, ApiError> {
+    let done = sqlx::query("DELETE FROM attachment_recipients WHERE attachment_id = ? AND user_id = ?")
+        .bind(&id)
+        .bind(&claims.sub)
+        .execute(&state.db)
+        .await?
+        .rows_affected();
+    if done > 0 {
+        let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM attachment_recipients WHERE attachment_id = ?")
+            .bind(&id)
+            .fetch_one(&state.db)
+            .await?;
+        if left == 0 {
+            drop_file(&state.db, &state.config.media_dir.join("attachments"), &id).await?;
+        }
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Deletes a delivered (or expired) file but keeps its row for the message.
+async fn drop_file(db: &SqlitePool, dir: &std::path::Path, id: &str) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE attachments SET file_gone_at = ? WHERE id = ? AND file_gone_at IS NULL")
+        .bind(now_millis())
+        .bind(id)
+        .execute(db)
+        .await?;
+    sqlx::query("DELETE FROM attachment_recipients WHERE attachment_id = ?").bind(id).execute(db).await?;
+    let _ = tokio::fs::remove_file(dir.join(id)).await;
+    Ok(())
+}
+
 /// Runs [`purge`] in the background, e.g. right after messages were deleted.
 pub fn purge_soon(state: &AppState) {
     let db = state.db.clone();
@@ -307,18 +376,16 @@ pub fn purge_soon(state: &AppState) {
     });
 }
 
-/// Deletes attachment files and rows that are expired, orphaned (message gone) or never sent,
-/// then any file in the directory without a row (e.g. after an account was deleted).
+/// Deletes rows and files of attachments that are orphaned (message gone) or never sent; deletes
+/// just the file of sent ones that everyone picked up or that waited too long; then removes any
+/// file in the directory without a live row (e.g. after an account was deleted).
 pub async fn purge(db: &SqlitePool, media_dir: &std::path::Path) -> anyhow::Result<()> {
     let now = now_millis();
     let dir = media_dir.join("attachments");
     let doomed: Vec<String> = sqlx::query_scalar(
-        // Sent files expire with their message, which carries the send time (attached_at).
-        "SELECT id FROM attachments WHERE (attached_at IS NOT NULL AND attached_at <= ?) \
-         OR (attached_at IS NOT NULL AND message_id IS NULL) \
+        "SELECT id FROM attachments WHERE (attached_at IS NOT NULL AND message_id IS NULL) \
          OR (attached_at IS NULL AND created_at <= ?)",
     )
-    .bind(now - MESSAGE_TTL_MS)
     .bind(now - PENDING_TTL_MS)
     .fetch_all(db)
     .await?;
@@ -326,9 +393,23 @@ pub async fn purge(db: &SqlitePool, media_dir: &std::path::Path) -> anyhow::Resu
         let _ = tokio::fs::remove_file(dir.join(id)).await;
         sqlx::query("DELETE FROM attachments WHERE id = ?").bind(id).execute(db).await?;
     }
+    let done: Vec<String> = sqlx::query_scalar(
+        "SELECT id FROM attachments a WHERE attached_at IS NOT NULL AND file_gone_at IS NULL \
+         AND (attached_at <= ? OR NOT EXISTS (SELECT 1 FROM attachment_recipients r WHERE r.attachment_id = a.id))",
+    )
+    .bind(now - MAX_WAIT_MS)
+    .fetch_all(db)
+    .await?;
+    for id in &done {
+        drop_file(db, &dir, id).await?;
+    }
     let Ok(mut entries) = tokio::fs::read_dir(&dir).await else { return Ok(()) };
     let known: std::collections::HashSet<String> =
-        sqlx::query_scalar::<_, String>("SELECT id FROM attachments").fetch_all(db).await?.into_iter().collect();
+        sqlx::query_scalar::<_, String>("SELECT id FROM attachments WHERE file_gone_at IS NULL")
+            .fetch_all(db)
+            .await?
+            .into_iter()
+            .collect();
     while let Some(entry) = entries.next_entry().await? {
         let name = entry.file_name().to_string_lossy().into_owned();
         let stem = name.trim_start_matches('.').trim_end_matches(".tmp");

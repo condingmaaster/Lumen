@@ -91,6 +91,7 @@ async fn upload_send_serve_and_delete() {
 async fn expired_and_unsent_uploads_are_purged() {
     let app = TestApp::new().await;
     let (_, alice) = app.user("alice").await;
+    app.user("bob").await;
     let (s, old) = upload(&app, &alice, "alt.png", PNG, &[]).await;
     assert_eq!(s, StatusCode::CREATED);
     let (_, sent) = upload(&app, &alice, "gesendet.png", PNG, &[]).await;
@@ -113,16 +114,77 @@ async fn expired_and_unsent_uploads_are_purged() {
     let left: Vec<String> = sqlx::query_scalar("SELECT filename FROM attachments").fetch_all(&app.state.db).await.unwrap();
     assert_eq!(left, vec!["gesendet.png"]);
 
-    // The clock starts at sending, not at uploading.
+    // Sent files wait for their recipient (bob) – even when the upload itself is old.
     sqlx::query("UPDATE attachments SET created_at = created_at - 8 * 86400 * 1000").execute(&app.state.db).await.unwrap();
+    lumen_gateway::attachments::purge(&app.state.db, &app.state.config.media_dir).await.unwrap();
+    assert_eq!(std::fs::read_dir(app.state.config.media_dir.join("attachments")).unwrap().count(), 1);
+
+    // Nobody picked it up within 30 days: the file goes, the row (and message) stay.
+    sqlx::query("UPDATE attachments SET attached_at = attached_at - 31 * 86400 * 1000").execute(&app.state.db).await.unwrap();
     lumen_gateway::attachments::purge(&app.state.db, &app.state.config.media_dir).await.unwrap();
     let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM attachments").fetch_one(&app.state.db).await.unwrap();
     assert_eq!(rows, 1);
-
-    // Sent files go with their message after 7 days.
-    sqlx::query("UPDATE attachments SET attached_at = attached_at - 8 * 86400 * 1000").execute(&app.state.db).await.unwrap();
-    lumen_gateway::attachments::purge(&app.state.db, &app.state.config.media_dir).await.unwrap();
-    let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM attachments").fetch_one(&app.state.db).await.unwrap();
-    assert_eq!(rows, 0);
     assert_eq!(std::fs::read_dir(app.state.config.media_dir.join("attachments")).unwrap().count(), 0);
+    let (_, list) = app.call("GET", &format!("/channels/{SPACE_TEXT}/messages"), None, Some(&alice)).await;
+    assert_eq!(list[0]["attachments"][0]["filename"], "gesendet.png");
+    let (s, _, _) = app.raw("GET", sent["url"].as_str().unwrap(), &[], vec![]).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn files_are_deleted_once_everyone_has_them() {
+    let app = TestApp::new().await;
+    let (_, alice) = app.user("alice").await;
+    let (_, bob) = app.user("bob").await;
+    let (_, carol) = app.user("carol").await;
+    let (_, img) = upload(&app, &alice, "bild.png", PNG, &[]).await;
+    let body = json!({ "content": "", "attachments": [img["id"]] });
+    let (s, _) = app.call("POST", &format!("/channels/{SPACE_TEXT}/messages"), Some(body), Some(&alice)).await;
+    assert_eq!(s, StatusCode::OK);
+    let id = img["id"].as_str().unwrap();
+    let url = img["url"].as_str().unwrap();
+    let ack = |token: String| {
+        let app = &app;
+        async move { app.call("POST", &format!("/attachments/{id}/received"), None, Some(&token)).await.0 }
+    };
+
+    // The sender's receipt changes nothing; bob's alone isn't enough.
+    assert_eq!(ack(alice.clone()).await, StatusCode::NO_CONTENT);
+    assert_eq!(ack(bob.clone()).await, StatusCode::NO_CONTENT);
+    assert_eq!(ack(bob.clone()).await, StatusCode::NO_CONTENT);
+    assert_eq!(app.raw("GET", url, &[], vec![]).await.0, StatusCode::OK);
+    // Carol was the last one: the file is gone, the message still lists it.
+    assert_eq!(ack(carol).await, StatusCode::NO_CONTENT);
+    assert_eq!(app.raw("GET", url, &[], vec![]).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(std::fs::read_dir(app.state.config.media_dir.join("attachments")).unwrap().count(), 0);
+    let (_, list) = app.call("GET", &format!("/channels/{SPACE_TEXT}/messages"), None, Some(&bob)).await;
+    assert_eq!(list[0]["attachments"][0]["id"], id);
+    let (s, _) = app.call("POST", "/attachments/00000000-0000-0000-0000-000000000000/received", None, None).await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn waiting_files_are_capped_per_user() {
+    let app = TestApp::new().await;
+    let (_, alice) = app.user("alice").await;
+    app.user("bob").await;
+    let (_, img) = upload(&app, &alice, "bild.png", PNG, &[]).await;
+    let body = json!({ "content": "", "attachments": [img["id"]] });
+    app.call("POST", &format!("/channels/{SPACE_TEXT}/messages"), Some(body), Some(&alice)).await;
+    let first = img["id"].as_str().unwrap().to_owned();
+    // Pretend 99 more are still waiting for bob.
+    for i in 0..99 {
+        sqlx::query(
+            "INSERT INTO attachments (id, channel_id, uploader_id, message_id, filename, content_type, size, created_at, attached_at) \
+             SELECT ?, channel_id, uploader_id, message_id, filename, content_type, size, created_at, attached_at FROM attachments WHERE id = ?",
+        )
+        .bind(format!("fake-{i}"))
+        .bind(&first)
+        .execute(&app.state.db)
+        .await
+        .unwrap();
+    }
+    let (s, err) = upload(&app, &alice, "noch-eins.png", PNG, &[]).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    assert_eq!(err["error"], "too_many_waiting");
 }

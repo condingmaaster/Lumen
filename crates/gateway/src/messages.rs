@@ -1,4 +1,4 @@
-//! Relay-cache messages (max 7 days), edits, deletes with tombstones, reactions.
+//! Messages (kept on the server for good), edits, deletes with tombstones, reactions.
 
 use std::{collections::HashMap, sync::Arc};
 
@@ -26,9 +26,6 @@ use crate::{
     users::{self, not_found, placeholders},
 };
 
-const DAY_MS: i64 = 24 * 60 * 60 * 1000;
-pub const MESSAGE_TTL_MS: i64 = 7 * DAY_MS;
-pub const TOMBSTONE_TTL_MS: i64 = 30 * DAY_MS;
 const MAX_REACTIONS_PER_MESSAGE: i64 = 20;
 
 pub fn routes() -> Router<Arc<AppState>> {
@@ -36,14 +33,6 @@ pub fn routes() -> Router<Arc<AppState>> {
         .route("/channels/{id}/messages", get(list).post(create))
         .route("/channels/{id}/messages/{mid}", patch(edit).delete(remove))
         .route("/channels/{id}/messages/{mid}/reactions/{emoji}", put(react).delete(unreact))
-}
-
-/// Drops cached messages older than 7 days and tombstones older than 30 days.
-pub async fn purge(db: &SqlitePool) -> anyhow::Result<()> {
-    let now = now_millis();
-    sqlx::query("DELETE FROM messages WHERE created_at <= ?").bind(now - MESSAGE_TTL_MS).execute(db).await?;
-    sqlx::query("DELETE FROM tombstones WHERE deleted_at <= ?").bind(now - TOMBSTONE_TTL_MS).execute(db).await?;
-    Ok(())
 }
 
 /// Tombstones in the user's channels deleted after `since`; none without `since` (a fresh
@@ -287,8 +276,7 @@ async fn list(
 ) -> Result<Json<Vec<Message>>, ApiError> {
     spaces::resolve(&state.db, &claims.sub, &channel_id).await?;
     let limit = q.limit.unwrap_or(50).clamp(1, 100);
-    let min_created = now_millis() - MESSAGE_TTL_MS;
-    let mut sql = format!("SELECT {MESSAGE_COLS} FROM messages WHERE channel_id = ? AND created_at > ?");
+    let mut sql = format!("SELECT {MESSAGE_COLS} FROM messages WHERE channel_id = ?");
     if q.before.is_some() {
         sql.push_str(" AND id < ?");
     }
@@ -297,7 +285,7 @@ async fn list(
     }
     let ascending = q.after.is_some() && q.before.is_none();
     sql.push_str(if ascending { " ORDER BY id ASC LIMIT ?" } else { " ORDER BY id DESC LIMIT ?" });
-    let mut query = sqlx::query_as::<_, MessageRow>(sqlx::AssertSqlSafe(sql)).bind(&channel_id).bind(min_created);
+    let mut query = sqlx::query_as::<_, MessageRow>(sqlx::AssertSqlSafe(sql)).bind(&channel_id);
     if let Some(b) = &q.before {
         query = query.bind(b);
     }

@@ -63,7 +63,6 @@ pub async fn cleanup(pool: &SqlitePool) -> anyhow::Result<()> {
         .bind(now - UNVERIFIED_ACCOUNT_TTL_MS)
         .execute(pool)
         .await?;
-    crate::messages::purge(pool).await?;
     crate::spaces::ensure_default_space(pool).await?;
     Ok(())
 }
