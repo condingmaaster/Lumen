@@ -1,20 +1,33 @@
-import { SendHorizontal, Smile, X } from 'lucide-react'
+import { FileUp, Paperclip, PlusCircle, SendHorizontal, Smile, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { MAX_ATTACHMENTS, formatSize, uploadAttachment } from '../lib/attachments'
 import { notifyTyping, resetTyping } from '../lib/actions'
 import { sendMessage } from '../lib/connection'
 import { pushRecent, replaceShortcodes, searchEmojis, shortName, shortcodeQuery } from '../lib/emoji'
 import type { Emoji } from '../lib/emoji'
-import type { PublicUser } from '../lib/protocol'
+import type { Attachment, PublicUser } from '../lib/protocol'
 import { displayName } from '../lib/protocol'
 import { useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { UserAvatar } from './Avatar'
 import { EmojiPicker } from './EmojiPicker'
-import { Floating, anchorOf } from './Overlay'
+import { Floating, Portal, anchorOf } from './Overlay'
 import type { Anchor } from './Overlay'
 
 const drafts = new Map<string, string>()
 const MAX = 4000
+
+interface Upload {
+  key: string
+  channelId: string
+  file: File
+  /** Object URL for image thumbnails. */
+  preview: string | null
+  progress: number
+  att?: Attachment
+  error?: string
+  abort: AbortController
+}
 
 type Suggestion = { kind: 'emoji'; emoji: Emoji } | { kind: 'user'; user: PublicUser }
 
@@ -40,6 +53,76 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
   const reply = useStore((s) => (replyId ? s.messages[channelId]?.find((m) => m.id === replyId) : undefined))
   const meId = useStore((s) => s.me?.id)
   const offline = conn !== 'online'
+  const [allUploads, setUploads] = useState<Upload[]>([])
+  const uploads = allUploads.filter((u) => u.channelId === channelId)
+  const fileInput = useRef<HTMLInputElement>(null)
+  const [dragging, setDragging] = useState(false)
+  const uploading = uploads.some((u) => !u.att && !u.error)
+  const ready = uploads.filter((u) => u.att).map((u) => u.att!)
+
+  const patch = (key: string, p: Partial<Upload>) => setUploads((list) => list.map((u) => (u.key === key ? { ...u, ...p } : u)))
+  const addFiles = (files: File[]) => {
+    const room = MAX_ATTACHMENTS - uploads.length
+    for (const file of files.slice(0, Math.max(room, 0))) {
+      const u: Upload = {
+        key: crypto.randomUUID(),
+        channelId,
+        file,
+        preview: /^image\/(png|jpeg|gif|webp)$/.test(file.type) ? URL.createObjectURL(file) : null,
+        progress: 0,
+        abort: new AbortController(),
+      }
+      setUploads((list) => [...list, u])
+      uploadAttachment(channelId, file, (progress) => patch(u.key, { progress }), u.abort.signal)
+        .then((att) => patch(u.key, { att, progress: 1 }))
+        .catch((e) => {
+          if (!u.abort.signal.aborted) patch(u.key, { error: e instanceof Error ? e.message : 'Hochladen fehlgeschlagen' })
+        })
+    }
+    ref.current?.focus()
+  }
+  const removeUpload = (u: Upload) => {
+    u.abort.abort()
+    if (u.preview) URL.revokeObjectURL(u.preview)
+    setUploads((list) => list.filter((x) => x.key !== u.key))
+  }
+
+  // Drop files anywhere in the window (only one composer is mounted at a time).
+  useEffect(() => {
+    let depth = 0
+    const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes('Files') ?? false
+    const enter = (e: DragEvent) => {
+      if (!hasFiles(e)) return
+      depth++
+      setDragging(true)
+    }
+    const over = (e: DragEvent) => hasFiles(e) && e.preventDefault()
+    const leave = (e: DragEvent) => {
+      if (hasFiles(e) && --depth <= 0) {
+        depth = 0
+        setDragging(false)
+      }
+    }
+    const drop = (e: DragEvent) => {
+      if (!hasFiles(e)) return
+      e.preventDefault()
+      depth = 0
+      setDragging(false)
+      addFilesRef.current(Array.from(e.dataTransfer?.files ?? []))
+    }
+    addEventListener('dragenter', enter)
+    addEventListener('dragover', over)
+    addEventListener('dragleave', leave)
+    addEventListener('drop', drop)
+    return () => {
+      removeEventListener('dragenter', enter)
+      removeEventListener('dragover', over)
+      removeEventListener('dragleave', leave)
+      removeEventListener('drop', drop)
+    }
+  }, [])
+  const addFilesRef = useRef(addFiles)
+  addFilesRef.current = addFiles
 
   // Restore draft and focus when switching channels.
   useEffect(() => {
@@ -120,8 +203,9 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
 
   const submit = () => {
     const content = replaceShortcodes(text.trim())
-    if (!content || offline || content.length > MAX) return
-    sendMessage(channelId, content, reply ? replyId : undefined)
+    if ((!content && !ready.length) || uploading || offline || content.length > MAX) return
+    sendMessage(channelId, content, reply ? replyId : undefined, ready)
+    setUploads((list) => list.filter((u) => u.channelId !== channelId || !u.att))
     setText('')
     setReply(channelId, undefined)
     resetTyping(channelId)
@@ -177,10 +261,36 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
       )}
 
       <div
-        className={`glass flex items-end gap-2 border border-line bg-surface-2 px-3 py-2 transition-[border-color,box-shadow] focus-within:border-accent/60 focus-within:shadow-glow ${
+        className={`glass border border-line bg-surface-2 transition-[border-color,box-shadow] focus-within:border-accent/60 focus-within:shadow-glow ${
           reply ? 'rounded-b-card' : 'rounded-card'
         }`}
       >
+        {uploads.length > 0 && (
+          <div className="flex gap-2 overflow-x-auto border-b border-line px-3 pt-3 pb-2.5">
+            {uploads.map((u) => (
+              <UploadCard key={u.key} u={u} onRemove={() => removeUpload(u)} />
+            ))}
+          </div>
+        )}
+        <div className="flex items-end gap-2 px-3 py-2">
+        <button
+          onClick={() => fileInput.current?.click()}
+          disabled={offline || uploads.length >= MAX_ATTACHMENTS}
+          className="group/plus p-1 text-faint transition-colors hover:text-fg disabled:opacity-40"
+          title="Datei hochladen (max. 25 MB)"
+        >
+          <PlusCircle size={22} className="transition-transform group-hover/plus:rotate-90" />
+        </button>
+        <input
+          ref={fileInput}
+          type="file"
+          multiple
+          hidden
+          onChange={(e) => {
+            addFiles(Array.from(e.target.files ?? []))
+            e.target.value = ''
+          }}
+        />
         <textarea
           ref={ref}
           rows={1}
@@ -193,6 +303,12 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
             if (e.target.value.trim()) notifyTyping(channelId)
           }}
           onSelect={syncCaret}
+          onPaste={(e) => {
+            const files = Array.from(e.clipboardData.files)
+            if (!files.length || offline) return
+            e.preventDefault()
+            addFiles(files)
+          }}
           onKeyDown={(e) => {
             if (suggestions.length) {
               if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -239,13 +355,28 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
         </button>
         <button
           onClick={submit}
-          disabled={!text.trim() || offline || text.length > MAX}
+          disabled={(!text.trim() && !ready.length) || uploading || offline || text.length > MAX}
           className="rounded-lg bg-accent p-1.5 text-on-accent shadow-glow transition-all hover:bg-accent-hover disabled:opacity-30 disabled:shadow-none"
-          title="Senden"
+          title={uploading ? 'Warte, bis alles hochgeladen ist' : 'Senden'}
         >
           <SendHorizontal size={18} />
         </button>
+        </div>
       </div>
+
+      {dragging && !offline && (
+        <Portal>
+          <div className="pointer-events-none fixed inset-0 z-[80] grid place-items-center bg-black/55 p-6 animate-in">
+            <div className="lm-hero flex w-full max-w-sm flex-col items-center gap-3 rounded-3xl border-2 border-dashed border-accent/70 px-8 py-10 text-center shadow-glow animate-pop">
+              <span className="grid h-16 w-16 place-items-center rounded-2xl bg-accent text-on-accent shadow-glow">
+                <FileUp size={32} />
+              </span>
+              <div className="font-display text-xl font-bold text-fg">Loslassen zum Hochladen</div>
+              <div className="text-sm text-muted">Bilder und Dateien bis 25 MB · bleiben 7 Tage auf dem Server</div>
+            </div>
+          </div>
+        </Portal>
+      )}
 
       {picker && (
         <Floating
@@ -271,6 +402,40 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
           />
         </Floating>
       )}
+    </div>
+  )
+}
+
+function UploadCard({ u, onRemove }: { u: Upload; onRemove: () => void }) {
+  return (
+    <div className={`group/up relative flex w-44 shrink-0 flex-col overflow-hidden rounded-xl border bg-surface animate-pop ${u.error ? 'border-danger/60' : 'border-line'}`}>
+      <div className="grid h-24 place-items-center bg-app/50">
+        {u.preview ? (
+          <img src={u.preview} alt="" className="h-full w-full object-cover" />
+        ) : (
+          <Paperclip size={28} className="text-accent" />
+        )}
+      </div>
+      <div className="px-2 py-1.5">
+        <div className="truncate text-xs font-medium text-fg" title={u.file.name}>
+          {u.file.name || 'Datei'}
+        </div>
+        <div className={`truncate text-[11px] ${u.error ? 'text-danger' : 'text-faint'}`} title={u.error}>
+          {u.error ?? (u.att ? formatSize(u.file.size) : `${Math.round(u.progress * 100)} % · ${formatSize(u.file.size)}`)}
+        </div>
+      </div>
+      {!u.att && !u.error && (
+        <div className="absolute inset-x-0 bottom-0 h-1 bg-line">
+          <div className="h-full bg-accent transition-[width] duration-200" style={{ width: `${Math.max(u.progress * 100, 4)}%` }} />
+        </div>
+      )}
+      <button
+        onClick={onRemove}
+        className="absolute top-1.5 right-1.5 rounded-full bg-black/60 p-1 text-white opacity-90 transition-opacity hover:bg-danger group-hover/up:opacity-100"
+        title="Entfernen"
+      >
+        <X size={14} />
+      </button>
     </div>
   )
 }

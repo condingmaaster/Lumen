@@ -42,7 +42,14 @@ interface Message {
   nonce: string | null            // echoed to the sender only
   reply_to: { id: string; author: PublicUser; content: string } | null   // content truncated to 200
   reactions: Reaction[]
+  attachments: Attachment[]       // may be missing from older gateways; text may be "" when files are attached
   created_at: number; edited_at: number | null
+}
+interface Attachment {
+  id: string; filename: string; size: number
+  content_type: string            // image/png|jpeg|gif|webp (sniffed, shown inline) or application/octet-stream
+  width: number | null; height: number | null   // images only, as reported by the uploader
+  url: string                     // relative: /attachments/{id}/{filename}
 }
 interface Reaction { emoji: string; user_ids: string[] }   // emoji = unicode emoji (custom emoji later)
 interface VoiceState {
@@ -86,7 +93,9 @@ interface Session { id: string; device_name: string; ip: string; created_at: num
 | PATCH | `/spaces/{id}/channels/{cid}` | `{name?, topic?}` (`topic: ""` clears) → `Space` (owner only) |
 | DELETE | `/spaces/{id}/channels/{cid}` | → `Space` (owner only; drops cached messages; never the last text channel, never an occupied voice channel) |
 | GET | `/channels/{id}/messages?before=&after=&limit=50` | → `Message[]` ascending, from the relay cache only (≤ 7 days) |
-| POST | `/channels/{id}/messages` | `{content, nonce?, reply_to?}` → `Message` (same as WS send; used by bots later) |
+| POST | `/channels/{id}/attachments` | raw file body (≤ 25 MB), headers `X-Filename` (percent-encoded), optional `X-Width`/`X-Height` → 201 `Attachment` (pending: must be sent within 1 h, max 30 pending per user) |
+| GET | `/attachments/{id}/{filename}` | the file (no auth, ids are random); images inline, everything else as download; 404 once expired |
+| POST | `/channels/{id}/messages` | `{content, nonce?, reply_to?, attachments?: string[]}` → `Message` (same as WS send; used by bots later) |
 | PATCH | `/channels/{id}/messages/{mid}` | `{content}` → `Message` (author only) |
 | DELETE | `/channels/{id}/messages/{mid}` | → 204 (author, or space admin) |
 | PUT/DELETE | `/channels/{id}/messages/{mid}/reactions/{emoji}` | (url-encoded emoji) → 204 |
@@ -97,6 +106,7 @@ Permissions (Phase 1, simple): every verified user is a member of the default sp
 
 ## Relay cache (privacy model, see PLAN.md 2.3)
 - Messages are kept server-side **max 7 days** (purged hourly), then only clients have them.
+- Attachments follow their message: deleted with it, and after 7 days at the latest. Unsent uploads are dropped after 1 hour. Clients keep their own copy (Cache API).
 - Edits replace the cached copy; deletes remove it and leave a tombstone `{channel_id, message_id, deleted_at}` kept 30 days.
 - `GET …/messages` returns cached messages; `READY` includes tombstones since `since` if the client sends it.
 
@@ -106,7 +116,7 @@ Client → server:
 ```ts
 {op:'hello', protocol:1, token, since?: number}       // since = newest created_at the client has locally (for tombstones)
 {op:'ping'}
-{op:'send_message', channel_id, nonce, content, reply_to?: string}
+{op:'send_message', channel_id, nonce, content, reply_to?: string, attachments?: string[]}   // ids of own pending uploads in this channel, max 10
 {op:'typing', channel_id}
 {op:'set_presence', status: 'online'|'idle'|'dnd'|'invisible', custom_status?: string|null}
 {op:'voice_join', channel_id, self_mute, self_deaf}   // also used to join/start a DM call

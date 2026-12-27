@@ -3,7 +3,7 @@
 import { useEffect } from 'react'
 import { ApiError } from './api'
 import { GATEWAY_URL, GATEWAY_WS_URL, PROTOCOL_VERSION } from './config'
-import type { ClientFrame, Message, ServerFrame } from './protocol'
+import type { Attachment, ClientFrame, Message, ServerFrame } from './protocol'
 import { useSession } from './session'
 import { useStore } from './store'
 
@@ -39,6 +39,9 @@ export function send(frame: ClientFrame): boolean {
   return true
 }
 
+/** A fresh access token (refreshed if needed), for requests that can't go through `rest`. */
+export const accessTokenNow = () => tokenGetter()
+
 /** Authenticated REST call against the gateway. Throws ApiError. */
 export async function rest<T>(method: string, path: string, body?: unknown, rawContentType?: string): Promise<T> {
   const token = await tokenGetter()
@@ -71,7 +74,7 @@ export async function loadHistory(channelId: string) {
   useStore.getState().setHistory(channelId, msgs)
 }
 
-export function sendMessage(channelId: string, content: string, replyTo?: string) {
+export function sendMessage(channelId: string, content: string, replyTo?: string, attachments: Attachment[] = []) {
   const { me, addOptimistic, messages } = useStore.getState()
   if (!me) return
   const nonce = crypto.randomUUID()
@@ -84,6 +87,7 @@ export function sendMessage(channelId: string, content: string, replyTo?: string
     nonce,
     reply_to: target ? { id: target.id, author: target.author, content: target.content.slice(0, 200) } : null,
     reactions: [],
+    attachments,
     created_at: Date.now(),
     edited_at: null,
     pending: true,
@@ -94,7 +98,9 @@ export function sendMessage(channelId: string, content: string, replyTo?: string
   }
   addOptimistic(msg)
   const markFailed = () => useStore.getState().markFailed(channelId, nonce)
-  if (!send({ op: 'send_message', channel_id: channelId, nonce, content, reply_to: replyTo })) markFailed()
+  const ids = attachments.map((a) => a.id)
+  if (!send({ op: 'send_message', channel_id: channelId, nonce, content, reply_to: replyTo, ...(ids.length ? { attachments: ids } : {}) }))
+    markFailed()
   // Error frames carry no nonce, so an unconfirmed send (rate limit, rejection) times out instead.
   else setTimeout(markFailed, SEND_TIMEOUT_MS)
 }

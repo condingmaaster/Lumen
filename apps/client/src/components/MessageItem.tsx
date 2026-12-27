@@ -3,6 +3,7 @@ import { memo, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { deleteMessage, editMessage, toggleReaction } from '../lib/actions'
 import { sendMessage } from '../lib/connection'
+import { AttachmentList } from './Attachments'
 import { emojiOnlyCount, quickReactions, pushRecent, replaceShortcodes, findEmoji, shortName } from '../lib/emoji'
 import type { Message, PublicUser } from '../lib/protocol'
 import { displayName } from '../lib/protocol'
@@ -103,6 +104,8 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
           )}
           {editing ? (
             <EditBox message={m} onDone={() => onEdit(null)} />
+          ) : !m.content && m.attachments?.length ? (
+            null
           ) : (
             <div className={`break-words whitespace-pre-wrap leading-relaxed ${m.pending ? 'text-faint' : m.failed ? 'text-danger/80' : 'text-fg/95'}`}>
               <Markdown
@@ -121,6 +124,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
               )}
             </div>
           )}
+          {!editing && m.attachments && <AttachmentList attachments={m.attachments} pending={m.pending} />}
           {m.failed && (
             <div className="text-xs text-danger">
               Nicht gesendet.{' '}
@@ -128,7 +132,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
                 className="underline hover:text-fg"
                 onClick={() => {
                   useStore.getState().dropLocal(m.channel_id, m.id)
-                  sendMessage(m.channel_id, m.content, m.reply_to?.id)
+                  sendMessage(m.channel_id, m.content, m.reply_to?.id, m.attachments)
                 }}
               >
                 Erneut senden

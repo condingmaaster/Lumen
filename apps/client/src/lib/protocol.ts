@@ -60,6 +60,17 @@ export interface Reaction {
   emoji: string
   user_ids: string[]
 }
+/** A file sent with a message; `url` is gateway-relative (or a blob: url in demo mode). */
+export interface Attachment {
+  id: string
+  filename: string
+  content_type: string
+  size: number
+  width: number | null
+  height: number | null
+  url: string
+}
+
 export interface Message {
   id: string
   channel_id: string
@@ -68,6 +79,8 @@ export interface Message {
   nonce: string | null
   reply_to: { id: string; author: PublicUser; content: string } | null
   reactions: Reaction[]
+  /** Missing from older gateways. */
+  attachments?: Attachment[]
   created_at: number
   edited_at: number | null
   /** Client-only: optimistic message not yet confirmed by the gateway. */
@@ -112,7 +125,7 @@ export interface Tombstone {
 export type ClientFrame =
   | { op: 'hello'; protocol: number; token: string; since?: number }
   | { op: 'ping' }
-  | { op: 'send_message'; channel_id: string; nonce: string; content: string; reply_to?: string }
+  | { op: 'send_message'; channel_id: string; nonce: string; content: string; reply_to?: string; attachments?: string[] }
   | { op: 'typing'; channel_id: string }
   | { op: 'set_presence'; status: OwnStatus; custom_status?: string | null }
   | { op: 'voice_join'; channel_id: string; self_mute: boolean; self_deaf: boolean }

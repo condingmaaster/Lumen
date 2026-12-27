@@ -158,8 +158,23 @@ pub struct Message {
     pub nonce: Option<String>,
     pub reply_to: Option<ReplyPreview>,
     pub reactions: Vec<Reaction>,
+    #[serde(default)]
+    pub attachments: Vec<Attachment>,
     pub created_at: i64,
     pub edited_at: Option<i64>,
+}
+
+/// A file sent with a message. `url` is relative to the gateway (like avatar urls).
+/// Only `image/*` types are shown inline; everything else is a download.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Attachment {
+    pub id: String,
+    pub filename: String,
+    pub content_type: String,
+    pub size: i64,
+    pub width: Option<i64>,
+    pub height: Option<i64>,
+    pub url: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -260,6 +275,9 @@ pub enum ClientFrame {
         content: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reply_to: Option<String>,
+        /// Ids of pending uploads (`POST /channels/{id}/attachments`), max 10.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        attachments: Vec<String>,
     },
     Typing {
         channel_id: String,

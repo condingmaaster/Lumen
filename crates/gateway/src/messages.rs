@@ -17,6 +17,7 @@ use uuid::Uuid;
 
 use crate::{
     AppState,
+    attachments,
     error::ApiError,
     extract::{ApiJson, AuthUser},
     now_millis,
@@ -124,6 +125,7 @@ async fn hydrate(db: &SqlitePool, rows: Vec<MessageRow>) -> Result<Vec<Message>,
     let authors = users::public_users(db, &author_ids).await?;
     let ids: Vec<String> = rows.iter().map(|r| r.id.clone()).collect();
     let mut reactions = reactions_for(db, &ids).await?;
+    let mut files = attachments::for_messages(db, &ids).await?;
 
     Ok(rows
         .into_iter()
@@ -138,6 +140,7 @@ async fn hydrate(db: &SqlitePool, rows: Vec<MessageRow>) -> Result<Vec<Message>,
             });
             Some(Message {
                 reactions: reactions.remove(&r.id).unwrap_or_default(),
+                attachments: files.remove(&r.id).unwrap_or_default(),
                 id: r.id,
                 channel_id: r.channel_id,
                 author,
@@ -171,8 +174,9 @@ fn message_not_found() -> ApiError {
 
 // ---- shared operations (REST + WS) -----------------------------------------------------------
 
-fn validate_content(content: &str) -> Result<(), ApiError> {
-    if content.trim().is_empty() {
+/// `allow_empty`: the message carries attachments, so text is optional.
+fn validate_content(content: &str, allow_empty: bool) -> Result<(), ApiError> {
+    if content.trim().is_empty() && !allow_empty {
         return Err(ApiError::bad_request("empty_message", "Die Nachricht ist leer."));
     }
     if content.chars().count() > MAX_MESSAGE_LEN {
@@ -183,7 +187,7 @@ fn validate_content(content: &str) -> Result<(), ApiError> {
 
 /// Resolves a channel the user may *write* to: text channels and DMs (not voice channels,
 /// not 1:1 DMs with a block in either direction).
-async fn writable(db: &SqlitePool, user_id: &str, channel_id: &str) -> Result<Scope, ApiError> {
+pub async fn writable(db: &SqlitePool, user_id: &str, channel_id: &str) -> Result<Scope, ApiError> {
     let scope = spaces::resolve(db, user_id, channel_id).await?;
     if let Scope::Space { kind: ChannelKind::Voice, .. } = scope {
         return Err(ApiError::bad_request("not_a_text_channel", "In Sprachkanäle kann nicht geschrieben werden."));
@@ -201,8 +205,12 @@ pub async fn send(
     content: String,
     nonce: Option<String>,
     reply_to: Option<String>,
+    attachment_ids: Vec<String>,
 ) -> Result<Message, ApiError> {
-    validate_content(&content)?;
+    validate_content(&content, !attachment_ids.is_empty())?;
+    if attachment_ids.len() > attachments::MAX_ATTACHMENTS_PER_MESSAGE {
+        return Err(ApiError::bad_request("too_many_attachments", "Höchstens 10 Anhänge pro Nachricht."));
+    }
     if nonce.as_ref().is_some_and(|n| n.len() > 64) {
         return Err(ApiError::bad_request("invalid_nonce", "Die Nonce darf höchstens 64 Zeichen lang sein."));
     }
@@ -230,6 +238,7 @@ pub async fn send(
         created_at: now_millis(),
         edited_at: None,
     };
+    let mut tx = state.db.begin().await?;
     sqlx::query(
         "INSERT INTO messages (id, channel_id, author_id, content, reply_to_id, created_at) VALUES (?, ?, ?, ?, ?, ?)",
     )
@@ -239,8 +248,10 @@ pub async fn send(
     .bind(&row.content)
     .bind(&row.reply_to_id)
     .bind(row.created_at)
-    .execute(&state.db)
+    .execute(&mut *tx)
     .await?;
+    attachments::claim(&mut tx, &attachment_ids, user_id, channel_id, &row.id, row.created_at).await?;
+    tx.commit().await?;
     if scope.is_dm() {
         sqlx::query("UPDATE dm_channels SET last_message_at = ? WHERE id = ?")
             .bind(row.created_at)
@@ -305,6 +316,8 @@ struct CreateMessage {
     content: String,
     nonce: Option<String>,
     reply_to: Option<String>,
+    #[serde(default)]
+    attachments: Vec<String>,
 }
 
 async fn create(
@@ -313,7 +326,7 @@ async fn create(
     Path(channel_id): Path<String>,
     ApiJson(req): ApiJson<CreateMessage>,
 ) -> Result<Json<Message>, ApiError> {
-    Ok(Json(send(&state, &claims.sub, &channel_id, req.content, req.nonce, req.reply_to).await?))
+    Ok(Json(send(&state, &claims.sub, &channel_id, req.content, req.nonce, req.reply_to, req.attachments).await?))
 }
 
 #[derive(Deserialize)]
@@ -327,13 +340,17 @@ async fn edit(
     Path((channel_id, mid)): Path<(String, String)>,
     ApiJson(req): ApiJson<EditMessage>,
 ) -> Result<Json<Message>, ApiError> {
-    validate_content(&req.content)?;
     state.limiter.hit(MESSAGE_ACTION_PER_USER, &claims.sub)?;
     let scope = spaces::resolve(&state.db, &claims.sub, &channel_id).await?;
     let row = message_row(&state.db, &channel_id, &mid).await?;
     if row.author_id != claims.sub {
         return Err(forbidden());
     }
+    let has_files: Option<i64> = sqlx::query_scalar("SELECT 1 FROM attachments WHERE message_id = ? LIMIT 1")
+        .bind(&mid)
+        .fetch_optional(&state.db)
+        .await?;
+    validate_content(&req.content, has_files.is_some())?;
     sqlx::query("UPDATE messages SET content = ?, edited_at = ? WHERE id = ?")
         .bind(&req.content)
         .bind(now_millis())
@@ -370,6 +387,7 @@ async fn remove(
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
+    attachments::purge_soon(&state);
     state.hub.send(&scope.audience(), &ServerFrame::MessageDelete { channel_id, message_id: mid });
     Ok(StatusCode::NO_CONTENT)
 }

@@ -1,6 +1,7 @@
 // Central client state, fed by the gateway WebSocket (see connection.ts) and REST calls.
 // UI reads slices with `useStore(s => …)`; only connection.ts and REST helpers write.
 
+import { forgetAttachments } from './attachments'
 import { create } from 'zustand'
 import type {
   Call,
@@ -147,8 +148,10 @@ export const useStore = create<LumenState>((set, get) => ({
       case 'message_update':
         set({ messages: { ...s.messages, [f.message.channel_id]: upsertMessage(s.messages[f.message.channel_id], f.message) } })
         break
-      case 'message_delete':
+      case 'message_delete': {
         deletedIds.add(f.message_id)
+        const gone = (s.messages[f.channel_id] ?? []).find((m) => m.id === f.message_id)
+        if (gone?.attachments?.length) void forgetAttachments(gone.attachments.map((a) => a.id))
         set({
           messages: {
             ...s.messages,
@@ -156,6 +159,7 @@ export const useStore = create<LumenState>((set, get) => ({
           },
         })
         break
+      }
       case 'reaction_update':
         set({
           messages: {

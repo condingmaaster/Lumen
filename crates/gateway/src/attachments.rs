@@ -1,0 +1,342 @@
+//! Message attachments: upload (pending until a message claims them), serving, and purging.
+//! Files live in `<media_dir>/attachments/<uuid>` and never outlive the 7-day relay cache.
+
+use std::{collections::HashMap, path::PathBuf, sync::Arc};
+
+use axum::{
+    Json, Router,
+    body::Bytes,
+    extract::{DefaultBodyLimit, Path, State},
+    http::{HeaderMap, HeaderValue, StatusCode, header},
+    response::{IntoResponse, Response},
+    routing::{get, post},
+};
+use lumen_protocol::Attachment;
+use sqlx::SqlitePool;
+use uuid::Uuid;
+
+use crate::{
+    AppState,
+    error::ApiError,
+    extract::AuthUser,
+    messages::{MESSAGE_TTL_MS, writable},
+    now_millis,
+    ratelimit::ATTACHMENT_PER_USER,
+    users::{not_found, placeholders, sniff_image},
+};
+
+pub const MAX_ATTACHMENT_BYTES: usize = 25 * 1024 * 1024;
+pub const MAX_ATTACHMENTS_PER_MESSAGE: usize = 10;
+const MAX_PENDING_PER_USER: i64 = 30;
+/// Uploads nobody sent within this time are dropped.
+const PENDING_TTL_MS: i64 = 60 * 60 * 1000;
+const MAX_FILENAME_LEN: usize = 200;
+
+pub fn routes() -> Router<Arc<AppState>> {
+    Router::new()
+        .route(
+            "/channels/{id}/attachments",
+            post(upload).layer(DefaultBodyLimit::max(MAX_ATTACHMENT_BYTES + 1024)),
+        )
+        .route("/attachments/{id}/{filename}", get(serve))
+}
+
+fn dir(state: &AppState) -> PathBuf {
+    state.config.media_dir.join("attachments")
+}
+
+/// Percent-encodes everything outside the URL-safe set (for paths and Content-Disposition).
+fn encode(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+fn decode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && let Ok(v) = u8::from_str_radix(std::str::from_utf8(&bytes[i + 1..i + 3]).unwrap_or("zz"), 16)
+        {
+            out.push(v);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Keeps a readable name without path separators or control characters.
+fn clean_filename(raw: &str) -> String {
+    let name: String = raw
+        .chars()
+        .map(|c| if c.is_control() || matches!(c, '/' | '\\' | ':' | '"' | '<' | '>' | '|' | '?' | '*') { '_' } else { c })
+        .collect();
+    let name = name.trim().trim_start_matches('.').trim();
+    let name: String = name.chars().rev().take(MAX_FILENAME_LEN).collect::<Vec<_>>().into_iter().rev().collect();
+    if name.is_empty() { "datei".to_owned() } else { name }
+}
+
+pub fn url_for(id: &str, filename: &str) -> String {
+    format!("/attachments/{id}/{}", encode(filename))
+}
+
+#[derive(sqlx::FromRow)]
+struct Row {
+    id: String,
+    message_id: Option<String>,
+    filename: String,
+    content_type: String,
+    size: i64,
+    width: Option<i64>,
+    height: Option<i64>,
+}
+
+impl Row {
+    fn view(self) -> Attachment {
+        Attachment {
+            url: url_for(&self.id, &self.filename),
+            id: self.id,
+            filename: self.filename,
+            content_type: self.content_type,
+            size: self.size,
+            width: self.width,
+            height: self.height,
+        }
+    }
+}
+
+const COLS: &str = "id, message_id, filename, content_type, size, width, height";
+
+/// Attachments of the given messages, in upload order.
+pub async fn for_messages(db: &SqlitePool, ids: &[String]) -> Result<HashMap<String, Vec<Attachment>>, ApiError> {
+    let mut out: HashMap<String, Vec<Attachment>> = HashMap::new();
+    for chunk in ids.chunks(500) {
+        let sql = format!(
+            "SELECT {COLS} FROM attachments WHERE message_id IN ({}) ORDER BY message_id, position",
+            placeholders(chunk.len())
+        );
+        let mut q = sqlx::query_as::<_, Row>(sqlx::AssertSqlSafe(sql));
+        for id in chunk {
+            q = q.bind(id);
+        }
+        for r in q.fetch_all(db).await? {
+            if let Some(mid) = r.message_id.clone() {
+                out.entry(mid).or_default().push(r.view());
+            }
+        }
+    }
+    Ok(out)
+}
+
+pub fn invalid_attachment() -> ApiError {
+    ApiError::bad_request("invalid_attachment", "Ein Anhang ist abgelaufen oder gehört nicht zu diesem Kanal. Lade ihn neu hoch.")
+}
+
+/// Claims pending uploads for a new message (inside the message's transaction).
+pub async fn claim(
+    tx: &mut sqlx::SqliteConnection,
+    ids: &[String],
+    user_id: &str,
+    channel_id: &str,
+    message_id: &str,
+    now: i64,
+) -> Result<(), ApiError> {
+    if ids.len() > MAX_ATTACHMENTS_PER_MESSAGE {
+        return Err(ApiError::bad_request("too_many_attachments", "Höchstens 10 Anhänge pro Nachricht."));
+    }
+    for (pos, id) in ids.iter().enumerate() {
+        let done = sqlx::query(
+            "UPDATE attachments SET message_id = ?, attached_at = ?, position = ? \
+             WHERE id = ? AND uploader_id = ? AND channel_id = ? AND attached_at IS NULL AND created_at > ?",
+        )
+        .bind(message_id)
+        .bind(now)
+        .bind(pos as i64)
+        .bind(id)
+        .bind(user_id)
+        .bind(channel_id)
+        .bind(now - PENDING_TTL_MS)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        if done != 1 {
+            return Err(invalid_attachment());
+        }
+    }
+    Ok(())
+}
+
+fn header_str<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+    headers.get(name).and_then(|v| v.to_str().ok())
+}
+
+/// `POST /channels/{id}/attachments` with the raw file as body, `X-Filename` (percent-encoded)
+/// and optional `X-Width`/`X-Height` for image layout. Returns the pending attachment.
+async fn upload(
+    State(state): State<Arc<AppState>>,
+    AuthUser(claims): AuthUser,
+    Path(channel_id): Path<String>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<(StatusCode, Json<Attachment>), ApiError> {
+    let user = claims.sub.as_str();
+    state.limiter.hit(ATTACHMENT_PER_USER, user)?;
+    writable(&state.db, user, &channel_id).await?;
+    if body.is_empty() {
+        return Err(ApiError::bad_request("empty_file", "Die Datei ist leer."));
+    }
+    if body.len() > MAX_ATTACHMENT_BYTES {
+        return Err(ApiError::new(StatusCode::PAYLOAD_TOO_LARGE, "file_too_large", "Dateien dürfen höchstens 25 MB groß sein."));
+    }
+    let pending: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM attachments WHERE uploader_id = ? AND attached_at IS NULL")
+        .bind(user)
+        .fetch_one(&state.db)
+        .await?;
+    if pending >= MAX_PENDING_PER_USER {
+        return Err(ApiError::bad_request("too_many_uploads", "Du hast zu viele ungesendete Anhänge. Sende oder entferne erst welche."));
+    }
+    let filename = clean_filename(&decode(header_str(&headers, "x-filename").unwrap_or("datei")));
+    // Only sniffed images are served inline; everything else is a download.
+    let image = sniff_image(&body);
+    let content_type = match image {
+        Some("png") => "image/png",
+        Some("jpg") => "image/jpeg",
+        Some("gif") => "image/gif",
+        Some(_) => "image/webp",
+        None => "application/octet-stream",
+    };
+    let dim = |name: &str| {
+        image.and(header_str(&headers, name)).and_then(|v| v.parse::<i64>().ok()).filter(|v| (1..=20_000).contains(v))
+    };
+    let (width, height) = (dim("x-width"), dim("x-height"));
+
+    let id = Uuid::now_v7().to_string();
+    let dir = dir(&state);
+    tokio::fs::create_dir_all(&dir).await.map_err(anyhow::Error::from)?;
+    let tmp = dir.join(format!(".{id}.tmp"));
+    tokio::fs::write(&tmp, &body).await.map_err(anyhow::Error::from)?;
+    tokio::fs::rename(&tmp, dir.join(&id)).await.map_err(anyhow::Error::from)?;
+    sqlx::query(
+        "INSERT INTO attachments (id, channel_id, uploader_id, filename, content_type, size, width, height, created_at) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(&id)
+    .bind(&channel_id)
+    .bind(user)
+    .bind(&filename)
+    .bind(content_type)
+    .bind(body.len() as i64)
+    .bind(width)
+    .bind(height)
+    .bind(now_millis())
+    .execute(&state.db)
+    .await?;
+    let view = Attachment {
+        url: url_for(&id, &filename),
+        id,
+        filename,
+        content_type: content_type.to_owned(),
+        size: body.len() as i64,
+        width,
+        height,
+    };
+    Ok((StatusCode::CREATED, Json(view)))
+}
+
+/// Unauthenticated like avatars: ids are random UUIDs and only reach channel members.
+async fn serve(State(state): State<Arc<AppState>>, Path((id, _name)): Path<(String, String)>) -> Response {
+    let missing = || not_found("attachment_not_found", "Dieser Anhang ist abgelaufen.").into_response();
+    if Uuid::parse_str(&id).is_err() {
+        return missing();
+    }
+    let row: Option<(String, String)> =
+        match sqlx::query_as("SELECT filename, content_type FROM attachments WHERE id = ? AND message_id IS NOT NULL")
+            .bind(&id)
+            .fetch_optional(&state.db)
+            .await
+        {
+            Ok(r) => r,
+            Err(_) => return ApiError::internal().into_response(),
+        };
+    let Some((filename, content_type)) = row else { return missing() };
+    let Ok(bytes) = tokio::fs::read(dir(&state).join(&id)).await else { return missing() };
+    let inline = content_type.starts_with("image/");
+    let mut res = bytes.into_response();
+    let h = res.headers_mut();
+    let ct = if inline { content_type.as_str() } else { "application/octet-stream" };
+    h.insert(header::CONTENT_TYPE, HeaderValue::from_str(ct).unwrap_or(HeaderValue::from_static("application/octet-stream")));
+    let disposition = format!("{}; filename*=UTF-8''{}", if inline { "inline" } else { "attachment" }, encode(&filename));
+    if let Ok(v) = HeaderValue::from_str(&disposition) {
+        h.insert(header::CONTENT_DISPOSITION, v);
+    }
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=604800, immutable"));
+    h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    h.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; sandbox"));
+    h.insert("cross-origin-resource-policy", HeaderValue::from_static("cross-origin"));
+    res
+}
+
+/// Runs [`purge`] in the background, e.g. right after messages were deleted.
+pub fn purge_soon(state: &AppState) {
+    let db = state.db.clone();
+    let media_dir = state.config.media_dir.clone();
+    tokio::spawn(async move {
+        if let Err(e) = purge(&db, &media_dir).await {
+            tracing::warn!("attachment cleanup failed: {e}");
+        }
+    });
+}
+
+/// Deletes attachment files and rows that are expired, orphaned (message gone) or never sent,
+/// then any file in the directory without a row (e.g. after an account was deleted).
+pub async fn purge(db: &SqlitePool, media_dir: &std::path::Path) -> anyhow::Result<()> {
+    let now = now_millis();
+    let dir = media_dir.join("attachments");
+    let doomed: Vec<String> = sqlx::query_scalar(
+        "SELECT id FROM attachments WHERE created_at <= ? \
+         OR (attached_at IS NOT NULL AND message_id IS NULL) \
+         OR (attached_at IS NULL AND created_at <= ?)",
+    )
+    .bind(now - MESSAGE_TTL_MS)
+    .bind(now - PENDING_TTL_MS)
+    .fetch_all(db)
+    .await?;
+    for id in &doomed {
+        let _ = tokio::fs::remove_file(dir.join(id)).await;
+        sqlx::query("DELETE FROM attachments WHERE id = ?").bind(id).execute(db).await?;
+    }
+    let Ok(mut entries) = tokio::fs::read_dir(&dir).await else { return Ok(()) };
+    let known: std::collections::HashSet<String> =
+        sqlx::query_scalar::<_, String>("SELECT id FROM attachments").fetch_all(db).await?.into_iter().collect();
+    while let Some(entry) = entries.next_entry().await? {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let stem = name.trim_start_matches('.').trim_end_matches(".tmp");
+        if known.contains(stem) {
+            continue;
+        }
+        // Skip files still being written (uploads in flight).
+        let fresh = entry
+            .metadata()
+            .await
+            .ok()
+            .and_then(|m| m.modified().ok())
+            .and_then(|t| t.elapsed().ok())
+            .is_some_and(|age| age.as_secs() < 600);
+        if !fresh {
+            let _ = tokio::fs::remove_file(entry.path()).await;
+        }
+    }
+    Ok(())
+}

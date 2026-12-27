@@ -38,6 +38,7 @@ pub const PASSWORD_CHANGE_PER_USER: Limit =
 pub const MESSAGE_PER_USER: Limit = Limit { name: "message", max: 10, window: Duration::from_secs(10) };
 /// Edits, deletes and reactions share one budget.
 pub const MESSAGE_ACTION_PER_USER: Limit = Limit { name: "message_action", max: 30, window: Duration::from_secs(10) };
+pub const ATTACHMENT_PER_USER: Limit = Limit { name: "attachment", max: 30, window: Duration::from_secs(60) };
 pub const FRIEND_REQUEST_PER_USER: Limit = Limit { name: "friend_request", max: 30, window: HOUR };
 pub const DM_CREATE_PER_USER: Limit = Limit { name: "dm_create", max: 30, window: HOUR };
 

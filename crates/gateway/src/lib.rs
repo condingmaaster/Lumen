@@ -1,5 +1,6 @@
 //! Lumen gateway: accounts, realtime relay and voice token issuer.
 
+pub mod attachments;
 pub mod auth;
 pub mod config;
 pub mod db;
@@ -76,7 +77,8 @@ pub fn router(state: Arc<AppState>) -> Router {
         .merge(social::routes())
         .merge(dms::routes())
         .merge(spaces::routes())
-        .merge(messages::routes());
+        .merge(messages::routes())
+        .merge(attachments::routes());
     if let Some(web_app) = web_app {
         app = app
             .nest_service("/app", web_app)
