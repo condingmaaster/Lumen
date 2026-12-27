@@ -40,3 +40,5 @@ Geheime Werte (Schlüssel, Passwörter) gehören **nie** ins Repository.
 ## Lizenz
 
 AGPL-3.0-or-later
+
+Die UI-Sounds stammen aus dem „Soft UI“-Set von [SFXMint](https://sfxmint.com/sets/ui-soft) und sind CC0 1.0 (gemeinfrei).
