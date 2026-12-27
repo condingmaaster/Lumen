@@ -62,7 +62,7 @@ impl AppState {
 
 pub fn router(state: Arc<AppState>) -> Router {
     let web = state.config.web_dir.as_ref().map(|dir| {
-        ServeDir::new(dir).not_found_service(ServeFile::new(dir.join("index.html")))
+        ServeDir::new(dir).fallback(ServeFile::new(dir.join("index.html")))
     });
     let api = Router::new()
         .route("/health", get(health))
