@@ -50,7 +50,10 @@ export function HomeSidebar() {
       }
     >
       <button
-        onClick={() => openHome(null)}
+        onClick={() => {
+          openHome(null)
+          useUi.getState().setMobileMain(true)
+        }}
         className={`flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-[15px] font-medium transition-colors ${
           friendsActive ? 'bg-accent-soft text-fg' : 'text-muted hover:bg-surface-2 hover:text-fg'
         }`}

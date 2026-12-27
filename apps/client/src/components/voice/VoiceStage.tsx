@@ -43,6 +43,8 @@ import {
 } from '../../lib/voice'
 import { RoundButton, clamp, useChannelLabel } from './shared'
 import { VoiceWave } from './Wave'
+import { MobileBack } from '../MobileBack'
+import { canShareScreen } from '../../lib/mobile'
 
 /* ------------------------------------------------------------- video */
 
@@ -469,6 +471,7 @@ export function VoiceStage({ channelId, embedded = false }: { channelId: string;
     >
       {/* header */}
       <div className="lm-stage-top flex h-12 shrink-0 items-center gap-2 px-4">
+        {!embedded && <MobileBack />}
         {embedded ? (
           <PhoneCall size={17} className="text-success" />
         ) : (
@@ -568,13 +571,15 @@ export function VoiceStage({ channelId, embedded = false }: { channelId: string;
             <RoundButton onClick={v.toggleVideo} active={v.video} title={v.video ? 'Kamera ausschalten' : 'Kamera einschalten'}>
               {v.video ? <Video size={20} /> : <VideoOff size={20} />}
             </RoundButton>
-            <RoundButton
-              onClick={v.toggleScreen}
-              active={v.streaming}
-              title={v.streaming ? 'Übertragung beenden' : 'Bildschirm teilen'}
-            >
-              {v.streaming ? <MonitorOff size={20} /> : <MonitorUp size={20} />}
-            </RoundButton>
+            {canShareScreen() && (
+              <RoundButton
+                onClick={v.toggleScreen}
+                active={v.streaming}
+                title={v.streaming ? 'Übertragung beenden' : 'Bildschirm teilen'}
+              >
+                {v.streaming ? <MonitorOff size={20} /> : <MonitorUp size={20} />}
+              </RoundButton>
+            )}
           </>
         )}
         <RoundButton

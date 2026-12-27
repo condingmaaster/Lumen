@@ -18,6 +18,7 @@ import { useDiscordActivity } from './lib/discord-activity'
 import { startDemo, stopDemo } from './lib/demo'
 import { useNotifications } from './lib/notify'
 import { useSession } from './lib/session'
+import { useIsMobile } from './lib/mobile'
 import { useStore } from './lib/store'
 import { useUi } from './lib/ui'
 import { AuthScreen } from './screens/AuthScreen'
@@ -53,13 +54,15 @@ function Client() {
   useEffect(() => onFrame((f) => f.op === 'ready' && applyOwnPresence()), [])
 
   const me = useStore((s) => s.me)
+  const mobile = useIsMobile()
+  const mobileMain = useUi((s) => s.mobileMain)
   if (!me) return <Connecting />
 
   return (
     <>
-      <div className="flex h-full">
-        <ServerRail />
-        <Shell />
+      <div className={`flex h-full ${mobile ? (mobileMain ? 'lm-m-main' : 'lm-m-list') : ''}`}>
+        {(!mobile || !mobileMain) && <ServerRail />}
+        <Shell mobile={mobile} mobileMain={mobileMain} />
       </div>
       <SettingsModal />
       <UserPopoutHost />
@@ -72,7 +75,7 @@ function Client() {
 }
 
 /** Sidebar + main view for the current navigation target; repairs stale targets after READY. */
-function Shell() {
+function Shell({ mobile, mobileMain }: { mobile: boolean; mobileMain: boolean }) {
   const view = useUi((s) => s.view)
   const spaces = useStore((s) => s.spaces)
   const dms = useStore((s) => s.dms)
@@ -83,6 +86,8 @@ function Shell() {
 
   useEffect(() => {
     const ui = useUi.getState()
+    // Repairs pick a channel but must not flip the phone layout to the main view.
+    const keep = ui.mobileMain
     if (view.kind === 'space') {
       if (!space) {
         if (spaces.length) ui.openSpace(spaces[0].id)
@@ -92,6 +97,7 @@ function Shell() {
         if (first) ui.openSpace(space.id, first.id)
       }
     } else if (view.dmId && !dm) ui.openHome(null)
+    if (ui.mobileMain !== keep) ui.setMobileMain(keep)
   }, [view, space, channel, dm, spaces])
 
   let main: React.ReactNode
@@ -107,16 +113,19 @@ function Shell() {
     if (showMembers) side = dm.kind === 'group_dm' ? <GroupMemberList dm={dm} /> : dm.recipients[0] ? <DmProfilePanel userId={dm.recipients[0].id} /> : null
   } else main = <FriendsPage />
 
+  const showList = !mobile || !mobileMain
   return (
     <>
-      {view.kind === 'space' && space ? <SpaceSidebar space={space} /> : <HomeSidebar />}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <ConnectionBanner />
-        <div className="flex min-h-0 flex-1">
-          {main}
-          {side}
+      {showList && (view.kind === 'space' && space ? <SpaceSidebar space={space} /> : <HomeSidebar />)}
+      {(!mobile || mobileMain) && (
+        <div className="flex min-w-0 flex-1 flex-col">
+          <ConnectionBanner />
+          <div className="flex min-h-0 flex-1">
+            {main}
+            {!mobile && side}
+          </div>
         </div>
-      </div>
+      )}
     </>
   )
 }

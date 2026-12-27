@@ -10,6 +10,16 @@
 <meta property="og:image" content="https://lumen.cousinsmp.de/lumen-logo-1024.png">
 <meta name="theme-color" content="#8b5cf6">
 <link rel="icon" href="icon.png">
+<!-- Home-screen app: always opens /app/, never this download page. -->
+<script>
+  if (navigator.standalone === true || matchMedia('(display-mode: standalone)').matches) location.replace('/app/')
+</script>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Lumen">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <style>
   :root {
     --bg: #0b0a12;

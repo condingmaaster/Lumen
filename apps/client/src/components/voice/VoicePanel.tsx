@@ -30,6 +30,7 @@ import {
 } from '../../lib/voice'
 import type { ConnectionQualityLevel } from '../../lib/voice'
 import { openVoiceChannel, useChannelLabel } from './shared'
+import { canShareScreen } from '../../lib/mobile'
 
 const QUALITY: Record<ConnectionQualityLevel, { icon: typeof SignalHigh; color: string; label: string }> = {
   excellent: { icon: SignalHigh, color: 'text-success', label: 'Hervorragend' },
@@ -191,14 +192,16 @@ export function VoicePanel({ userControls = true }: { userControls?: boolean }) 
               >
                 {v.video ? <Video size={15} /> : <VideoOff size={15} />}
               </PanelButton>
-              <PanelButton
-                onClick={v.toggleScreen}
-                on={v.streaming}
-                title={v.streaming ? 'Übertragung beenden' : 'Bildschirm teilen'}
-                label={v.streaming ? 'Beenden' : 'Bildschirm'}
-              >
-                {v.streaming ? <MonitorOff size={15} /> : <MonitorUp size={15} />}
-              </PanelButton>
+              {canShareScreen() && (
+                <PanelButton
+                  onClick={v.toggleScreen}
+                  on={v.streaming}
+                  title={v.streaming ? 'Übertragung beenden' : 'Bildschirm teilen'}
+                  label={v.streaming ? 'Beenden' : 'Bildschirm'}
+                >
+                  {v.streaming ? <MonitorOff size={15} /> : <MonitorUp size={15} />}
+                </PanelButton>
+              )}
             </div>
           )}
         </div>

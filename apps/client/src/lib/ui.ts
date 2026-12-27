@@ -35,6 +35,8 @@ interface UiState {
   showMembers: boolean
   /** Reply target per channel. */
   replyTo: Record<string, string | undefined>
+  /** Phone layout: main view (chat, stage, friends) instead of the channel list. */
+  mobileMain: boolean
 
   openHome: (dmId?: string | null) => void
   openSpace: (spaceId: string, channelId?: string | null) => void
@@ -46,6 +48,7 @@ interface UiState {
   setGroupDialog: (d: GroupDialog | null) => void
   toggleMembers: () => void
   setReply: (channelId: string, messageId: string | undefined) => void
+  setMobileMain: (main: boolean) => void
 }
 
 export const useUi = create<UiState>((set, get) => ({
@@ -58,13 +61,16 @@ export const useUi = create<UiState>((set, get) => ({
   groupDialog: null,
   showMembers: load('lumen.showMembers', true),
   replyTo: {},
+  mobileMain: false,
 
-  openHome: (dmId = null) => set({ view: { kind: 'home', dmId }, lastDm: dmId }),
+  // Opening a concrete DM or channel shows it full screen on phones; a bare space/home shows the list.
+  openHome: (dmId = null) => set({ view: { kind: 'home', dmId }, lastDm: dmId, mobileMain: dmId != null }),
   openSpace: (spaceId, channelId) => {
     const ch = channelId === undefined ? (get().lastChannel[spaceId] ?? null) : channelId
     set((s) => ({
       view: { kind: 'space', spaceId, channelId: ch },
       lastChannel: ch ? { ...s.lastChannel, [spaceId]: ch } : s.lastChannel,
+      mobileMain: channelId != null,
     }))
   },
   openSettings: (page = 'account') => set({ settings: page, popout: null }),
@@ -78,6 +84,7 @@ export const useUi = create<UiState>((set, get) => ({
   setGroupDialog: (groupDialog) => set({ groupDialog }),
   toggleMembers: () => set((s) => ({ showMembers: !s.showMembers })),
   setReply: (channelId, messageId) => set((s) => ({ replyTo: { ...s.replyTo, [channelId]: messageId } })),
+  setMobileMain: (mobileMain) => set({ mobileMain }),
 }))
 
 useUi.subscribe((s) => {

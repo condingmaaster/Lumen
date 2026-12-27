@@ -10,6 +10,7 @@ import { useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { STATUS_LABEL, UserAvatar } from './Avatar'
 import { Badge } from './DmList'
+import { MobileBack } from './MobileBack'
 import { ConfirmDialog, Floating, MenuItem, anchorOf, menuClass } from './Overlay'
 import type { Anchor } from './Overlay'
 
@@ -49,6 +50,7 @@ export function FriendsPage() {
   return (
     <main className="flex min-w-0 flex-1 flex-col bg-surface">
       <header className="glass flex h-12 shrink-0 items-center gap-3 border-b border-line px-4 shadow-sm">
+        <MobileBack />
         <Users size={20} className="shrink-0 text-faint" />
         <h1 className="font-display font-semibold">Freunde</h1>
         <nav className="flex min-w-0 items-center gap-0.5 overflow-x-auto rounded-xl bg-app/50 p-0.5 [scrollbar-width:none]">

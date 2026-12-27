@@ -1,0 +1,18 @@
+{
+  "name": "Lumen",
+  "short_name": "Lumen",
+  "description": "Chat und Voice für die CousinSMP-Community",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "lang": "de",
+  "background_color": "#100f18",
+  "theme_color": "#100f18",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

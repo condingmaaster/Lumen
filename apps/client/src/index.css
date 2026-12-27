@@ -1256,3 +1256,55 @@ body::before {
     transform: translateY(5px);
   }
 }
+
+/* ---------- Phone layout + home-screen app ---------- */
+/* Notch, home indicator and rounded corners (all 0 on desktop). */
+#root {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+/* Full-screen layers (settings) sit outside #root and need the insets themselves. */
+.lm-safe {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+/* The status bar text is white (black-translucent), so keep a dark band behind it in every theme. */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  height: env(safe-area-inset-top);
+  z-index: 2147483647;
+  pointer-events: none;
+  background: #100f18;
+}
+@media (max-width: 767px) {
+  /* iOS pans instead of resizing when the keyboard opens; --lm-vh is the visible height. */
+  html,
+  body {
+    height: var(--lm-vh, 100%);
+  }
+  #root {
+    height: var(--lm-vh, 100%);
+  }
+  .lm-keyboard #root {
+    padding-bottom: 0;
+  }
+  /* One pane at a time: the list takes the full width. */
+  .lm-m-list .lm-sidebar,
+  [data-theme] .lm-m-list .lm-sidebar {
+    width: auto;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .lm-m-main .lm-head,
+  .lm-m-main .lm-stage-top {
+    padding-inline: 12px;
+  }
+  /* The member/profile side panel doesn't exist on phones. */
+  .lm-m-main .lm-side-toggle {
+    display: none;
+  }
+  /* No hover on touch: keep tap highlights subtle. */
+  * {
+    -webkit-tap-highlight-color: transparent;
+  }
+}

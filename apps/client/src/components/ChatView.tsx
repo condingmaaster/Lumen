@@ -15,6 +15,7 @@ import type { Anchor } from './Overlay'
 import { CallButton } from './voice/CallButton'
 import { DmCall } from './voice/VoiceStage'
 import { dmTitle, GroupIcon } from './DmList'
+import { MobileBack } from './MobileBack'
 
 const EMPTY: Message[] = []
 const GROUP_GAP_MS = 7 * 60_000
@@ -335,12 +336,12 @@ function TypingLine({ channelId }: { channelId: string }) {
   )
 }
 
-function HeaderButton({ title, onClick, active, children }: { title: string; onClick?: (el: HTMLElement) => void; active?: boolean; children: React.ReactNode }) {
+function HeaderButton({ title, onClick, active, className = '', children }: { title: string; onClick?: (el: HTMLElement) => void; active?: boolean; className?: string; children: React.ReactNode }) {
   return (
     <button
       title={title}
       onClick={(e) => onClick?.(e.currentTarget)}
-      className={`lm-head-btn rounded-lg p-1.5 transition-colors hover:bg-surface-2 hover:text-fg ${active ? 'text-fg' : 'text-muted'}`}
+      className={`lm-head-btn rounded-lg p-1.5 transition-colors hover:bg-surface-2 hover:text-fg ${active ? 'text-fg' : 'text-muted'} ${className}`}
     >
       {children}
     </button>
@@ -473,6 +474,7 @@ function ChannelHeader({ channel, search, onSearch }: { channel: Channel } & Sea
   const toggle = useUi((s) => s.toggleMembers)
   return (
     <header className="lm-head glass flex h-12 shrink-0 items-center gap-3 border-b border-line px-4 shadow-sm">
+      <MobileBack />
       <Hash size={22} className="shrink-0 text-faint" />
       <h1 className="shrink-0 font-display font-semibold">{channel.name}</h1>
       {channel.topic && (
@@ -484,7 +486,7 @@ function ChannelHeader({ channel, search, onSearch }: { channel: Channel } & Sea
         </>
       )}
       <div className="ml-auto flex shrink-0 items-center gap-1">
-        <HeaderButton title={showMembers ? 'Mitgliederliste ausblenden' : 'Mitgliederliste anzeigen'} onClick={toggle} active={showMembers}>
+        <HeaderButton title={showMembers ? 'Mitgliederliste ausblenden' : 'Mitgliederliste anzeigen'} onClick={toggle} active={showMembers} className="lm-side-toggle">
           <Users size={20} />
         </HeaderButton>
         <SearchField value={search} onChange={onSearch} />
@@ -513,6 +515,7 @@ function DmHeader({ dm, search, onSearch }: { dm: DmChannel } & SearchProps) {
 
   return (
     <header className="lm-head glass flex h-12 shrink-0 items-center gap-3 border-b border-line px-4 shadow-sm">
+      <MobileBack />
       {other ? (
         <button onClick={(e) => openPopout(other.id, e.currentTarget, 'bottom')} className="flex min-w-0 items-center gap-2.5">
           <UserAvatar user={other} size={28} showStatus ring="border-app" />
@@ -562,7 +565,7 @@ function DmHeader({ dm, search, onSearch }: { dm: DmChannel } & SearchProps) {
             <HeaderButton title="Freunde hinzufügen" onClick={() => useUi.getState().setGroupDialog({ mode: 'add', dmId: dm.id })}>
               <UserPlus size={20} />
             </HeaderButton>
-            <HeaderButton title={showMembers ? 'Mitgliederliste ausblenden' : 'Mitgliederliste anzeigen'} onClick={toggle} active={showMembers}>
+            <HeaderButton title={showMembers ? 'Mitgliederliste ausblenden' : 'Mitgliederliste anzeigen'} onClick={toggle} active={showMembers} className="lm-side-toggle">
               <Users size={20} />
             </HeaderButton>
             <HeaderButton title="Mehr" onClick={(el) => setMenu(anchorOf(el))}>
@@ -571,7 +574,7 @@ function DmHeader({ dm, search, onSearch }: { dm: DmChannel } & SearchProps) {
           </>
         )}
         {dm.kind === 'dm' && (
-          <HeaderButton title={showMembers ? 'Profil ausblenden' : 'Profil anzeigen'} onClick={toggle} active={showMembers}>
+          <HeaderButton title={showMembers ? 'Profil ausblenden' : 'Profil anzeigen'} onClick={toggle} active={showMembers} className="lm-side-toggle">
             <AtSign size={20} />
           </HeaderButton>
         )}

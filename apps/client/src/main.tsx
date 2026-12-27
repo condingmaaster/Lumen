@@ -6,9 +6,11 @@ import App from './App.tsx'
 import { CrashGuard } from './components/Crashed'
 import { SessionProvider } from './lib/session'
 import { ThemeProvider } from './lib/theme'
+import { trackViewport } from './lib/mobile'
 
 // A file dropped outside the composer would otherwise make the window navigate to it.
 for (const type of ['dragover', 'drop'] as const) addEventListener(type, (e) => e.preventDefault())
+trackViewport()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

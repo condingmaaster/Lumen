@@ -113,7 +113,10 @@ export function ServerRail() {
         label="Direktnachrichten"
         active={view.kind === 'home'}
         badge={dmUnread + incoming}
-        onClick={() => openHome(view.kind === 'home' ? null : useUi.getState().lastDm)}
+        onClick={() => {
+          openHome(view.kind === 'home' ? null : useUi.getState().lastDm)
+          useUi.getState().setMobileMain(false)
+        }}
       >
         <MessageCircle size={24} />
       </RailButton>

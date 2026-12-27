@@ -1,4 +1,4 @@
-import { Bell, Check, ImagePlus, Keyboard, Laptop, LockKeyhole, LogOut, Monitor, Moon, Palette, Shield, Sun, Trash2, User, UserCircle, Volume2, X } from 'lucide-react'
+import { Bell, Check, ChevronLeft, ImagePlus, Keyboard, Laptop, LockKeyhole, LogOut, Monitor, Moon, Palette, Shield, Sun, Trash2, User, UserCircle, Volume2, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -10,6 +10,7 @@ import { hasDiscordActivity } from '../lib/discord-activity'
 import type { DiscordReturn } from '../lib/discord'
 import { isDemoMode, mediaUrl, rest } from '../lib/connection'
 import { usePrefs } from '../lib/prefs'
+import { useIsMobile } from '../lib/mobile'
 import type { Me, Session } from '../lib/protocol'
 import { displayName } from '../lib/protocol'
 import { useSession } from '../lib/session'
@@ -57,22 +58,40 @@ function Settings({ page }: { page: SettingsPage }) {
   const open = useUi((s) => s.openSettings)
   const ref = useRef<HTMLDivElement>(null)
   const [confirmLogout, setConfirmLogout] = useState(false)
+  // Phones show the menu and the page one at a time, like iOS settings.
+  const mobile = useIsMobile()
+  const [menu, setMenu] = useState(page === 'account')
   useLayer(ref, close, false)
 
   return (
     <Portal>
-      <div ref={ref} role="dialog" aria-label="Einstellungen" className="fixed inset-0 z-[55] flex bg-app animate-pop" style={{ backgroundImage: 'var(--lm-bg-art)' }}>
-        <nav className="glass flex w-[min(30%,280px)] shrink-0 justify-end overflow-y-auto border-r border-line bg-sidebar py-14 pr-2 pl-4">
-          <div className="w-[200px]">
+      <div ref={ref} role="dialog" aria-label="Einstellungen" className="lm-safe fixed inset-0 z-[55] flex bg-app animate-pop" style={{ backgroundImage: 'var(--lm-bg-art)' }}>
+        <nav
+          className={`glass flex shrink-0 overflow-y-auto border-line bg-sidebar ${
+            mobile ? (menu ? 'w-full flex-col px-3 pt-3 pb-8' : 'hidden') : 'w-[min(30%,280px)] justify-end border-r py-14 pr-2 pl-4'
+          }`}
+        >
+          {mobile && (
+            <div className="mb-4 flex items-center justify-between px-1">
+              <h2 className="font-display text-xl font-bold">Einstellungen</h2>
+              <button onClick={close} aria-label="Schließen" className="grid h-9 w-9 place-items-center rounded-full text-muted active:bg-surface-2">
+                <X size={20} />
+              </button>
+            </div>
+          )}
+          <div className={mobile ? 'w-full' : 'w-[200px]'}>
             {NAV.map((g) => (
               <div key={g.group} className="mb-4">
                 <div className="mb-1 px-2.5 text-[11px] font-bold uppercase tracking-wider text-faint">{g.group}</div>
                 {g.items.map(([id, label, Icon]) => (
                   <button
                     key={id}
-                    onClick={() => open(id)}
-                    className={`mb-0.5 flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[15px] transition-colors ${
-                      page === id ? 'bg-accent-soft font-medium text-fg' : 'text-muted hover:bg-surface-2 hover:text-fg'
+                    onClick={() => {
+                      open(id)
+                      setMenu(false)
+                    }}
+                    className={`mb-0.5 flex w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[15px] transition-colors ${mobile ? 'py-2.5' : 'py-1.5'} ${
+                      page === id && !mobile ? 'bg-accent-soft font-medium text-fg' : 'text-muted hover:bg-surface-2 hover:text-fg'
                     }`}
                   >
                     <Icon size={17} />
@@ -92,8 +111,19 @@ function Settings({ page }: { page: SettingsPage }) {
           </div>
         </nav>
 
-        <div className="relative min-w-0 flex-1 overflow-y-auto">
-          <div className="max-w-[740px] px-10 pt-14 pb-24">
+        <div className={`relative min-w-0 flex-1 overflow-y-auto ${mobile && menu ? 'hidden' : ''}`}>
+          {mobile && (
+            <div className="glass sticky top-0 z-10 flex h-12 items-center gap-1 border-b border-line bg-app/80 px-2">
+              <button onClick={() => setMenu(true)} aria-label="Zurück" className="grid h-9 w-9 place-items-center rounded-lg text-muted active:bg-surface-2">
+                <ChevronLeft size={24} />
+              </button>
+              <span className="font-semibold">Einstellungen</span>
+              <button onClick={close} aria-label="Schließen" className="ml-auto grid h-9 w-9 place-items-center rounded-full text-muted active:bg-surface-2">
+                <X size={20} />
+              </button>
+            </div>
+          )}
+          <div className={mobile ? 'px-4 pt-5 pb-16' : 'max-w-[740px] px-10 pt-14 pb-24'}>
             {page === 'account' && <AccountPage onLogout={() => setConfirmLogout(true)} />}
             {page === 'profile' && <ProfilePage />}
             {page === 'appearance' && <AppearancePage />}
@@ -107,7 +137,7 @@ function Settings({ page }: { page: SettingsPage }) {
               </>
             )}
           </div>
-          <div className="fixed top-14 right-[max(24px,calc(50%-560px))] flex flex-col items-center gap-1">
+          <div className={`fixed top-14 right-[max(24px,calc(50%-560px))] flex-col items-center gap-1 ${mobile ? 'hidden' : 'flex'}`}>
             <button onClick={close} title="Schließen (Esc)" className="grid h-9 w-9 place-items-center rounded-full border-2 border-faint text-muted transition-colors hover:border-fg hover:text-fg">
               <X size={18} />
             </button>
