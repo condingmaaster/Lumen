@@ -40,30 +40,109 @@ import {
   useVoice,
   useVoiceNotice,
   useVoiceReconnecting,
+  useVoiceSettings,
 } from '../../lib/voice'
 import { RoundButton, clamp, useChannelLabel } from './shared'
 import { VoiceWave } from './Wave'
 import { MobileBack } from '../MobileBack'
 import { canShareScreen } from '../../lib/mobile'
+import { Upscaler, upscaleLayout } from '../../lib/upscale'
 
 /* ------------------------------------------------------------- video */
 
-function TrackVideo({ track, mirror = false, fit = 'cover' }: { track: Track; mirror?: boolean; fit?: 'cover' | 'contain' }) {
+function TrackVideo({
+  track,
+  mirror = false,
+  fit = 'cover',
+  upscale = false,
+  onUpscale,
+}: {
+  track: Track
+  mirror?: boolean
+  fit?: 'cover' | 'contain'
+  /** Shared screens: sharpen up to the shown size (max 4K) on the GPU; reports the output height (0 = off). */
+  upscale?: boolean
+  onUpscale?: (height: number) => void
+}) {
   const ref = useRef<HTMLVideoElement>(null)
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const [active, setActive] = useState(false)
+  const report = useRef(onUpscale)
+  useEffect(() => {
+    report.current = onUpscale
+  })
   useEffect(() => {
     const el = ref.current
     if (!el) return
     return attachTrack(track, el)
   }, [track])
+  useEffect(() => {
+    const video = ref.current
+    const canvas = canvasRef.current
+    if (!upscale || !video || !canvas) return
+    let up: Upscaler
+    try {
+      up = new Upscaler(canvas)
+    } catch {
+      return
+    }
+    let stopped = false
+    let shownH = -1
+    let frameCb = 0
+    let raf = 0
+    const render = () => {
+      if (stopped) return
+      const box = video.getBoundingClientRect()
+      const l = video.readyState >= 2 ? upscaleLayout(video.videoWidth, video.videoHeight, box.width, box.height, devicePixelRatio || 1) : null
+      if (l) up.draw(video, l)
+      const h = l ? l.h : 0
+      if (h !== shownH) {
+        shownH = h
+        setActive(h > 0)
+        report.current?.(h)
+      }
+    }
+    // Draw every decoded frame (fallback: every animation frame).
+    const loop = () => {
+      render()
+      if (stopped) return
+      if ('requestVideoFrameCallback' in video) frameCb = video.requestVideoFrameCallback(loop)
+      else raf = requestAnimationFrame(loop)
+    }
+    loop()
+    const ro = new ResizeObserver(render)
+    ro.observe(video)
+    const lost = (e: Event) => {
+      e.preventDefault()
+      stopped = true
+      setActive(false)
+      report.current?.(0)
+    }
+    canvas.addEventListener('webglcontextlost', lost)
+    return () => {
+      stopped = true
+      if (frameCb) video.cancelVideoFrameCallback(frameCb)
+      cancelAnimationFrame(raf)
+      ro.disconnect()
+      canvas.removeEventListener('webglcontextlost', lost)
+      up.destroy()
+      setActive(false)
+      report.current?.(0)
+    }
+  }, [upscale, track])
   return (
-    <video
-      ref={ref}
-      autoPlay
-      playsInline
-      muted
-      className={`absolute inset-0 h-full w-full ${fit === 'contain' ? 'object-contain' : 'object-cover'}`}
-      style={mirror ? { transform: 'scaleX(-1)' } : undefined}
-    />
+    <>
+      {/* Stays laid out while the canvas shows the picture, so LiveKit's adaptive stream keeps the right layer. */}
+      <video
+        ref={ref}
+        autoPlay
+        playsInline
+        muted
+        className={`absolute inset-0 h-full w-full ${fit === 'contain' ? 'object-contain' : 'object-cover'} ${active ? 'opacity-0' : ''}`}
+        style={mirror ? { transform: 'scaleX(-1)' } : undefined}
+      />
+      {upscale && <canvas ref={canvasRef} className={`pointer-events-none absolute inset-0 h-full w-full ${active ? '' : 'hidden'}`} />}
+    </>
   )
 }
 
@@ -312,6 +391,8 @@ function ScreenTile({
   const user = useStore((s) => s.users[userId])
   const ref = useRef<HTMLDivElement>(null)
   const [fs, setFs] = useState(false)
+  const upscale = useVoiceSettings((s) => s.upscaleScreens)
+  const [upscaled, setUpscaled] = useState(0)
   useEffect(() => {
     const on = () => setFs(document.fullscreenElement === ref.current)
     document.addEventListener('fullscreenchange', on)
@@ -329,9 +410,17 @@ function ScreenTile({
       onDoubleClick={toggleFs}
       className="lm-tile lm-scene group relative h-full w-full cursor-pointer overflow-hidden rounded-card border border-line bg-black"
     >
-      <TrackVideo track={track} fit="contain" />
+      <TrackVideo track={track} fit="contain" upscale={upscale && !isMe} onUpscale={setUpscaled} />
       <div className="lm-tile-label absolute bottom-2 left-2 flex max-w-[calc(100%-16px)] items-center gap-1.5 rounded-lg bg-black/60 px-2 py-1 text-white backdrop-blur-sm">
         <span className="rounded bg-danger px-1 text-[9px] font-bold uppercase leading-4 tracking-wide">Live</span>
+        {upscaled > 0 && (
+          <span
+            title={`Auf deinem Gerät scharf hochgerechnet auf ${upscaled}p`}
+            className="rounded bg-accent px-1 text-[9px] font-bold uppercase leading-4 tracking-wide text-on-accent"
+          >
+            {upscaled >= 2000 ? '4K' : `${upscaled}p`} ↑
+          </span>
+        )}
         <span className={`truncate font-medium ${compact ? 'text-[11px]' : 'text-xs'}`}>
           {isMe ? 'Dein Bildschirm' : `Bildschirm von ${name}`}
         </span>

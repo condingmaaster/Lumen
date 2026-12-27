@@ -72,6 +72,8 @@ export interface VoiceSettingsData {
   autoGainControl: boolean
   /** UI sound volume 0–100 */
   soundVolume: number
+  /** Sharpen other people's shared screens up to the shown size (max 4K) on this device */
+  upscaleScreens: boolean
 }
 
 const SETTINGS_KEY = 'lumen.voice'
@@ -92,6 +94,7 @@ export const DEFAULT_VOICE_SETTINGS: VoiceSettingsData = {
   echoCancellation: true,
   autoGainControl: true,
   soundVolume: 60,
+  upscaleScreens: true,
 }
 /** Automatic voice gate (OBS noise gate thresholds, peak level). Low enough for quiet mics: RNNoise in front
  * leaves the pauses near silence, so only real speech crosses it. */

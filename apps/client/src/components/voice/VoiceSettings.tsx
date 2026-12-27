@@ -973,6 +973,14 @@ export function VoiceSettings() {
           </Field>
           <CameraPreview deviceId={s.videoDeviceId} />
         </div>
+        <div className="mt-3 rounded-card border border-line bg-surface p-1">
+          <Switch
+            checked={s.upscaleScreens}
+            onChange={(v) => updateVoiceSettings({ upscaleScreens: v })}
+            label="Geteilte Bildschirme hochrechnen (bis 4K)"
+            description="Rechnet Übertragungen anderer auf deinem Gerät scharf auf die angezeigte Größe hoch, z. B. im Vollbild auf 4K – wie AMD FSR. Braucht kein extra Internet, nur etwas Grafikleistung."
+          />
+        </div>
       </Section>
 
       <Section title="Sounds">
