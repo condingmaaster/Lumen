@@ -532,7 +532,8 @@ export function createMicProcessor(): TrackProcessor<Track.Kind.Audio, AudioProc
       const db = 20 * Math.log10(Math.sqrt(sum / buf.length) || 1e-5)
       micLevelDb = Math.max(-100, db)
       const now = performance.now()
-      if (db > p.th) lastLoud = now
+      // Same hysteresis as the worklet: open above `open`, stay open while above `close`.
+      if (db > (open ? p.close : p.open)) lastLoud = now
       const shouldOpen = p.always || now - lastLoud < 350
       if (shouldOpen !== open) {
         open = shouldOpen
