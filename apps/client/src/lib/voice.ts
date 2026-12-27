@@ -282,10 +282,10 @@ let micGateOpen: boolean | null = null
 export const getMicLevelDb = () => micLevelDb
 
 /** Remote audio taps (track key → analyser) so the voice dock can draw live levels. */
-const levelTaps = new Map<string, { src: MediaStreamAudioSourceNode; an: AnalyserNode }>()
+const levelTaps = new Map<string, { src: MediaStreamAudioSourceNode; an: AnalyserNode; user: string; mic: boolean }>()
 const levelBuf = new Float32Array(512)
 
-function tapLevel(key: string, track: MediaStreamTrack) {
+function tapLevel(key: string, track: MediaStreamTrack, user: string, mic: boolean) {
   untapLevel(key)
   try {
     const ctx = sharedAudioContext()
@@ -293,7 +293,7 @@ function tapLevel(key: string, track: MediaStreamTrack) {
     const an = ctx.createAnalyser()
     an.fftSize = 512
     src.connect(an)
-    levelTaps.set(key, { src, an })
+    levelTaps.set(key, { src, an, user, mic })
   } catch {
     // No level for this track; the dock just stays calmer.
   }
@@ -309,20 +309,34 @@ function untapLevel(key: string) {
 /** dBFS → 0..1 for meters (-58 dB and below is silence). */
 const dbToLevel = (db: number) => Math.min(1, Math.max(0, (db + 58) / 46))
 
-/** Loudest voice in the call right now (me or anyone else), 0..1. */
-export function getVoiceLevel(): number {
+function tapDb(an: AnalyserNode) {
+  an.getFloatTimeDomainData(levelBuf)
+  let sum = 0
+  for (let i = 0; i < levelBuf.length; i++) sum += levelBuf[i] * levelBuf[i]
+  return 20 * Math.log10(Math.sqrt(sum / levelBuf.length) || 1e-5)
+}
+
+/** My own level, 0..1 – only while the others actually hear me (PTT held, or the voice gate open). */
+function myLevel(): number {
   const s = useCore.getState()
   const st = useVoiceSettings.getState()
-  // My own share only counts while the others actually hear me (PTT held, or above the voice gate).
   const sending =
     !s.selfMuted && !s.deafened && (st.mode === 'ptt' ? s.pttActive : (micGateOpen ?? micLevelDb > vadThresholdDb(st)))
-  let level = sending ? dbToLevel(micLevelDb) : 0
-  for (const { an } of levelTaps.values()) {
-    an.getFloatTimeDomainData(levelBuf)
-    let sum = 0
-    for (let i = 0; i < levelBuf.length; i++) sum += levelBuf[i] * levelBuf[i]
-    level = Math.max(level, dbToLevel(20 * Math.log10(Math.sqrt(sum / levelBuf.length) || 1e-5)))
-  }
+  return sending ? dbToLevel(micLevelDb) : 0
+}
+
+/** Loudest voice in the call right now (me or anyone else), 0..1. */
+export function getVoiceLevel(): number {
+  let level = myLevel()
+  for (const { an } of levelTaps.values()) level = Math.max(level, dbToLevel(tapDb(an)))
+  return level
+}
+
+/** One person's voice level right now (their microphone only), 0..1. */
+export function getUserLevel(userId: string): number {
+  if (userId === myId()) return myLevel()
+  let level = 0
+  for (const t of levelTaps.values()) if (t.user === userId && t.mic) level = Math.max(level, dbToLevel(tapDb(t.an)))
   return level
 }
 /** Status of the AI noise filter on the live mic, shown in the voice settings. */
@@ -885,7 +899,7 @@ function wire(r: Room, L: LiveKit) {
         const key = track.sid ?? participant.identity + track.source
         audioEls.set(key, [...(audioEls.get(key) ?? []), el])
         applyVolumes()
-        tapLevel(key, track.mediaStreamTrack)
+        tapLevel(key, track.mediaStreamTrack, participant.identity, track.source === L.Track.Source.Microphone)
       }
       syncMedia()
     })

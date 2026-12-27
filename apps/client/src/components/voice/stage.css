@@ -206,3 +206,11 @@
   animation: none !important;
   transition: none !important;
 }
+
+/* Each speaker's own voice wave under their avatar (same bars as the dock wave). */
+.lm-tile-wave {
+  display: block;
+  width: 150px;
+  height: 22px;
+  margin-top: 10px;
+}

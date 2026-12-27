@@ -31,6 +31,7 @@ import { useStore, voiceIn } from '../../lib/store'
 import {
   attachTrack,
   dismissVoiceNotice,
+  getUserLevel,
   setUserLocalMute,
   setUserVolume,
   useAllMedia,
@@ -41,6 +42,7 @@ import {
   useVoiceReconnecting,
 } from '../../lib/voice'
 import { RoundButton, clamp, useChannelLabel } from './shared'
+import { VoiceWave } from './Wave'
 
 /* ------------------------------------------------------------- video */
 
@@ -66,7 +68,7 @@ function TrackVideo({ track, mirror = false, fit = 'cover' }: { track: Track; mi
 /* ------------------------------------------------------------- grid fit */
 
 /** Picks the column count that makes 16:9 tiles as large as possible inside the container. */
-function useFitGrid(ref: RefObject<HTMLDivElement | null>, count: number, gap = 12) {
+function useFitGrid(ref: RefObject<HTMLDivElement | null>, count: number, gap = 12, ratio = 16 / 9) {
   const [fit, setFit] = useState({ cols: 1, w: 0 })
   useLayoutEffect(() => {
     const el = ref.current
@@ -79,7 +81,7 @@ function useFitGrid(ref: RefObject<HTMLDivElement | null>, count: number, gap = 
       for (let cols = 1; cols <= count; cols++) {
         const rows = Math.ceil(count / cols)
         const wByWidth = (W - gap * (cols - 1)) / cols
-        const wByHeight = ((H - gap * (rows - 1)) / rows) * (16 / 9)
+        const wByHeight = ((H - gap * (rows - 1)) / rows) * ratio
         const w = Math.min(wByWidth, wByHeight)
         if (w > best.w) best = { cols, w }
       }
@@ -89,7 +91,7 @@ function useFitGrid(ref: RefObject<HTMLDivElement | null>, count: number, gap = 
     const ro = new ResizeObserver(calc)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [ref, count, gap])
+  }, [ref, count, gap, ratio])
   return fit
 }
 
@@ -237,9 +239,13 @@ function UserTile({ state, isMe, live, compact, focused, onClick, onMenu }: Tile
       {camera ? (
         <TrackVideo track={camera} mirror={isMe} fit={focused ? 'contain' : 'cover'} />
       ) : (
-        <div className="absolute inset-0 grid place-items-center">
-          <div className={`lm-tile-av rounded-full transition-transform duration-150 ${speaking ? 'lm-speaking scale-105' : ''}`}>
-            <Avatar name={name} src={user?.avatar_url} size={avatarSize} />
+        // Bottom padding keeps avatar + wave clear of the name label.
+        <div className={`absolute inset-0 grid place-items-center ${compact ? '' : 'pb-8 pt-2'}`}>
+          <div className="flex flex-col items-center">
+            <div className={`lm-tile-av rounded-full transition-transform duration-150 ${speaking ? 'lm-speaking scale-105' : ''}`}>
+              <Avatar name={name} src={user?.avatar_url} size={avatarSize} />
+            </div>
+            {live && !compact && !muted && <VoiceWave read={() => getUserLevel(state.user_id)} bars={34} className="lm-tile-wave" />}
           </div>
         </div>
       )}
@@ -422,7 +428,9 @@ export function VoiceStage({ channelId, embedded = false }: { channelId: string;
 
   const focused = focus ? tiles.find((t) => t.key === focus) : undefined
   const rest = focused ? tiles.filter((t) => t !== focused) : tiles
-  const fit = useFitGrid(gridRef, focused ? 0 : tiles.length)
+  // DM calls sit in a short strip: taller tiles leave room for avatar, voice wave and name.
+  const ratio = embedded ? 4 / 3 : 16 / 9
+  const fit = useFitGrid(gridRef, focused ? 0 : tiles.length, 12, ratio)
 
   const openMenu = (e: ReactMouseEvent, userId: string) => {
     e.preventDefault()
@@ -533,7 +541,7 @@ export function VoiceStage({ channelId, embedded = false }: { channelId: string;
               style={{ gridTemplateColumns: `repeat(${fit.cols}, ${fit.w || 320}px)`, justifyContent: 'center' }}
             >
               {tiles.map((t) => (
-                <div key={t.key} className="aspect-video animate-in">
+                <div key={t.key} className="animate-in" style={{ aspectRatio: ratio }}>
                   {renderTile(t, {})}
                 </div>
               ))}

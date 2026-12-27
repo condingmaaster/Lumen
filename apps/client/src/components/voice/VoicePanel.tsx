@@ -16,7 +16,7 @@ import {
   VideoOff,
   X,
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useStore, voiceIn } from '../../lib/store'
 import {
@@ -31,6 +31,7 @@ import {
 } from '../../lib/voice'
 import type { ConnectionQualityLevel } from '../../lib/voice'
 import { openVoiceChannel, useChannelLabel } from './shared'
+import { VoiceWave } from './Wave'
 
 const QUALITY: Record<ConnectionQualityLevel, { icon: typeof SignalHigh; color: string; label: string }> = {
   excellent: { icon: SignalHigh, color: 'text-success', label: 'Hervorragend' },
@@ -275,45 +276,7 @@ function DockTime({ channelId }: { channelId: string | null }) {
   )
 }
 
-/** The design's bar shape: gives every bar its own character on top of the live level. */
-const BARS = 78
-const SHAPE = Array.from({ length: BARS }, (_, i) =>
-  0.25 + 0.75 * Math.min(1, Math.abs(Math.sin(i * 0.88) * Math.cos(i * 0.17) * Math.sin(i * 0.053 + 0.3)) + Math.sin(i * 3.86) ** 2 * 0.15),
-)
-const barColor = (i: number) => (i < 47 ? 'var(--lm-accent)' : i < 59 ? '#dfbaff' : 'var(--lm-accent-2)')
-
 /** Live voice waveform: the loudest voice in the call scrolls in from the right. */
 function DockWave() {
-  const ref = useRef<SVGSVGElement>(null)
-  useEffect(() => {
-    const bars = ref.current ? [...ref.current.querySelectorAll('rect')] : []
-    const history = new Array<number>(BARS).fill(0)
-    let smooth = 0
-    let last = 0
-    let raf = 0
-    const tick = (t: number) => {
-      raf = requestAnimationFrame(tick)
-      if (t - last < 45) return
-      last = t
-      const level = getVoiceLevel()
-      // Fast attack, slower release, like a real meter.
-      smooth = level > smooth ? smooth + (level - smooth) * 0.7 : smooth + (level - smooth) * 0.25
-      history.shift()
-      history.push(smooth)
-      for (let i = 0; i < BARS; i++) {
-        const h = 2 + history[i] * SHAPE[i] * 44
-        bars[i].setAttribute('y', String(24 - h / 2))
-        bars[i].setAttribute('height', String(h))
-      }
-    }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
-  }, [])
-  return (
-    <svg ref={ref} className="lm-radio-wave" viewBox="0 0 280 48" preserveAspectRatio="none" aria-hidden>
-      {SHAPE.map((_, i) => (
-        <rect key={i} x={i * 3.6} y={23} width={2.1} height={2} rx={1} fill={barColor(i)} />
-      ))}
-    </svg>
-  )
+  return <VoiceWave read={getVoiceLevel} className="lm-radio-wave" />
 }
