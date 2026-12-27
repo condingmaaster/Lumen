@@ -1,4 +1,4 @@
-import { ArrowDown, AtSign, Check, Hash, LogOut, MoreHorizontal, Pencil, Search, UserPlus, Users, X } from 'lucide-react'
+import { ArrowDown, AtSign, Check, CheckCheck, Hash, LogOut, MoreHorizontal, Pencil, Search, UserPlus, Users, X } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { removeGroupMember, renameGroup } from '../lib/actions'
 import { isDemoMode, loadHistory } from '../lib/connection'
@@ -41,6 +41,15 @@ export function ChatView({ channelId }: { channelId: string }) {
     const list = s.messages[channelId] ?? []
     return n > 0 ? (list[Math.max(0, list.length - n)]?.id ?? null) : null
   })
+
+  // Messages newer than this slide in; history and local copies don't.
+  const [openedAt] = useState(() => Date.now())
+  const [unreadBar, setUnreadBar] = useState(() => !!firstUnread)
+  const unreadInfo = useMemo(() => {
+    if (!firstUnread) return null
+    const i = messages.findIndex((m) => m.id === firstUnread)
+    return i < 0 ? null : { count: messages.length - i, since: messages[i].created_at }
+  }, [firstUnread, messages])
 
   useEffect(() => {
     setActiveChannel(channelId)
@@ -178,6 +187,16 @@ export function ChatView({ channelId }: { channelId: string }) {
       {channel ? <ChannelHeader channel={channel} search={search} onSearch={setSearch} /> : <DmHeader dm={dm!} search={search} onSearch={setSearch} />}
 
       <div className="relative flex min-h-0 flex-1">
+        {unreadBar && unreadInfo && (
+          <div className="absolute inset-x-4 top-2 z-10 flex items-center overflow-hidden rounded-xl bg-accent text-sm font-semibold text-on-accent shadow-glow animate-in">
+            <button onClick={() => (jumpTo(firstUnread!), setUnreadBar(false))} className="min-w-0 flex-1 truncate px-4 py-1.5 text-left hover:bg-black/10">
+              {unreadInfo.count} neue {unreadInfo.count === 1 ? 'Nachricht' : 'Nachrichten'} seit {stampOf(unreadInfo.since).replace(/^(Heute|Gestern) um/, (_, d: string) => d.toLowerCase() + ' um')}
+            </button>
+            <button onClick={() => setUnreadBar(false)} className="flex shrink-0 items-center gap-1.5 border-l border-black/15 px-3 py-1.5 hover:bg-black/10">
+              Als gelesen markieren <CheckCheck size={15} />
+            </button>
+          </div>
+        )}
         <div ref={scroller} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
           <div className="flex min-h-full flex-col justify-end px-4 pt-6 pb-4">
             {start > 0 ? (
@@ -196,7 +215,7 @@ export function ChatView({ channelId }: { channelId: string }) {
               const grouped =
                 !!prev && !newDay && !m.reply_to && prev.author.id === m.author.id && m.created_at - prev.created_at < GROUP_GAP_MS
               return (
-                <div key={m.id}>
+                <div key={m.id} className={m.created_at > openedAt ? 'animate-in' : undefined}>
                   {m.id === firstUnread && (
                     <div className="relative mt-4 -mb-2 flex items-center" aria-label="Neue Nachrichten">
                       <div className="h-px flex-1 bg-danger/70" />
