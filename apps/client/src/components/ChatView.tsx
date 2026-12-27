@@ -13,6 +13,7 @@ import { Composer } from './Composer'
 import { ConfirmDialog, Floating, MenuItem, anchorOf, menuClass } from './Overlay'
 import type { Anchor } from './Overlay'
 import { CallButton } from './voice/CallButton'
+import { DmCall } from './voice/VoiceStage'
 import { dmTitle, GroupIcon } from './DmList'
 
 const EMPTY: Message[] = []
@@ -201,6 +202,7 @@ export function ChatView({ channelId }: { channelId: string }) {
   return (
     <main className="lm-main flex min-w-0 flex-1 flex-col bg-surface">
       {channel ? <ChannelHeader channel={channel} search={search} onSearch={setSearch} /> : <DmHeader dm={dm!} search={search} onSearch={setSearch} />}
+      {dm && <DmCall channelId={dm.id} />}
 
       <div className="relative flex min-h-0 flex-1">
         {unreadBar && unreadInfo && (

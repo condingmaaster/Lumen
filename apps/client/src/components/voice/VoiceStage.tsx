@@ -362,10 +362,42 @@ function ScreenTile({
 
 /* ------------------------------------------------------------- stage */
 
-type Tile = { key: string; kind: 'user'; state: VoiceState } | { key: string; kind: 'screen'; userId: string; track: Track }
+type Tile =
+  | { key: string; kind: 'user'; state: VoiceState }
+  | { key: string; kind: 'screen'; userId: string; track: Track }
+  | { key: string; kind: 'ring'; userId: string }
+
+/** Someone who is being called but hasn't picked up yet: their avatar, breathing. */
+function RingTile({ userId }: { userId: string }) {
+  const user = useStore((s) => s.users[userId])
+  const name = user ? displayName(user) : 'Unbekannt'
+  return (
+    <div
+      className="lm-tile lm-ringtile relative h-full w-full overflow-hidden rounded-card border border-line"
+      style={{ background: tileBg(user?.accent_color), ['--lm-tone' as string]: toneOf(user?.accent_color) }}
+    >
+      <div className="absolute inset-0 grid place-items-center">
+        <div className="lm-tile-av rounded-full opacity-60">
+          <Avatar name={name} src={user?.avatar_url} size={72} />
+        </div>
+      </div>
+      <div className="lm-tile-label absolute bottom-2 left-2 flex max-w-[calc(100%-16px)] items-center gap-1.5 rounded-lg bg-black/55 px-2 py-1 text-xs text-white backdrop-blur-sm">
+        <PhoneCall size={12} className="shrink-0 animate-pulse text-accent" />
+        <span className="truncate font-medium">{name}</span>
+        <span className="text-white/60">klingelt…</span>
+      </div>
+    </div>
+  )
+}
+
+/** The call area on top of a DM while a call runs there (Discord-style). */
+export function DmCall({ channelId }: { channelId: string }) {
+  const active = useStore((s) => !!s.calls[channelId] || voiceIn(s, channelId).length > 0)
+  return active ? <VoiceStage channelId={channelId} embedded /> : null
+}
 
 /** Main view of a voice channel or DM call. */
-export function VoiceStage({ channelId }: { channelId: string }) {
+export function VoiceStage({ channelId, embedded = false }: { channelId: string; embedded?: boolean }) {
   const v = useVoice()
   const reconnecting = useVoiceReconnecting()
   const notice = useVoiceNotice()
@@ -378,6 +410,7 @@ export function VoiceStage({ channelId }: { channelId: string }) {
   const [focus, setFocus] = useState<string | null>(null)
   const [menu, setMenu] = useState<MenuState | null>(null)
   const gridRef = useRef<HTMLDivElement>(null)
+  const ringing = useStore(useShallow((s) => s.calls[channelId]?.ringing ?? []))
 
   const tiles: Tile[] = []
   for (const s of states) {
@@ -385,6 +418,7 @@ export function VoiceStage({ channelId }: { channelId: string }) {
     if (screen) tiles.push({ key: `${s.user_id}:screen`, kind: 'screen', userId: s.user_id, track: screen })
   }
   for (const s of states) tiles.push({ key: s.user_id, kind: 'user', state: s })
+  for (const id of ringing) if (!states.some((s) => s.user_id === id)) tiles.push({ key: `${id}:ring`, kind: 'ring', userId: id })
 
   const focused = focus ? tiles.find((t) => t.key === focus) : undefined
   const rest = focused ? tiles.filter((t) => t !== focused) : tiles
@@ -396,7 +430,9 @@ export function VoiceStage({ channelId }: { channelId: string }) {
   }
 
   const renderTile = (t: Tile, opts: { compact?: boolean; focused?: boolean }) =>
-    t.kind === 'screen' ? (
+    t.kind === 'ring' ? (
+      <RingTile userId={t.userId} />
+    ) : t.kind === 'screen' ? (
       <ScreenTile
         userId={t.userId}
         track={t.track}
@@ -418,11 +454,19 @@ export function VoiceStage({ channelId }: { channelId: string }) {
     )
 
   return (
-    <div className="lm-stage relative flex min-h-0 min-w-0 flex-1 flex-col bg-black/20">
+    <div
+      className={`lm-stage relative flex min-w-0 flex-col bg-black/20 ${
+        embedded ? 'lm-dmcall h-[clamp(250px,42vh,460px)] shrink-0 border-b border-line' : 'min-h-0 flex-1'
+      }`}
+    >
       {/* header */}
       <div className="lm-stage-top flex h-12 shrink-0 items-center gap-2 px-4">
-        <Volume2 size={18} className="text-muted" />
-        <span className="lm-stage-title truncate font-semibold">{label?.name ?? 'Sprachkanal'}</span>
+        {embedded ? (
+          <PhoneCall size={17} className="text-success" />
+        ) : (
+          <Volume2 size={18} className="text-muted" />
+        )}
+        <span className="lm-stage-title truncate font-semibold">{embedded ? 'Anruf' : (label?.name ?? 'Sprachkanal')}</span>
         {states.length > 0 && (
           <span className="flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-xs text-muted">
             <Users size={12} /> {states.length}
