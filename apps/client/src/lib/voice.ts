@@ -924,7 +924,7 @@ function wire(r: Room, L: LiveKit) {
       syncMedia()
       const s = useCore.getState()
       // e.g. "Freigabe beenden" in the OS/browser UI
-      if (pub.source === L.Track.Source.ScreenShare && s.streaming) {
+      if (pub.source === L.Track.Source.ScreenShare && s.streaming && !swappingScreen) {
         useCore.setState({ streaming: false })
         sendUpdate()
       }
@@ -1150,11 +1150,20 @@ function browserShareResolution() {
 
 let desktopShare: ScreenShareHandle | null = null
 
-async function startDesktopScreen(r: Room) {
-  const sel = await pickScreenSource()
+/** Set while a running share is swapped for a new one, so the unpublish isn't taken as "stopped". */
+let swappingScreen = false
+
+/** Picks a source and goes live; with `replace`, swaps the running share for the new pick. */
+async function startDesktopScreen(r: Room, replace = false) {
+  const sel = await pickScreenSource(replace)
   const still = () => room === r && useCore.getState().state === 'connected'
-  if (!sel || !still() || useCore.getState().streaming) return
+  if (!sel || !still() || useCore.getState().streaming !== replace) return
+  swappingScreen = replace
   try {
+    if (replace) {
+      desktopShare?.stop()
+      desktopShare = null
+    }
     const L = lk ?? (await loadLiveKit())
     const handle = await startDesktopShare(r, L, sel, () => room === r)
     if (!still()) return handle.stop()
@@ -1165,13 +1174,57 @@ async function startDesktopScreen(r: Room) {
     sendUpdate()
   } catch (e) {
     console.warn('[voice] screen share failed', e)
+    if (replace && room === r) {
+      useCore.setState({ streaming: false })
+      syncMedia()
+      sendUpdate()
+    }
     const n = errorName(e)
     notify(
       n === 'NotAllowedError' || n === 'NotFoundError' || n === 'AbortError'
         ? 'Die gewählte Quelle ist nicht mehr verfügbar.'
         : 'Bildschirmübertragung konnte nicht gestartet werden.',
     )
+  } finally {
+    swappingScreen = false
   }
+}
+
+/** Browser: pick a new window/tab/screen and swap it into the running share; cancelling keeps the old one. */
+async function changeBrowserScreen(r: Room) {
+  const L = lk ?? (await loadLiveKit())
+  const pub = r.localParticipant.getTrackPublication(L.Track.Source.ScreenShare)
+  if (!pub?.track) return
+  let stream: MediaStream
+  try {
+    stream = await navigator.mediaDevices.getDisplayMedia({
+      video: { ...browserShareResolution(), frameRate: { ideal: 60, max: 60 } },
+      audio: true,
+      selfBrowserSurface: 'exclude',
+      systemAudio: 'include',
+    } as DisplayMediaStreamOptions)
+  } catch (e) {
+    const n = errorName(e)
+    if (n !== 'NotAllowedError' && n !== 'AbortError') notify('Quelle konnte nicht gewechselt werden.')
+    return
+  }
+  const video = stream.getVideoTracks()[0]
+  const audio = stream.getAudioTracks()[0]
+  if (room !== r || !useCore.getState().streaming || !video) return stream.getTracks().forEach((t) => t.stop())
+  video.contentHint = 'motion'
+  await pub.track.replaceTrack(video, { userProvidedTrack: false })
+  const audioPub = r.localParticipant.getTrackPublication(L.Track.Source.ScreenShareAudio)
+  if (audio && audioPub?.track) await audioPub.track.replaceTrack(audio, { userProvidedTrack: false })
+  else if (audio) await r.localParticipant.publishTrack(audio, { source: L.Track.Source.ScreenShareAudio, name: 'screen-audio', dtx: false })
+  else if (audioPub?.track) await r.localParticipant.unpublishTrack(audioPub.track, true)
+}
+
+/** While streaming: switch to another source (and, in the desktop app, another quality) without stopping. */
+async function changeScreen() {
+  const s = useCore.getState()
+  if (s.state !== 'connected' || !s.streaming || !room) return
+  if (screenBridge()) return startDesktopScreen(room, true)
+  return changeBrowserScreen(room)
 }
 
 async function toggleScreen() {
@@ -1478,9 +1531,10 @@ export function useVoice() {
     toggleDeafen,
     toggleVideo,
     toggleScreen,
+    changeScreen,
   }
 }
 
 /** Non-hook access for event handlers outside React. */
-export const voiceActions = { join, leave, toggleMute, toggleDeafen, toggleVideo, toggleScreen }
+export const voiceActions = { join, leave, toggleMute, toggleDeafen, toggleVideo, toggleScreen, changeScreen }
 export const getVoiceState = () => useCore.getState()

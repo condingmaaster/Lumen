@@ -1,7 +1,7 @@
 // Discord-style screen-share source picker (desktop app only). Opened via pickScreenSource() from
 // voice.ts toggleScreen(); rendered once from CallOverlay.
 
-import { AppWindow, Check, Layers, Monitor, Radio, Volume2 } from 'lucide-react'
+import { AppWindow, Check, Layers, Monitor, Radio, RefreshCw, Volume2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
@@ -12,6 +12,7 @@ import {
   resolveScreenPicker,
   saveScreenPrefs,
   screenBridge,
+  useScreenPickerChanging,
   useScreenPickerOpen,
 } from '../../lib/screenshare'
 import type { ScreenQuality, ScreenSource } from '../../lib/screenshare'
@@ -28,6 +29,7 @@ export function ScreenPicker() {
 
 function PickerDialog() {
   const v = useVoice()
+  const changing = useScreenPickerChanging()
   const [sources, setSources] = useState<ScreenSource[] | null>(null)
   const [tab, setTab] = useState<Tab>('screens')
   const [selected, setSelected] = useState<string | null>(null)
@@ -87,8 +89,12 @@ function PickerDialog() {
   const list = tab === 'screens' ? screens : windows
 
   return (
-    <Modal onClose={cancel} label="Bildschirm teilen" className="flex max-h-[min(720px,calc(100vh-2rem))] max-w-3xl flex-col">
-      <ModalHeader title="Bildschirm teilen" subtitle="Wähle aus, was du übertragen möchtest." onClose={cancel} />
+    <Modal onClose={cancel} label={changing ? 'Stream ändern' : 'Bildschirm teilen'} className="flex max-h-[min(720px,calc(100vh-2rem))] max-w-3xl flex-col">
+      <ModalHeader
+        title={changing ? 'Stream ändern' : 'Bildschirm teilen'}
+        subtitle={changing ? 'Wechsle Quelle oder Qualität – dein Stream läuft weiter.' : 'Wähle aus, was du übertragen möchtest.'}
+        onClose={cancel}
+      />
 
       <div className="px-5">
         <div role="tablist" className="inline-flex gap-1 rounded-lg border border-line bg-surface p-1">
@@ -194,7 +200,11 @@ function PickerDialog() {
                   type="button"
                   aria-pressed={quality === id}
                   onClick={() => setQuality(id)}
-                  title={`${p.label} · ${p.hint}`}
+                  title={
+                    id === '4k-up'
+                      ? 'Du sendest scharfes 1440p, Zuschauer rechnen es auf ihrem Gerät auf 4K hoch – ohne 4K-Internet.'
+                      : `${p.label} · ${p.hint}`
+                  }
                   className={`flex flex-col items-center rounded-md px-2.5 py-1 leading-tight transition-colors ${
                     quality === id ? 'bg-accent text-on-accent shadow-sm' : 'text-muted hover:bg-elevated hover:text-fg'
                   }`}
@@ -205,9 +215,6 @@ function PickerDialog() {
               )
             })}
           </div>
-          <span className="text-[11px] text-faint" title="Zuschauer rechnen deine Übertragung auf ihrem Gerät scharf auf die angezeigte Größe hoch (bis 4K) – ohne extra Internet.">
-            Zuschauer sehen es bis <b className="text-accent">4K ↑</b> hochgerechnet
-          </span>
         </div>
 
         {audioAvailable && (
@@ -236,8 +243,8 @@ function PickerDialog() {
             onClick={() => go()}
             className="flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent transition-colors hover:bg-accent-hover disabled:opacity-50"
           >
-            <Radio size={16} />
-            Live gehen
+            {changing ? <RefreshCw size={16} /> : <Radio size={16} />}
+            {changing ? 'Übernehmen' : 'Live gehen'}
           </button>
         </div>
       </div>

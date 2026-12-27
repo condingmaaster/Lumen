@@ -1,4 +1,5 @@
 import {
+  ArrowLeftRight,
   EllipsisVertical,
   Headphones,
   HeadphoneOff,
@@ -667,6 +668,11 @@ export function VoiceStage({ channelId, embedded = false }: { channelId: string;
                 title={v.streaming ? 'Übertragung beenden' : 'Bildschirm teilen'}
               >
                 {v.streaming ? <MonitorOff size={20} /> : <MonitorUp size={20} />}
+              </RoundButton>
+            )}
+            {v.streaming && (
+              <RoundButton onClick={v.changeScreen} title="Stream ändern (Quelle oder Qualität)">
+                <ArrowLeftRight size={20} />
               </RoundButton>
             )}
           </>

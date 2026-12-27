@@ -46,7 +46,7 @@ export const canShareAudio = () => screenBridge()?.platform === 'win32'
 
 /* ----------------------------------------------------------------- quality */
 
-export type ScreenQuality = '720p30' | '1080p60' | '1440p60' | 'source'
+export type ScreenQuality = '720p30' | '1080p60' | '1440p60' | '4k-up' | 'source'
 
 export interface QualityPreset {
   label: string
@@ -62,6 +62,8 @@ export const QUALITIES: Record<ScreenQuality, QualityPreset> = {
   '720p30': { label: '720p', hint: '30 FPS', width: 1280, height: 720, fps: 30, bitrate: 2_500_000 },
   '1080p60': { label: '1080p', hint: '60 FPS', width: 1920, height: 1080, fps: 60, bitrate: 6_000_000 },
   '1440p60': { label: '1440p', hint: '60 FPS', width: 2560, height: 1440, fps: 60, bitrate: 10_000_000 },
+  // Sent as sharp 1440p; viewers upscale it on their GPU to 4K (lib/upscale.ts) — no 4K bandwidth needed.
+  '4k-up': { label: '4K ↑', hint: 'hochgerechnet', width: 2560, height: 1440, fps: 60, bitrate: 12_000_000 },
   source: { label: 'Quelle', hint: 'nativ', width: 0, height: 0, fps: 60, bitrate: 14_000_000 },
 }
 
@@ -80,15 +82,17 @@ export const saveScreenPrefs = (p: { quality: ScreenQuality; audio: boolean }) =
 
 /* ------------------------------------------------------------------ picker */
 
-const usePicker = create<{ open: boolean }>(() => ({ open: false }))
+const usePicker = create<{ open: boolean; changing: boolean }>(() => ({ open: false, changing: false }))
 export const useScreenPickerOpen = () => usePicker((s) => s.open)
+/** True while the picker switches a running share instead of starting one. */
+export const useScreenPickerChanging = () => usePicker((s) => s.changing)
 
 let pending: ((sel: ScreenSelection | null) => void) | null = null
 
 /** Opens the picker; resolves with the selection, or null when cancelled. */
-export function pickScreenSource(): Promise<ScreenSelection | null> {
+export function pickScreenSource(changing = false): Promise<ScreenSelection | null> {
   pending?.(null)
-  usePicker.setState({ open: true })
+  usePicker.setState({ open: true, changing })
   return new Promise((resolve) => {
     pending = resolve
   })

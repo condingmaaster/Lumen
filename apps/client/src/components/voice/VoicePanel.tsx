@@ -1,4 +1,5 @@
 import {
+  ArrowLeftRight,
   Headphones,
   HeadphoneOff,
   LoaderCircle,
@@ -200,6 +201,11 @@ export function VoicePanel({ userControls = true }: { userControls?: boolean }) 
                   label={v.streaming ? 'Beenden' : 'Bildschirm'}
                 >
                   {v.streaming ? <MonitorOff size={15} /> : <MonitorUp size={15} />}
+                </PanelButton>
+              )}
+              {v.streaming && (
+                <PanelButton onClick={v.changeScreen} title="Stream ändern (Quelle oder Qualität)" label="Ändern">
+                  <ArrowLeftRight size={15} />
                 </PanelButton>
               )}
             </div>
