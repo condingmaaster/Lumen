@@ -23,6 +23,7 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { MouseEvent as ReactMouseEvent, RefObject } from 'react'
 import type { Track } from 'livekit-client'
+import { createPortal } from 'react-dom'
 import { useShallow } from 'zustand/react/shallow'
 import { Avatar } from '../Avatar'
 import './stage.css'
@@ -391,25 +392,43 @@ function ScreenTile({
 }) {
   const user = useStore((s) => s.users[userId])
   const ref = useRef<HTMLDivElement>(null)
-  const [fs, setFs] = useState(false)
+  const [nativeFs, setNativeFs] = useState(false)
+  // Fills the window instead where real fullscreen is refused (iPhone Safari, embedded browsers).
+  const [windowFs, setWindowFs] = useState(false)
+  const fs = nativeFs || windowFs
   const upscale = useVoiceSettings((s) => s.upscaleScreens)
   const [upscaled, setUpscaled] = useState(0)
   useEffect(() => {
-    const on = () => setFs(document.fullscreenElement === ref.current)
+    const on = () => setNativeFs(document.fullscreenElement === ref.current)
     document.addEventListener('fullscreenchange', on)
     return () => document.removeEventListener('fullscreenchange', on)
   }, [])
+  useEffect(() => {
+    if (!windowFs) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.stopPropagation()
+      setWindowFs(false)
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [windowFs])
   const toggleFs = () => {
-    if (document.fullscreenElement) void document.exitFullscreen()
-    else void ref.current?.requestFullscreen?.().catch(() => {})
+    if (windowFs) return setWindowFs(false)
+    if (document.fullscreenElement) return void document.exitFullscreen()
+    const el = ref.current
+    if (!el?.requestFullscreen) return setWindowFs(true)
+    el.requestFullscreen().catch(() => setWindowFs(true))
   }
   const name = user ? displayName(user) : 'Unbekannt'
-  return (
+  const tile = (
     <div
       ref={ref}
       onClick={onClick}
       onDoubleClick={toggleFs}
-      className="lm-tile lm-scene group relative h-full w-full cursor-pointer overflow-hidden rounded-card border border-line bg-black"
+      className={`lm-tile lm-scene group cursor-pointer overflow-hidden bg-black ${
+        windowFs ? 'lm-winfs fixed inset-0 z-[100]' : 'relative h-full w-full rounded-card border border-line'
+      }`}
     >
       <TrackVideo track={track} fit="contain" upscale={upscale && !isMe} onUpscale={setUpscaled} />
       <div className="lm-tile-label absolute bottom-2 left-2 flex max-w-[calc(100%-16px)] items-center gap-1.5 rounded-lg bg-black/60 px-2 py-1 text-white backdrop-blur-sm">
@@ -456,6 +475,8 @@ function ScreenTile({
       )}
     </div>
   )
+  // Ancestors carry transforms, which would trap position: fixed — so the window-filling view goes to <body>.
+  return windowFs ? createPortal(tile, document.body) : tile
 }
 
 /* ------------------------------------------------------------- stage */

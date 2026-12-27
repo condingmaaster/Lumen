@@ -214,3 +214,11 @@
   height: 22px;
   margin-top: 10px;
 }
+
+/* Screen share filling the window where real fullscreen is refused (VoiceStage ScreenTile). */
+.lm-tile.lm-winfs {
+  background: #000 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  animation: none !important;
+}
