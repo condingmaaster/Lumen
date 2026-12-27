@@ -322,7 +322,7 @@ function HeaderButton({ title, onClick, active, children }: { title: string; onC
     <button
       title={title}
       onClick={(e) => onClick?.(e.currentTarget)}
-      className={`rounded-lg p-1.5 transition-colors hover:bg-surface-2 hover:text-fg ${active ? 'text-fg' : 'text-muted'}`}
+      className={`lm-head-btn rounded-lg p-1.5 transition-colors hover:bg-surface-2 hover:text-fg ${active ? 'text-fg' : 'text-muted'}`}
     >
       {children}
     </button>
@@ -344,7 +344,7 @@ function SearchField({ value, onChange }: { value: string; onChange: (v: string)
     return () => removeEventListener('keydown', onKey)
   }, [])
   return (
-    <div className="group/search relative ml-2 hidden md:block">
+    <div className="lm-search group/search relative ml-2 hidden md:block">
       <Search size={15} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-faint" />
       <input
         ref={ref}
@@ -454,13 +454,13 @@ function ChannelHeader({ channel, search, onSearch }: { channel: Channel } & Sea
   const showMembers = useUi((s) => s.showMembers)
   const toggle = useUi((s) => s.toggleMembers)
   return (
-    <header className="glass flex h-12 shrink-0 items-center gap-3 border-b border-line px-4 shadow-sm">
+    <header className="lm-head glass flex h-12 shrink-0 items-center gap-3 border-b border-line px-4 shadow-sm">
       <Hash size={22} className="shrink-0 text-faint" />
       <h1 className="shrink-0 font-display font-semibold">{channel.name}</h1>
       {channel.topic && (
         <>
-          <div className="h-6 w-px shrink-0 bg-line" />
-          <p className="truncate text-sm text-muted" title={channel.topic}>
+          <div className="lm-head-div h-6 w-px shrink-0 bg-line" />
+          <p className="lm-topic truncate text-sm text-muted" title={channel.topic}>
             {channel.topic}
           </p>
         </>
@@ -494,7 +494,7 @@ function DmHeader({ dm, search, onSearch }: { dm: DmChannel } & SearchProps) {
   }
 
   return (
-    <header className="glass flex h-12 shrink-0 items-center gap-3 border-b border-line px-4 shadow-sm">
+    <header className="lm-head glass flex h-12 shrink-0 items-center gap-3 border-b border-line px-4 shadow-sm">
       {other ? (
         <button onClick={(e) => openPopout(other.id, e.currentTarget, 'bottom')} className="flex min-w-0 items-center gap-2.5">
           <UserAvatar user={other} size={28} showStatus ring="border-app" />

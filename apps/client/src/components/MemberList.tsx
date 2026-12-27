@@ -42,7 +42,7 @@ function Grouped({ users, ownerId, dm }: { users: PublicUser[]; ownerId: string 
   }, [users, presences])
 
   return (
-    <aside className="glass hidden w-60 shrink-0 overflow-y-auto border-l border-line bg-sidebar px-2 pt-4 pb-6 lg:block">
+    <aside className="lm-members glass hidden w-60 shrink-0 overflow-y-auto border-l border-line bg-sidebar px-2 pt-4 pb-6 lg:block">
       {dm && <Heading count={users.length} className="mb-3">Mitglieder</Heading>}
       {online.length > 0 && <Heading count={online.length}>Online</Heading>}
       {online.map((u) => (
@@ -58,7 +58,7 @@ function Grouped({ users, ownerId, dm }: { users: PublicUser[]; ownerId: string 
 
 function Heading({ children, count, className = '' }: { children: React.ReactNode; count: number; className?: string }) {
   return (
-    <h3 className={`mb-1 flex items-center gap-1.5 px-2 text-[11px] font-bold tracking-wider text-faint uppercase ${className}`}>
+    <h3 className={`lm-member-head mb-1 flex items-center gap-1.5 px-2 text-[11px] font-bold tracking-wider text-faint uppercase ${className}`}>
       {children}
       <span className="rounded-full bg-surface-2 px-1.5 text-[10px] leading-4 font-semibold tracking-normal tabular-nums">{count}</span>
     </h3>
@@ -80,7 +80,8 @@ function MemberRow({ user, owner, dim, dm }: { user: PublicUser; owner: boolean;
       <button
         onClick={(e) => openPopout(user.id, e.currentTarget, 'left')}
         onContextMenu={menu.open}
-        className={`flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left transition-[background,opacity] hover:bg-surface-2 hover:opacity-100 ${dim ? 'opacity-45' : ''}`}
+        data-dim={dim || undefined}
+        className={`lm-member flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left transition-[background,opacity] hover:bg-surface-2 hover:opacity-100 ${dim ? 'opacity-45' : ''}`}
       >
         <UserAvatar user={user} size={32} showStatus={!dim} ring="border-app" />
         <div className="min-w-0 flex-1 leading-tight">

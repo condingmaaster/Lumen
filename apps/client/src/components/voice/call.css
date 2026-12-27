@@ -1,0 +1,501 @@
+/* Call dialog (incoming ring view) and outgoing ringing pill.
+   The base look uses theme tokens so every theme works; the Nebula Float glass, colours and fog
+   from the design (#call ring view) apply under [data-theme="nebula"]. */
+
+/* ---------- Incoming: generic ---------- */
+.lm-call-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgb(0 0 0 / 0.55);
+  animation: lm-call-fade 0.34s ease both;
+}
+
+.lm-call {
+  --gx: 27%;
+  --gy: 5%;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  width: min(418px, calc(100vw - 42px));
+  height: min(484px, calc(100dvh - 60px));
+  border-radius: 38px;
+  border: 1px solid var(--lm-border);
+  background: var(--lm-elevated);
+  color: var(--lm-text);
+  box-shadow: 0 32px 95px rgb(0 0 0 / 0.5);
+  animation: lm-call-open 0.48s cubic-bezier(0.15, 0.83, 0.25, 1.08) both;
+}
+
+.lm-call-fog {
+  position: absolute;
+  inset: -1%;
+  width: 102%;
+  height: 102%;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0.9;
+  mask-image: linear-gradient(#000 0% 50%, #0007 70%, transparent 97%);
+  display: none;
+}
+
+.lm-call-horizon {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  animation: lm-call-fade 0.8s ease-out both;
+}
+
+.lm-call-top {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  top: 17px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.lm-call-origin {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.1px;
+  white-space: nowrap;
+}
+.lm-call-origin > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lm-call-origin svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: var(--lm-accent);
+}
+
+.lm-call-calling {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 52px 16px 27px;
+  text-align: center;
+}
+
+.lm-call-caller {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: clamp(110px, 29vh, 160px);
+  aspect-ratio: 1;
+  animation: lm-call-manifest 3.75s cubic-bezier(0.18, 0.58, 0.32, 1) both;
+}
+
+.lm-call-av {
+  position: relative;
+  width: 64%;
+  height: 64%;
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px var(--lm-accent-soft), 0 0 0 5px var(--lm-border);
+}
+.lm-call-av > div {
+  width: 100% !important;
+  height: 100% !important;
+}
+
+.lm-call-ring {
+  position: absolute;
+  inset: 12%;
+  border: 1.5px solid var(--lm-accent);
+  border-radius: 50%;
+  opacity: 0;
+  animation: lm-call-signal 3.3s cubic-bezier(0.1, 0.38, 0.16, 0.98) calc(var(--delay) + 2.15s) infinite;
+}
+
+.lm-call-text {
+  max-width: 100%;
+  margin-top: 5px;
+  animation: lm-call-caption 2.8s 0.68s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.lm-call-name {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: clamp(24px, 6.6vw, 32px);
+  font-weight: 735;
+  letter-spacing: -1.35px;
+  line-height: 1.2;
+}
+
+.lm-call-cap {
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--lm-text-muted);
+}
+
+.lm-call-warn {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--lm-text-faint);
+}
+
+.lm-call-answers {
+  display: flex;
+  justify-content: center;
+  gap: clamp(22px, 7vw, 46px);
+  margin-top: clamp(22px, 6.4vh, 44px);
+  animation: lm-call-come 0.8s 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.lm-call-answer {
+  display: flex;
+  min-width: 72px;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  font-weight: 570;
+  letter-spacing: 0.1px;
+  color: inherit;
+  cursor: pointer;
+}
+.lm-call-answer > span {
+  display: grid;
+  place-items: center;
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  color: #fff;
+  background: var(--lm-danger);
+  transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), filter 0.2s;
+}
+.lm-call-answer[data-kind='video'] > span {
+  background: var(--lm-surface-2);
+  color: var(--lm-text);
+  border: 1px solid var(--lm-border);
+}
+.lm-call-answer[data-kind='yes'] > span {
+  background: var(--lm-success);
+}
+.lm-call-answer svg {
+  width: 25px;
+  height: 25px;
+  filter: drop-shadow(0 1px 2px #0002);
+}
+.lm-call-answer[data-kind='yes'] svg {
+  animation: lm-call-ringphone 1.6s 1.2s ease-in-out infinite;
+}
+.lm-call-answer:hover > span {
+  transform: translateY(-3px) scale(1.055);
+}
+.lm-call-answer:active > span {
+  transform: scale(0.94);
+}
+.lm-call-answer:focus-visible {
+  outline: none;
+}
+.lm-call-answer:focus-visible > span {
+  outline: 2px solid var(--lm-accent);
+  outline-offset: 3px;
+}
+
+/* ---------- Incoming: Nebula Float glass ---------- */
+[data-theme='nebula'] .lm-call-backdrop {
+  background: radial-gradient(ellipse at center, #0c07191c, #06051068 80%);
+}
+
+[data-theme='nebula'] .lm-call {
+  border: 1px solid #ffffff38;
+  background:
+    radial-gradient(ellipse at 15% 0%, #c2b4ff22, transparent 58%),
+    linear-gradient(145deg, #2c254869, #151125a8 85%);
+  background-color: #1b172dea;
+  backdrop-filter: blur(22px) saturate(140%);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  box-shadow:
+    0 32px 95px #05031085,
+    0 9px 26px #05041055,
+    0 0 0 1px #0f09212e,
+    inset 0 1px 0 #ffffff66,
+    inset 0 -1px 1px #ffffff18,
+    inset 0 0 24px #e6deff13;
+  color: #fff;
+}
+[data-theme='nebula'] .lm-call::before {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  content: '';
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 66% 40% at var(--gx) var(--gy), #ffffff0d, transparent 95%),
+    linear-gradient(119deg, #ffffff0d, transparent 42%, #eee5ff05);
+}
+
+[data-theme='nebula'] .lm-call-fog {
+  display: block;
+}
+
+[data-theme='nebula'] .lm-call-horizon {
+  background:
+    radial-gradient(ellipse at 45% 21%, #9a70e84d, transparent 63%),
+    radial-gradient(ellipse at 97% 47%, #ecab7144, transparent 55%),
+    linear-gradient(180deg, #1d133422 30%, #100c20ad 98%);
+}
+
+[data-theme='nebula'] .lm-call-origin {
+  color: #f5efff;
+}
+
+[data-theme='nebula'] .lm-call-av {
+  border: 1px solid #fff9;
+  box-shadow: 0 0 0 4px #f4edff25, 0 0 0 5px #fff5, 0 12px 40px #140b3066, 0 0 48px #c19aff66;
+}
+
+[data-theme='nebula'] .lm-call-ring {
+  border-color: #f9e1ffab;
+  box-shadow: inset 0 1px 5px #fdf2ff2a;
+}
+
+[data-theme='nebula'] .lm-call-text {
+  text-shadow: 0 2px 8px #0e081abb;
+}
+[data-theme='nebula'] .lm-call-cap {
+  color: #f2ecff;
+}
+[data-theme='nebula'] .lm-call-warn {
+  color: #d9d0ee;
+}
+
+[data-theme='nebula'] .lm-call-answers {
+  gap: clamp(28px, 8vw, 56px);
+  text-shadow: 0 1px 5px #0d0817;
+}
+[data-theme='nebula'] .lm-call-answer {
+  color: #f9f8ff;
+}
+[data-theme='nebula'] .lm-call-answer > span {
+  --phone: #fe4d67;
+  --core: #ff8595;
+  color: #fff;
+  background:
+    radial-gradient(ellipse at 39% 0%, #ffffff59, transparent 51%),
+    linear-gradient(160deg, var(--core) -35%, var(--phone) 74%);
+  border: 1px solid #fff5;
+  box-shadow: inset 0 1px 1px #fff9, inset 0 -2px 5px #3a062529, 0 5px 16px #0b051834, 0 0 0 5px #ffffff0b;
+}
+[data-theme='nebula'] .lm-call-answer[data-kind='yes'] > span {
+  --phone: #20c586;
+  --core: #72f9ba;
+}
+[data-theme='nebula'] .lm-call-answer[data-kind='video'] > span {
+  background: radial-gradient(ellipse at 39% 0%, #ffffff3a, transparent 51%), #ffffff16;
+  backdrop-filter: blur(11px) saturate(140%);
+  -webkit-backdrop-filter: blur(11px) saturate(140%);
+}
+[data-theme='nebula'] .lm-call-answer:focus-visible > span {
+  outline-color: #fff;
+}
+
+/* Short windows: shrink the caller and the buttons (design media rules). */
+@media (max-height: 560px) {
+  .lm-call-calling {
+    padding-top: 44px;
+    padding-bottom: 16px;
+  }
+  .lm-call-caller {
+    width: clamp(75px, 22vh, 118px);
+  }
+  .lm-call-answers {
+    margin-top: 16px;
+  }
+  .lm-call-answer > span {
+    width: 50px;
+    height: 50px;
+  }
+}
+@media (max-height: 350px) {
+  .lm-call-calling {
+    padding-top: 24px;
+  }
+  .lm-call-caller {
+    width: 66px;
+  }
+  .lm-call-origin,
+  .lm-call-answer {
+    font-size: 0;
+    gap: 0;
+  }
+  .lm-call-answers {
+    margin-top: 10px;
+  }
+  .lm-call-answer > span {
+    width: 46px;
+    height: 46px;
+  }
+}
+
+/* ---------- Outgoing ringing pill ---------- */
+.lm-call-pill-av {
+  position: relative;
+}
+.lm-call-pill-av::before {
+  position: absolute;
+  inset: 0;
+  content: '';
+  border-radius: 50%;
+  border: 1.5px solid var(--lm-success);
+  animation: lm-call-signal 2.2s cubic-bezier(0.1, 0.38, 0.16, 0.98) infinite;
+}
+.lm-call-hang {
+  background: var(--lm-danger);
+}
+
+[data-theme='nebula'] .lm-call-pill {
+  border: 1px solid #ffffff38;
+  background:
+    radial-gradient(ellipse at 15% 0%, #c2b4ff22, transparent 58%),
+    linear-gradient(145deg, #2c254869, #151125a8 85%);
+  background-color: #1b172dea;
+  backdrop-filter: blur(22px) saturate(140%);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  box-shadow: 0 16px 48px #05031070, 0 0 0 1px #0f09212e, inset 0 1px 0 #ffffff66, inset 0 0 24px #e6deff13;
+  color: #fff;
+  animation: lm-call-open 0.48s cubic-bezier(0.15, 0.83, 0.25, 1.08) both;
+}
+[data-theme='nebula'] .lm-call-pill-av::before {
+  border-color: #f9e1ffab;
+}
+[data-theme='nebula'] .lm-call-pill-av > div {
+  box-shadow: 0 0 0 2px #fff5, 0 0 18px #c19aff66;
+  border-radius: 50%;
+}
+[data-theme='nebula'] .lm-call-pill .lm-call-cap {
+  margin: 0;
+  font-size: 12px;
+  color: #d9d0ee;
+}
+[data-theme='nebula'] .lm-call-hang {
+  background: linear-gradient(#ff687d, #ef3c5a);
+  box-shadow: inset 0 1px #ffffff55;
+}
+
+/* ---------- Motion ---------- */
+@keyframes lm-call-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes lm-call-open {
+  0% {
+    opacity: 0;
+    transform: translateY(17px) scale(0.91);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes lm-call-manifest {
+  0%,
+  19% {
+    opacity: 0;
+    transform: scale(0.62) translateY(28px);
+    filter: blur(19px);
+  }
+  45% {
+    opacity: 0.42;
+    filter: blur(10px);
+  }
+  70% {
+    opacity: 0.84;
+    filter: blur(3px);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+@keyframes lm-call-signal {
+  0% {
+    opacity: 0.6;
+    transform: scale(0.9);
+  }
+  85%,
+  100% {
+    opacity: 0;
+    transform: scale(1.7);
+  }
+}
+@keyframes lm-call-caption {
+  0%,
+  26% {
+    opacity: 0;
+    filter: blur(9px);
+    transform: translateY(17px);
+  }
+  100% {
+    opacity: 1;
+    filter: none;
+    transform: none;
+  }
+}
+@keyframes lm-call-come {
+  from {
+    opacity: 0;
+    transform: translateY(32px);
+  }
+}
+@keyframes lm-call-ringphone {
+  0%,
+  18%,
+  100% {
+    transform: none;
+  }
+  4%,
+  12% {
+    transform: rotate(-13deg);
+  }
+  8%,
+  16% {
+    transform: rotate(12deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lm-call-backdrop,
+  .lm-call,
+  .lm-call *,
+  .lm-call-pill,
+  .lm-call-pill * {
+    animation: none !important;
+    transition: none !important;
+  }
+  .lm-call-pill-av::before {
+    animation: none !important;
+    display: none;
+  }
+  .lm-call-ring,
+  .lm-call-fog {
+    display: none !important;
+  }
+}

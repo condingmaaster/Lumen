@@ -267,7 +267,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
       )}
 
       <div
-        className={`glass border border-line bg-surface-2 transition-[border-color,box-shadow] focus-within:border-accent/60 focus-within:shadow-glow ${
+        className={`lm-write glass border border-line bg-surface-2 transition-[border-color,box-shadow] focus-within:border-accent/60 focus-within:shadow-glow ${
           reply ? 'rounded-b-card' : 'rounded-card'
         }`}
       >
@@ -362,7 +362,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
         <button
           onClick={submit}
           disabled={(!text.trim() && !ready.length) || uploading || offline || text.length > MAX}
-          className="rounded-lg bg-accent p-1.5 text-on-accent shadow-glow transition-all hover:bg-accent-hover disabled:opacity-30 disabled:shadow-none"
+          className="lm-send rounded-lg bg-accent p-1.5 text-on-accent shadow-glow transition-all hover:bg-accent-hover disabled:opacity-30 disabled:shadow-none"
           title={uploading ? 'Warte, bis alles hochgeladen ist' : 'Senden'}
         >
           <SendHorizontal size={18} />

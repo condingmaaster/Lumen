@@ -63,7 +63,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
   }
 
   const author = (
-    <button onClick={(e) => openPopout(m.author.id, e.currentTarget)} onContextMenu={authorMenu.open} className="font-semibold text-fg hover:underline" style={m.author.accent_color ? { color: m.author.accent_color } : undefined}>
+    <button onClick={(e) => openPopout(m.author.id, e.currentTarget)} onContextMenu={authorMenu.open} className="lm-author font-semibold text-fg hover:underline" style={m.author.accent_color ? { color: m.author.accent_color } : undefined}>
       {displayName(m.author)}
     </button>
   )
@@ -76,7 +76,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
         if (!actionable || getSelection()?.toString() || (e.target as HTMLElement).closest('a')) return
         menu.open(e)
       }}
-      className={`group relative -mx-4 px-4 transition-colors ${menu.isOpen ? 'bg-surface-2/70' : ''} ${grouped ? 'py-0.5' : 'mt-[17px] pt-0.5 pb-0.5'} ${
+      className={`lm-msg group relative -mx-4 px-4 transition-colors ${menu.isOpen ? 'bg-surface-2/70' : ''} ${grouped ? 'py-0.5' : 'mt-[17px] pt-0.5 pb-0.5'} ${
         mentioned ? 'border-l-2 border-warning bg-warning/[0.07] pl-[14px] hover:bg-warning/[0.11]' : 'hover:bg-surface-2/70'
       } ${editing ? 'bg-surface-2/70' : ''}`}
     >
@@ -84,11 +84,11 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
       <div className="flex gap-4">
         <div className="w-10 shrink-0">
           {grouped ? (
-            <span className="block pt-[3px] text-right text-[10px] leading-5 text-faint opacity-0 group-hover:opacity-100" title={fullStamp(m.created_at)}>
+            <span className="lm-time block pt-[3px] text-right text-[10px] leading-5 text-faint opacity-0 group-hover:opacity-100" title={fullStamp(m.created_at)}>
               {timeOf(m.created_at)}
             </span>
           ) : (
-            <button onClick={(e) => openPopout(m.author.id, e.currentTarget)} onContextMenu={authorMenu.open} className="mt-0.5 block rounded-full transition-transform active:translate-y-px">
+            <button onClick={(e) => openPopout(m.author.id, e.currentTarget)} onContextMenu={authorMenu.open} className="lm-msg-av mt-0.5 block rounded-full transition-transform active:translate-y-px">
               <UserAvatar user={m.author} size={40} />
             </button>
           )}
@@ -97,7 +97,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
           {!grouped && (
             <div className="flex items-baseline gap-2 leading-snug">
               {author}
-              <span className="text-xs text-faint" title={fullStamp(m.created_at)}>
+              <span className="lm-time text-xs text-faint" title={fullStamp(m.created_at)}>
                 {stampOf(m.created_at)}
               </span>
             </div>
@@ -107,7 +107,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
           ) : !m.content && m.attachments?.length ? (
             null
           ) : (
-            <div className={`break-words whitespace-pre-wrap leading-relaxed ${m.pending ? 'text-faint' : m.failed ? 'text-danger/80' : 'text-fg/95'}`}>
+            <div className={`lm-body break-words whitespace-pre-wrap leading-relaxed ${m.pending ? 'text-faint' : m.failed ? 'text-danger/80' : 'text-fg/95'}`}>
               <Markdown
                 text={m.content}
                 self={me?.username.toLowerCase()}
@@ -302,7 +302,8 @@ function Reactions({
             key={r.emoji}
             onClick={() => onToggle(r.emoji)}
             title={`${names.slice(0, 6).join(', ')}${names.length > 6 ? ` und ${names.length - 6} weitere` : ''} ${names.length === 1 && names[0] !== 'Du' ? 'hat' : 'haben'} mit ${e ? `:${shortName(e)}:` : r.emoji} reagiert`}
-            className={`flex h-7 items-center gap-1.5 rounded-lg border px-2 text-sm transition-colors animate-in ${
+            data-mine={mine || undefined}
+            className={`lm-react flex h-7 items-center gap-1.5 rounded-lg border px-2 text-sm transition-colors animate-in ${
               mine ? 'border-accent/70 bg-accent-soft text-fg' : 'border-transparent bg-surface-2 text-muted hover:border-line'
             }`}
           >
@@ -314,7 +315,7 @@ function Reactions({
       <button
         onClick={(e) => onAdd(anchorOf(e.currentTarget))}
         title="Reaktion hinzufügen"
-        className="grid h-7 w-8 place-items-center rounded-lg bg-surface-2 text-faint opacity-0 transition-opacity group-hover:opacity-100 hover:text-fg"
+        className="lm-react grid h-7 w-8 place-items-center rounded-lg bg-surface-2 text-faint opacity-0 transition-opacity group-hover:opacity-100 hover:text-fg"
       >
         <SmilePlus size={16} />
       </button>

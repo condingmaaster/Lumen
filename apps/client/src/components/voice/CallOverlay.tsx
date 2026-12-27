@@ -1,4 +1,4 @@
-import { Phone, PhoneOff, Video } from 'lucide-react'
+import { Phone, PhoneIncoming, PhoneOff, Video } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { Avatar } from '../Avatar'
 import type { Call } from '../../lib/protocol'
@@ -7,29 +7,23 @@ import { playSound, startLoop } from '../../lib/sounds'
 import { useStore } from '../../lib/store'
 import { sendVoice, useVoice, voiceActions } from '../../lib/voice'
 import { ScreenPicker } from './ScreenPicker'
-import { RoundButton, useChannelLabel } from './shared'
-
-function PulsingAvatar({ userId, size = 96 }: { userId: string; size?: number }) {
-  const user = useStore((s) => s.users[userId])
-  const name = user ? displayName(user) : '?'
-  return (
-    <div className="relative grid place-items-center" style={{ width: size + 64, height: size + 64 }}>
-      <span className="absolute inset-6 animate-ping rounded-full bg-success/25 [animation-duration:1.8s]" />
-      <span className="absolute inset-3 animate-ping rounded-full bg-success/15 [animation-delay:0.5s] [animation-duration:1.8s]" />
-      <div className="relative rounded-full shadow-[0_0_0_4px_var(--lm-success)]">
-        <Avatar name={name} src={user?.avatar_url} size={size} />
-      </div>
-    </div>
-  )
-}
+import { useChannelLabel } from './shared'
+import { prefersReducedMotion, runFog } from './fog'
+import './call.css'
 
 function IncomingCall({ call }: { call: Call }) {
   const caller = useStore((s) => s.users[call.started_by])
   const dm = useStore((s) => s.dms[call.channel_id])
   const label = useChannelLabel(call.channel_id)
   const v = useVoice()
+  const fog = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => startLoop('ringIncoming'), [call.channel_id])
+  // The fog is part of the Nebula look only; other themes keep the plain card.
+  useEffect(() => {
+    if (!fog.current || document.documentElement.dataset.theme !== 'nebula') return
+    return runFog(fog.current)
+  }, [call.channel_id])
 
   const accept = async (withVideo: boolean) => {
     await v.join(call.channel_id)
@@ -37,44 +31,72 @@ function IncomingCall({ call }: { call: Call }) {
   }
   const decline = () => sendVoice({ op: 'call_decline', channel_id: call.channel_id })
 
+  // Glint follows the mouse across the glass, like the design.
+  const shine = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== 'mouse' || prefersReducedMotion()) return
+    const r = e.currentTarget.getBoundingClientRect()
+    if (!r.width || !r.height) return
+    const x = Math.min(100, Math.max(0, (100 * (e.clientX - r.left)) / r.width))
+    const y = Math.min(100, Math.max(0, (100 * (e.clientY - r.top)) / r.height))
+    e.currentTarget.style.setProperty('--gx', `${Math.round(x)}%`)
+    e.currentTarget.style.setProperty('--gy', `${Math.round(y)}%`)
+  }
+  const unshine = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.currentTarget.style.removeProperty('--gx')
+    e.currentTarget.style.removeProperty('--gy')
+  }
+
   const callerName = caller ? displayName(caller) : 'Jemand'
   const group = dm?.kind === 'group_dm'
 
   return (
-    <div className="fixed inset-0 z-[60] grid place-items-center bg-black/55 p-4 animate-in" role="dialog" aria-label="Eingehender Anruf">
-      <div className="glass flex w-full max-w-xs flex-col items-center rounded-card border border-line bg-elevated px-6 pb-6 pt-4 text-center shadow-2xl">
-        <PulsingAvatar userId={call.started_by} />
-        <div className="font-display text-xl font-bold">{callerName}</div>
-        <div className="mt-1 text-sm text-muted">
-          {group ? (
-            <>
-              ruft in <span className="font-medium text-fg">{label?.name}</span> an…
-            </>
-          ) : (
-            'ruft dich an…'
-          )}
+    <div className="lm-call-backdrop" role="dialog" aria-label={`Eingehender Anruf von ${callerName}`}>
+      <div className="lm-call" onPointerMove={shine} onPointerLeave={unshine}>
+        <div className="lm-call-horizon" />
+        <canvas ref={fog} className="lm-call-fog" aria-hidden="true" />
+        <div className="lm-call-top">
+          <div className="lm-call-origin">
+            <PhoneIncoming />
+            <span>
+              Lumen <span style={{ opacity: 0.58 }}>·</span> {group ? label?.name : (label?.context ?? 'Anruf')}
+            </span>
+          </div>
         </div>
-        {v.state === 'connected' && v.channelId !== call.channel_id && (
-          <div className="mt-2 text-xs text-faint">Annehmen beendet deine aktuelle Sprachverbindung.</div>
-        )}
-        <div className="mt-6 flex items-center gap-5">
-          <div className="flex flex-col items-center gap-1.5">
-            <RoundButton size="lg" danger onClick={decline} title="Ablehnen">
-              <PhoneOff size={22} />
-            </RoundButton>
-            <span className="text-xs text-muted">Ablehnen</span>
+        <div className="lm-call-calling">
+          <div className="lm-call-caller">
+            {[0, 0.82, 1.64].map((delay) => (
+              <span key={delay} className="lm-call-ring" style={{ '--delay': `${delay}s` } as React.CSSProperties} />
+            ))}
+            <div className="lm-call-av">
+              <Avatar name={callerName} src={caller?.avatar_url} size={104} />
+            </div>
           </div>
-          <div className="flex flex-col items-center gap-1.5">
-            <RoundButton size="lg" onClick={() => void accept(true)} title="Mit Video annehmen">
-              <Video size={22} />
-            </RoundButton>
-            <span className="text-xs text-muted">Video</span>
+          <div className="lm-call-text">
+            <h2 className="lm-call-name">{callerName}</h2>
+            <div className="lm-call-cap">{group ? <>ruft in {label?.name} an…</> : 'ruft dich an…'}</div>
+            {v.state === 'connected' && v.channelId !== call.channel_id && (
+              <div className="lm-call-warn">Annehmen beendet deine aktuelle Sprachverbindung.</div>
+            )}
           </div>
-          <div className="flex flex-col items-center gap-1.5">
-            <RoundButton size="lg" success onClick={() => void accept(false)} title="Annehmen">
-              <Phone size={22} />
-            </RoundButton>
-            <span className="text-xs text-muted">Annehmen</span>
+          <div className="lm-call-answers">
+            <button type="button" className="lm-call-answer" onClick={decline} title="Ablehnen">
+              <span>
+                <PhoneOff />
+              </span>
+              Ablehnen
+            </button>
+            <button type="button" className="lm-call-answer" data-kind="video" onClick={() => void accept(true)} title="Mit Video annehmen">
+              <span>
+                <Video />
+              </span>
+              Video
+            </button>
+            <button type="button" className="lm-call-answer" data-kind="yes" onClick={() => void accept(false)} title="Annehmen">
+              <span>
+                <Phone />
+              </span>
+              Annehmen
+            </button>
           </div>
         </div>
       </div>
@@ -93,22 +115,19 @@ function OutgoingCall({ call }: { call: Call }) {
   const names = call.ringing.map((id) => (users[id] ? displayName(users[id]) : '…'))
   return (
     <div className="pointer-events-none fixed inset-x-0 top-4 z-[55] flex justify-center px-4">
-      <div className="glass pointer-events-auto flex items-center gap-3 rounded-full border border-line bg-elevated py-2 pl-2 pr-2 shadow-2xl animate-in">
-        <div className="relative">
-          <span className="absolute inset-0 animate-ping rounded-full bg-success/30 [animation-duration:1.6s]" />
-          <div className="relative">
-            <Avatar name={names[0] ?? '?'} src={first ? users[first]?.avatar_url : null} size={36} />
-          </div>
+      <div className="lm-call-pill glass pointer-events-auto flex items-center gap-3 rounded-full border border-line bg-elevated py-2 pl-2 pr-2 shadow-2xl animate-in">
+        <div className="lm-call-pill-av">
+          <Avatar name={names[0] ?? '?'} src={first ? users[first]?.avatar_url : null} size={36} />
         </div>
         <div className="min-w-0 leading-tight">
           <div className="max-w-56 truncate text-sm font-semibold">{label?.kind === 'group_dm' ? label.name : names.join(', ')}</div>
-          <div className="text-xs text-muted">Klingelt…</div>
+          <div className="lm-call-cap text-xs text-muted">Klingelt…</div>
         </div>
         <button
           type="button"
           onClick={v.leave}
           title="Anruf abbrechen"
-          className="ml-2 grid h-9 w-9 place-items-center rounded-full bg-danger text-white transition-all hover:brightness-110 active:scale-95"
+          className="lm-call-hang ml-2 grid h-9 w-9 place-items-center rounded-full text-white transition-all hover:brightness-110 active:scale-95"
         >
           <PhoneOff size={17} />
         </button>

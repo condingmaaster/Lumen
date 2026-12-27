@@ -31,7 +31,7 @@ export function UserBar() {
   const sub = conn !== 'online' ? (conn === 'connecting' ? 'Verbinde…' : 'Offline') : custom || STATUS_LABEL[status]
 
   return (
-    <footer className="flex items-center gap-1 border-t border-line bg-surface/80 px-2 py-1.5">
+    <footer className="lm-self flex items-center gap-1 border-t border-line bg-surface/80 px-2 py-1.5">
       <button
         onClick={(e) => toggle(e.currentTarget)}
         className="flex min-w-0 flex-1 items-center gap-2 rounded-lg py-1 pr-1 pl-0.5 text-left transition-colors hover:bg-surface-2"

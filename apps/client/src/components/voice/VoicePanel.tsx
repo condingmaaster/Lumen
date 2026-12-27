@@ -16,7 +16,9 @@ import {
   VideoOff,
   X,
 } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
+import { useStore, voiceIn } from '../../lib/store'
 import {
   dismissVoiceNotice,
   useConnectionStats,
@@ -139,9 +141,9 @@ export function VoicePanel({ userControls = true }: { userControls?: boolean }) 
   const active = v.state === 'connected' || v.state === 'connecting'
 
   return (
-    <div className="border-t border-line bg-surface/60">
+    <div className="lm-dock border-t border-line bg-surface/60">
       {active && (
-        <div className="px-2 pb-2 pt-2 animate-in">
+        <div className="lm-radio px-2 pb-2 pt-2 animate-in">
           <div className="flex items-center gap-1.5">
             {v.state === 'connecting' || reconnecting ? (
               <span className="grid h-7 w-7 shrink-0 place-items-center text-warning">
@@ -166,6 +168,7 @@ export function VoicePanel({ userControls = true }: { userControls?: boolean }) 
               >
                 {label?.name}
                 {label?.context && <span className="text-faint"> / {label.context}</span>}
+                {v.state === 'connected' && <DockTime channelId={v.channelId} />}
               </button>
             </div>
             <button
@@ -178,6 +181,7 @@ export function VoicePanel({ userControls = true }: { userControls?: boolean }) 
               <PhoneOff size={18} />
             </button>
           </div>
+          {v.state === 'connected' && <DockWave />}
           {v.state === 'connected' && (
             <div className="mt-2 flex gap-1.5">
               <PanelButton
@@ -245,6 +249,42 @@ export function VoicePanel({ userControls = true }: { userControls?: boolean }) 
           <VoiceUserControls />
         </div>
       )}
+    </div>
+  )
+}
+
+/** "· 04:25" since this device joined the channel. */
+function DockTime({ channelId }: { channelId: string | null }) {
+  const since = useStore((s) => (s.me && channelId ? voiceIn(s, channelId).find((x) => x.user_id === s.me!.id)?.joined_at : undefined))
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(t)
+  }, [])
+  if (!since) return null
+  const sec = Math.max(0, Math.floor((now - since) / 1000))
+  const h = Math.floor(sec / 3600)
+  const mm = String(Math.floor((sec % 3600) / 60)).padStart(2, '0')
+  return (
+    <span className="font-mono text-faint tabular-nums">
+      {' · '}
+      {h ? `${h}:` : ''}
+      {mm}:{String(sec % 60).padStart(2, '0')}
+    </span>
+  )
+}
+
+/** Decorative level bars (CSS only), shown while connected. */
+const WAVE = Array.from({ length: 42 }, (_, i) => ({
+  h: 30 + Math.round(60 * Math.abs(Math.sin(i * 1.7) * Math.cos(i * 0.45))),
+  d: (i % 7) * 0.11,
+}))
+function DockWave() {
+  return (
+    <div className="lm-radio-wave" aria-hidden>
+      {WAVE.map((b, i) => (
+        <span key={i} style={{ height: `${b.h}%`, animationDelay: `${b.d}s` }} />
+      ))}
     </div>
   )
 }
