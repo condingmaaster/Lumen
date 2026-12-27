@@ -2,7 +2,8 @@ import { Camera, Headphones, Keyboard, Mic, Play, RotateCcw, Square, Volume2 } f
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { usePrefs } from '../../lib/prefs'
-import { playSound } from '../../lib/sounds'
+import { playSound, startLoop } from '../../lib/sounds'
+import type { SoundName } from '../../lib/sounds'
 import {
   createDenoiser,
   DEFAULT_VOICE_SETTINGS,
@@ -1002,6 +1003,7 @@ export function VoiceSettings() {
               <Play size={14} /> Testton
             </button>
           </div>
+          <SoundPreview />
         </div>
       </Section>
 
@@ -1029,4 +1031,43 @@ function AiNoiseBadge() {
         ? [`✕ Konnte nicht gestartet werden${reason ? `: ${reason}` : ''}`, 'text-danger']
         : ['Noch nicht aktiv – tritt dem Sprachkanal neu bei.', 'text-warning']
   return <p className={`px-3 pb-2 text-xs ${cls}`}>{text}</p>
+}
+
+const PREVIEW: [SoundName, string][] = [
+  ['message', 'Nachricht'],
+  ['mention', 'Erwähnung'],
+  ['join', 'Beitreten'],
+  ['leave', 'Verlassen'],
+  ['userJoin', 'Jemand kommt'],
+  ['userLeave', 'Jemand geht'],
+  ['mute', 'Stumm'],
+  ['unmute', 'Stumm aus'],
+  ['deafen', 'Taub'],
+  ['undeafen', 'Taub aus'],
+  ['ringIncoming', 'Anruf kommt'],
+  ['ringOutgoing', 'Anruf geht raus'],
+  ['callEnd', 'Anruf beendet'],
+]
+
+/** Every sound once, to hear them in the settings. Rings play one round. */
+function SoundPreview() {
+  return (
+    <div className="flex flex-wrap gap-1.5 px-3 pb-3">
+      {PREVIEW.map(([name, label]) => (
+        <button
+          key={name}
+          type="button"
+          onClick={() => {
+            if (name === 'ringIncoming' || name === 'ringOutgoing') {
+              const stop = startLoop(name)
+              setTimeout(stop, name === 'ringIncoming' ? 2300 : 2900)
+            } else playSound(name, { force: true })
+          }}
+          className="flex items-center gap-1 rounded-lg border border-line bg-surface-2 px-2.5 py-1 text-xs font-medium text-muted transition-colors hover:border-accent/40 hover:text-fg"
+        >
+          <Play size={11} /> {label}
+        </button>
+      ))}
+    </div>
+  )
 }

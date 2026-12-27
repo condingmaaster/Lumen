@@ -1,4 +1,4 @@
-// Synthesized UI sounds (WebAudio, no audio files). Soft bell/marimba-like tones, Discord-ish.
+// Synthesized UI sounds (WebAudio, no audio files): FM bells, kalimba plucks, soft key thocks, in a small room.
 // Master switch: localStorage `lumen.sounds` (JSON boolean, default true).
 // Volume + output device come from `lumen.voice` (soundVolume, outputDeviceId); voice.ts keeps them in sync.
 
@@ -35,8 +35,20 @@ let sinkId = initial.outputDeviceId ?? 'default'
 
 let ctx: AudioContext | null = null
 let master: GainNode | null = null
+/** Shared reverb send: a little room makes every sound less "beep". */
+let room: GainNode | null = null
 
-function audio(): { ctx: AudioContext; out: GainNode } | null {
+function impulse(c: AudioContext, seconds: number, decay: number): AudioBuffer {
+  const len = Math.floor(c.sampleRate * seconds)
+  const buf = c.createBuffer(2, len, c.sampleRate)
+  for (let ch = 0; ch < 2; ch++) {
+    const data = buf.getChannelData(ch)
+    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay)
+  }
+  return buf
+}
+
+function audio(): { ctx: AudioContext; out: GainNode; room: GainNode } | null {
   if (typeof window === 'undefined' || !('AudioContext' in window)) return null
   if (!ctx) {
     ctx = new AudioContext({ latencyHint: 'interactive' })
@@ -44,15 +56,24 @@ function audio(): { ctx: AudioContext; out: GainNode } | null {
     master.gain.value = volume
     const lp = ctx.createBiquadFilter()
     lp.type = 'lowpass'
-    lp.frequency.value = 7000
+    lp.frequency.value = 9000
     const comp = ctx.createDynamicsCompressor()
-    comp.threshold.value = -14
-    comp.ratio.value = 4
+    comp.threshold.value = -16
+    comp.ratio.value = 3
+    comp.attack.value = 0.002
     master.connect(lp).connect(comp).connect(ctx.destination)
+    room = ctx.createGain()
+    room.gain.value = 0.32
+    const verb = ctx.createConvolver()
+    verb.buffer = impulse(ctx, 1.7, 3.2)
+    const tone = ctx.createBiquadFilter()
+    tone.type = 'lowpass'
+    tone.frequency.value = 4200
+    room.connect(verb).connect(tone).connect(master)
     applySink()
   }
   if (ctx.state === 'suspended') void ctx.resume().catch(() => {})
-  return { ctx, out: master! }
+  return { ctx, out: master!, room: room! }
 }
 
 function applySink() {
@@ -82,112 +103,215 @@ if (typeof window !== 'undefined') {
   window.addEventListener('keydown', unlock, { capture: true })
 }
 
+type Voice = 'glass' | 'pluck' | 'thock' | 'pad'
+
 interface Note {
   f: number
   /** start offset in seconds */
   t: number
-  /** duration (decay length) */
+  /** length of the tail in seconds */
   d?: number
   g?: number
-  type?: OscillatorType
-  /** add a soft upper partial for a bell-like timbre */
-  bell?: boolean
-  /** sustained tone with flat body instead of a percussive decay */
-  hold?: boolean
+  v?: Voice
+  /** thock only: pitch it glides to */
+  to?: number
 }
 
-function schedule(c: AudioContext, dest: AudioNode, notes: Note[], at: number, track?: Set<OscillatorNode>) {
-  for (const n of notes) {
-    const start = at + n.t
-    const dur = n.d ?? 0.3
-    const peak = n.g ?? 0.4
-    const partials: [number, number][] = n.bell ? [[1, 1], [2, 0.22], [3.01, 0.06]] : [[1, 1]]
-    for (const [mul, amp] of partials) {
-      const osc = c.createOscillator()
-      const env = c.createGain()
-      osc.type = mul === 1 ? (n.type ?? 'sine') : 'sine'
-      osc.frequency.value = n.f * mul
-      const g = peak * amp
-      env.gain.setValueAtTime(0.0001, start)
-      if (n.hold) {
-        env.gain.linearRampToValueAtTime(g, start + 0.04)
-        env.gain.setValueAtTime(g, start + dur - 0.12)
-        env.gain.exponentialRampToValueAtTime(0.0001, start + dur)
-      } else {
-        env.gain.linearRampToValueAtTime(g, start + 0.008)
-        // higher partials die faster, like a struck bar
-        env.gain.exponentialRampToValueAtTime(0.0001, start + dur / mul)
-      }
-      osc.connect(env).connect(dest)
-      osc.start(start)
-      osc.stop(start + dur + 0.05)
-      if (track) {
-        track.add(osc)
-        osc.onended = () => track.delete(osc)
-      }
+type Track = Set<AudioScheduledSourceNode>
+
+function osc(c: AudioContext, type: OscillatorType, f: number, start: number, stop: number, track?: Track) {
+  const o = c.createOscillator()
+  o.type = type
+  o.frequency.value = f
+  o.start(start)
+  o.stop(stop)
+  if (track) {
+    track.add(o)
+    o.onended = () => track.delete(o)
+  }
+  return o
+}
+
+/** Percussive envelope: fast attack, exponential tail. */
+function env(c: AudioContext, start: number, peak: number, dur: number, attack = 0.004) {
+  const g = c.createGain()
+  g.gain.setValueAtTime(0.0001, start)
+  g.gain.linearRampToValueAtTime(peak, start + attack)
+  g.gain.exponentialRampToValueAtTime(0.0001, start + dur)
+  return g
+}
+
+/**
+ * One note. Each voice goes to the dry bus and, at its own amount, the room.
+ * glass: FM bell, bright strike that melts into a pure tone (two detuned copies, left/right).
+ * pluck: kalimba, short metallic partial over a round body.
+ * thock: soft, low "tock" that slides in pitch (mute/deafen) with a tiny noise click.
+ * pad: warm filtered chord tone for the ringback.
+ */
+function play(c: AudioContext, dry: AudioNode, wet: AudioNode, n: Note, at: number, track?: Track) {
+  const start = at + n.t
+  const peak = n.g ?? 0.3
+  const v = n.v ?? 'glass'
+  const send = (node: AudioNode, amount: number) => {
+    node.connect(dry)
+    const s = c.createGain()
+    s.gain.value = amount
+    node.connect(s).connect(wet)
+  }
+  if (v === 'glass') {
+    const dur = n.d ?? 0.9
+    for (const [cents, pan] of [[-4, -0.35], [4, 0.35]] as const) {
+      const f = n.f * Math.pow(2, cents / 1200)
+      const car = osc(c, 'sine', f, start, start + dur + 0.05, track)
+      const mod = osc(c, 'sine', f * 2, start, start + dur + 0.05, track)
+      const index = c.createGain()
+      index.gain.setValueAtTime(f * 1.6, start)
+      index.gain.exponentialRampToValueAtTime(f * 0.02, start + 0.22)
+      mod.connect(index).connect(car.frequency)
+      const e = env(c, start, peak * 0.55, dur)
+      const p = c.createStereoPanner()
+      p.pan.value = pan
+      car.connect(e).connect(p)
+      send(p, 0.6)
     }
+    // airy octave shimmer
+    const sh = osc(c, 'sine', n.f * 2, start, start + dur * 0.6, track)
+    const se = env(c, start, peak * 0.12, dur * 0.55, 0.01)
+    sh.connect(se)
+    send(se, 0.9)
+  } else if (v === 'pluck') {
+    const dur = n.d ?? 0.6
+    const body = osc(c, 'triangle', n.f, start, start + dur + 0.05, track)
+    const lp = c.createBiquadFilter()
+    lp.type = 'lowpass'
+    lp.frequency.setValueAtTime(n.f * 6, start)
+    lp.frequency.exponentialRampToValueAtTime(n.f * 1.5, start + dur * 0.6)
+    const be = env(c, start, peak, dur, 0.003)
+    body.connect(lp).connect(be)
+    send(be, 0.45)
+    const tine = osc(c, 'sine', n.f * 5.43, start, start + 0.12, track)
+    const te = env(c, start, peak * 0.22, 0.09, 0.001)
+    tine.connect(te)
+    send(te, 0.3)
+  } else if (v === 'thock') {
+    const dur = n.d ?? 0.16
+    const o = osc(c, 'sine', n.f, start, start + dur + 0.05, track)
+    o.frequency.setValueAtTime(n.f, start)
+    o.frequency.exponentialRampToValueAtTime(n.to ?? n.f * 0.7, start + dur * 0.7)
+    const e = env(c, start, peak, dur, 0.002)
+    o.connect(e)
+    send(e, 0.18)
+    // short filtered noise = the "contact" of a soft key
+    const noise = c.createBufferSource()
+    const buf = c.createBuffer(1, Math.floor(c.sampleRate * 0.02), c.sampleRate)
+    const d = buf.getChannelData(0)
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length)
+    noise.buffer = buf
+    const bp = c.createBiquadFilter()
+    bp.type = 'bandpass'
+    bp.frequency.value = 2400
+    bp.Q.value = 0.8
+    const ne = c.createGain()
+    ne.gain.value = peak * 0.35
+    noise.connect(bp).connect(ne)
+    send(ne, 0.1)
+    noise.start(start)
+    if (track) {
+      track.add(noise)
+      noise.onended = () => track.delete(noise)
+    }
+  } else {
+    const dur = n.d ?? 0.5
+    const lp = c.createBiquadFilter()
+    lp.type = 'lowpass'
+    lp.frequency.value = 1400
+    lp.Q.value = 0.4
+    const e = c.createGain()
+    e.gain.setValueAtTime(0.0001, start)
+    e.gain.linearRampToValueAtTime(peak, start + 0.06)
+    e.gain.setValueAtTime(peak, start + dur - 0.15)
+    e.gain.exponentialRampToValueAtTime(0.0001, start + dur)
+    for (const cents of [-7, 7]) osc(c, 'sawtooth', n.f * Math.pow(2, cents / 1200), start, start + dur + 0.05, track).connect(lp)
+    lp.connect(e)
+    send(e, 0.5)
   }
 }
 
-// Note frequencies
-const D5 = 587.33, E5 = 659.25, Fs5 = 739.99, Gs5 = 830.61, A5 = 880, B5 = 987.77
-const Cs5 = 554.37, C6 = 1046.5, E6 = 1318.5, G5 = 783.99, C5 = 523.25, A4 = 440
-const Ds5 = 622.25, As4 = 466.16, F4 = 349.23
+function schedule(c: AudioContext, dry: AudioNode, wet: AudioNode, notes: Note[], at: number, track?: Track) {
+  for (const n of notes) play(c, dry, wet, n, at, track)
+}
+
+// Note frequencies (everything sits in D major so sounds never clash with each other)
+const D4 = 293.66, A4 = 440, Cs5 = 554.37, D5 = 587.33, E5 = 659.25, Fs5 = 739.99, A5 = 880
+const B5 = 987.77, Cs6 = 1108.73, D6 = 1174.66, E6 = 1318.51, Fs6 = 1479.98, A6 = 1760
 
 const PATTERNS: Record<SoundName, { notes: Note[]; loop?: number }> = {
-  // rising fifth – "you're in"
-  join: { notes: [{ f: D5, t: 0, d: 0.42, g: 0.42, bell: true }, { f: A5, t: 0.1, d: 0.5, g: 0.42, bell: true }] },
-  leave: { notes: [{ f: A5, t: 0, d: 0.42, g: 0.4, bell: true }, { f: D5, t: 0.1, d: 0.5, g: 0.4, bell: true }] },
-  // lighter, quicker variants for other people
-  userJoin: { notes: [{ f: E5, t: 0, d: 0.28, g: 0.28, bell: true }, { f: B5, t: 0.075, d: 0.34, g: 0.28, bell: true }] },
-  userLeave: { notes: [{ f: B5, t: 0, d: 0.28, g: 0.26, bell: true }, { f: E5, t: 0.075, d: 0.34, g: 0.26, bell: true }] },
-  mute: { notes: [{ f: Fs5, t: 0, d: 0.12, g: 0.3, type: 'triangle' }, { f: Cs5, t: 0.06, d: 0.16, g: 0.3, type: 'triangle' }] },
-  unmute: { notes: [{ f: Cs5, t: 0, d: 0.12, g: 0.3, type: 'triangle' }, { f: Fs5, t: 0.06, d: 0.16, g: 0.3, type: 'triangle' }] },
-  deafen: {
+  // rising D-major triad – "you're in"
+  join: {
     notes: [
-      { f: Ds5, t: 0, d: 0.12, g: 0.28, type: 'triangle' },
-      { f: As4, t: 0.065, d: 0.12, g: 0.28, type: 'triangle' },
-      { f: F4, t: 0.13, d: 0.2, g: 0.3, type: 'triangle' },
+      { f: D5, t: 0, d: 0.7, g: 0.3 },
+      { f: Fs5, t: 0.075, d: 0.7, g: 0.3 },
+      { f: A5, t: 0.15, d: 1.1, g: 0.32 },
     ],
   },
-  undeafen: {
+  leave: {
     notes: [
-      { f: F4, t: 0, d: 0.12, g: 0.28, type: 'triangle' },
-      { f: As4, t: 0.065, d: 0.12, g: 0.28, type: 'triangle' },
-      { f: Ds5, t: 0.13, d: 0.2, g: 0.3, type: 'triangle' },
+      { f: A5, t: 0, d: 0.6, g: 0.28 },
+      { f: Fs5, t: 0.075, d: 0.6, g: 0.28 },
+      { f: D5, t: 0.15, d: 0.9, g: 0.3 },
     ],
   },
-  // marimba arpeggio + answer, repeats
+  // lighter kalimba variants for other people
+  userJoin: { notes: [{ f: A5, t: 0, v: 'pluck', g: 0.24 }, { f: D6, t: 0.07, v: 'pluck', g: 0.24, d: 0.8 }] },
+  userLeave: { notes: [{ f: D6, t: 0, v: 'pluck', g: 0.22 }, { f: A5, t: 0.07, v: 'pluck', g: 0.22, d: 0.8 }] },
+  mute: { notes: [{ f: 520, to: 300, t: 0, v: 'thock', g: 0.5 }] },
+  unmute: { notes: [{ f: 360, to: 640, t: 0, v: 'thock', g: 0.46 }] },
+  deafen: { notes: [{ f: 520, to: 360, t: 0, v: 'thock', g: 0.46 }, { f: 380, to: 220, t: 0.085, v: 'thock', g: 0.5, d: 0.2 }] },
+  undeafen: { notes: [{ f: 260, to: 420, t: 0, v: 'thock', g: 0.46 }, { f: 420, to: 700, t: 0.085, v: 'thock', g: 0.44 }] },
+  // kalimba phrase with a glass answer, repeats
   ringIncoming: {
-    loop: 2.6,
+    loop: 2.4,
     notes: [
-      { f: E5, t: 0, d: 0.45, g: 0.36, bell: true },
-      { f: Gs5, t: 0.13, d: 0.45, g: 0.36, bell: true },
-      { f: B5, t: 0.26, d: 0.45, g: 0.36, bell: true },
-      { f: E6, t: 0.39, d: 0.7, g: 0.34, bell: true },
-      { f: B5, t: 0.95, d: 0.4, g: 0.3, bell: true },
-      { f: E6, t: 1.08, d: 0.8, g: 0.3, bell: true },
+      { f: D5, t: 0, v: 'pluck', g: 0.3 },
+      { f: Fs5, t: 0.13, v: 'pluck', g: 0.3 },
+      { f: A5, t: 0.26, v: 'pluck', g: 0.3 },
+      { f: D6, t: 0.39, d: 1.0, g: 0.24 },
+      { f: Cs6, t: 0.85, v: 'pluck', g: 0.26 },
+      { f: A5, t: 0.98, v: 'pluck', g: 0.26 },
+      { f: E6, t: 1.11, d: 1.0, g: 0.2 },
     ],
   },
-  // soft two-pulse ringback chord
+  // soft warm ringback, two pulses
   ringOutgoing: {
     loop: 3,
     notes: [
-      { f: A4, t: 0, d: 0.5, g: 0.16, hold: true },
-      { f: Cs5, t: 0, d: 0.5, g: 0.12, hold: true },
-      { f: A4, t: 0.62, d: 0.5, g: 0.16, hold: true },
-      { f: Cs5, t: 0.62, d: 0.5, g: 0.12, hold: true },
+      { f: A4, t: 0, v: 'pad', d: 0.55, g: 0.07 },
+      { f: Cs5, t: 0, v: 'pad', d: 0.55, g: 0.05 },
+      { f: E5, t: 0, v: 'pad', d: 0.55, g: 0.05 },
+      { f: A4, t: 0.7, v: 'pad', d: 0.55, g: 0.07 },
+      { f: Cs5, t: 0.7, v: 'pad', d: 0.55, g: 0.05 },
+      { f: E5, t: 0.7, v: 'pad', d: 0.55, g: 0.05 },
     ],
   },
   callEnd: {
     notes: [
-      { f: G5, t: 0, d: 0.3, g: 0.34, bell: true },
-      { f: E5, t: 0.12, d: 0.3, g: 0.34, bell: true },
-      { f: C5, t: 0.24, d: 0.55, g: 0.34, bell: true },
+      { f: Fs5, t: 0, d: 0.5, g: 0.26 },
+      { f: D5, t: 0.1, d: 0.6, g: 0.26 },
+      { f: A4, t: 0.2, d: 0.9, g: 0.28 },
+      { f: D4, t: 0.2, v: 'pad', d: 0.6, g: 0.05 },
     ],
   },
-  message: { notes: [{ f: C6, t: 0, d: 0.32, g: 0.26, bell: true }] },
-  mention: { notes: [{ f: C6, t: 0, d: 0.26, g: 0.28, bell: true }, { f: E6, t: 0.1, d: 0.42, g: 0.28, bell: true }] },
+  // soft two-note "pling"
+  message: { notes: [{ f: B5, t: 0, d: 0.55, g: 0.2 }, { f: E6, t: 0.06, d: 0.8, g: 0.18 }] },
+  // brighter three-step sparkle
+  mention: {
+    notes: [
+      { f: Cs6, t: 0, d: 0.5, g: 0.2 },
+      { f: E6, t: 0.06, d: 0.55, g: 0.2 },
+      { f: A6, t: 0.12, d: 0.9, g: 0.18 },
+      { f: Fs6, t: 0.12, v: 'pluck', g: 0.08 },
+    ],
+  },
 }
 
 /** Play a one-shot sound (no-op when sounds are disabled). */
@@ -195,7 +319,7 @@ export function playSound(name: SoundName, opts: { force?: boolean } = {}) {
   if (!opts.force && !soundsEnabled()) return
   const a = audio()
   if (!a) return
-  schedule(a.ctx, a.out, PATTERNS[name].notes, a.ctx.currentTime + 0.01)
+  schedule(a.ctx, a.out, a.room, PATTERNS[name].notes, a.ctx.currentTime + 0.01)
 }
 
 /** Start a looping sound (rings). Returns a stop function; safe to call repeatedly. */
@@ -203,16 +327,18 @@ export function startLoop(name: SoundName): () => void {
   if (!soundsEnabled()) return () => {}
   const a = audio()
   if (!a) return () => {}
-  const { ctx: c, out } = a
+  const { ctx: c, out, room: wet } = a
   const bus = c.createGain()
   bus.connect(out)
-  const oscs = new Set<OscillatorNode>()
+  const wetBus = c.createGain()
+  wetBus.connect(wet)
+  const oscs: Track = new Set()
   const period = PATTERNS[name].loop ?? 2.5
   let next = c.currentTime + 0.02
   // Schedule slightly ahead so timer jitter never causes gaps.
   const pump = () => {
     while (next < c.currentTime + 1.2) {
-      schedule(c, bus, PATTERNS[name].notes, next, oscs)
+      schedule(c, bus, wetBus, PATTERNS[name].notes, next, oscs)
       next += period
     }
   }
@@ -225,6 +351,7 @@ export function startLoop(name: SoundName): () => void {
     clearInterval(timer)
     const now = c.currentTime
     bus.gain.setTargetAtTime(0, now, 0.03)
+    wetBus.gain.setTargetAtTime(0, now, 0.03)
     setTimeout(() => {
       oscs.forEach((o) => {
         try {
@@ -234,6 +361,7 @@ export function startLoop(name: SoundName): () => void {
         }
       })
       bus.disconnect()
+      wetBus.disconnect()
     }, 250)
   }
 }
