@@ -23,7 +23,11 @@ use axum::{
 };
 use serde_json::json;
 use sqlx::SqlitePool;
-use tower_http::{cors::CorsLayer, trace::TraceLayer};
+use tower_http::{
+    cors::CorsLayer,
+    services::{ServeDir, ServeFile},
+    trace::TraceLayer,
+};
 
 use crate::{auth::{jwt::JwtKeys, password::Passwords}, config::Config, mail::Mailer, ratelimit::RateLimiter};
 
@@ -57,7 +61,10 @@ impl AppState {
 }
 
 pub fn router(state: Arc<AppState>) -> Router {
-    Router::new()
+    let web = state.config.web_dir.as_ref().map(|dir| {
+        ServeDir::new(dir).not_found_service(ServeFile::new(dir.join("index.html")))
+    });
+    let api = Router::new()
         .route("/health", get(health))
         .route("/ws", get(realtime::upgrade))
         .route("/voice/token", post(voice::issue_token))
@@ -66,7 +73,12 @@ pub fn router(state: Arc<AppState>) -> Router {
         .merge(social::routes())
         .merge(dms::routes())
         .merge(spaces::routes())
-        .merge(messages::routes())
+        .merge(messages::routes());
+    let app = match web {
+        Some(web) => api.fallback_service(web),
+        None => api,
+    };
+    app
         // Permissive CORS (any origin incl. `null` from Electron's file://, any method/header,
         // no credentials): auth is a bearer header, never a cookie. Must stay the outermost layer.
         .layer(CorsLayer::permissive())

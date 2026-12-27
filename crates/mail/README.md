@@ -20,7 +20,7 @@ LUMEN_MAIL_KEY=geheim cargo run -p lumen-mail
 | `LUMEN_MAIL_BIND` | `127.0.0.1:8741` | Adresse des HTTP-Servers |
 | `LUMEN_MAIL_KEY` | – | Gemeinsames Geheimnis mit dem Gateway. Ohne Schlüssel wird **jede** Anfrage abgelehnt. |
 | `LUMEN_MAIL_DB` | `data/mail.db` | SQLite-Datei (Ordner wird angelegt) |
-| `LUMEN_MAIL_FROM` | `Lumen <lumen@cousinsmp.de>` | Absender |
+| `LUMEN_MAIL_FROM` | `Lumen <lumen@luna.cousinsmp.de>` | Absender |
 | `LUMEN_MAIL_TRANSPORT` | `file` | `smtp` oder `file` |
 | `LUMEN_MAIL_OUTBOX` | `data/outbox` | Nur `file`: Hier landen die Mails als `.eml`. Links werden ins Log geschrieben. |
 | `SMTP_HOST` | – | Nur `smtp`: Relay-Host (Pflicht) |

@@ -22,6 +22,9 @@ pub struct Config {
     pub argon2_params: argon2::Params,
     /// Avatars and banners live in `<media_dir>/{avatars,banners}/<user_id>.<ext>` (`LUMEN_MEDIA_DIR`).
     pub media_dir: PathBuf,
+    /// Built web client (`LUMEN_WEB_DIR`, e.g. apps/client/dist): served for every path no API route
+    /// matches, with index.html as the SPA fallback (/verify, /reset). Unset: API only.
+    pub web_dir: Option<PathBuf>,
     /// How long a voice state survives after the user's last socket closed (reconnect keeps it).
     pub voice_grace: Duration,
     /// How long a DM call rings before the ringing list is cleared.
@@ -115,6 +118,7 @@ impl Config {
                 .filter(|s| !s.is_empty())
                 .unwrap_or_else(|| "data/media".into())
                 .into(),
+            web_dir: std::env::var("LUMEN_WEB_DIR").ok().filter(|s| !s.is_empty()).map(Into::into),
             voice_grace: VOICE_GRACE,
             ring_timeout: RING_TIMEOUT,
         })

@@ -77,7 +77,7 @@ impl Config {
             db_path: var("LUMEN_MAIL_DB")
                 .unwrap_or_else(|| "data/mail.db".into())
                 .into(),
-            from: var("LUMEN_MAIL_FROM").unwrap_or_else(|| "Lumen <lumen@cousinsmp.de>".into()),
+            from: var("LUMEN_MAIL_FROM").unwrap_or_else(|| "Lumen <lumen@luna.cousinsmp.de>".into()),
             transport,
         })
     }
