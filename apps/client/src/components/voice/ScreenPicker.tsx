@@ -205,6 +205,9 @@ function PickerDialog() {
               )
             })}
           </div>
+          <span className="text-[11px] text-faint" title="Zuschauer rechnen deine Übertragung auf ihrem Gerät scharf auf die angezeigte Größe hoch (bis 4K) – ohne extra Internet.">
+            Zuschauer sehen es bis <b className="text-accent">4K ↑</b> hochgerechnet
+          </span>
         </div>
 
         {audioAvailable && (

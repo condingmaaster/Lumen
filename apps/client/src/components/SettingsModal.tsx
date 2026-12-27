@@ -83,7 +83,8 @@ function Settings({ page }: { page: SettingsPage }) {
             {NAV.map((g) => (
               <div key={g.group} className="mb-4">
                 <div className="mb-1 px-2.5 text-[11px] font-bold uppercase tracking-wider text-faint">{g.group}</div>
-                {g.items.map(([id, label, Icon]) => (
+                {/* No keyboard on phones, so no shortcuts page there. */}
+                {g.items.filter(([id]) => !(mobile && id === 'shortcuts')).map(([id, label, Icon]) => (
                   <button
                     key={id}
                     onClick={() => {
