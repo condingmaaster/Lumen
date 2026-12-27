@@ -3,7 +3,7 @@
 
 import { dispatchLocal, isDemoMode, rest, send } from './connection'
 import { usePrefs } from './prefs'
-import type { DmChannel, Friend, Me, Message, OwnStatus, PublicUser } from './protocol'
+import type { Channel, DmChannel, Friend, Me, Message, OwnStatus, PublicUser, Space } from './protocol'
 import { useStore } from './store'
 
 const enc = encodeURIComponent
@@ -196,3 +196,76 @@ export async function uploadImage(kind: 'avatar' | 'banner', file: File | null) 
   const me = file ? await rest<Me>('PUT', `/me/${kind}`, file, file.type) : await rest<Me>('DELETE', `/me/${kind}`)
   s.setMe(me)
 }
+
+// ---------- channel management (space owner) ----------
+
+const textName = (raw: string) => raw.trim().toLowerCase().split(/\s+/).join('-').replace(/^#+/, '')
+
+/** Demo mode: apply a channel change to the local space snapshot. */
+function editSpaceLocally(spaceId: string, edit: (sp: Space) => Space) {
+  const sp = useStore.getState().spaces.find((x) => x.id === spaceId)
+  if (sp) dispatchLocal({ op: 'space_update', space: edit(sp) })
+}
+
+export async function createChannel(spaceId: string, categoryId: string, kind: Channel['kind'], name: string, topic?: string) {
+  if (isDemoMode()) {
+    const id = crypto.randomUUID()
+    editSpaceLocally(spaceId, (sp) => ({
+      ...sp,
+      categories: sp.categories.map((c) =>
+        c.id === categoryId
+          ? {
+              ...c,
+              channels: [
+                ...c.channels,
+                { id, kind, name: kind === 'text' ? textName(name) : name.trim(), topic: topic?.trim() || null, position: c.channels.length, space_id: spaceId, category_id: categoryId },
+              ],
+            }
+          : c,
+      ),
+    }))
+    return id
+  }
+  const before = new Set(useStore.getState().spaces.flatMap((s) => s.categories.flatMap((c) => c.channels.map((ch) => ch.id))))
+  const space = await rest<Space>('POST', `/spaces/${spaceId}/channels`, { name, kind, category_id: categoryId, topic })
+  useStore.getState().apply({ op: 'space_update', space })
+  return space.categories.flatMap((c) => c.channels).find((ch) => !before.has(ch.id))?.id
+}
+
+export async function updateChannel(ch: Channel, patch: { name?: string; topic?: string }) {
+  if (isDemoMode()) {
+    editSpaceLocally(ch.space_id, (sp) => ({
+      ...sp,
+      categories: sp.categories.map((c) => ({
+        ...c,
+        channels: c.channels.map((x) =>
+          x.id === ch.id
+            ? {
+                ...x,
+                name: patch.name === undefined ? x.name : x.kind === 'text' ? textName(patch.name) : patch.name.trim(),
+                topic: patch.topic === undefined ? x.topic : patch.topic.trim() || null,
+              }
+            : x,
+        ),
+      })),
+    }))
+    return
+  }
+  const space = await rest<Space>('PATCH', `/spaces/${ch.space_id}/channels/${ch.id}`, patch)
+  useStore.getState().apply({ op: 'space_update', space })
+}
+
+export async function deleteChannel(ch: Channel) {
+  if (isDemoMode()) {
+    editSpaceLocally(ch.space_id, (sp) => ({
+      ...sp,
+      categories: sp.categories.map((c) => ({ ...c, channels: c.channels.filter((x) => x.id !== ch.id) })),
+    }))
+    return
+  }
+  const space = await rest<Space>('DELETE', `/spaces/${ch.space_id}/channels/${ch.id}`)
+  useStore.getState().apply({ op: 'space_update', space })
+}
+
+/** Clears the unread badge of a channel without opening it. */
+export const markRead = (channelId: string) => useStore.setState((s) => ({ unread: { ...s.unread, [channelId]: 0 } }))

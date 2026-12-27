@@ -2,11 +2,24 @@
 
 use std::sync::Arc;
 
-use axum::{Json, Router, extract::State, http::StatusCode, routing::get};
-use lumen_protocol::{Category, Channel, ChannelKind, DmKind, Space};
+use axum::{
+    Json, Router,
+    extract::{Path, State},
+    http::StatusCode,
+    routing::{get, patch, post},
+};
+use lumen_protocol::{Category, Channel, ChannelKind, DmKind, ServerFrame, Space};
+use serde::Deserialize;
 use sqlx::SqlitePool;
+use uuid::Uuid;
 
-use crate::{AppState, error::ApiError, extract::AuthUser, now_millis, realtime::Audience};
+use crate::{
+    AppState,
+    error::ApiError,
+    extract::{ApiJson, AuthUser},
+    now_millis,
+    realtime::Audience,
+};
 
 pub const DEFAULT_SPACE_ID: &str = "0190a000-0000-7000-8000-000000000100";
 const DEFAULT_SPACE_NAME: &str = "CousinSMP";
@@ -194,11 +207,199 @@ pub async fn list_spaces(db: &SqlitePool) -> Result<Vec<Space>, ApiError> {
 }
 
 pub fn routes() -> Router<Arc<AppState>> {
-    Router::new().route("/spaces", get(get_spaces))
+    Router::new()
+        .route("/spaces", get(get_spaces))
+        .route("/spaces/{id}/channels", post(create_channel))
+        .route("/spaces/{id}/channels/{cid}", patch(update_channel).delete(delete_channel))
 }
 
 async fn get_spaces(State(state): State<Arc<AppState>>, AuthUser(_): AuthUser) -> Result<Json<Vec<Space>>, ApiError> {
     Ok(Json(list_spaces(&state.db).await?))
+}
+
+// ---- channel management (space owner only) -------------------------------------------------
+
+const MAX_CHANNEL_NAME_LEN: usize = 100;
+const MAX_TOPIC_LEN: usize = 1024;
+const MAX_CHANNELS: i64 = 100;
+
+#[derive(Deserialize)]
+struct CreateChannel {
+    name: String,
+    kind: ChannelKind,
+    category_id: String,
+    #[serde(default)]
+    topic: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct UpdateChannel {
+    #[serde(default)]
+    name: Option<String>,
+    /// `Some("")` clears the topic; absent leaves it unchanged.
+    #[serde(default)]
+    topic: Option<String>,
+}
+
+fn invalid_name() -> ApiError {
+    ApiError::bad_request("invalid_name", "Der Kanalname muss 1 bis 100 Zeichen lang sein.")
+}
+
+/// Text channels look like Discord's: lowercase, dashes instead of spaces. Voice keeps its spelling.
+fn channel_name(raw: &str, kind: ChannelKind) -> Result<String, ApiError> {
+    let clean: String = raw.chars().filter(|c| !c.is_control()).collect();
+    let name = match kind {
+        ChannelKind::Text => clean
+            .trim()
+            .to_lowercase()
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join("-")
+            .trim_start_matches('#')
+            .to_owned(),
+        ChannelKind::Voice => clean.split_whitespace().collect::<Vec<_>>().join(" "),
+    };
+    if name.is_empty() || name.chars().count() > MAX_CHANNEL_NAME_LEN {
+        return Err(invalid_name());
+    }
+    Ok(name)
+}
+
+fn channel_topic(raw: &str) -> Result<Option<String>, ApiError> {
+    let t: String = raw.chars().filter(|c| *c == '\n' || !c.is_control()).collect();
+    let t = t.trim();
+    if t.chars().count() > MAX_TOPIC_LEN {
+        return Err(ApiError::bad_request("invalid_topic", "Das Thema darf höchstens 1024 Zeichen lang sein."));
+    }
+    Ok((!t.is_empty()).then(|| t.to_owned()))
+}
+
+async fn require_owner(db: &SqlitePool, space_id: &str, user_id: &str) -> Result<(), ApiError> {
+    let exists: Option<i64> = sqlx::query_scalar("SELECT 1 FROM spaces WHERE id = ?").bind(space_id).fetch_optional(db).await?;
+    if exists.is_none() {
+        return Err(ApiError::new(StatusCode::NOT_FOUND, "space_not_found", "Dieser Space wurde nicht gefunden."));
+    }
+    if space_owner(db, space_id).await? != user_id {
+        return Err(forbidden());
+    }
+    Ok(())
+}
+
+/// Broadcasts the space's new state and returns it.
+async fn publish_space(state: &AppState, space_id: &str) -> Result<Space, ApiError> {
+    let space = list_spaces(&state.db).await?.into_iter().find(|s| s.id == space_id).ok_or_else(ApiError::internal)?;
+    state.hub.send(&Audience::All, &ServerFrame::SpaceUpdate { space: space.clone() });
+    Ok(space)
+}
+
+async fn create_channel(
+    State(state): State<Arc<AppState>>,
+    AuthUser(claims): AuthUser,
+    Path(space_id): Path<String>,
+    ApiJson(req): ApiJson<CreateChannel>,
+) -> Result<(StatusCode, Json<Space>), ApiError> {
+    require_owner(&state.db, &space_id, &claims.sub).await?;
+    let name = channel_name(&req.name, req.kind)?;
+    let topic = match (&req.topic, req.kind) {
+        (Some(t), ChannelKind::Text) => channel_topic(t)?,
+        _ => None,
+    };
+    let cat: Option<i64> = sqlx::query_scalar("SELECT 1 FROM categories WHERE id = ? AND space_id = ?")
+        .bind(&req.category_id)
+        .bind(&space_id)
+        .fetch_optional(&state.db)
+        .await?;
+    if cat.is_none() {
+        return Err(ApiError::bad_request("invalid_category", "Diese Kategorie gibt es nicht."));
+    }
+    let count: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM channels WHERE space_id = ?").bind(&space_id).fetch_one(&state.db).await?;
+    if count >= MAX_CHANNELS {
+        return Err(ApiError::bad_request("too_many_channels", "Ein Space hat höchstens 100 Kanäle."));
+    }
+    let position: i64 = sqlx::query_scalar("SELECT COALESCE(MAX(position) + 1, 0) FROM channels WHERE category_id = ?")
+        .bind(&req.category_id)
+        .fetch_one(&state.db)
+        .await?;
+    sqlx::query(
+        "INSERT INTO channels (id, space_id, category_id, kind, name, topic, position) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(Uuid::now_v7().to_string())
+    .bind(&space_id)
+    .bind(&req.category_id)
+    .bind(if req.kind == ChannelKind::Voice { "voice" } else { "text" })
+    .bind(&name)
+    .bind(&topic)
+    .bind(position)
+    .execute(&state.db)
+    .await?;
+    Ok((StatusCode::CREATED, Json(publish_space(&state, &space_id).await?)))
+}
+
+async fn channel_kind(db: &SqlitePool, space_id: &str, channel_id: &str) -> Result<ChannelKind, ApiError> {
+    let kind: Option<String> = sqlx::query_scalar("SELECT kind FROM channels WHERE id = ? AND space_id = ?")
+        .bind(channel_id)
+        .bind(space_id)
+        .fetch_optional(db)
+        .await?;
+    match kind.as_deref() {
+        Some("voice") => Ok(ChannelKind::Voice),
+        Some(_) => Ok(ChannelKind::Text),
+        None => Err(channel_not_found()),
+    }
+}
+
+async fn update_channel(
+    State(state): State<Arc<AppState>>,
+    AuthUser(claims): AuthUser,
+    Path((space_id, channel_id)): Path<(String, String)>,
+    ApiJson(req): ApiJson<UpdateChannel>,
+) -> Result<Json<Space>, ApiError> {
+    require_owner(&state.db, &space_id, &claims.sub).await?;
+    let kind = channel_kind(&state.db, &space_id, &channel_id).await?;
+    if let Some(name) = &req.name {
+        sqlx::query("UPDATE channels SET name = ? WHERE id = ?")
+            .bind(channel_name(name, kind)?)
+            .bind(&channel_id)
+            .execute(&state.db)
+            .await?;
+    }
+    if let Some(topic) = &req.topic
+        && kind == ChannelKind::Text
+    {
+        sqlx::query("UPDATE channels SET topic = ? WHERE id = ?")
+            .bind(channel_topic(topic)?)
+            .bind(&channel_id)
+            .execute(&state.db)
+            .await?;
+    }
+    Ok(Json(publish_space(&state, &space_id).await?))
+}
+
+async fn delete_channel(
+    State(state): State<Arc<AppState>>,
+    AuthUser(claims): AuthUser,
+    Path((space_id, channel_id)): Path<(String, String)>,
+) -> Result<Json<Space>, ApiError> {
+    require_owner(&state.db, &space_id, &claims.sub).await?;
+    let kind = channel_kind(&state.db, &space_id, &channel_id).await?;
+    if kind == ChannelKind::Text {
+        let texts: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM channels WHERE space_id = ? AND kind = 'text'")
+            .bind(&space_id)
+            .fetch_one(&state.db)
+            .await?;
+        if texts <= 1 {
+            return Err(ApiError::bad_request("last_channel", "Der letzte Textkanal kann nicht gelöscht werden."));
+        }
+    } else if state.hub.voice_occupied(&channel_id) {
+        return Err(ApiError::bad_request("channel_in_use", "In diesem Sprachkanal ist gerade jemand."));
+    }
+    let mut tx = state.db.begin().await?;
+    // Reactions go with their messages (ON DELETE CASCADE).
+    sqlx::query("DELETE FROM messages WHERE channel_id = ?").bind(&channel_id).execute(&mut *tx).await?;
+    sqlx::query("DELETE FROM channels WHERE id = ?").bind(&channel_id).execute(&mut *tx).await?;
+    tx.commit().await?;
+    Ok(Json(publish_space(&state, &space_id).await?))
 }
 
 // ---- channel access ------------------------------------------------------------------------

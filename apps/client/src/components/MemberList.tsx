@@ -7,7 +7,8 @@ import { displayName } from '../lib/protocol'
 import { useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { UserAvatar } from './Avatar'
-import { ConfirmDialog } from './Overlay'
+import { ConfirmDialog, useContextMenu } from './Overlay'
+import { UserMenuItems } from './UserMenu'
 
 /**
  * Space members: READY seeds `users` with every space member; new members arrive as `user_update`.
@@ -42,12 +43,12 @@ function Grouped({ users, ownerId, dm }: { users: PublicUser[]; ownerId: string 
 
   return (
     <aside className="glass hidden w-60 shrink-0 overflow-y-auto border-l border-line bg-sidebar px-2 pt-4 pb-6 lg:block">
-      {dm && <h3 className="mb-3 px-2 text-[11px] font-bold uppercase tracking-wider text-faint">Mitglieder — {users.length}</h3>}
-      {online.length > 0 && <Heading>Online — {online.length}</Heading>}
+      {dm && <Heading count={users.length} className="mb-3">Mitglieder</Heading>}
+      {online.length > 0 && <Heading count={online.length}>Online</Heading>}
       {online.map((u) => (
         <MemberRow key={u.id} user={u} owner={u.id === ownerId} dm={dm} />
       ))}
-      {offline.length > 0 && <Heading className={online.length ? 'mt-5' : ''}>Offline — {offline.length}</Heading>}
+      {offline.length > 0 && <Heading count={offline.length} className={online.length ? 'mt-5' : ''}>Offline</Heading>}
       {offline.map((u) => (
         <MemberRow key={u.id} user={u} owner={u.id === ownerId} dm={dm} dim />
       ))}
@@ -55,8 +56,13 @@ function Grouped({ users, ownerId, dm }: { users: PublicUser[]; ownerId: string 
   )
 }
 
-function Heading({ children, className = '' }: { children: React.ReactNode; className?: string }) {
-  return <h3 className={`mb-1 px-2 text-[11px] font-bold uppercase tracking-wider text-faint ${className}`}>{children}</h3>
+function Heading({ children, count, className = '' }: { children: React.ReactNode; count: number; className?: string }) {
+  return (
+    <h3 className={`mb-1 flex items-center gap-1.5 px-2 text-[11px] font-bold tracking-wider text-faint uppercase ${className}`}>
+      {children}
+      <span className="rounded-full bg-surface-2 px-1.5 text-[10px] leading-4 font-semibold tracking-normal tabular-nums">{count}</span>
+    </h3>
+  )
 }
 
 function MemberRow({ user, owner, dim, dm }: { user: PublicUser; owner: boolean; dim?: boolean; dm?: DmChannel }) {
@@ -65,10 +71,15 @@ function MemberRow({ user, owner, dim, dm }: { user: PublicUser; owner: boolean;
   const openPopout = useUi((s) => s.openPopout)
   const [confirm, setConfirm] = useState(false)
   const canKick = !!dm && dm.kind === 'group_dm' && dm.owner_id === meId && user.id !== meId
+  const menu = useContextMenu()
   return (
     <div className="group relative">
+      {menu.render((close) => (
+        <UserMenuItems user={user} close={close} />
+      ))}
       <button
         onClick={(e) => openPopout(user.id, e.currentTarget, 'left')}
+        onContextMenu={menu.open}
         className={`flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left transition-[background,opacity] hover:bg-surface-2 hover:opacity-100 ${dim ? 'opacity-45' : ''}`}
       >
         <UserAvatar user={user} size={32} showStatus={!dim} ring="border-app" />

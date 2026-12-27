@@ -89,7 +89,7 @@ export function ModalHeader({ title, subtitle, onClose }: { title: string; subti
         <h2 className="font-display text-lg font-bold">{title}</h2>
         {subtitle && <p className="mt-0.5 text-sm text-muted">{subtitle}</p>}
       </div>
-      <button onClick={onClose} className="-mr-1 rounded-lg p-1.5 text-muted hover:bg-surface-2 hover:text-fg" title="Schließen">
+      <button type="button" onClick={onClose} className="-mr-1 rounded-lg p-1.5 text-muted hover:bg-surface-2 hover:text-fg" title="Schließen">
         <X size={20} />
       </button>
     </div>
@@ -264,3 +264,27 @@ export function useAnchor() {
   }
   return { anchor, toggle, close }
 }
+
+/** Right-click menu state: `onContextMenu={menu.open}` and render `menu.render(items)`. */
+export function useContextMenu() {
+  const [at, setAt] = useState<Anchor | null>(null)
+  const open = (e: React.MouseEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    setAt({ x: e.clientX, y: e.clientY, w: 0, h: 0 })
+  }
+  const close = () => setAt(null)
+  const render = (items: (close: () => void) => ReactNode) =>
+    at && (
+      <Floating anchor={at} side="right" gap={2} onClose={close}>
+        <div className={menuClass} onContextMenu={(e) => e.preventDefault()}>
+          {items(close)}
+        </div>
+      </Floating>
+    )
+  return { open, close, render, isOpen: !!at }
+}
+
+export const MenuSeparator = () => <div className="my-1 h-px bg-line" />
+
+export const copyText = (text: string) => void navigator.clipboard?.writeText(text).catch(() => {})

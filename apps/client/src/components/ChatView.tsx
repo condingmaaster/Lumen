@@ -1,4 +1,4 @@
-import { ArrowDown, AtSign, Check, Hash, LogOut, MoreHorizontal, Pencil, Search, UserPlus, Users } from 'lucide-react'
+import { ArrowDown, AtSign, Check, Hash, LogOut, MoreHorizontal, Pencil, Search, UserPlus, Users, X } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { removeGroupMember, renameGroup } from '../lib/actions'
 import { isDemoMode, loadHistory } from '../lib/connection'
@@ -8,7 +8,7 @@ import { typingIn, useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { useShallow } from 'zustand/react/shallow'
 import { UserAvatar } from './Avatar'
-import { MessageItem } from './MessageItem'
+import { MessageItem, stampOf } from './MessageItem'
 import { Composer } from './Composer'
 import { ConfirmDialog, Floating, MenuItem, anchorOf, menuClass } from './Overlay'
 import type { Anchor } from './Overlay'
@@ -32,6 +32,14 @@ export function ChatView({ channelId }: { channelId: string }) {
   const setReply = useUi((s) => s.setReply)
   const [editing, setEditing] = useState<string | null>(null)
   const [historyError, setHistoryError] = useState<string | null>(null)
+  const [search, setSearch] = useState('')
+  // First unread message when the channel was opened: the "Neu" divider goes above it.
+  const [firstUnread] = useState<string | null>(() => {
+    const s = useStore.getState()
+    const n = s.unread[channelId] ?? 0
+    const list = s.messages[channelId] ?? []
+    return n > 0 ? (list[Math.max(0, list.length - n)]?.id ?? null) : null
+  })
 
   useEffect(() => {
     setActiveChannel(channelId)
@@ -141,7 +149,7 @@ export function ChatView({ channelId }: { channelId: string }) {
 
   return (
     <main className="flex min-w-0 flex-1 flex-col bg-surface">
-      {channel ? <ChannelHeader channel={channel} /> : <DmHeader dm={dm!} />}
+      {channel ? <ChannelHeader channel={channel} search={search} onSearch={setSearch} /> : <DmHeader dm={dm!} search={search} onSearch={setSearch} />}
 
       <div className="relative flex min-h-0 flex-1">
         <div ref={scroller} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
@@ -156,6 +164,12 @@ export function ChatView({ channelId }: { channelId: string }) {
                 !!prev && !newDay && !m.reply_to && prev.author.id === m.author.id && m.created_at - prev.created_at < GROUP_GAP_MS
               return (
                 <div key={m.id}>
+                  {m.id === firstUnread && (
+                    <div className="relative mt-4 -mb-2 flex items-center" aria-label="Neue Nachrichten">
+                      <div className="h-px flex-1 bg-danger/70" />
+                      <span className="rounded-sm bg-danger px-1.5 text-[10px] leading-4 font-bold tracking-wide text-white uppercase">Neu</span>
+                    </div>
+                  )}
                   {newDay && (
                     <div className="mt-6 mb-2 flex items-center gap-3 text-[11px] font-semibold text-faint">
                       <div className="h-px flex-1 bg-line" />
@@ -179,10 +193,12 @@ export function ChatView({ channelId }: { channelId: string }) {
           </div>
         </div>
 
+        {search.trim() && <SearchResults channelId={channelId} query={search} onJump={jumpTo} onClose={() => setSearch('')} />}
+
         {(showJump || unseen > 0) && (
           <button
             onClick={() => scrollToBottom(true)}
-            className="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2 rounded-full bg-accent px-4 py-1.5 text-sm font-semibold text-on-accent shadow-xl animate-in hover:bg-accent-hover"
+            className="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2 rounded-full whitespace-nowrap bg-accent px-4 py-1.5 text-sm font-semibold text-on-accent shadow-glow animate-in hover:bg-accent-hover"
           >
             {unseen > 0 ? `${unseen} neue ${unseen === 1 ? 'Nachricht' : 'Nachrichten'}` : 'Zu den neuesten Nachrichten'}
             <ArrowDown size={15} />
@@ -261,15 +277,128 @@ function HeaderButton({ title, onClick, active, children }: { title: string; onC
   )
 }
 
-function SearchStub() {
+/** Header search over the messages stored on this device (Ctrl+F). */
+function SearchField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const ref = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+        e.preventDefault()
+        ref.current?.focus()
+        ref.current?.select()
+      }
+    }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  }, [])
   return (
-    <div className="ml-2 hidden w-40 items-center gap-2 rounded-lg bg-surface-2 px-2 py-1 text-sm text-faint lg:flex" title="Suche kommt bald">
-      <Search size={15} /> Suchen
+    <div className="group/search relative ml-2 hidden md:block">
+      <Search size={15} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-faint" />
+      <input
+        ref={ref}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => e.key === 'Escape' && (onChange(''), e.currentTarget.blur())}
+        placeholder="Suchen"
+        className="h-8 w-40 rounded-lg border border-line bg-app/50 pr-14 pl-8 text-sm text-fg outline-none transition-[width,border-color,box-shadow] placeholder:text-faint focus:w-60 focus:border-accent/60 focus:shadow-glow"
+      />
+      {value ? (
+        <button onClick={() => onChange('')} className="absolute top-1/2 right-2 -translate-y-1/2 text-faint hover:text-fg" title="Suche leeren">
+          <X size={15} />
+        </button>
+      ) : (
+        <span className="lm-kbd pointer-events-none absolute top-1/2 right-2 -translate-y-1/2">Strg F</span>
+      )}
     </div>
   )
 }
 
-function ChannelHeader({ channel }: { channel: Channel }) {
+/** Local search: `from:name` filters by author, the rest matches the text. */
+function SearchResults({ channelId, query, onJump, onClose }: { channelId: string; query: string; onJump: (id: string) => void; onClose: () => void }) {
+  const messages = useStore((s) => s.messages[channelId] ?? EMPTY)
+  const results = useMemo(() => {
+    let text = query.toLowerCase()
+    let from: string | null = null
+    const m = /(?:^|\s)from:(\S+)/.exec(text)
+    if (m) {
+      from = m[1].replace(/^@/, '')
+      text = text.replace(m[0], '')
+    }
+    const words = text.split(/\s+/).filter(Boolean)
+    return messages
+      .filter((msg) => {
+        if (from && !msg.author.username.toLowerCase().startsWith(from) && !(msg.author.display_name ?? '').toLowerCase().startsWith(from)) return false
+        const c = msg.content.toLowerCase()
+        return words.every((w) => c.includes(w))
+      })
+      .reverse()
+      .slice(0, 100)
+  }, [messages, query])
+  return (
+    <aside className="glass flex w-[340px] shrink-0 flex-col border-l border-line bg-sidebar animate-in">
+      <div className="flex h-11 shrink-0 items-center justify-between border-b border-line px-4">
+        <span className="text-sm font-semibold">
+          {results.length} {results.length === 1 ? 'Ergebnis' : 'Ergebnisse'}
+        </span>
+        <button onClick={onClose} className="rounded p-1 text-muted hover:bg-surface-2 hover:text-fg" title="Schließen">
+          <X size={16} />
+        </button>
+      </div>
+      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
+        {results.length === 0 && (
+          <p className="px-2 py-8 text-center text-sm text-muted">
+            Nichts gefunden. Gesucht wird in den Nachrichten auf deinem Gerät. Tipp: <span className="lm-kbd">from:name</span>
+          </p>
+        )}
+        {results.map((m) => (
+          <button key={m.id} onClick={() => onJump(m.id)} className="lm-card block w-full rounded-xl p-2.5 text-left">
+            <div className="flex items-center gap-2">
+              <UserAvatar user={m.author} size={20} />
+              <span className="truncate text-sm font-semibold" style={m.author.accent_color ? { color: m.author.accent_color } : undefined}>
+                {displayName(m.author)}
+              </span>
+              <span className="ml-auto shrink-0 text-[11px] text-faint">{stampOf(m.created_at)}</span>
+            </div>
+            <p className="mt-1 line-clamp-3 text-sm break-words text-fg/90">
+              <Highlight text={m.content} query={query} />
+            </p>
+          </button>
+        ))}
+      </div>
+    </aside>
+  )
+}
+
+function Highlight({ text, query }: { text: string; query: string }) {
+  const words = query
+    .toLowerCase()
+    .replace(/(?:^|\s)from:\S+/, '')
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  if (!words.length) return <>{text}</>
+  const parts = text.split(new RegExp(`(${words.join('|')})`, 'gi'))
+  return (
+    <>
+      {parts.map((p, i) =>
+        i % 2 ? (
+          <mark key={i} className="rounded-sm bg-accent-soft px-0.5 text-fg">
+            {p}
+          </mark>
+        ) : (
+          p
+        ),
+      )}
+    </>
+  )
+}
+
+interface SearchProps {
+  search: string
+  onSearch: (v: string) => void
+}
+
+function ChannelHeader({ channel, search, onSearch }: { channel: Channel } & SearchProps) {
   const showMembers = useUi((s) => s.showMembers)
   const toggle = useUi((s) => s.toggleMembers)
   return (
@@ -288,13 +417,13 @@ function ChannelHeader({ channel }: { channel: Channel }) {
         <HeaderButton title={showMembers ? 'Mitgliederliste ausblenden' : 'Mitgliederliste anzeigen'} onClick={toggle} active={showMembers}>
           <Users size={20} />
         </HeaderButton>
-        <SearchStub />
+        <SearchField value={search} onChange={onSearch} />
       </div>
     </header>
   )
 }
 
-function DmHeader({ dm }: { dm: DmChannel }) {
+function DmHeader({ dm, search, onSearch }: { dm: DmChannel } & SearchProps) {
   const me = useStore((s) => s.me)
   const showMembers = useUi((s) => s.showMembers)
   const toggle = useUi((s) => s.toggleMembers)
@@ -376,7 +505,7 @@ function DmHeader({ dm }: { dm: DmChannel }) {
             <AtSign size={20} />
           </HeaderButton>
         )}
-        <SearchStub />
+        <SearchField value={search} onChange={onSearch} />
       </div>
 
       {menu && (
@@ -415,24 +544,48 @@ function DmHeader({ dm }: { dm: DmChannel }) {
 }
 
 function ChannelWelcome({ channel }: { channel: Channel }) {
+  const count = useStore((s) => s.messages[channel.id]?.length ?? 0)
   return (
-    <div className="mb-4 animate-in">
-      <div className="mb-3 grid h-[68px] w-[68px] place-items-center rounded-full bg-accent-soft text-accent">
-        <Hash size={38} />
+    <div className="lm-hero relative mb-6 overflow-hidden rounded-2xl p-6 animate-in">
+      <div className="flex items-start gap-5">
+        <div className="min-w-0 flex-1">
+          <div className="mb-3 flex flex-wrap gap-1.5">
+            <Chip tone="accent">Textkanal</Chip>
+            <Chip tone="success">
+              <span className="h-1.5 w-1.5 rounded-full bg-success" /> 7 Tage auf dem Server
+            </Chip>
+            {count > 0 && <Chip>{count} Nachrichten</Chip>}
+          </div>
+          <h2 className="font-display text-3xl leading-tight font-bold">Willkommen in #{channel.name}!</h2>
+          <p className="mt-1.5 max-w-xl text-muted">
+            {channel.topic ? `${channel.topic}. ` : ''}Das ist der Anfang von #{channel.name}. Ältere Nachrichten liegen nur noch auf deinem Gerät.
+          </p>
+        </div>
+        <div className="hidden h-24 w-24 shrink-0 place-items-center rounded-2xl border border-accent/30 bg-accent-soft text-accent shadow-glow sm:grid">
+          <Hash size={48} strokeWidth={2.5} />
+        </div>
       </div>
-      <h2 className="font-display text-3xl font-bold">Willkommen in #{channel.name}!</h2>
-      <p className="mt-1 text-muted">
-        Das ist der Anfang von #{channel.name}. Der Server hält Nachrichten nur 7 Tage vor – danach liegen sie nur noch auf deinem Gerät.
-      </p>
     </div>
   )
+}
+
+export function Chip({ children, tone }: { children: React.ReactNode; tone?: 'accent' | 'success' | 'warning' }) {
+  const cls =
+    tone === 'accent'
+      ? 'border-accent/30 bg-accent-soft text-accent'
+      : tone === 'success'
+        ? 'border-success/25 bg-success/10 text-success'
+        : tone === 'warning'
+          ? 'border-warning/25 bg-warning/10 text-warning'
+          : 'border-line bg-surface-2 text-muted'
+  return <span className={`inline-flex h-[22px] items-center gap-1.5 rounded-md border px-2 text-[11px] font-semibold ${cls}`}>{children}</span>
 }
 
 function DmWelcome({ dm }: { dm: DmChannel }) {
   const me = useStore((s) => s.me)
   const other = dm.kind === 'dm' ? dm.recipients[0] : undefined
   return (
-    <div className="mb-4 animate-in">
+    <div className="lm-hero mb-6 rounded-2xl p-6 animate-in">
       {other ? <UserAvatar user={other} size={80} /> : <GroupIcon dm={dm} size={80} />}
       <h2 className="mt-3 font-display text-3xl font-bold">{dmTitle(dm, me)}</h2>
       {other && <div className="text-lg text-muted">@{other.username}</div>}

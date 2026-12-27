@@ -314,6 +314,11 @@ impl Hub {
     }
 
     /// Voice states and calls visible to `user`.
+    /// True while anyone is connected to this voice channel.
+    pub fn voice_occupied(&self, channel_id: &str) -> bool {
+        self.lock().voice.values().any(|v| v.state.channel_id == channel_id)
+    }
+
     fn snapshot(&self, user: &str) -> (Vec<VoiceState>, Vec<Call>) {
         let inner = self.lock();
         let voice = inner.voice.values().filter(|v| v.audience.contains(user)).map(|v| v.state.clone()).collect();

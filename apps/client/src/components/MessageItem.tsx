@@ -1,4 +1,4 @@
-import { Copy, CornerUpLeft, Pencil, Plus, SmilePlus, Trash2 } from 'lucide-react'
+import { Copy, CornerUpLeft, Hash, Pencil, Plus, SmilePlus, Trash2 } from 'lucide-react'
 import { memo, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { deleteMessage, editMessage, toggleReaction } from '../lib/actions'
@@ -11,7 +11,8 @@ import { useUi } from '../lib/ui'
 import { UserAvatar } from './Avatar'
 import { EmojiPicker } from './EmojiPicker'
 import { Markdown, mentions } from './Markdown'
-import { ConfirmDialog, Floating, anchorOf } from './Overlay'
+import { ConfirmDialog, Floating, MenuItem, MenuSeparator, anchorOf, copyText, useContextMenu } from './Overlay'
+import { UserMenuItems } from './UserMenu'
 import type { Anchor } from './Overlay'
 
 export const timeOf = (t: number) => new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })
@@ -46,6 +47,9 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
   const mentioned = !mine && (mentions(m.content, me?.username) || m.reply_to?.author.id === me?.id)
   const jumbo = emojiOnlyCount(m.content) > 0
   const openPopout = useUi((s) => s.openPopout)
+  const menu = useContextMenu()
+  const authorMenu = useContextMenu()
+  const actionable = !editing && !m.pending && !m.failed
 
   const react = (emoji: string) => {
     pushRecent(emoji)
@@ -58,7 +62,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
   }
 
   const author = (
-    <button onClick={(e) => openPopout(m.author.id, e.currentTarget)} className="font-semibold text-fg hover:underline" style={m.author.accent_color ? { color: m.author.accent_color } : undefined}>
+    <button onClick={(e) => openPopout(m.author.id, e.currentTarget)} onContextMenu={authorMenu.open} className="font-semibold text-fg hover:underline" style={m.author.accent_color ? { color: m.author.accent_color } : undefined}>
       {displayName(m.author)}
     </button>
   )
@@ -66,7 +70,12 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
   return (
     <div
       id={`msg-${m.id}`}
-      className={`group relative -mx-4 px-4 transition-colors ${grouped ? 'py-0.5' : 'mt-[17px] pt-0.5 pb-0.5'} ${
+      onContextMenu={(e) => {
+        // Keep the native menu for selected text and links.
+        if (!actionable || getSelection()?.toString() || (e.target as HTMLElement).closest('a')) return
+        menu.open(e)
+      }}
+      className={`group relative -mx-4 px-4 transition-colors ${menu.isOpen ? 'bg-surface-2/70' : ''} ${grouped ? 'py-0.5' : 'mt-[17px] pt-0.5 pb-0.5'} ${
         mentioned ? 'border-l-2 border-warning bg-warning/[0.07] pl-[14px] hover:bg-warning/[0.11]' : 'hover:bg-surface-2/70'
       } ${editing ? 'bg-surface-2/70' : ''}`}
     >
@@ -78,7 +87,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
               {timeOf(m.created_at)}
             </span>
           ) : (
-            <button onClick={(e) => openPopout(m.author.id, e.currentTarget)} className="mt-0.5 block rounded-full transition-transform active:translate-y-px">
+            <button onClick={(e) => openPopout(m.author.id, e.currentTarget)} onContextMenu={authorMenu.open} className="mt-0.5 block rounded-full transition-transform active:translate-y-px">
               <UserAvatar user={m.author} size={40} />
             </button>
           )}
@@ -144,8 +153,8 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
 
       {!editing && !m.pending && !m.failed && (
         <div
-          className={`glass absolute -top-4 right-4 z-10 items-center rounded-lg border border-line bg-elevated p-0.5 shadow-lg ${
-            reactAnchor ? 'flex' : 'hidden group-hover:flex'
+          className={`glass absolute -top-4 right-4 z-10 items-center rounded-xl border border-line bg-elevated p-0.5 shadow-card ${
+            reactAnchor ? 'flex' : menu.isOpen ? 'hidden' : 'hidden group-hover:flex'
           }`}
         >
           {quickReactions()
@@ -178,6 +187,35 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
         </div>
       )}
 
+      {menu.render((close) => (
+        <>
+          <div className="mb-1 flex items-center justify-between gap-1 px-1 pb-1">
+            {quickReactions()
+              .slice(0, 4)
+              .map((e) => (
+                <button
+                  key={e}
+                  onClick={() => (close(), react(e))}
+                  className="grid h-9 w-9 place-items-center rounded-full bg-surface-2 text-[19px] transition-transform hover:scale-110"
+                >
+                  {e}
+                </button>
+              ))}
+          </div>
+          <MenuItem icon={<SmilePlus size={16} />} label="Reaktion hinzufügen" onClick={() => (close(), setReactAnchor(anchorOf(document.getElementById(`msg-${m.id}`)!)))} />
+          <MenuItem icon={<CornerUpLeft size={16} />} label="Antworten" onClick={() => (close(), onReply(m.id))} />
+          {mine && <MenuItem icon={<Pencil size={16} />} label="Nachricht bearbeiten" onClick={() => (close(), onEdit(m.id))} />}
+          <MenuItem icon={<Copy size={16} />} label="Text kopieren" onClick={() => (close(), copyText(m.content))} />
+          <MenuSeparator />
+          <MenuItem icon={<Hash size={16} />} label="Nachrichten-ID kopieren" onClick={() => (close(), copyText(m.id))} />
+          {(mine || canModerate) && (
+            <MenuItem icon={<Trash2 size={16} />} label="Nachricht löschen" danger onClick={() => (close(), remove(false))} />
+          )}
+        </>
+      ))}
+      {authorMenu.render((close) => (
+        <UserMenuItems user={m.author} close={close} />
+      ))}
       {reactAnchor && <ReactionPopover anchor={reactAnchor} onPick={react} onClose={() => setReactAnchor(null)} />}
       {confirmDelete && (
         <ConfirmDialog title="Nachricht löschen" confirmLabel="Löschen" onConfirm={() => deleteMessage(m)} onClose={() => setConfirmDelete(false)}>

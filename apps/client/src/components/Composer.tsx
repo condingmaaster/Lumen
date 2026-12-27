@@ -1,4 +1,4 @@
-import { PlusCircle, SendHorizontal, Smile, X } from 'lucide-react'
+import { SendHorizontal, Smile, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { notifyTyping, resetTyping } from '../lib/actions'
 import { sendMessage } from '../lib/connection'
@@ -52,6 +52,25 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
   useEffect(() => {
     if (replyId) ref.current?.focus()
   }, [replyId])
+  // "Erwähnen" from a user menu inserts at the caret.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const value = (e as CustomEvent<string>).detail
+      const el = ref.current
+      if (!el) return
+      const start = el.selectionStart ?? el.value.length
+      const end = el.selectionEnd ?? el.value.length
+      const next = el.value.slice(0, start) + value + el.value.slice(end)
+      setText(next)
+      requestAnimationFrame(() => {
+        el.focus()
+        el.setSelectionRange(start + value.length, start + value.length)
+        setCaret(start + value.length)
+      })
+    }
+    addEventListener('lumen:insert', on)
+    return () => removeEventListener('lumen:insert', on)
+  }, [])
 
   useLayoutEffect(() => {
     const el = ref.current
@@ -158,13 +177,10 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
       )}
 
       <div
-        className={`glass flex items-end gap-2 border border-line bg-surface-2 px-3 py-2 transition-colors focus-within:border-accent/70 ${
+        className={`glass flex items-end gap-2 border border-line bg-surface-2 px-3 py-2 transition-[border-color,box-shadow] focus-within:border-accent/60 focus-within:shadow-glow ${
           reply ? 'rounded-b-card' : 'rounded-card'
         }`}
       >
-        <button className="p-1 text-faint hover:text-fg" title="Dateien anhängen (bald verfügbar)" disabled>
-          <PlusCircle size={22} />
-        </button>
         <textarea
           ref={ref}
           rows={1}
@@ -224,7 +240,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
         <button
           onClick={submit}
           disabled={!text.trim() || offline || text.length > MAX}
-          className="rounded-lg bg-accent p-1.5 text-on-accent transition-all hover:bg-accent-hover disabled:opacity-30"
+          className="rounded-lg bg-accent p-1.5 text-on-accent shadow-glow transition-all hover:bg-accent-hover disabled:opacity-30 disabled:shadow-none"
           title="Senden"
         >
           <SendHorizontal size={18} />

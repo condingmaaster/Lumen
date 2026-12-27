@@ -1,4 +1,4 @@
-import { Compass, MessageCircle, Plus } from 'lucide-react'
+import { MessageCircle, Search } from 'lucide-react'
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
@@ -8,6 +8,7 @@ import { useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { Badge } from './DmList'
 import { Portal } from './Overlay'
+import { useSwitcher } from './QuickSwitcher'
 
 function RailButton({
   label,
@@ -112,11 +113,9 @@ export function ServerRail() {
       {spaces.map((sp) => (
         <SpaceButton key={sp.id} space={sp} active={view.kind === 'space' && view.spaceId === sp.id} />
       ))}
-      <RailButton label="Space erstellen (bald)" disabled>
-        <Plus size={22} />
-      </RailButton>
-      <RailButton label="Entdecken (bald)" disabled>
-        <Compass size={22} />
+      <div className="my-0.5 h-0.5 w-8 rounded-full bg-line" />
+      <RailButton label="Suchen (Strg+K)" onClick={() => useSwitcher.getState().set(true)}>
+        <Search size={21} />
       </RailButton>
     </nav>
   )

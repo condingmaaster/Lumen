@@ -310,6 +310,8 @@ pub enum ServerFrame {
     Typing { channel_id: String, user_id: String },
     PresenceUpdate { presence: Presence },
     UserUpdate { user: PublicUser },
+    /// A space's channels or settings changed (full snapshot).
+    SpaceUpdate { space: Space },
     DmCreate { dm: DmChannel },
     DmUpdate { dm: DmChannel },
     DmDelete { channel_id: String },

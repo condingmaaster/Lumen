@@ -144,6 +144,7 @@ export type ServerFrame =
   | { op: 'typing'; channel_id: string; user_id: string }
   | { op: 'presence_update'; presence: Presence }
   | { op: 'user_update'; user: PublicUser }
+  | { op: 'space_update'; space: Space }
   | { op: 'dm_create'; dm: DmChannel }
   | { op: 'dm_update'; dm: DmChannel }
   | { op: 'dm_delete'; channel_id: string }

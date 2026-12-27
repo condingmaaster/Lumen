@@ -1,0 +1,204 @@
+import { Hash, Search, Volume2 } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
+import { openDm } from '../lib/actions'
+import { displayName } from '../lib/protocol'
+import { useStore } from '../lib/store'
+import { useUi } from '../lib/ui'
+import { create } from 'zustand'
+import { UserAvatar } from './Avatar'
+import { GroupIcon, dmTitle, Badge } from './DmList'
+import { Modal } from './Overlay'
+
+export const useSwitcher = create<{ open: boolean; set: (open: boolean) => void }>((set) => ({
+  open: false,
+  set: (open) => set({ open }),
+}))
+
+interface Item {
+  key: string
+  label: string
+  /** Extra text that also matches (username, space name). */
+  alt: string
+  hint?: string
+  icon: ReactNode
+  unread: number
+  kind: 'channel' | 'dm' | 'user'
+  go: () => void
+}
+
+/** Lower is better; null = no match. Prefix beats word start beats substring. */
+function score(item: Item, q: string): number | null {
+  if (!q) return 0
+  const hay = [item.label.toLowerCase(), item.alt.toLowerCase()]
+  let best: number | null = null
+  for (const h of hay) {
+    const i = h.indexOf(q)
+    if (i < 0) continue
+    const s = i === 0 ? 0 : /[\s\-_.]/.test(h[i - 1]) ? 1 : 2
+    best = best === null ? s : Math.min(best, s)
+  }
+  return best
+}
+
+/** Ctrl+K: jump to any channel, conversation or friend. */
+export function QuickSwitcherHost() {
+  const open = useSwitcher((s) => s.open)
+  const set = useSwitcher((s) => s.set)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        set(!useSwitcher.getState().open)
+      }
+    }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  }, [set])
+  return open ? <QuickSwitcher onClose={() => set(false)} /> : null
+}
+
+function QuickSwitcher({ onClose }: { onClose: () => void }) {
+  const [q, setQ] = useState('')
+  const [sel, setSel] = useState(0)
+  const list = useRef<HTMLDivElement>(null)
+  const spaces = useStore((s) => s.spaces)
+  const dms = useStore((s) => s.dms)
+  const friends = useStore((s) => s.friends)
+  const unread = useStore((s) => s.unread)
+  const me = useStore((s) => s.me)
+
+  const items = useMemo<Item[]>(() => {
+    const ui = useUi.getState()
+    const out: Item[] = []
+    for (const sp of spaces)
+      for (const cat of sp.categories)
+        for (const ch of cat.channels)
+          out.push({
+            key: ch.id,
+            label: ch.name,
+            alt: `${sp.name} ${cat.name}`,
+            hint: `${cat.name} · ${sp.name}`,
+            icon: ch.kind === 'text' ? <Hash size={18} /> : <Volume2 size={18} />,
+            unread: unread[ch.id] ?? 0,
+            kind: 'channel',
+            go: () => ui.openSpace(sp.id, ch.id),
+          })
+    const dmUsers = new Set<string>()
+    for (const dm of Object.values(dms).sort((a, b) => (b.last_message_at ?? 0) - (a.last_message_at ?? 0))) {
+      if (dm.kind === 'dm' && dm.recipients[0]) dmUsers.add(dm.recipients[0].id)
+      const other = dm.kind === 'dm' ? dm.recipients[0] : undefined
+      out.push({
+        key: dm.id,
+        label: dmTitle(dm, me),
+        alt: dm.recipients.map((r) => r.username).join(' '),
+        hint: other ? other.username : `${dm.recipients.length + 1} Mitglieder`,
+        icon: other ? <UserAvatar user={other} size={22} /> : <GroupIcon dm={dm} size={22} />,
+        unread: unread[dm.id] ?? 0,
+        kind: 'dm',
+        go: () => ui.openHome(dm.id),
+      })
+    }
+    for (const f of Object.values(friends)) {
+      if (f.kind !== 'friend' || dmUsers.has(f.user.id)) continue
+      out.push({
+        key: f.user.id,
+        label: displayName(f.user),
+        alt: f.user.username,
+        hint: f.user.username,
+        icon: <UserAvatar user={f.user} size={22} />,
+        unread: 0,
+        kind: 'user',
+        go: () =>
+          void openDm([f.user.id])
+            .then((dm) => useUi.getState().openHome(dm.id))
+            .catch(() => {}),
+      })
+    }
+    return out
+  }, [spaces, dms, friends, unread, me])
+
+  const results = useMemo(() => {
+    let query = q.trim().toLowerCase()
+    let only: Item['kind'][] | null = null
+    if (query.startsWith('#') || query.startsWith('!')) {
+      only = ['channel']
+      query = query.slice(1)
+    } else if (query.startsWith('@')) {
+      only = ['dm', 'user']
+      query = query.slice(1)
+    }
+    const scored = items
+      .filter((i) => !only || only.includes(i.kind))
+      .map((i) => ({ i, s: score(i, query) }))
+      .filter((x): x is { i: Item; s: number } => x.s !== null)
+    // Without a query: unread first, then conversations, then the rest.
+    if (!query) scored.sort((a, b) => (b.i.unread > 0 ? 1 : 0) - (a.i.unread > 0 ? 1 : 0))
+    else scored.sort((a, b) => a.s - b.s || b.i.unread - a.i.unread)
+    return scored.slice(0, 50).map((x) => x.i)
+  }, [items, q])
+
+  useEffect(() => setSel(0), [q])
+  useEffect(() => {
+    list.current?.querySelector(`[data-idx="${sel}"]`)?.scrollIntoView({ block: 'nearest' })
+  }, [sel])
+
+  const choose = (item: Item | undefined) => {
+    if (!item) return
+    onClose()
+    item.go()
+  }
+
+  return (
+    <Modal onClose={onClose} label="Schnellwechsel" className="max-w-xl">
+      <div className="p-4">
+        <div className="mb-1 text-center font-display text-lg font-bold">Wohin soll es gehen?</div>
+        <p className="mb-3 text-center text-xs text-muted">
+          Tipp: <span className="lm-kbd">#</span> nur Kanäle, <span className="lm-kbd">@</span> nur Personen
+        </p>
+        <div className="relative">
+          <Search size={18} className="absolute top-1/2 left-3.5 -translate-y-1/2 text-faint" />
+          <input
+            autoFocus
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault()
+                if (!results.length) return
+                setSel((i) => (i + (e.key === 'ArrowDown' ? 1 : -1) + results.length) % results.length)
+              } else if (e.key === 'Enter') {
+                e.preventDefault()
+                choose(results[sel])
+              }
+            }}
+            placeholder="Kanal, Unterhaltung oder Freund suchen"
+            className="w-full rounded-xl border border-line bg-app/70 py-3 pr-3 pl-11 text-[16px] outline-none transition-[border-color,box-shadow] placeholder:text-faint focus:border-accent/60 focus:shadow-glow"
+          />
+        </div>
+        <div ref={list} className="mt-3 max-h-[min(50vh,420px)] overflow-y-auto">
+          {results.length === 0 && <p className="py-8 text-center text-sm text-muted">Nichts gefunden.</p>}
+          {results.map((r, i) => (
+            <button
+              key={r.key}
+              data-idx={i}
+              onMouseMove={() => setSel(i)}
+              onClick={() => choose(r)}
+              className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors ${
+                i === sel ? 'bg-accent-soft text-fg' : 'text-muted'
+              }`}
+            >
+              <span className={`grid w-6 shrink-0 place-items-center ${i === sel ? 'text-accent' : 'text-faint'}`}>{r.icon}</span>
+              <span className={`min-w-0 truncate ${r.unread ? 'font-semibold text-fg' : ''}`}>{r.label}</span>
+              {r.hint && <span className="min-w-0 truncate text-xs text-faint">{r.hint}</span>}
+              <span className="ml-auto flex shrink-0 items-center gap-2">
+                {r.unread > 0 && <Badge count={r.unread} />}
+                {i === sel && <span className="lm-kbd">↵</span>}
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+    </Modal>
+  )
+}

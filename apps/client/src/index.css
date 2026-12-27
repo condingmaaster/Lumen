@@ -1,4 +1,6 @@
 @import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource/silkscreen";
 
 /*
  * Lumen design tokens.
@@ -25,23 +27,30 @@
   --color-success: var(--lm-success);
   --color-warning: var(--lm-warning);
   --radius-card: var(--lm-radius);
-  --font-sans: "Inter", ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
   --font-display: var(--lm-font-display);
+  --shadow-glow: var(--lm-glow);
+  --shadow-card: var(--lm-card-shadow);
 }
 
 /* ---------- Glass Dark (default): Clean Dark + frosted panels ---------- */
 :root,
 [data-theme="glass-dark"] {
-  --lm-bg: #0b0a12;
+  --lm-bg: #0a0910;
   --lm-bg-art:
-    radial-gradient(1200px 600px at 10% -10%, rgb(124 58 237 / 0.28), transparent 60%),
-    radial-gradient(900px 500px at 110% 110%, rgb(56 189 248 / 0.12), transparent 60%);
-  --lm-rail: rgb(12 11 20 / 0.72);
-  --lm-sidebar: rgb(22 20 34 / 0.62);
-  --lm-surface: rgb(18 17 28 / 0.55);
-  --lm-surface-2: rgb(255 255 255 / 0.05);
-  --lm-elevated: rgb(30 27 46 / 0.86);
-  --lm-border: rgb(255 255 255 / 0.08);
+    radial-gradient(1100px 620px at 0% -8%, rgb(124 58 237 / 0.34), transparent 62%),
+    radial-gradient(800px 520px at 105% 108%, rgb(124 58 237 / 0.16), transparent 62%);
+  --lm-hero:
+    radial-gradient(600px 220px at 0% 0%, rgb(139 92 246 / 0.32), transparent 70%),
+    linear-gradient(135deg, rgb(139 92 246 / 0.1), rgb(255 255 255 / 0.02));
+  --lm-glow: 0 0 0 1px rgb(139 92 246 / 0.35), 0 6px 24px -4px rgb(139 92 246 / 0.55);
+  --lm-card-shadow: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 10px 30px -12px rgb(0 0 0 / 0.6);
+  --lm-rail: rgb(10 9 16 / 0.78);
+  --lm-sidebar: rgb(17 15 27 / 0.66);
+  --lm-surface: rgb(14 13 22 / 0.5);
+  --lm-surface-2: rgb(255 255 255 / 0.055);
+  --lm-elevated: rgb(24 21 38 / 0.94);
+  --lm-border: rgb(255 255 255 / 0.075);
   --lm-text: #ecebf5;
   --lm-text-muted: #a3a0b8;
   --lm-text-faint: #6c6884;
@@ -58,6 +67,11 @@
   color-scheme: dark;
 }
 [data-theme="glass-dark"][data-mode="light"] {
+  --lm-hero:
+    radial-gradient(600px 220px at 0% 0%, rgb(139 92 246 / 0.22), transparent 70%),
+    linear-gradient(135deg, rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.4));
+  --lm-glow: 0 0 0 1px rgb(139 92 246 / 0.3), 0 6px 20px -6px rgb(139 92 246 / 0.5);
+  --lm-card-shadow: 0 8px 24px -14px rgb(40 20 100 / 0.35);
   --lm-bg: #f3f1fb;
   --lm-bg-art:
     radial-gradient(1200px 600px at 10% -10%, rgb(167 139 250 / 0.45), transparent 60%),
@@ -77,6 +91,9 @@
 
 /* ---------- Clean Dark: flat, crisp, no blur ---------- */
 [data-theme="clean-dark"] {
+  --lm-hero: linear-gradient(135deg, rgb(139 92 246 / 0.12), transparent 70%);
+  --lm-glow: 0 4px 14px -4px rgb(139 92 246 / 0.45);
+  --lm-card-shadow: 0 8px 24px -14px rgb(0 0 0 / 0.7);
   --lm-bg: #111116;
   --lm-bg-art: none;
   --lm-rail: #0c0c10;
@@ -101,6 +118,8 @@
   color-scheme: dark;
 }
 [data-theme="clean-dark"][data-mode="light"] {
+  --lm-hero: linear-gradient(135deg, rgb(139 92 246 / 0.1), transparent 70%);
+  --lm-card-shadow: 0 6px 20px -14px rgb(0 0 0 / 0.3);
   --lm-bg: #f6f6f8;
   --lm-rail: #e7e7ec;
   --lm-sidebar: #efeff3;
@@ -116,6 +135,12 @@
 
 /* ---------- Modern Glass: brighter, airier glass ---------- */
 [data-theme="modern-glass"] {
+  --lm-hero:
+    radial-gradient(500px 240px at 0% 0%, rgb(236 72 153 / 0.3), transparent 70%),
+    radial-gradient(500px 240px at 100% 100%, rgb(59 130 246 / 0.25), transparent 70%),
+    rgb(255 255 255 / 0.05);
+  --lm-glow: 0 0 0 1px rgb(167 139 250 / 0.45), 0 8px 28px -4px rgb(168 85 247 / 0.6);
+  --lm-card-shadow: 0 1px 0 rgb(255 255 255 / 0.08) inset, 0 12px 34px -14px rgb(0 0 0 / 0.55);
   --lm-bg: #0d0b1a;
   --lm-bg-art:
     radial-gradient(800px 800px at 0% 0%, rgb(168 85 247 / 0.45), transparent 55%),
@@ -143,6 +168,11 @@
   color-scheme: dark;
 }
 [data-theme="modern-glass"][data-mode="light"] {
+  --lm-hero:
+    radial-gradient(500px 240px at 0% 0%, rgb(249 168 212 / 0.5), transparent 70%),
+    rgb(255 255 255 / 0.5);
+  --lm-glow: 0 0 0 1px rgb(124 58 237 / 0.3), 0 8px 22px -6px rgb(124 58 237 / 0.45);
+  --lm-card-shadow: 0 10px 28px -16px rgb(60 20 120 / 0.35);
   --lm-bg: #fbf8ff;
   --lm-bg-art:
     radial-gradient(800px 800px at 0% 0%, rgb(196 181 253 / 0.7), transparent 55%),
@@ -165,6 +195,9 @@
 
 /* ---------- Minecraft: blocky, pixel accents ---------- */
 [data-theme="minecraft"] {
+  --lm-hero: linear-gradient(180deg, rgb(157 107 255 / 0.16), rgb(0 0 0 / 0.12));
+  --lm-glow: inset -3px -3px 0 rgb(0 0 0 / 0.35), inset 3px 3px 0 rgb(255 255 255 / 0.15);
+  --lm-card-shadow: inset -2px -2px 0 rgb(0 0 0 / 0.3), inset 2px 2px 0 rgb(255 255 255 / 0.06);
   --lm-bg: #1b1a17;
   --lm-bg-art:
     repeating-linear-gradient(0deg, rgb(255 255 255 / 0.018) 0 2px, transparent 2px 16px),
@@ -191,6 +224,7 @@
   color-scheme: dark;
 }
 [data-theme="minecraft"][data-mode="light"] {
+  --lm-hero: linear-gradient(180deg, rgb(157 107 255 / 0.14), rgb(0 0 0 / 0.04));
   --lm-bg: #e9e2cc;
   --lm-rail: #c9bf9f;
   --lm-sidebar: #ddd4b8;
@@ -206,6 +240,11 @@
 
 /* ---------- Neon / Gamer ---------- */
 [data-theme="neon"] {
+  --lm-hero:
+    radial-gradient(500px 200px at 0% 0%, rgb(217 70 239 / 0.3), transparent 70%),
+    radial-gradient(500px 200px at 100% 100%, rgb(34 211 238 / 0.18), transparent 70%);
+  --lm-glow: 0 0 0 1px rgb(192 38 211 / 0.6), 0 0 22px rgb(192 38 211 / 0.45);
+  --lm-card-shadow: 0 0 0 1px rgb(192 132 252 / 0.06), 0 10px 30px -14px rgb(0 0 0 / 0.8);
   --lm-bg: #07060d;
   --lm-bg-art:
     radial-gradient(600px 300px at 20% 0%, rgb(217 70 239 / 0.22), transparent 70%),
@@ -232,6 +271,9 @@
   color-scheme: dark;
 }
 [data-theme="neon"][data-mode="light"] {
+  --lm-hero: radial-gradient(500px 200px at 0% 0%, rgb(217 70 239 / 0.18), transparent 70%);
+  --lm-glow: 0 0 0 1px rgb(192 38 211 / 0.4), 0 0 16px rgb(192 38 211 / 0.3);
+  --lm-card-shadow: 0 8px 24px -14px rgb(80 20 120 / 0.3);
   --lm-bg: #fdf7ff;
   --lm-rail: #f3e8ff;
   --lm-sidebar: #faf3ff;
@@ -254,12 +296,54 @@ body,
 body {
   margin: 0;
   background: var(--lm-bg);
-  background-image: var(--lm-bg-art);
-  background-attachment: fixed;
   color: var(--lm-text);
   font-family: var(--font-sans);
+  font-feature-settings: "cv11", "ss01";
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
+}
+/* Backdrop glow on one fixed layer (cheaper than background-attachment: fixed). */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: var(--lm-bg-art);
+}
+#root {
+  isolation: isolate;
+}
+::selection {
+  background: var(--lm-accent-soft);
+}
+
+/* Hero card: gradient glow panel (welcome blocks, profile headers). */
+.lm-hero {
+  background: var(--lm-hero);
+  border: 1px solid var(--lm-border);
+  box-shadow: var(--lm-card-shadow);
+}
+.lm-card {
+  background: var(--lm-surface-2);
+  border: 1px solid var(--lm-border);
+  transition: border-color 150ms, background-color 150ms;
+}
+.lm-card:hover {
+  border-color: color-mix(in srgb, var(--lm-accent) 35%, var(--lm-border));
+}
+.lm-kbd {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 5px;
+  border: 1px solid var(--lm-border);
+  background: var(--lm-surface-2);
+  color: var(--lm-text-faint);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
 }
 
 /* Frosted panel; collapses to a flat panel in themes with --lm-blur: 0 */
@@ -268,8 +352,8 @@ body {
   -webkit-backdrop-filter: blur(var(--lm-blur)) saturate(140%);
 }
 
-[data-theme="neon"] .neon-glow {
-  box-shadow: 0 0 0 1px rgb(192 38 211 / 0.5), 0 0 18px rgb(192 38 211 / 0.35);
+.neon-glow {
+  box-shadow: var(--lm-glow);
 }
 [data-theme="minecraft"] .pixel-edge {
   box-shadow: inset -3px -3px 0 rgb(0 0 0 / 0.35), inset 3px 3px 0 rgb(255 255 255 / 0.12);
@@ -280,7 +364,7 @@ body {
   height: 10px;
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--lm-surface-2);
+  background: color-mix(in srgb, var(--lm-text) 14%, transparent);
   border-radius: 8px;
   border: 2px solid transparent;
   background-clip: padding-box;

@@ -1,7 +1,9 @@
-import { ChevronDown, HeadphoneOff, Hash, MicOff, Users, Video, Volume2 } from 'lucide-react'
+import { CheckCheck, ChevronDown, Copy, Search, HeadphoneOff, Hash, MicOff, Pencil, Plus, Settings, Trash2, Users, Video, Volume2 } from 'lucide-react'
 import { useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import type { Channel, Space, VoiceState } from '../lib/protocol'
+import { markRead } from '../lib/actions'
+import type { Category, Channel, Space, VoiceState } from '../lib/protocol'
+import { load, save } from '../lib/storage'
 import { displayName } from '../lib/protocol'
 import { useStore, voiceIn } from '../lib/store'
 import { useUi } from '../lib/ui'
@@ -10,6 +12,9 @@ import { UserAvatar } from './Avatar'
 import { Badge, DmList } from './DmList'
 import { UserBar } from './UserBar'
 import { VoicePanel } from './voice/VoicePanel'
+import { ChannelDialog, DeleteChannelDialog } from './ChannelDialog'
+import { useSwitcher } from './QuickSwitcher'
+import { Floating, MenuItem, MenuSeparator, copyText, menuClass, useAnchor, useContextMenu } from './Overlay'
 
 function SidebarFrame({ header, children }: { header: React.ReactNode; children: React.ReactNode }) {
   return (
@@ -34,10 +39,12 @@ export function HomeSidebar() {
       header={
         <header className="flex h-12 shrink-0 items-center border-b border-line px-2.5 shadow-sm">
           <button
-            onClick={() => useUi.getState().setGroupDialog({ mode: 'create' })}
-            className="w-full truncate rounded-md bg-app/50 px-2 py-1.5 text-left text-[13px] text-faint transition-colors hover:text-muted"
+            onClick={() => useSwitcher.getState().set(true)}
+            className="flex w-full items-center gap-2 rounded-lg border border-line bg-app/50 px-2.5 py-1.5 text-left text-[13px] text-faint transition-colors hover:border-accent/30 hover:text-muted"
           >
-            Unterhaltung finden oder beginnen
+            <Search size={14} className="shrink-0" />
+            <span className="min-w-0 flex-1 truncate">Unterhaltung finden</span>
+            <span className="lm-kbd">Strg K</span>
           </button>
         </header>
       }
@@ -60,16 +67,59 @@ export function HomeSidebar() {
 // ---------- Space ----------
 
 export function SpaceSidebar({ space }: { space: Space }) {
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() => load('lumen.collapsed', {}))
   const view = useUi((s) => s.view)
   const current = view.kind === 'space' ? view.channelId : null
+  const isOwner = useStore((s) => s.me?.id === space.owner_id)
+  const [dialog, setDialog] = useState<{ category?: Category; channel?: Channel } | null>(null)
+  const [removing, setRemoving] = useState<Channel | null>(null)
+  const menu = useAnchor()
+  const firstCategory = [...space.categories].sort((a, b) => a.position - b.position)[0]
+
+  const toggle = (id: string) =>
+    setCollapsed((c) => {
+      const next = { ...c, [id]: !c[id] }
+      save('lumen.collapsed', next)
+      return next
+    })
+  const manage = isOwner ? { edit: (channel: Channel) => setDialog({ channel }), remove: setRemoving } : undefined
 
   return (
     <SidebarFrame
       header={
-        <header className="flex h-12 shrink-0 items-center justify-between border-b border-line px-4 font-display font-semibold shadow-sm transition-colors hover:bg-surface-2/50">
-          <span className="truncate">{space.name}</span>
-          <ChevronDown size={18} className="shrink-0 text-muted" />
+        <header className="shrink-0 border-b border-line">
+          <button
+            onClick={(e) => menu.toggle(e.currentTarget)}
+            className="lm-hero relative m-2 flex w-[calc(100%-16px)] items-center gap-3 overflow-hidden rounded-xl px-3 py-2.5 text-left transition-[filter] hover:brightness-110"
+          >
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-accent font-display text-sm font-bold text-on-accent shadow-glow">
+              {space.name.slice(0, 1).toUpperCase()}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-display text-[15px] leading-tight font-bold">{space.name}</span>
+              <OnlineChip />
+            </span>
+            <ChevronDown size={18} className={`shrink-0 text-muted transition-transform ${menu.anchor ? 'rotate-180' : ''}`} />
+          </button>
+          {menu.anchor && (
+            <Floating anchor={menu.anchor} side="bottom" align="start" gap={4} onClose={menu.close}>
+              <div className={`${menuClass} w-[224px]`}>
+                {isOwner && firstCategory && (
+                  <MenuItem icon={<Plus size={16} />} label="Kanal erstellen" onClick={() => (menu.close(), setDialog({ category: firstCategory }))} />
+                )}
+                <MenuItem
+                  icon={<CheckCheck size={16} />}
+                  label="Als gelesen markieren"
+                  onClick={() => {
+                    menu.close()
+                    space.categories.forEach((c) => c.channels.forEach((ch) => markRead(ch.id)))
+                  }}
+                />
+                <MenuSeparator />
+                <MenuItem icon={<Settings size={16} />} label="Einstellungen" onClick={() => (menu.close(), useUi.getState().openSettings('appearance'))} />
+              </div>
+            </Floating>
+          )}
         </header>
       }
     >
@@ -78,50 +128,124 @@ export function SpaceSidebar({ space }: { space: Space }) {
           .sort((a, b) => a.position - b.position)
           .map((cat) => (
             <section key={cat.id}>
-              <button
-                onClick={() => setCollapsed((c) => ({ ...c, [cat.id]: !c[cat.id] }))}
-                className="mb-1 flex w-full items-center gap-1 px-1 text-[11px] font-bold uppercase tracking-wider text-faint hover:text-muted"
-              >
-                <ChevronDown size={12} className={`transition-transform ${collapsed[cat.id] ? '-rotate-90' : ''}`} />
-                {cat.name}
-              </button>
+              <div className="group/cat mb-1 flex items-center pr-1">
+                <button
+                  onClick={() => toggle(cat.id)}
+                  className="flex min-w-0 flex-1 items-center gap-1 px-1 text-[11px] font-bold tracking-wider text-faint uppercase hover:text-muted"
+                >
+                  <ChevronDown size={12} className={`shrink-0 transition-transform ${collapsed[cat.id] ? '-rotate-90' : ''}`} />
+                  <span className="truncate">{cat.name}</span>
+                  <span className="ml-1 rounded-full bg-surface-2 px-1.5 text-[10px] leading-4 font-semibold tracking-normal tabular-nums">{cat.channels.length}</span>
+                </button>
+                {isOwner && (
+                  <button
+                    title="Kanal erstellen"
+                    onClick={() => setDialog({ category: cat })}
+                    className="rounded p-0.5 text-faint opacity-0 transition-opacity group-hover/cat:opacity-100 hover:text-fg focus:opacity-100"
+                  >
+                    <Plus size={15} />
+                  </button>
+                )}
+              </div>
               {[...cat.channels]
                 .sort((a, b) => a.position - b.position)
                 .map((ch) =>
                   ch.kind === 'text' ? (
-                    <TextChannelRow key={ch.id} channel={ch} active={current === ch.id} hidden={!!collapsed[cat.id]} />
+                    <TextChannelRow key={ch.id} channel={ch} active={current === ch.id} hidden={!!collapsed[cat.id]} manage={manage} />
                   ) : (
-                    <VoiceChannelRow key={ch.id} channel={ch} active={current === ch.id} collapsed={!!collapsed[cat.id]} />
+                    <VoiceChannelRow key={ch.id} channel={ch} active={current === ch.id} collapsed={!!collapsed[cat.id]} manage={manage} />
                   ),
                 )}
             </section>
           ))}
       </div>
+      {dialog && <ChannelDialog spaceId={space.id} category={dialog.category} channel={dialog.channel} onClose={() => setDialog(null)} />}
+      {removing && <DeleteChannelDialog channel={removing} onClose={() => setRemoving(null)} />}
     </SidebarFrame>
   )
 }
 
-function TextChannelRow({ channel, active, hidden }: { channel: Channel; active: boolean; hidden: boolean }) {
-  const unread = useStore((s) => s.unread[channel.id] ?? 0)
-  const openSpace = useUi((s) => s.openSpace)
-  // Collapsed categories still show the active or unread channels, like Discord.
-  if (hidden && !active && !unread) return null
+/** Every known user is a space member in phase 1 (same rule as the member list). */
+function OnlineChip() {
+  const total = useStore((s) => Object.keys(s.users).length)
+  const online = useStore((s) => Object.values(s.presences).filter((p) => p.status !== 'offline').length)
   return (
-    <button
-      onClick={() => openSpace(channel.space_id, channel.id)}
-      className={`group relative my-px flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-[15px] transition-colors ${
-        active ? 'bg-accent-soft text-fg' : unread ? 'font-semibold text-fg hover:bg-surface-2' : 'text-muted hover:bg-surface-2 hover:text-fg'
-      }`}
-    >
-      {unread > 0 && !active && <span className="absolute top-1/2 -left-2 h-2 w-1 -translate-y-1/2 rounded-r-full bg-fg" />}
-      <Hash size={18} className="shrink-0 text-faint" />
-      <span className="min-w-0 flex-1 truncate text-left">{channel.name}</span>
-      {unread > 0 && !active && <Badge count={unread} className="opacity-90" />}
-    </button>
+    <span className="mt-0.5 flex items-center gap-2 text-[11px] whitespace-nowrap text-muted">
+      <span className="inline-flex items-center gap-1">
+        <span className="h-1.5 w-1.5 rounded-full bg-success shadow-[0_0_6px_var(--lm-success)]" />
+        {online} online
+      </span>
+      <span className="text-faint">·</span>
+      <span>{total} Mitglieder</span>
+    </span>
   )
 }
 
-function VoiceChannelRow({ channel, active, collapsed }: { channel: Channel; active: boolean; collapsed: boolean }) {
+interface Manage {
+  edit: (ch: Channel) => void
+  remove: (ch: Channel) => void
+}
+
+/** Right-click menu shared by text and voice channel rows. */
+function ChannelMenu({ channel, manage, close }: { channel: Channel; manage?: Manage; close: () => void }) {
+  return (
+    <>
+      {channel.kind === 'text' && <MenuItem icon={<CheckCheck size={16} />} label="Als gelesen markieren" onClick={() => (close(), markRead(channel.id))} />}
+      {manage && (
+        <>
+          <MenuItem icon={<Pencil size={16} />} label="Kanal bearbeiten" onClick={() => (close(), manage.edit(channel))} />
+          <MenuItem icon={<Trash2 size={16} />} label="Kanal löschen" danger onClick={() => (close(), manage.remove(channel))} />
+        </>
+      )}
+      <MenuSeparator />
+      <MenuItem icon={<Copy size={16} />} label="Kanal-ID kopieren" onClick={() => (close(), copyText(channel.id))} />
+    </>
+  )
+}
+
+function TextChannelRow({ channel, active, hidden, manage }: { channel: Channel; active: boolean; hidden: boolean; manage?: Manage }) {
+  const unread = useStore((s) => s.unread[channel.id] ?? 0)
+  const openSpace = useUi((s) => s.openSpace)
+  const menu = useContextMenu()
+  // Collapsed categories still show the active or unread channels, like Discord.
+  if (hidden && !active && !unread) return null
+  return (
+    <div className="group relative my-px">
+      <button
+        onClick={() => openSpace(channel.space_id, channel.id)}
+        onContextMenu={menu.open}
+        className={`relative flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-[15px] transition-colors ${
+          active
+            ? 'bg-accent-soft text-fg shadow-[inset_2px_0_0_var(--lm-accent)]'
+            : unread
+              ? 'font-semibold text-fg hover:bg-surface-2'
+              : 'text-muted hover:bg-surface-2 hover:text-fg'
+        } ${menu.isOpen ? 'bg-surface-2' : ''}`}
+      >
+        {unread > 0 && !active && <span className="absolute top-1/2 -left-2 h-2 w-1 -translate-y-1/2 rounded-r-full bg-fg" />}
+        <Hash size={18} className={`shrink-0 ${active ? 'text-accent' : 'text-faint'}`} />
+        <span className="min-w-0 flex-1 truncate text-left">{channel.name}</span>
+        {unread > 0 && !active && <Badge count={unread} className="opacity-90 group-hover:hidden" />}
+        {manage && <span className="w-5 shrink-0" />}
+      </button>
+      {manage && (
+        <button
+          title="Kanal bearbeiten"
+          onClick={() => manage.edit(channel)}
+          className={`absolute top-1/2 right-1.5 -translate-y-1/2 rounded p-0.5 text-faint hover:text-fg ${active ? 'block' : 'hidden group-hover:block'}`}
+        >
+          <Settings size={15} />
+        </button>
+      )}
+      {menu.render((close) => (
+        <ChannelMenu channel={channel} manage={manage} close={close} />
+      ))}
+    </div>
+  )
+}
+
+function VoiceChannelRow({ channel, active, collapsed, manage }: { channel: Channel; active: boolean; collapsed: boolean; manage?: Manage }) {
+  const menu = useContextMenu()
   const states = useStore(useShallow((s) => voiceIn(s, channel.id)))
   const voice = useVoice()
   const openSpace = useUi((s) => s.openSpace)
@@ -141,6 +265,7 @@ function VoiceChannelRow({ channel, active, collapsed }: { channel: Channel; act
     <div>
       <button
         onClick={onClick}
+        onContextMenu={menu.open}
         className={`flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-[15px] transition-colors ${
           active ? 'bg-accent-soft text-fg' : connected ? 'text-fg hover:bg-surface-2' : 'text-muted hover:bg-surface-2 hover:text-fg'
         }`}
@@ -149,6 +274,9 @@ function VoiceChannelRow({ channel, active, collapsed }: { channel: Channel; act
         <span className="min-w-0 flex-1 truncate text-left">{channel.name}</span>
         {states.length > 0 && <span className="text-xs text-faint tabular-nums">{states.length}</span>}
       </button>
+      {menu.render((close) => (
+        <ChannelMenu channel={channel} manage={manage} close={close} />
+      ))}
       {error && <div className="ml-7 text-xs text-danger">{error}</div>}
       {states.length > 0 && (
         <div className="mt-0.5 mb-1 ml-6 space-y-px">

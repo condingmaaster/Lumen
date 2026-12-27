@@ -82,6 +82,9 @@ interface Session { id: string; device_name: string; ip: string; created_at: num
 | PATCH | `/dms/{id}` | `{name}` (group only) → `DmChannel` |
 | PUT/DELETE | `/dms/{id}/recipients/{user_id}` | add/remove group member (owner removes others; anyone may remove self = leave) |
 | GET | `/spaces` | → `Space[]` (the default space "CousinSMP" is seeded on first start with the categories/channels from `apps/client/src/lib/space.ts`; every verified user is a member) |
+| POST | `/spaces/{id}/channels` | `{name, kind, category_id, topic?}` → 201 `Space` (owner only; text names become lowercase-with-dashes) |
+| PATCH | `/spaces/{id}/channels/{cid}` | `{name?, topic?}` (`topic: ""` clears) → `Space` (owner only) |
+| DELETE | `/spaces/{id}/channels/{cid}` | → `Space` (owner only; drops cached messages; never the last text channel, never an occupied voice channel) |
 | GET | `/channels/{id}/messages?before=&after=&limit=50` | → `Message[]` ascending, from the relay cache only (≤ 7 days) |
 | POST | `/channels/{id}/messages` | `{content, nonce?, reply_to?}` → `Message` (same as WS send; used by bots later) |
 | PATCH | `/channels/{id}/messages/{mid}` | `{content}` → `Message` (author only) |
@@ -126,6 +129,7 @@ Server → client:
 {op:'typing', channel_id, user_id}
 {op:'presence_update', presence}
 {op:'user_update', user: PublicUser}                   // profile changed
+{op:'space_update', space: Space}                      // channels changed (full snapshot)
 {op:'dm_create' | 'dm_update', dm: DmChannel}
 {op:'dm_delete', channel_id}                           // left/removed
 {op:'friend_update', friend}                           // created/changed

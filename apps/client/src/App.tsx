@@ -6,6 +6,7 @@ import { GroupDialogHost } from './components/DmList'
 import { FriendsPage } from './components/FriendsPage'
 import { GroupMemberList, SpaceMemberList } from './components/MemberList'
 import { DmProfilePanel, ProfileModalHost, UserPopoutHost } from './components/Profile'
+import { QuickSwitcherHost } from './components/QuickSwitcher'
 import { ServerRail } from './components/ServerRail'
 import { SettingsModal } from './components/SettingsModal'
 import { CallOverlay } from './components/voice/CallOverlay'
@@ -65,6 +66,7 @@ function Client() {
       <ProfileModalHost />
       <GroupDialogHost />
       <CallOverlay />
+      <QuickSwitcherHost />
     </>
   )
 }

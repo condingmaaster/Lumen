@@ -176,6 +176,14 @@ export const useStore = create<LumenState>((set, get) => ({
       case 'user_update':
         set({ users: rememberUsers(s.users, [f.user]), me: s.me?.id === f.user.id ? { ...s.me, ...f.user } : s.me })
         break
+      case 'space_update': {
+        const exists = s.spaces.some((x) => x.id === f.space.id)
+        set({
+          spaces: exists ? s.spaces.map((x) => (x.id === f.space.id ? f.space : x)) : [...s.spaces, f.space],
+          users: rememberUsers(s.users, f.space.members ?? []),
+        })
+        break
+      }
       case 'dm_create':
       case 'dm_update':
         get().upsertDm(f.dm)
