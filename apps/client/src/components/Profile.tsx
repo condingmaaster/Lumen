@@ -57,11 +57,14 @@ function Badges({ user }: { user: PublicUser }) {
   const owner = useStore((s) => s.spaces.some((sp) => sp.owner_id === user.id))
   const discord = useStore((s) => (s.me?.id === user.id ? s.me.discord_username : null))
   const voice = useStore((s) => s.voice[user.id])
-  const channel = useStore((s) => {
-    const id = s.voice[user.id]?.channel_id
-    for (const sp of s.spaces) for (const c of sp.categories) for (const ch of c.channels) if (ch.id === id) return { space: sp.id, ch }
-    return null
-  })
+  // A fresh object per call would make React re-render forever; useShallow compares the fields.
+  const channel = useStore(
+    useShallow((s) => {
+      const id = s.voice[user.id]?.channel_id
+      for (const sp of s.spaces) for (const c of sp.categories) for (const ch of c.channels) if (ch.id === id) return { space: sp.id, ch }
+      return null
+    }),
+  )
   if (!owner && !discord && !voice) return null
   const chip = 'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold'
   return (

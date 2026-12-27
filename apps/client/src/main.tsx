@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import './lib/motion'
 import App from './App.tsx'
+import { CrashGuard } from './components/Crashed'
 import { SessionProvider } from './lib/session'
 import { ThemeProvider } from './lib/theme'
 
@@ -12,9 +13,11 @@ for (const type of ['dragover', 'drop'] as const) addEventListener(type, (e) => 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ThemeProvider>
-      <SessionProvider>
-        <App />
-      </SessionProvider>
+      <CrashGuard>
+        <SessionProvider>
+          <App />
+        </SessionProvider>
+      </CrashGuard>
     </ThemeProvider>
   </StrictMode>,
 )
