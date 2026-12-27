@@ -1,12 +1,13 @@
-import { Ban, Check, Clock, MessageCircle, MoreHorizontal, Pencil, UserMinus, UserPlus, UserX } from 'lucide-react'
+import { Ban, Check, Clock, Crown, Link2, MessageCircle, MoreHorizontal, Pencil, UserMinus, UserPlus, UserX, Volume2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { acceptFriend, addFriend, blockUser, ensureUser, openDm, removeFriend, unblockUser } from '../lib/actions'
 import { mediaUrl } from '../lib/connection'
 import type { PublicUser } from '../lib/protocol'
 import { displayName } from '../lib/protocol'
 import { useStore } from '../lib/store'
+import { load, save } from '../lib/storage'
 import { useUi } from '../lib/ui'
 import { Avatar, STATUS_LABEL } from './Avatar'
 import { ConfirmDialog, Floating, MenuItem, Modal, menuClass, anchorOf } from './Overlay'
@@ -26,6 +27,76 @@ function Banner({ user, height }: { user: PublicUser; height: number }) {
         backgroundImage: url ? `url("${url}")` : `linear-gradient(135deg, ${accent}, color-mix(in srgb, ${accent} 45%, black))`,
       }}
     />
+  )
+}
+
+/** Tints a whole profile card with the user's accent color (top) fading into the surface. */
+function themeStyle(user: PublicUser): CSSProperties {
+  const accent = user.accent_color ?? 'var(--lm-accent)'
+  return {
+    ['--pf-top' as string]: `color-mix(in srgb, ${accent} 26%, var(--lm-elevated))`,
+    backgroundImage: `linear-gradient(180deg, var(--pf-top) 0%, var(--lm-elevated) 75%)`,
+    borderColor: `color-mix(in srgb, ${accent} 35%, var(--lm-border))`,
+  }
+}
+
+/** Owner crown, Discord link, live voice channel. */
+function Badges({ user }: { user: PublicUser }) {
+  const owner = useStore((s) => s.spaces.some((sp) => sp.owner_id === user.id))
+  const discord = useStore((s) => (s.me?.id === user.id ? s.me.discord_username : null))
+  const voice = useStore((s) => s.voice[user.id])
+  const channel = useStore((s) => {
+    const id = s.voice[user.id]?.channel_id
+    for (const sp of s.spaces) for (const c of sp.categories) for (const ch of c.channels) if (ch.id === id) return { space: sp.id, ch }
+    return null
+  })
+  if (!owner && !discord && !voice) return null
+  const chip = 'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold'
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {owner && (
+        <span className={`${chip} border-warning/40 bg-warning/10 text-warning`} title="Besitzer des Servers">
+          <Crown size={12} /> Server-Owner
+        </span>
+      )}
+      {discord && (
+        <span className={`${chip} border-[#5865F2]/40 bg-[#5865F2]/10 text-[#8b93ff]`} title={`Discord: ${discord}`}>
+          <Link2 size={12} /> Discord
+        </span>
+      )}
+      {voice && (
+        <button
+          onClick={() => channel && useUi.getState().openSpace(channel.space, channel.ch.id)}
+          className={`${chip} border-success/40 bg-success/10 text-success hover:bg-success/20`}
+          title="Zum Sprachkanal"
+        >
+          <span className="relative flex h-1.5 w-1.5">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success opacity-70" />
+            <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-success" />
+          </span>
+          <Volume2 size={12} /> {channel ? channel.ch.name : 'Im Anruf'}
+        </button>
+      )}
+    </div>
+  )
+}
+
+/** Private note about someone, stored only on this device. */
+function Note({ userId }: { userId: string }) {
+  const key = `lumen.note.${userId}`
+  const [text, setText] = useState(() => load(key, ''))
+  return (
+    <Section title="Notiz (nur für dich)">
+      <textarea
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={() => save(key, text.trim() ? text : null)}
+        rows={1}
+        maxLength={256}
+        placeholder="Klicke, um eine Notiz hinzuzufügen"
+        className="field-sizing-content w-full resize-none rounded-md bg-transparent px-1 py-0.5 text-xs text-muted outline-none placeholder:text-faint hover:bg-surface-2/60 focus:bg-app/50"
+      />
+    </Section>
   )
 }
 
@@ -165,8 +236,8 @@ function Identity({ user, size }: { user: PublicUser; size: 'sm' | 'lg' }) {
   const status = useStore((s) => s.presences[user.id]?.status ?? 'offline')
   return (
     <div className={`relative ${size === 'lg' ? '-mt-14 px-5' : '-mt-10 px-4'}`}>
-      <div className={`inline-block rounded-full border-[6px] border-elevated bg-elevated`}>
-        <Avatar name={displayName(user)} src={user.avatar_url} size={size === 'lg' ? 104 : 76} status={status} ring="border-elevated" />
+      <div className="inline-block rounded-full border-[6px] border-[color:var(--pf-top,var(--lm-elevated))] bg-[var(--pf-top,var(--lm-elevated))]">
+        <Avatar name={displayName(user)} src={user.avatar_url} size={size === 'lg' ? 104 : 76} status={status} ring="border-[color:var(--pf-top,var(--lm-elevated))]" />
       </div>
       <div className="mt-2">
         <h3 className={`font-display font-bold leading-tight ${size === 'lg' ? 'text-2xl' : 'text-xl'}`}>{displayName(user)}</h3>
@@ -186,16 +257,18 @@ export function UserPopoutHost() {
   if (!popout) return null
   return (
     <Floating anchor={popout} side={popout.side ?? 'right'} onClose={close} gap={10}>
-      <div className="glass w-[300px] overflow-hidden rounded-card border border-line bg-elevated shadow-2xl">
+      <div className="glass w-[300px] overflow-hidden rounded-card border border-line bg-elevated shadow-2xl animate-pop" style={user ? themeStyle(user) : undefined}>
         {user ? (
           <>
             <Banner user={user} height={96} />
             <Identity user={user} size="sm" />
             <div className="space-y-3 px-4 pt-1 pb-4">
+              <Badges user={user} />
               <StatusLine userId={user.id} />
               <div className="h-px bg-line" />
               {user.bio && <Section title="Über mich">{<p className="whitespace-pre-wrap break-words">{user.bio}</p>}</Section>}
               <Section title="Mitglied seit">{memberSince(user.created_at)}</Section>
+              {user.id !== useStore.getState().me?.id && <Note userId={user.id} />}
               <ProfileActions user={user} compact onDone={close} />
               <button
                 onClick={() => useUi.getState().openProfile(user.id)}
@@ -226,17 +299,19 @@ export function ProfileModalHost() {
   return (
     <Modal onClose={close} label="Profil" className="max-w-xl">
       {user ? (
-        <>
+        <div className="border-0" style={themeStyle(user)}>
           <Banner user={user} height={150} />
           <Identity user={user} size="lg" />
           <div className="grid gap-5 px-5 pt-3 pb-5 sm:grid-cols-[1fr_200px]">
             <div className="space-y-4">
+              <Badges user={user} />
               <StatusLine userId={user.id} />
               <Section title="Über mich">
                 {user.bio ? <p className="whitespace-pre-wrap break-words">{user.bio}</p> : <p className="text-muted">Noch keine Beschreibung.</p>}
               </Section>
               <Section title="Mitglied seit">{memberSince(user.created_at)}</Section>
               {friend?.kind === 'friend' && <Section title="Befreundet seit">{memberSince(friend.since)}</Section>}
+              {user.id !== useStore.getState().me?.id && <Note userId={user.id} />}
             </div>
             <div className="space-y-3">
               <ProfileActions user={user} onDone={close} />
@@ -252,7 +327,7 @@ export function ProfileModalHost() {
               )}
             </div>
           </div>
-        </>
+        </div>
       ) : (
         <div className="p-10 text-center text-sm text-muted">Profil wird geladen…</div>
       )}
@@ -266,14 +341,16 @@ export function DmProfilePanel({ userId }: { userId: string }) {
   const sharedGroups = useStore(useShallow((s) => Object.values(s.dms).filter((d) => d.kind === 'group_dm' && d.recipients.some((r) => r.id === userId))))
   if (!user) return null
   return (
-    <aside className="glass hidden w-[300px] shrink-0 overflow-y-auto border-l border-line bg-sidebar lg:block">
+    <aside className="glass hidden w-[300px] shrink-0 overflow-y-auto border-l border-line bg-sidebar lg:block" style={themeStyle(user)}>
       <Banner user={user} height={120} />
       <Identity user={user} size="sm" />
       <div className="space-y-4 px-4 pt-2 pb-6">
+        <Badges user={user} />
         <StatusLine userId={user.id} />
         <div className="space-y-3 rounded-card bg-surface-2/70 p-3">
           {user.bio && <Section title="Über mich">{<p className="whitespace-pre-wrap break-words">{user.bio}</p>}</Section>}
           <Section title="Mitglied seit">{memberSince(user.created_at)}</Section>
+          <Note userId={user.id} />
         </div>
         {sharedGroups.length > 0 && (
           <div className="rounded-card bg-surface-2/70 p-3">
