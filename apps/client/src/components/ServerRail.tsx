@@ -38,7 +38,7 @@ function RailButton({
       onMouseLeave={() => setTip(null)}
     >
       <span
-        className={`absolute top-1/2 left-0 w-1 -translate-y-1/2 rounded-r-full bg-fg transition-all duration-200 ${
+        className={`lm-rail-pill absolute top-1/2 left-0 w-1 -translate-y-1/2 rounded-r-full bg-fg transition-all duration-200 ${
           active ? 'h-10' : unread ? 'h-2 group-hover:h-5' : 'h-0 group-hover:h-5'
         }`}
       />
@@ -46,7 +46,8 @@ function RailButton({
         aria-label={label}
         onClick={onClick}
         disabled={disabled}
-        className={`relative grid h-12 w-12 place-items-center transition-all duration-200 ${
+        data-active={active || undefined}
+        className={`lm-rail-btn relative grid h-12 w-12 place-items-center transition-all duration-200 ${
           active
             ? 'rounded-2xl bg-accent text-on-accent neon-glow pixel-edge'
             : disabled
@@ -86,7 +87,14 @@ function SpaceButton({ space, active }: { space: Space; active: boolean }) {
   const icon = mediaUrl(space.icon_url)
   return (
     <RailButton label={space.name} active={active} unread={unread > 0} onClick={() => openSpace(space.id)}>
-      {icon ? <img src={icon} alt="" className="h-full w-full object-cover" /> : <span className="font-display text-base font-bold">{initials(space.name)}</span>}
+      {icon ? (
+        <img src={icon} alt="" className="h-full w-full object-cover" />
+      ) : (
+        // Themes with banner art show it as the server tile instead of the initials.
+        <span className="lm-space-art grid h-full w-full place-items-center">
+          <span className="font-display text-base font-bold">{initials(space.name)}</span>
+        </span>
+      )}
     </RailButton>
   )
 }
@@ -100,7 +108,7 @@ export function ServerRail() {
   const incoming = useStore((s) => Object.values(s.friends).filter((f) => f.kind === 'incoming').length)
 
   return (
-    <nav className="glass flex w-[72px] shrink-0 flex-col items-center gap-2 overflow-y-auto border-r border-line bg-rail py-3">
+    <nav className="lm-rail glass flex w-[72px] shrink-0 flex-col items-center gap-2 overflow-y-auto border-r border-line bg-rail py-3">
       <RailButton
         label="Direktnachrichten"
         active={view.kind === 'home'}

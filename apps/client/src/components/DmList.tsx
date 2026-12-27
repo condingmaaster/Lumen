@@ -120,7 +120,7 @@ function DmRow({ dm, active }: { dm: DmChannel; active: boolean }) {
 
 export function Badge({ count, className = '' }: { count: number; className?: string }) {
   return (
-    <span className={`grid h-[18px] min-w-[18px] place-items-center rounded-full bg-danger px-1.5 text-[11px] font-bold text-white tabular-nums ${className}`}>
+    <span className={`lm-badge grid h-[18px] min-w-[18px] place-items-center rounded-full bg-danger px-1.5 text-[11px] font-bold text-white tabular-nums ${className}`}>
       {count > 99 ? '99+' : count}
     </span>
   )

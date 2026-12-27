@@ -18,7 +18,7 @@ import { Floating, MenuItem, MenuSeparator, copyText, menuClass, useAnchor, useC
 
 function SidebarFrame({ header, children }: { header: React.ReactNode; children: React.ReactNode }) {
   return (
-    <aside className="glass flex w-60 shrink-0 flex-col border-r border-line bg-sidebar">
+    <aside className="lm-sidebar glass flex w-60 shrink-0 flex-col border-r border-line bg-sidebar">
       {header}
       <div className="min-h-0 flex-1 overflow-y-auto px-2 py-3">{children}</div>
       <VoicePanel />
@@ -90,13 +90,13 @@ export function SpaceSidebar({ space }: { space: Space }) {
         <header className="shrink-0 border-b border-line">
           <button
             onClick={(e) => menu.toggle(e.currentTarget)}
-            className="lm-hero relative m-2 flex w-[calc(100%-16px)] items-center gap-3 overflow-hidden rounded-xl px-3 py-2.5 text-left transition-[filter] hover:brightness-110"
+            className="lm-world lm-hero relative m-2 flex w-[calc(100%-16px)] items-center gap-3 overflow-hidden rounded-xl px-3 py-2.5 text-left transition-[filter] hover:brightness-110"
           >
-            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-accent font-display text-sm font-bold text-on-accent shadow-glow">
+            <span className="lm-world-mark grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-accent font-display text-sm font-bold text-on-accent shadow-glow">
               {space.name.slice(0, 1).toUpperCase()}
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block truncate font-display text-[15px] leading-tight font-bold">{space.name}</span>
+              <span className="lm-world-name block truncate font-display text-[15px] leading-tight font-bold">{space.name}</span>
               <OnlineChip />
             </span>
             <ChevronDown size={18} className={`shrink-0 text-muted transition-transform ${menu.anchor ? 'rotate-180' : ''}`} />
@@ -131,11 +131,11 @@ export function SpaceSidebar({ space }: { space: Space }) {
               <div className="group/cat mb-1 flex items-center pr-1">
                 <button
                   onClick={() => toggle(cat.id)}
-                  className="flex min-w-0 flex-1 items-center gap-1 px-1 text-[11px] font-bold tracking-wider text-faint uppercase hover:text-muted"
+                  className="lm-cat flex min-w-0 flex-1 items-center gap-1 px-1 text-[11px] font-bold tracking-wider text-faint uppercase hover:text-muted"
                 >
                   <ChevronDown size={12} className={`shrink-0 transition-transform ${collapsed[cat.id] ? '-rotate-90' : ''}`} />
                   <span className="truncate">{cat.name}</span>
-                  <span className="ml-1 rounded-full bg-surface-2 px-1.5 text-[10px] leading-4 font-semibold tracking-normal tabular-nums">{cat.channels.length}</span>
+                  <span className="lm-cat-count ml-1 rounded-full bg-surface-2 px-1.5 text-[10px] leading-4 font-semibold tracking-normal tabular-nums">{cat.channels.length}</span>
                 </button>
                 {isOwner && (
                   <button
@@ -214,7 +214,8 @@ function TextChannelRow({ channel, active, hidden, manage }: { channel: Channel;
       <button
         onClick={() => openSpace(channel.space_id, channel.id)}
         onContextMenu={menu.open}
-        className={`relative flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-[15px] transition-colors ${
+        data-active={active || undefined}
+        className={`lm-chan relative flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-[15px] transition-colors ${
           active
             ? 'bg-accent-soft text-fg shadow-[inset_2px_0_0_var(--lm-accent)]'
             : unread
@@ -222,7 +223,7 @@ function TextChannelRow({ channel, active, hidden, manage }: { channel: Channel;
               : 'text-muted hover:bg-surface-2 hover:text-fg'
         } ${menu.isOpen ? 'bg-surface-2' : ''}`}
       >
-        {unread > 0 && !active && <span className="absolute top-1/2 -left-2 h-2 w-1 -translate-y-1/2 rounded-r-full bg-fg" />}
+        {unread > 0 && !active && <span className="lm-unread-dot absolute top-1/2 -left-2 h-2 w-1 -translate-y-1/2 rounded-r-full bg-fg" />}
         <Hash size={18} className={`shrink-0 ${active ? 'text-accent' : 'text-faint'}`} />
         <span className="min-w-0 flex-1 truncate text-left">{channel.name}</span>
         {unread > 0 && !active && <Badge count={unread} className="opacity-90 group-hover:hidden" />}
@@ -266,7 +267,8 @@ function VoiceChannelRow({ channel, active, collapsed, manage }: { channel: Chan
       <button
         onClick={onClick}
         onContextMenu={menu.open}
-        className={`flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-[15px] transition-colors ${
+        data-active={active || undefined}
+        className={`lm-chan flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-[15px] transition-colors ${
           active ? 'bg-accent-soft text-fg' : connected ? 'text-fg hover:bg-surface-2' : 'text-muted hover:bg-surface-2 hover:text-fg'
         }`}
       >

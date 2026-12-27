@@ -591,3 +591,157 @@ body::before {
     transition: none !important;
   }
 }
+
+/* ---------- Nebula: layout styling from the Float design (scoped, other themes untouched) ---------- */
+[data-theme="nebula"] {
+  --lm-ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+/* Server rail */
+[data-theme="nebula"] .lm-rail {
+  gap: 14px;
+  background: var(--lm-rail);
+}
+[data-theme="nebula"] .lm-rail-btn {
+  width: 46px;
+  height: 46px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--lm-text) 7%, var(--lm-rail));
+  color: var(--lm-text-muted);
+  box-shadow: none;
+  transition: background 0.18s, color 0.18s, transform 0.28s var(--lm-ease), box-shadow 0.2s;
+}
+[data-theme="nebula"] .lm-rail-btn:not(:disabled):hover {
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--lm-accent-2) 22%, var(--lm-rail));
+  color: var(--lm-accent-2);
+  transform: translateY(-2px);
+}
+[data-theme="nebula"] .lm-rail-btn[data-active] {
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--lm-accent-2) 16%, var(--lm-rail));
+  color: var(--lm-accent);
+  box-shadow: 0 0 0 3px var(--lm-rail), 0 0 0 5px var(--lm-accent), 0 0 24px #ffc14a35;
+}
+[data-theme="nebula"] .lm-rail-pill {
+  background: var(--lm-accent);
+  width: 4px;
+}
+[data-theme="nebula"] .lm-rail-pill.h-10 {
+  height: 26px;
+}
+[data-theme="nebula"] .lm-space-art {
+  background: var(--lm-banner) 70% center / cover;
+}
+[data-theme="nebula"] .lm-space-art > * {
+  display: none;
+}
+/* Channel sidebar */
+[data-theme="nebula"] .lm-sidebar {
+  background: var(--lm-sidebar);
+}
+[data-theme="nebula"] .lm-sidebar > header:first-child {
+  border-bottom: 1px solid var(--lm-border);
+}
+[data-theme="nebula"] .lm-world {
+  margin: 0;
+  width: 100%;
+  height: 136px;
+  align-items: flex-end;
+  padding: 16px 17px;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  color: #fff;
+  background: linear-gradient(0deg, #100b1bfc 0%, #100b1bc2 29%, transparent 70%), var(--lm-banner) 68% 50% / cover;
+}
+[data-theme="nebula"] .lm-world:hover {
+  filter: none;
+}
+[data-theme="nebula"] .lm-world > svg {
+  color: #fff;
+  margin-bottom: 4px;
+}
+[data-theme="nebula"] .lm-world-mark {
+  display: none;
+}
+[data-theme="nebula"] .lm-world-name {
+  font-size: 21px;
+  font-weight: 790;
+  letter-spacing: -0.9px;
+  line-height: 1.15;
+  text-shadow: 0 2px 6px #000;
+}
+[data-theme="nebula"] .lm-world .text-muted,
+[data-theme="nebula"] .lm-world .text-faint {
+  color: #e4deef;
+}
+[data-theme="nebula"] .lm-cat {
+  font: 400 10px/1.4 var(--lm-font-mono);
+  letter-spacing: 1.55px;
+  color: color-mix(in srgb, var(--lm-text-muted) 92%, var(--lm-accent-2));
+  margin-top: 8px;
+}
+[data-theme="nebula"] .lm-cat-count {
+  display: none;
+}
+[data-theme="nebula"] .lm-chan {
+  height: 36px;
+  margin-bottom: 2px;
+  gap: 10px;
+  padding: 0 10px;
+  border-radius: 9px;
+  font-size: 13.5px;
+  color: color-mix(in srgb, var(--lm-text-muted) 90%, var(--lm-text));
+  transition: background 0.18s, color 0.18s, transform 0.28s var(--lm-ease);
+}
+[data-theme="nebula"] .lm-chan:hover {
+  transform: translateX(2px);
+  color: var(--lm-text);
+}
+[data-theme="nebula"] .lm-chan.font-semibold {
+  color: var(--lm-text);
+}
+[data-theme="nebula"] .lm-chan svg {
+  width: 17px;
+  height: 17px;
+  color: var(--lm-text-faint);
+}
+[data-theme="nebula"] .lm-chan[data-active] {
+  background: var(--lm-channel-on);
+  color: var(--lm-accent);
+  font-weight: 690;
+  box-shadow: none;
+}
+[data-theme="nebula"] .lm-chan[data-active] svg {
+  color: inherit;
+}
+[data-theme="nebula"] .lm-chan[data-active]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--lm-accent);
+  box-shadow: 0 0 15px #ffd17660;
+  animation: lm-pin-in 0.32s var(--lm-ease);
+}
+[data-theme="nebula"] .lm-unread-dot {
+  width: 5px;
+  height: 5px;
+  left: -8px;
+  border-radius: 50%;
+  background: var(--lm-accent-2);
+}
+[data-theme="nebula"] .lm-badge {
+  border-radius: 6px;
+  background: var(--lm-badge);
+  color: var(--lm-badge-text);
+  font-weight: 600;
+}
+@keyframes lm-pin-in {
+  from {
+    transform: scaleY(0.1);
+  }
+}
