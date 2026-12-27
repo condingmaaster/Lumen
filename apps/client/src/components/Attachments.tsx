@@ -84,11 +84,12 @@ function fileIcon(name: string) {
 }
 
 function FileCard({ a }: { a: Attachment }) {
-  const [state, setState] = useState<'idle' | 'busy' | 'expired'>('idle')
+  const [state, setState] = useState<'idle' | 'busy' | 'expired' | 'offline'>('idle')
   const Icon = fileIcon(a.filename)
   const download = async () => {
     setState('busy')
-    setState((await downloadAttachment(a)) ? 'idle' : 'expired')
+    const r = await downloadAttachment(a)
+    setState(r === 'ok' ? 'idle' : r)
   }
   return (
     <div className="lm-card flex w-full max-w-[420px] items-center gap-3 rounded-xl border border-line bg-surface-2/70 px-3 py-2.5">
@@ -99,7 +100,11 @@ function FileCard({ a }: { a: Attachment }) {
         <button onClick={download} className="block max-w-full truncate text-left font-medium text-accent hover:underline" title={a.filename}>
           {a.filename}
         </button>
-        <span className="block text-xs text-faint">{state === 'expired' ? 'Abgelaufen – nicht mehr auf dem Server' : formatSize(a.size)}</span>
+        <span className="block text-xs text-faint">{state === 'expired'
+            ? 'Abgelaufen – nicht mehr auf dem Server'
+            : state === 'offline'
+              ? 'Server nicht erreichbar – versuch es gleich nochmal'
+              : formatSize(a.size)}</span>
       </span>
       <button
         onClick={download}

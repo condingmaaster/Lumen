@@ -37,6 +37,7 @@ export async function uploadAttachment(
   if (file.size > MAX_ATTACHMENT_BYTES) throw new ApiError('file_too_large', 'Dateien dürfen höchstens 25 MB groß sein.', 413)
   if (file.size === 0) throw new ApiError('empty_file', 'Die Datei ist leer.', 400)
   const size = await imageSize(file)
+  signal.throwIfAborted()
   if (isDemoMode()) {
     onProgress(1)
     const id = crypto.randomUUID()
@@ -53,6 +54,7 @@ export async function uploadAttachment(
     }
   }
   const token = await accessTokenNow()
+  signal.throwIfAborted()
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     xhr.open('POST', `${GATEWAY_URL}/channels/${channelId}/attachments`)
@@ -96,16 +98,20 @@ export async function uploadAttachment(
 // The server drops files after 7 days; the copy here keeps them visible on this device.
 // IndexedDB instead of the Cache API because the desktop app runs from file://.
 
-const DB_NAME = 'lumen-attachments'
+const LEGACY_DB = 'lumen-attachments'
 const STORE = 'files'
 /** Local copies older than this are dropped on start (messages are gone by then anyway). */
 const LOCAL_TTL_MS = 90 * 24 * 60 * 60 * 1000
+
+/** One database per account, like the message history: switching accounts never mixes copies. */
+let owner = ''
+const dbName = () => `lumen-attachments-${owner}`
 
 let dbPromise: Promise<IDBDatabase | null> | null = null
 function db(): Promise<IDBDatabase | null> {
   dbPromise ??= new Promise((resolve) => {
     try {
-      const req = indexedDB.open(DB_NAME, 1)
+      const req = indexedDB.open(dbName(), 1)
       req.onupgradeneeded = () => req.result.createObjectStore(STORE)
       req.onsuccess = () => {
         resolve(req.result)
@@ -163,20 +169,41 @@ async function recall(id: string): Promise<Blob | null> {
   return e?.blob ?? null
 }
 
-/** Deletes every local attachment copy on this device. */
-export async function clearAttachmentCopies() {
-  const d = await db()
-  d?.close()
-  dbPromise = null
-  urls.clear()
-  await new Promise<void>((resolve) => {
+function deleteDb(name: string) {
+  return new Promise<void>((resolve) => {
     try {
-      const req = indexedDB.deleteDatabase(DB_NAME)
+      const req = indexedDB.deleteDatabase(name)
       req.onsuccess = req.onerror = req.onblocked = () => resolve()
     } catch {
       resolve()
     }
   })
+}
+
+/** Synchronous, so no lookup in between can still reach the old database. */
+function closeDb() {
+  const prev = dbPromise
+  dbPromise = null
+  void prev?.then((d) => d?.close())
+  for (const p of urls.values()) void p.then((u) => u && URL.revokeObjectURL(u), () => {})
+  urls.clear()
+}
+
+/** Switches the local copies to this account's database (called on login). */
+export function setAttachmentOwner(userId: string) {
+  if (userId === owner) return
+  closeDb()
+  owner = userId
+  // Copies from before they were kept per account can't be told apart.
+  void deleteDb(LEGACY_DB)
+}
+
+/** Deletes this account's local attachment copies on this device. */
+export async function clearAttachmentCopies() {
+  const prev = dbPromise
+  closeDb()
+  await prev
+  await deleteDb(dbName())
 }
 
 /** Drops local copies (message deleted). */
@@ -185,21 +212,21 @@ export async function forgetAttachments(ids: string[]) {
   if (d) for (const id of ids) await tx(d, 'readwrite', (s) => s.delete(id))
 }
 
-/** Local copy first, then the server (and keep a copy). `null` = expired everywhere. */
+/**
+ * Local copy first, then the server (and keep a copy). `null` = expired everywhere;
+ * throws when the server can't be reached right now.
+ */
 export async function fetchAttachment(a: Attachment): Promise<Blob | null> {
   const local = await recall(a.id)
   if (local) return local
   const url = mediaUrl(a.url)
   if (!url) return null
-  try {
-    const res = await fetch(url)
-    if (!res.ok) return null
-    const blob = await res.blob()
-    void remember(a.id, blob)
-    return blob
-  } catch {
-    return null
-  }
+  const res = await fetch(url)
+  if ([403, 404, 410].includes(res.status)) return null
+  if (!res.ok) throw new Error(`http_${res.status}`)
+  const blob = await res.blob()
+  void remember(a.id, blob)
+  return blob
 }
 
 type Src = { state: 'loading' } | { state: 'ready'; url: string } | { state: 'expired' }
@@ -211,34 +238,58 @@ function objectUrl(a: Attachment): Promise<string | null> {
   let p = urls.get(a.id)
   if (!p) {
     p = fetchAttachment(a).then((b) => (b ? URL.createObjectURL(b) : null))
-    p.then((u) => u === null && urls.delete(a.id))
+    // Don't cache misses or failures: a later render may find it (back online, new local copy).
+    p.then(
+      (u) => u === null && urls.delete(a.id),
+      () => urls.delete(a.id),
+    )
     urls.set(a.id, p)
   }
   return p
 }
 
-/** Displayable URL for an image attachment, served from the local copy when there is one. */
+/**
+ * Displayable URL for an image attachment, served from the local copy when there is one.
+ * Stays "loading" while the server is unreachable and retries, instead of calling it expired.
+ */
 export function useAttachmentSrc(a: Attachment): Src {
-  const [src, setSrc] = useState<Src>({ state: 'loading' })
+  const [src, setSrc] = useState<{ id: string; src: Src } | null>(null)
   useEffect(() => {
     let live = true
-    void objectUrl(a).then((url) => live && setSrc(url ? { state: 'ready', url } : { state: 'expired' }))
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let wait = 5000
+    const load = () => {
+      clearTimeout(timer)
+      objectUrl(a).then(
+        (url) => live && setSrc({ id: a.id, src: url ? { state: 'ready', url } : { state: 'expired' } }),
+        () => {
+          if (!live) return
+          timer = setTimeout(load, wait)
+          wait = Math.min(wait * 2, 60_000)
+        },
+      )
+    }
+    load()
+    addEventListener('online', load)
     return () => {
       live = false
+      clearTimeout(timer)
+      removeEventListener('online', load)
     }
   }, [a])
-  return src
+  return src?.id === a.id ? src.src : { state: 'loading' }
 }
 
 /** Saves a file to disk through the browser's download (Electron asks where to save). */
-export async function downloadAttachment(a: Attachment): Promise<boolean> {
-  const url = await objectUrl(a)
-  if (!url) return false
+export async function downloadAttachment(a: Attachment): Promise<'ok' | 'expired' | 'offline'> {
+  const url = await objectUrl(a).catch(() => undefined)
+  if (url === undefined) return 'offline'
+  if (!url) return 'expired'
   const link = document.createElement('a')
   link.href = url
   link.download = a.filename
   document.body.append(link)
   link.click()
   link.remove()
-  return true
+  return 'ok'
 }

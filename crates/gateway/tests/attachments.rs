@@ -113,8 +113,14 @@ async fn expired_and_unsent_uploads_are_purged() {
     let left: Vec<String> = sqlx::query_scalar("SELECT filename FROM attachments").fetch_all(&app.state.db).await.unwrap();
     assert_eq!(left, vec!["gesendet.png"]);
 
-    // Sent files go with their message after 7 days.
+    // The clock starts at sending, not at uploading.
     sqlx::query("UPDATE attachments SET created_at = created_at - 8 * 86400 * 1000").execute(&app.state.db).await.unwrap();
+    lumen_gateway::attachments::purge(&app.state.db, &app.state.config.media_dir).await.unwrap();
+    let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM attachments").fetch_one(&app.state.db).await.unwrap();
+    assert_eq!(rows, 1);
+
+    // Sent files go with their message after 7 days.
+    sqlx::query("UPDATE attachments SET attached_at = attached_at - 8 * 86400 * 1000").execute(&app.state.db).await.unwrap();
     lumen_gateway::attachments::purge(&app.state.db, &app.state.config.media_dir).await.unwrap();
     let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM attachments").fetch_one(&app.state.db).await.unwrap();
     assert_eq!(rows, 0);

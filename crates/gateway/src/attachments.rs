@@ -228,9 +228,11 @@ async fn upload(
     let tmp = dir.join(format!(".{id}.tmp"));
     tokio::fs::write(&tmp, &body).await.map_err(anyhow::Error::from)?;
     tokio::fs::rename(&tmp, dir.join(&id)).await.map_err(anyhow::Error::from)?;
-    sqlx::query(
+    // Re-check the pending cap atomically: parallel uploads may all have passed the count above.
+    let inserted = sqlx::query(
         "INSERT INTO attachments (id, channel_id, uploader_id, filename, content_type, size, width, height, created_at) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? \
+         WHERE (SELECT COUNT(*) FROM attachments WHERE uploader_id = ? AND attached_at IS NULL) < ?",
     )
     .bind(&id)
     .bind(&channel_id)
@@ -241,8 +243,14 @@ async fn upload(
     .bind(width)
     .bind(height)
     .bind(now_millis())
+    .bind(user)
+    .bind(MAX_PENDING_PER_USER)
     .execute(&state.db)
     .await?;
+    if inserted.rows_affected() == 0 {
+        let _ = tokio::fs::remove_file(dir.join(&id)).await;
+        return Err(ApiError::bad_request("too_many_uploads", "Du hast zu viele ungesendete Anhänge. Sende oder entferne erst welche."));
+    }
     let view = Attachment {
         url: url_for(&id, &filename),
         id,
@@ -305,7 +313,8 @@ pub async fn purge(db: &SqlitePool, media_dir: &std::path::Path) -> anyhow::Resu
     let now = now_millis();
     let dir = media_dir.join("attachments");
     let doomed: Vec<String> = sqlx::query_scalar(
-        "SELECT id FROM attachments WHERE created_at <= ? \
+        // Sent files expire with their message, which carries the send time (attached_at).
+        "SELECT id FROM attachments WHERE (attached_at IS NOT NULL AND attached_at <= ?) \
          OR (attached_at IS NOT NULL AND message_id IS NULL) \
          OR (attached_at IS NULL AND created_at <= ?)",
     )

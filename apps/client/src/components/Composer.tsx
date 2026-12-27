@@ -205,7 +205,13 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
     const content = replaceShortcodes(text.trim())
     if ((!content && !ready.length) || uploading || offline || content.length > MAX) return
     sendMessage(channelId, content, reply ? replyId : undefined, ready)
-    setUploads((list) => list.filter((u) => u.channelId !== channelId || !u.att))
+    setUploads((list) =>
+      list.filter((u) => {
+        const sent = u.channelId === channelId && !!u.att
+        if (sent && u.preview) URL.revokeObjectURL(u.preview)
+        return !sent
+      }),
+    )
     setText('')
     setReply(channelId, undefined)
     resetTyping(channelId)
