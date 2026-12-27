@@ -3,7 +3,8 @@ import type { ReactNode } from 'react'
 import { load, save } from './storage'
 
 export const THEMES = [
-  { id: 'glass-dark', name: 'Glass Dark', hint: 'Standard – Clean Dark mit Glas-Effekten' },
+  { id: 'nebula', name: 'Nebula', hint: 'Standard – Nachtviolett mit Gold und Glas' },
+  { id: 'glass-dark', name: 'Glass Dark', hint: 'Clean Dark mit Glas-Effekten' },
   { id: 'clean-dark', name: 'Clean Dark', hint: 'Flach, scharf, ohne Blur' },
   { id: 'modern-glass', name: 'Modern Glass', hint: 'Luftig, bunte Verläufe' },
   { id: 'minecraft', name: 'Minecraft', hint: 'Blockig, Pixel-Akzente' },
@@ -23,7 +24,14 @@ interface ThemeApi {
 const Ctx = createContext<ThemeApi | null>(null)
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setTheme] = useState<ThemeId>(() => load('lumen.theme', 'glass-dark'))
+  const [theme, setTheme] = useState<ThemeId>(() => {
+    // Glass Dark used to be the default and was saved for everyone: move them to Nebula once.
+    if (!load('lumen.nebula', false)) {
+      save('lumen.nebula', true)
+      if (load('lumen.theme', 'glass-dark') === 'glass-dark') return 'nebula'
+    }
+    return load('lumen.theme', 'nebula')
+  })
   const [mode, setMode] = useState<ModePref>(() => load('lumen.mode', 'system'))
   const [systemLight, setSystemLight] = useState(() => matchMedia('(prefers-color-scheme: light)').matches)
 

@@ -136,8 +136,8 @@ export function ConfirmDialog({
           autoFocus
           disabled={busy}
           onClick={confirm}
-          className={`rounded-lg px-4 py-2 text-sm font-semibold text-white transition-colors disabled:opacity-50 ${
-            danger ? 'bg-danger hover:brightness-110' : 'bg-accent hover:bg-accent-hover'
+          className={`rounded-lg px-4 py-2 text-sm font-semibold transition-colors disabled:opacity-50 ${
+            danger ? 'bg-danger text-white hover:brightness-110' : 'bg-accent text-on-accent hover:bg-accent-hover'
           }`}
         >
           {confirmLabel}

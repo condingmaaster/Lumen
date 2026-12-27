@@ -733,6 +733,7 @@ function ProfilePage() {
 // ---------- Darstellung ----------
 
 const SWATCH: Record<string, string> = {
+  nebula: 'radial-gradient(circle at 75% 30%,#ffce6d 0 14%,transparent 15%),linear-gradient(160deg,#2a1c41,#633b9e 60%,#16141f)',
   'glass-dark': 'linear-gradient(135deg,#1b1530,#7c3aed 140%)',
   'clean-dark': 'linear-gradient(135deg,#17171d,#26262f)',
   'modern-glass': 'linear-gradient(135deg,#a855f7,#ec4899 60%,#3b82f6)',

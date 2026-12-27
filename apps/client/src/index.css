@@ -2,6 +2,14 @@
 @import "@fontsource-variable/inter";
 @import "@fontsource/silkscreen";
 
+@font-face {
+  font-family: "Hack";
+  src: url("./assets/hack-regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
 /*
  * Lumen design tokens.
  * A theme is only a token table: <html data-theme="…" data-mode="dark|light">.
@@ -26,14 +34,23 @@
   --color-danger: var(--lm-danger);
   --color-success: var(--lm-success);
   --color-warning: var(--lm-warning);
+  --color-accent-2: var(--lm-accent-2);
   --radius-card: var(--lm-radius);
   --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
   --font-display: var(--lm-font-display);
+  --font-mono: var(--lm-font-mono);
   --shadow-glow: var(--lm-glow);
   --shadow-card: var(--lm-card-shadow);
 }
 
-/* ---------- Glass Dark (default): Clean Dark + frosted panels ---------- */
+/* Optional tokens; themes that don't set them fall back to these. */
+:root {
+  --lm-accent-2: var(--lm-accent);
+  --lm-font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --lm-banner: none;
+}
+
+/* ---------- Glass Dark: Clean Dark + frosted panels ---------- */
 :root,
 [data-theme="glass-dark"] {
   --lm-bg: #0a0910;
@@ -284,6 +301,79 @@
   --lm-text: #1d1235;
   --lm-text-muted: #5f4b8b;
   --lm-text-faint: #9d8cc4;
+  color-scheme: light;
+}
+
+/* ---------- Nebula (default): night-violet glass, gold accent, lavender secondary ---------- */
+[data-theme="nebula"] {
+  --lm-bg: #100f18;
+  --lm-bg-art:
+    radial-gradient(850px 440px at 10% -12%, #40276761, transparent),
+    radial-gradient(ellipse 53% 71% at 105% 112%, #885e9426, transparent 80%);
+  --lm-hero:
+    radial-gradient(120% 150% at 92% -16%, #633b9e77, transparent 78%),
+    linear-gradient(145deg, #282037, #1d192a 72%);
+  --lm-glow: 0 3px 24px #ffc94d35;
+  --lm-card-shadow: inset 0 1px 0 #ffffff12, inset 0 -1px 0 #07031127, 0 4px 14px #06021112;
+  --lm-rail: #0b0a11;
+  --lm-sidebar: radial-gradient(350px 400px at 0 50px, #3723517f, transparent), #16141f;
+  --lm-surface: rgb(16 15 24 / 0.72);
+  --lm-surface-2: rgb(255 255 255 / 0.06);
+  --lm-elevated: #1a1725;
+  --lm-border: #ffffff16;
+  --lm-text: #faf8ff;
+  --lm-text-muted: #b9b4ca;
+  --lm-text-faint: #a49eb7;
+  --lm-accent: #ffce6d;
+  --lm-accent-hover: #ffe5a0;
+  --lm-accent-soft: #ffcb6128;
+  --lm-accent-2: #c8a9ff;
+  --lm-on-accent: #2c1b07;
+  --lm-danger: #ff8199;
+  --lm-success: #77e9bd;
+  --lm-warning: #ffce6d;
+  --lm-blur: 22px;
+  --lm-radius: 14px;
+  --lm-font-display: var(--font-sans);
+  --lm-font-mono: "Hack", ui-monospace, monospace;
+  --lm-banner: url("./assets/nebula-banner.webp");
+  --lm-channel-on: linear-gradient(95deg, #ffcb6128, #ffc96912);
+  --lm-badge: #453660;
+  --lm-badge-text: #e3c9ff;
+  --lm-input: linear-gradient(115deg, #211e2c, #1c1a28);
+  --lm-input-border: #ffffff1f;
+  --lm-input-focus: #b793ff94;
+  color-scheme: dark;
+}
+[data-theme="nebula"][data-mode="light"] {
+  --lm-bg: #f6f5fc;
+  --lm-bg-art: radial-gradient(ellipse at 2% 2%, #c2adef88, transparent 58%);
+  --lm-hero: radial-gradient(120% 150% at 92% -16%, #d9c6ff, transparent 78%), linear-gradient(145deg, #fdfcff, #eeebf9);
+  --lm-glow: 0 0 10px #d3973828;
+  --lm-card-shadow: inset 0 1px #fff, 0 4px 14px #1f10300e;
+  --lm-rail: #dfddee;
+  --lm-sidebar: #eeebf9;
+  --lm-surface: #faf9fee8;
+  --lm-surface-2: #62459810;
+  --lm-elevated: #fdfcff;
+  --lm-border: #35245222;
+  --lm-text: #201936;
+  --lm-text-muted: #483f61;
+  --lm-text-faint: #554d6a;
+  --lm-accent: #784000;
+  --lm-accent-hover: #603100;
+  --lm-accent-soft: #ffebc1;
+  --lm-accent-2: #6439a8;
+  --lm-on-accent: #ffffff;
+  --lm-danger: #ab2144;
+  --lm-success: #006147;
+  --lm-warning: #794300;
+  --lm-channel-on: linear-gradient(115deg, #ffe6ab, #fff4d8);
+  --lm-badge: #e2d7ff;
+  --lm-badge-text: #462374;
+  --lm-input: linear-gradient(120deg, #fff, #f8f6ff);
+  --lm-input-border: #37244f30;
+  --lm-input-focus: #6439a8;
   color-scheme: light;
 }
 
