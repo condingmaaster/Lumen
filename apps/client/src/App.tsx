@@ -19,6 +19,7 @@ import { startDemo, stopDemo } from './lib/demo'
 import { useNotifications } from './lib/notify'
 import { useSession } from './lib/session'
 import { useIsMobile } from './lib/mobile'
+import { InstallBanner } from './components/InstallBanner'
 import { useStore } from './lib/store'
 import { useUi } from './lib/ui'
 import { AuthScreen } from './screens/AuthScreen'
@@ -70,6 +71,7 @@ function Client() {
       <GroupDialogHost />
       <CallOverlay />
       <QuickSwitcherHost />
+      {mobile && !mobileMain && <InstallBanner />}
     </>
   )
 }

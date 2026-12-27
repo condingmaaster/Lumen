@@ -42,3 +42,46 @@ export function trackViewport() {
   vv.addEventListener('scroll', apply)
   apply()
 }
+
+type InstallPromptEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }
+let installPrompt: InstallPromptEvent | null = null
+const installListeners = new Set<() => void>()
+const notifyInstall = () => installListeners.forEach((l) => l())
+
+/** Chrome/Edge on Android fire this once the app is installable; keep it for our own button. */
+export function captureInstallPrompt() {
+  addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault()
+    installPrompt = e as InstallPromptEvent
+    notifyInstall()
+  })
+  addEventListener('appinstalled', () => {
+    installPrompt = null
+    notifyInstall()
+  })
+}
+
+const isIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
+
+/** What the phone can do to install Lumen: the browser's own dialog, Apple's share-sheet route, or nothing. */
+export function useInstallOffer(): 'prompt' | 'ios' | null {
+  const hasPrompt = useSyncExternalStore(
+    (cb) => {
+      installListeners.add(cb)
+      return () => installListeners.delete(cb)
+    },
+    () => installPrompt != null,
+  )
+  if (isStandalone() || !isMobile()) return null
+  if (hasPrompt) return 'prompt'
+  return isIos() ? 'ios' : null
+}
+
+export async function promptInstall() {
+  const p = installPrompt
+  if (!p) return
+  await p.prompt()
+  await p.userChoice.catch(() => null)
+  installPrompt = null
+  notifyInstall()
+}
