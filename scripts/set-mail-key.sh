@@ -9,7 +9,7 @@ read -rsp "Resend-API-Schlüssel einfügen (re_…) und Enter drücken: " KEY; e
 sed -i '/^\(LUMEN_MAIL_TRANSPORT\|LUMEN_MAIL_FROM\|SMTP_[A-Z]*\)=/d' "$ENV"
 cat >> "$ENV" <<CONF
 LUMEN_MAIL_TRANSPORT=smtp
-LUMEN_MAIL_FROM='Lumen <lumen@luna.cousinsmp.de>'
+LUMEN_MAIL_FROM='Lumen <lumen@lumen.cousinsmp.de>'
 SMTP_HOST=smtp.resend.com
 SMTP_PORT=465
 SMTP_TLS=tls

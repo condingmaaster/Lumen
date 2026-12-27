@@ -18,7 +18,7 @@ async fn setup(
         bind: "127.0.0.1:0".parse().unwrap(),
         key: key.map(str::to_owned),
         db_path: dir.join("db/mail.db"),
-        from: "Lumen <lumen@luna.cousinsmp.de>".into(),
+        from: "Lumen <lumen@lumen.cousinsmp.de>".into(),
         transport: TransportConfig::File {
             outbox: dir.join("outbox"),
         },

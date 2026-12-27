@@ -162,7 +162,7 @@ Grenze ist nur der Server (Speicher/Bandbreite), nicht ein Abo – große Dateie
 
 ### 2.6a Lumen Mail – eigener Mail-Dienst
 - Eigenes kleines Rust-Programm (`lumen-mail`), das vom Gateway Mail-Aufträge bekommt.
-- **Absender:** `lumen@luna.cousinsmp.de`
+- **Absender:** `lumen@lumen.cousinsmp.de`
 - **Warteschlange mit Wiederholung:** Fällt der Versand kurz aus, wird es automatisch erneut versucht.
 - **Schöne Mail-Vorlagen** im Lumen-Design (HTML + Text-Version), auf Deutsch (Englisch vorbereitet):
   Bestätigung, Passwort vergessen, neues Gerät, E-Mail geändert, Passwort geändert, Account-Löschung, 2FA an/aus.
