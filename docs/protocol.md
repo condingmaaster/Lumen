@@ -65,6 +65,12 @@ interface Attachment {
   content_type: string            // image/png|jpeg|gif|webp (sniffed, shown inline) or application/octet-stream
   width: number | null; height: number | null   // images only, as reported by the uploader
   url: string                     // relative: /attachments/{id}/{filename}
+  // Large files only (see "Large files" below); absent on normal attachments:
+  large?: true                    // > 100 MB, up to 5 GB; never inline, never collected automatically
+  expires_at?: number             // unix ms; the server deletes the file then (24 h after upload)
+  gone?: true                     // no longer on the server (expired, deleted by the sender, or everyone has it)
+  delivered?: number              // recipients who downloaded it completely (space channels: download count)
+  recipients?: number             // DMs/groups: recipients when it was sent ("angekommen bei 2/3")
 }
 interface Reaction { emoji: string; user_ids: string[] }   // emoji = unicode emoji (custom emoji later)
 interface VoiceState {
@@ -114,7 +120,15 @@ interface ReadState {             // one DM member's progress in one DM / group 
 | DELETE | `/spaces/{id}/channels/{cid}` | → `Space` (owner only; drops cached messages; never the last text channel, never an occupied voice channel) |
 | GET | `/channels/{id}/messages?before=&after=&limit=50` | → `Message[]` ascending, from the relay cache only (≤ 7 days) |
 | POST | `/channels/{id}/attachments` | raw file body (≤ 100 MB), headers `X-Filename` (percent-encoded), optional `X-Width`/`X-Height` → 201 `Attachment` (pending: must be sent within 1 h, max 30 pending per user) |
-| GET | `/attachments/{id}/{filename}` | the file (no auth, ids are random); images inline, everything else as download; 404 once expired |
+| GET | `/attachments/{id}/{filename}` | the file (no auth, ids are random); images inline, everything else as download; 404 once expired. Large files need `?d=<token>` (see below) |
+| POST | `/channels/{id}/uploads` | large file: `{filename, size}` → 201 `{id, size, chunk_size, received}`; errors `large_count_limit` 409 (`max_files`), `large_daily_limit` 429 (`retry_at`: unix ms or null), `file_too_large` 413, `server_full` 507 |
+| GET | `/uploads/{id}` | → `{id, size, chunk_size, received}` (where to resume); 404 `upload_not_found` once dropped |
+| PUT | `/uploads/{id}?offset=N` | raw chunk (`chunk_size` bytes, the last one shorter), header `X-Chunk-Sha256` (hex) → `{received}`. 409 `wrong_offset` (with `received`), 400 `chunk_corrupt`/`bad_chunk`, 409 `upload_busy`, 507 `server_full` |
+| POST | `/uploads/{id}/finish` | → 201 `Attachment` (large, pending like a normal upload); 409 `upload_incomplete`, 422 `upload_corrupt` (upload dropped) |
+| DELETE | `/uploads/{id}` | cancel an upload in progress → 204 |
+| GET | `/attachments/large` | → `{files: {attachment, channel_id, message_id, created_at, delivered_to_all}[], uploads_in_progress, max_files}`: my large files on the server now |
+| DELETE | `/attachments/{id}` | my large file: delete it from the server now → 204 (the message gets a `message_update` with `gone: true`) |
+| POST | `/attachments/{id}/download` | large file I can read → `{url, expires_at}`: relative download link with a personal token, valid until the file expires; 404 once gone |
 | POST | `/channels/{id}/messages` | `{content, nonce?, reply_to?, attachments?: string[]}` → `Message` (same as WS send; used by bots later) |
 | PATCH | `/channels/{id}/messages/{mid}` | `{content}` → `Message` (author only) |
 | DELETE | `/channels/{id}/messages/{mid}` | → 204 (author, or space admin) |
@@ -143,6 +157,29 @@ Permissions (Phase 1, simple): every verified user is a member of the default sp
 ## Relay cache (privacy model, see PLAN.md 2.3)
 - Messages are kept server-side **max 7 days** (purged hourly), then only clients have them.
 - Attachments follow their message: deleted with it, and after 7 days at the latest. Unsent uploads are dropped after 1 hour. Clients keep their own copy (Cache API).
+
+## Large files (> 100 MB, up to 5 GB)
+- Uploaded in chunks of `chunk_size` (8 MB, far below the reverse proxy's body limit): `POST /channels/{id}/uploads`,
+  then `PUT /uploads/{id}?offset=…` in order, then `POST /uploads/{id}/finish`. Each chunk is checked against its
+  `X-Chunk-Sha256` and written straight to disk; `finish` re-reads the whole file, checks its size and every chunk
+  hash, and stores the file's SHA-256. After a network drop the client asks `GET /uploads/{id}` for `received` and
+  continues there (a half-written chunk is discarded). Sessions without progress for 1 hour are dropped.
+- Stored **24 hours** at most (`expires_at`). A sweep runs every 5 minutes; serving and sending refuse expired files
+  on their own, so the limit holds even between sweeps. Deleting the message deletes the file right away, and so does
+  the sender with `DELETE /attachments/{id}`.
+- Not collected automatically (`/attachments/waiting` leaves them out): recipients download on demand through
+  `POST /attachments/{id}/download`. The link carries a personal token (stored hashed, valid until expiry), supports
+  `Range` (resume) and sends `Content-Length`. A response that delivered the file's last byte counts as delivered
+  for that user (not for the sender); once every recipient has it the file is deleted, as with normal attachments.
+  Every delivery sends a `message_update` so the sender sees "angekommen bei 2/3" (DMs/groups) or a download count
+  (space channels, which have no member list).
+- Limits per user, configurable on the gateway (defaults): `LUMEN_LARGE_MAX_FILES` (3) large files on the server at
+  once, uploads in progress included — deleting one frees its slot, and the client then offers the "delete some?"
+  dialog; `LUMEN_LARGE_DAILY_MB` (10240) bytes per rolling 24 h — deleting does **not** refund this;
+  `LUMEN_LARGE_MAX_FILE_MB` (5120) per file. Globally, uploads are refused (`server_full`) when the media disk would
+  fall below `LUMEN_LARGE_DISK_RESERVE_MB` (5120) free, counting what running uploads will still write; checked at
+  start and per chunk. `LUMEN_LARGE_TTL_HOURS` (24) sets the lifetime.
+- Large files have their own limits and never count against the 1 GB / 100 waiting files quota of normal attachments.
 - Edits replace the cached copy; deletes remove it and leave a tombstone `{channel_id, message_id, deleted_at}` kept 30 days.
 - `GET …/messages` returns cached messages; `READY` includes tombstones since `since` if the client sends it.
 
