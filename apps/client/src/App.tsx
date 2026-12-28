@@ -13,6 +13,7 @@ import { QuickListHost } from './components/QuickLists'
 import { QuickSwitcherHost } from './components/QuickSwitcher'
 import { ServerRail } from './components/ServerRail'
 import { SettingsModal } from './components/SettingsModal'
+import { TourHost } from './components/Tour'
 import { CallOverlay } from './components/voice/CallOverlay'
 import { CallHost } from './components/voice/CallWindow'
 import { VoiceStage } from './components/voice/VoiceStage'
@@ -84,6 +85,7 @@ function Client() {
       </div>
       <AreaEffects />
       <SettingsModal />
+      <TourHost />
       <UserPopoutHost />
       <ProfileModalHost />
       <GroupDialogHost />
