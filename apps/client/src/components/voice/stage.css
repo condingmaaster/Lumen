@@ -259,10 +259,6 @@
 .lm-callkey-phone:hover svg {
   transform: rotate(-17deg);
 }
-/* A key in the control strip has focus: the strip's edge brightens. */
-[data-theme="nebula"] .lm-callbar:focus-within {
-  border-color: #ffffff72;
-}
 
 /* The speaker's edge fades in from the neutral line; the avatar gets a second, wider ring. */
 [data-theme="nebula"] .lm-tile {
