@@ -19,7 +19,7 @@ import androidx.core.content.FileProvider
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
-import java.net.URL
+import java.net.URI
 
 /**
  * In-app update: at most once a day asks GitHub for the latest release. If it is newer than this
@@ -99,7 +99,7 @@ class Updater(private val activity: Activity) {
         if (now - last in 0 until DAY_MS) return
         Thread {
             try {
-                val conn = URL(RELEASE_API).openConnection() as HttpURLConnection
+                val conn = URI(RELEASE_API).toURL().openConnection() as HttpURLConnection
                 conn.connectTimeout = 10_000
                 conn.readTimeout = 10_000
                 conn.setRequestProperty("Accept", "application/vnd.github+json")
