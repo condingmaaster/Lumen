@@ -14,10 +14,6 @@ const CLIENT_DIST = app.isPackaged
 // Permissions the client may use; everything else is denied.
 const ALLOWED_PERMISSIONS = new Set(['media', 'display-capture', 'notifications', 'clipboard-sanitized-write', 'fullscreen'])
 
-// After a self-update the old process may still hold the lock for a moment (see update.cjs).
-require('./update.cjs').waitForPrevious()
-if (!app.requestSingleInstanceLock()) app.quit()
-
 // Linux (seen on AMD/VA-API): hardware video encode/decode turns screen-share frames green-yellow and
 // smeared, both in the local preview and for viewers. Software codecs are fine at these resolutions.
 if (process.platform === 'linux') {
@@ -295,7 +291,12 @@ ipcMain.on('rpc:update', (_event, payload) => {
   }
 })
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
+  // After a self-update the old process may still hold the lock for a moment (see update.cjs); waiting
+  // here keeps the main thread free, and no window exists before the lock is ours.
+  await require('./update.cjs').waitForPrevious()
+  if (!app.requestSingleInstanceLock()) return app.quit()
+
   const ses = session.defaultSession
   ses.setPermissionRequestHandler((_wc, permission, callback) => callback(ALLOWED_PERMISSIONS.has(permission)))
   ses.setPermissionCheckHandler((_wc, permission) => ALLOWED_PERMISSIONS.has(permission))

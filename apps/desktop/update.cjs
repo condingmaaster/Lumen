@@ -18,7 +18,7 @@ const REQUEST_TIMEOUT_MS = 20_000
 
 /* ------------------------------------------------------------ pure helpers */
 
-/** Digits of a tag or version: copes with `v0.2.0`, `Beta-0.1.3`, `0.2` and `0.2.0-beta.1` (suffix ignored). */
+/** Digits of a tag or version: copes with `v0.2.0`, `Beta-0.1.3`, `0.2` and `0.2.0-beta.1` (suffix ignored, see parsePrerelease). */
 function parseVersion(text) {
   const digits = String(text ?? '').replace(/[^0-9.]/g, ' ')
   const part = digits.split(/\s+/).find((p) => p && (p.includes('.') || /^\d+$/.test(p)))
@@ -31,6 +31,30 @@ function parseVersion(text) {
     : []
 }
 
+/** The semver pre-release identifiers right after the version (`0.2.0-beta.1` -> ['beta', '1']), else []. */
+function parsePrerelease(text) {
+  const m = /\d+(?:\.\d+)*-([0-9A-Za-z][0-9A-Za-z.-]*)/.exec(String(text ?? ''))
+  return m ? m[1].split('.') : []
+}
+
+/** Semver precedence of two pre-release identifier lists: numbers numerically and below words, a longer list wins a tie. */
+function comparePrerelease(x, y) {
+  for (let i = 0; i < Math.min(x.length, y.length); i++) {
+    const [a, b] = [x[i], y[i]]
+    const [na, nb] = [/^\d+$/.test(a), /^\d+$/.test(b)]
+    if (na && nb) {
+      const d = Number(a) - Number(b)
+      if (d) return d
+    } else if (na !== nb) {
+      return na ? -1 : 1
+    } else if (a !== b) {
+      return a < b ? -1 : 1
+    }
+  }
+  return x.length - y.length
+}
+
+/** Numbers first; at equal numbers a pre-release (`0.2.0-beta.1`) is older than the release (`0.2.0`). */
 function compareVersions(a, b) {
   const x = parseVersion(a)
   const y = parseVersion(b)
@@ -38,7 +62,9 @@ function compareVersions(a, b) {
     const d = (x[i] ?? 0) - (y[i] ?? 0)
     if (d) return d
   }
-  return 0
+  const [px, py] = [parsePrerelease(a), parsePrerelease(b)]
+  if (!px.length || !py.length) return py.length - px.length
+  return comparePrerelease(px, py)
 }
 
 /** Is `candidate` newer than `current`? Missing parts count as 0, so 0.2 equals 0.2.0. */
@@ -67,8 +93,8 @@ function detectKind({ platform, isPackaged, env = {}, execPath = '' }) {
   if (platform === 'win32') return execPath.toLowerCase().includes('\\windowsapps\\') ? 'store' : 'nsis'
   if (platform === 'linux') {
     if (env.APPIMAGE) return 'appimage'
-    // electron-builder installs the .deb under /opt/Lumen.
-    return execPath.startsWith('/opt/') || execPath.startsWith('/usr/') ? 'deb' : 'manual'
+    // electron-builder installs the .deb under /opt/Lumen; anything else (e.g. a manual /usr/local copy) is not dpkg's.
+    return execPath.startsWith('/opt/Lumen/') ? 'deb' : 'manual'
   }
   return 'manual'
 }
@@ -124,14 +150,27 @@ function pickRelease(releases, current, kind, allowPrerelease) {
 
 /* ----------------------------------------------------------------- network */
 
-function request(url, { headers = {}, redirects = 5 } = {}) {
+/** Hosts a release download may be redirected to: GitHub itself and its asset CDNs (objects/release-assets.githubusercontent.com). */
+function isGithubUrl(href) {
+  try {
+    const u = new URL(href)
+    return u.protocol === 'https:' && (u.hostname === 'api.github.com' || u.hostname === 'github.com' || u.hostname.endsWith('.githubusercontent.com'))
+  } catch {
+    return false
+  }
+}
+
+/** `allowRedirect` decides whether a redirect target may be followed (default: https to a GitHub host only). */
+function request(url, { headers = {}, redirects = 5, allowRedirect = isGithubUrl } = {}) {
   return new Promise((resolve, reject) => {
     const lib = url.startsWith('http://') ? http : https
     const req = lib.get(url, { headers: { 'User-Agent': 'Lumen-Updater', ...headers }, timeout: REQUEST_TIMEOUT_MS }, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         res.resume()
         if (redirects <= 0) return reject(new Error('Zu viele Weiterleitungen'))
-        return resolve(request(new URL(res.headers.location, url).href, { headers, redirects: redirects - 1 }))
+        const next = new URL(res.headers.location, url).href
+        if (!allowRedirect(next)) return reject(new Error('Weiterleitung zu einem nicht erlaubten Server'))
+        return resolve(request(next, { headers, redirects: redirects - 1, allowRedirect }))
       }
       if (res.statusCode !== 200) {
         res.resume()
@@ -156,25 +195,44 @@ async function fetchReleases() {
   return JSON.parse(Buffer.concat(chunks).toString('utf8'))
 }
 
-/** Streams `url` into `dest` (written as `dest.part`, renamed once the hash matches). Rejects on a wrong SHA-256. */
-async function downloadVerified(url, dest, sha256, onProgress) {
+/** Without a known asset size a download may still not grow beyond this. */
+const MAX_DOWNLOAD_BYTES = 600 * 1024 * 1024
+const DOWNLOAD_SLACK_BYTES = 64 * 1024
+
+/**
+ * Streams `url` into `dest` (written as `dest.part`, renamed once the hash matches). Rejects on a wrong SHA-256
+ * and aborts beyond `size` (the asset's size from the release list) plus a little slack.
+ * `opts.allowRedirect` is for tests (see `request`).
+ */
+async function downloadVerified(url, dest, sha256, onProgress, { size = 0, ...opts } = {}) {
   const part = `${dest}.part`
+  const max = size > 0 ? size + DOWNLOAD_SLACK_BYTES : MAX_DOWNLOAD_BYTES
   fs.mkdirSync(path.dirname(dest), { recursive: true })
-  const res = await request(url)
+  const res = await request(url, opts)
   const total = Number(res.headers['content-length']) || 0
+  if (total > max) {
+    res.destroy()
+    throw new Error('Das Update ist größer als angekündigt')
+  }
   const hash = crypto.createHash('sha256')
   let received = 0
   try {
     await new Promise((resolve, reject) => {
       const out = fs.createWriteStream(part)
+      const fail = (e) => {
+        res.destroy()
+        out.destroy()
+        reject(e)
+      }
       res.on('data', (c) => {
-        hash.update(c)
         received += c.length
+        if (received > max) return fail(new Error('Das Update ist größer als angekündigt'))
+        hash.update(c)
         onProgress?.(received, total)
       })
-      res.on('error', reject)
-      res.on('aborted', () => reject(new Error('Download abgebrochen')))
-      out.on('error', reject)
+      res.on('error', fail)
+      res.on('aborted', () => fail(new Error('Download abgebrochen')))
+      out.on('error', fail)
       out.on('finish', resolve)
       res.pipe(out)
     })
@@ -190,6 +248,37 @@ async function downloadVerified(url, dest, sha256, onProgress) {
 }
 
 /* --------------------------------------------------------- installing files */
+
+/** SHA-256 (hex) of a file, streamed. */
+function hashFile(file) {
+  return new Promise((resolve, reject) => {
+    const hash = crypto.createHash('sha256')
+    fs.createReadStream(file)
+      .on('data', (c) => hash.update(c))
+      .on('error', reject)
+      .on('end', () => resolve(hash.digest('hex')))
+  })
+}
+
+/**
+ * Copies the downloaded file into a fresh private directory (mkdtemp, 0700) and hashes the copy: whatever is
+ * installed afterwards is exactly what was verified, not what the download folder holds by then.
+ * Returns `{ dir, copy }`; the caller removes `dir`.
+ */
+async function stageVerified(file, sha256, parent) {
+  const dir = fs.mkdtempSync(path.join(parent, 'install-'))
+  const copy = path.join(dir, path.basename(file))
+  try {
+    fs.copyFileSync(file, copy)
+    if ((await hashFile(copy)) !== String(sha256).toLowerCase()) {
+      throw new Error('Das Update ist beschädigt (Prüfsumme stimmt nicht). Bitte später erneut versuchen.')
+    }
+  } catch (e) {
+    fs.rmSync(dir, { recursive: true, force: true })
+    throw e
+  }
+  return { dir, copy }
+}
 
 /** Puts the new AppImage in place of the running one: write beside it, chmod, rename (never a half file at the old path). */
 function replaceFile(src, target) {
@@ -216,13 +305,12 @@ function processAlive(pid) {
   }
 }
 
-/** Call before requestSingleInstanceLock(): after an update the old process may still hold it (waits at most 30 s). */
-function waitForPrevious(argv = process.argv) {
+/** Await before requestSingleInstanceLock(): after an update the old process may still hold it (waits at most 30 s, without blocking the event loop). */
+async function waitForPrevious(argv = process.argv) {
   const i = argv.indexOf(AFTER_UPDATE_ARG)
   const pid = i >= 0 ? Number.parseInt(argv[i + 1], 10) : NaN
   if (!Number.isInteger(pid) || pid === process.pid) return
-  const sleep = new Int32Array(new SharedArrayBuffer(4))
-  for (const end = Date.now() + 30_000; Date.now() < end && processAlive(pid); ) Atomics.wait(sleep, 0, 0, 200)
+  for (const end = Date.now() + 30_000; Date.now() < end && processAlive(pid); ) await new Promise((r) => setTimeout(r, 200))
 }
 
 /* ------------------------------------------------------------------ runtime */
@@ -303,22 +391,35 @@ function init({ app, ipcMain, BrowserWindow, Notification }) {
 
       const file = path.join(updatesDir(), info.filename)
       let last = 0
-      await downloadVerified(info.url, file, info.sha256, (got, total) => {
-        if (Date.now() - last < 150 && got !== total) return
-        last = Date.now()
-        send({ type: 'progress', phase: 'download', received: got, total: total || info.size })
-      })
+      await downloadVerified(
+        info.url,
+        file,
+        info.sha256,
+        (got, total) => {
+          if (Date.now() - last < 150 && got !== total) return
+          last = Date.now()
+          send({ type: 'progress', phase: 'download', received: got, total: total || info.size })
+        },
+        { size: info.size },
+      )
       send({ type: 'progress', phase: 'install' })
-      for (const f of fs.readdirSync(updatesDir())) if (f !== info.filename) fs.rmSync(path.join(updatesDir(), f), { force: true })
+      for (const f of fs.readdirSync(updatesDir())) if (f !== info.filename) fs.rmSync(path.join(updatesDir(), f), { recursive: true, force: true })
 
+      // Hash again right before installing, on a private copy (closes the window between download and install).
+      const staged = await stageVerified(file, info.sha256, updatesDir())
       state.pending = info.version
       save()
+      let failed = true
       try {
-        await install(file)
+        await install(staged.copy)
+        failed = false
       } catch (e) {
         state.pending = ''
         save()
         throw e
+      } finally {
+        // The NSIS installer runs on after we exit; its copy is swept on the next update.
+        if (failed || kind !== 'nsis') fs.rmSync(staged.dir, { recursive: true, force: true })
       }
     } finally {
       applying = false
@@ -401,6 +502,7 @@ module.exports = {
   init,
   waitForPrevious,
   parseVersion,
+  parsePrerelease,
   compareVersions,
   isNewer,
   summarize,
@@ -409,7 +511,10 @@ module.exports = {
   parseDigest,
   safeFilename,
   pickRelease,
+  isGithubUrl,
   downloadVerified,
+  hashFile,
+  stageVerified,
   replaceFile,
   cleanExecPath,
 }

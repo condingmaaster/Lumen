@@ -29,6 +29,21 @@ test('newer versions are detected, equal or older ones are not', () => {
   assert.ok(!u.isNewer('kaputt', '0.1.0'))
 })
 
+test('pre-releases are older than their release and ordered among each other', () => {
+  assert.deepEqual(u.parsePrerelease('v0.2.0-beta.1'), ['beta', '1'])
+  assert.deepEqual(u.parsePrerelease('Beta-Release-0.1.3'), [])
+  assert.ok(!u.isNewer('0.2.0-beta.1', '0.2.0'))
+  assert.ok(u.isNewer('0.2.0', '0.2.0-beta.1'))
+  assert.ok(u.isNewer('0.2.0-beta.1', '0.1.9'))
+  assert.ok(u.isNewer('0.2.0-beta.2', '0.2.0-beta.1'))
+  assert.ok(u.isNewer('0.2.0-beta.10', '0.2.0-beta.2'))
+  assert.ok(u.isNewer('0.2.0-rc.1', '0.2.0-beta.9'))
+  assert.ok(u.isNewer('0.2.0-beta.1.1', '0.2.0-beta.1'))
+  assert.ok(u.isNewer('0.2.0-beta', '0.2.0-1'))
+  assert.ok(!u.isNewer('0.2.0-beta.1', '0.2.0-beta.1'))
+  assert.equal(u.compareVersions('v0.2.0', '0.2'), 0)
+})
+
 test('release notes: at most three clean lines, long lines cut', () => {
   const body = '## Neu in 0.2.0\n\n- **Updates** mit Prüfsumme\n* CousinSMP-Server\n\n- `Forge` läuft\n- vierter Punkt\n'
   assert.deepEqual(u.summarize(body, 3), ['Updates mit Prüfsumme', 'CousinSMP-Server', 'Forge läuft'])
@@ -54,6 +69,9 @@ test('install kind detection', () => {
   assert.equal(d({ platform: 'linux', env: { APPIMAGE: '/home/a/Lumen.AppImage' }, execPath: '/tmp/.mount_x/lumen' }), 'appimage')
   assert.equal(d({ platform: 'linux', execPath: '/opt/Lumen/lumen' }), 'deb')
   assert.equal(d({ platform: 'linux', execPath: '/home/a/unpacked/lumen' }), 'manual')
+  assert.equal(d({ platform: 'linux', execPath: '/usr/local/bin/lumen' }), 'manual')
+  assert.equal(d({ platform: 'linux', execPath: '/usr/lib/lumen/lumen' }), 'manual')
+  assert.equal(d({ platform: 'linux', execPath: '/opt/Lumenfake/lumen' }), 'manual')
   assert.equal(d({ platform: 'darwin' }), 'manual')
   assert.equal(d({ platform: 'linux', isPackaged: false, execPath: '/opt/Lumen/lumen' }), 'dev')
 })
@@ -72,6 +90,7 @@ test('release selection: newest matching, prereleases and drafts only when allow
   const list = [rel('v0.1.4'), rel('v0.2.0-beta.1', { prerelease: true }), rel('v0.3.0', { draft: true }), rel('v0.1.2'), rel('v0.1.5', { assets: [] })]
   assert.equal(u.pickRelease(list, '0.1.3', 'deb', false).version, '0.1.4')
   assert.equal(u.pickRelease(list, '0.1.3', 'deb', true).version, '0.2.0-beta.1')
+  assert.equal(u.pickRelease(list, '0.2.0', 'deb', true), null)
   assert.equal(u.pickRelease(list, '0.1.4', 'deb', false), null)
   assert.equal(u.pickRelease(list, '0.1.3', 'manual', false), null)
   assert.equal(u.pickRelease([], '0.1.3', 'deb', false), null)
@@ -95,13 +114,53 @@ test('download: verifies the hash, follows redirects, leaves nothing behind on m
 
   const good = path.join(dir, 'good.bin')
   let seen = 0
-  await u.downloadVerified(`${base}/go`, good, crypto.createHash('sha256').update(payload).digest('hex'), (got) => (seen = got))
+  const digest = crypto.createHash('sha256').update(payload).digest('hex')
+  await u.downloadVerified(`${base}/go`, good, digest, (got) => (seen = got), { size: payload.length, allowRedirect: () => true })
   assert.deepEqual(fs.readFileSync(good), payload)
   assert.equal(seen, payload.length)
 
   const bad = path.join(dir, 'bad.bin')
   await assert.rejects(u.downloadVerified(`${base}/file`, bad, '00'.repeat(32)), /Prüfsumme/)
   assert.deepEqual(fs.readdirSync(dir), ['good.bin'])
+
+  // Beyond the announced size (plus slack) the download is aborted and leaves nothing behind.
+  const big = path.join(dir, 'big.bin')
+  await assert.rejects(u.downloadVerified(`${base}/file`, big, digest, undefined, { size: 1000 }), /größer als angekündigt/)
+  assert.deepEqual(fs.readdirSync(dir), ['good.bin'])
+})
+
+test('redirects only go to https GitHub hosts', async (t) => {
+  for (const ok of ['https://github.com/a/b', 'https://api.github.com/x', 'https://objects.githubusercontent.com/y', 'https://release-assets.githubusercontent.com/z'])
+    assert.ok(u.isGithubUrl(ok), ok)
+  for (const bad of ['http://github.com/a', 'https://evil.example/github.com', 'https://github.com.evil.example/', 'https://githubusercontent.com.evil.example/', 'https://notgithub.com/', 'ftp://github.com/', 'kaputt'])
+    assert.ok(!u.isGithubUrl(bad), bad)
+
+  const server = http.createServer((req, res) => res.writeHead(302, { location: req.url.slice(1) }).end())
+  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  t.after(() => server.close())
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lumen-update-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const base = `http://127.0.0.1:${server.address().port}`
+  for (const target of ['http://github.com/x', 'https://evil.example/x'])
+    await assert.rejects(u.downloadVerified(`${base}/${target}`, path.join(dir, 'x.bin'), '00'.repeat(32)), /Weiterleitung/)
+  assert.deepEqual(fs.readdirSync(dir), [])
+})
+
+test('staged copy is verified in a private directory', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lumen-stage-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const file = path.join(dir, 'Lumen-Linux.deb')
+  fs.writeFileSync(file, 'package')
+  const sha = crypto.createHash('sha256').update('package').digest('hex')
+  const staged = await u.stageVerified(file, sha, dir)
+  assert.equal(fs.readFileSync(staged.copy, 'utf8'), 'package')
+  assert.notEqual(path.dirname(staged.copy), dir)
+  if (process.platform !== 'win32') assert.equal(fs.statSync(staged.dir).mode & 0o777, 0o700)
+  // Swapped after the download: refused, and no directory is left behind.
+  fs.writeFileSync(file, 'evil')
+  const before = fs.readdirSync(dir).length
+  await assert.rejects(u.stageVerified(file, sha, dir), /Prüfsumme/)
+  assert.equal(fs.readdirSync(dir).length, before)
 })
 
 test('AppImage replacement is atomic and executable', () => {
@@ -117,11 +176,11 @@ test('AppImage replacement is atomic and executable', () => {
   fs.rmSync(dir, { recursive: true })
 })
 
-test('exec path of a replaced binary and wait for previous process', () => {
+test('exec path of a replaced binary and wait for previous process', async () => {
   assert.equal(u.cleanExecPath('/opt/Lumen/lumen (deleted)'), '/opt/Lumen/lumen')
   assert.equal(u.cleanExecPath('/opt/Lumen/lumen'), '/opt/Lumen/lumen')
   const t = Date.now()
-  u.waitForPrevious(['x']) // no marker: returns at once
-  u.waitForPrevious(['x', '--after-update', '99999999']) // dead pid: returns at once
+  await u.waitForPrevious(['x']) // no marker: returns at once
+  await u.waitForPrevious(['x', '--after-update', '99999999']) // dead pid: returns at once
   assert.ok(Date.now() - t < 1000)
 })
