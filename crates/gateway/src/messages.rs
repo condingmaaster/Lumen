@@ -19,10 +19,11 @@ use uuid::Uuid;
 use crate::{
     AppState,
     attachments,
+    emoji,
     error::ApiError,
     extract::{ApiJson, AuthUser},
     now_millis,
-    ratelimit::{MESSAGE_ACTION_PER_USER, MESSAGE_PER_USER},
+    ratelimit::{BURST_PER_USER, MESSAGE_ACTION_PER_USER, MESSAGE_PER_USER},
     realtime::Audience,
     spaces::{self, Scope, forbidden},
     users::{self, not_found, placeholders},
@@ -112,20 +113,27 @@ async fn reactions_for(db: &SqlitePool, ids: &[String]) -> Result<HashMap<String
     let mut out: HashMap<String, Vec<Reaction>> = HashMap::new();
     for chunk in ids.chunks(500) {
         let sql = format!(
-            "SELECT message_id, emoji, user_id, created_at FROM reactions WHERE message_id IN ({}) \
+            "SELECT message_id, emoji, user_id, burst FROM reactions WHERE message_id IN ({}) \
              ORDER BY message_id, created_at, user_id",
             placeholders(chunk.len())
         );
-        let mut q = sqlx::query_as::<_, (String, String, String, i64)>(sqlx::AssertSqlSafe(sql));
+        let mut q = sqlx::query_as::<_, (String, String, String, bool)>(sqlx::AssertSqlSafe(sql));
         for id in chunk {
             q = q.bind(id);
         }
-        for (mid, emoji, user_id, _) in q.fetch_all(db).await? {
+        for (mid, emoji, user_id, burst) in q.fetch_all(db).await? {
             let list = out.entry(mid).or_default();
-            match list.iter_mut().find(|r| r.emoji == emoji) {
-                Some(r) => r.user_ids.push(user_id),
-                None => list.push(Reaction { emoji, user_ids: vec![user_id] }),
+            let r = match list.iter().position(|r| r.emoji == emoji) {
+                Some(i) => &mut list[i],
+                None => {
+                    list.push(Reaction { emoji, user_ids: vec![], burst_user_ids: vec![] });
+                    list.last_mut().expect("just pushed")
+                }
+            };
+            if burst {
+                r.burst_user_ids.push(user_id.clone());
             }
+            r.user_ids.push(user_id);
         }
     }
     Ok(out)
@@ -243,6 +251,11 @@ pub async fn send(
     }
     state.limiter.hit(MESSAGE_PER_USER, user_id)?;
     let scope = writable(&state.db, user_id, channel_id).await?;
+    if let Some(sticker) = emoji::sticker_marker(&content)
+        && !emoji::sticker_exists(&state.db, sticker).await?
+    {
+        return Err(ApiError::bad_request("invalid_sticker", "Diesen Sticker gibt es nicht (mehr)."));
+    }
     if let Some(rid) = &reply_to {
         let exists: Option<i64> = sqlx::query_scalar("SELECT 1 FROM messages WHERE id = ? AND channel_id = ?")
             .bind(rid)
@@ -434,11 +447,20 @@ async fn reaction_change(
     mid: String,
     emoji: String,
     add: bool,
+    burst: bool,
 ) -> Result<StatusCode, ApiError> {
-    if !valid_emoji(&emoji) {
+    // A custom emoji may have been deleted since it was added; only adding needs it to exist.
+    let valid = match emoji::custom_reaction_id(&emoji) {
+        Some(id) => !add || emoji::emoji_exists(&state.db, id).await?,
+        None => valid_emoji(&emoji),
+    };
+    if !valid {
         return Err(ApiError::bad_request("invalid_emoji", "Das ist kein gültiges Emoji."));
     }
     state.limiter.hit(MESSAGE_ACTION_PER_USER, user_id)?;
+    if add && burst {
+        state.limiter.hit(BURST_PER_USER, user_id)?;
+    }
     let scope = if add {
         writable(&state.db, user_id, &channel_id).await?
     } else {
@@ -456,14 +478,19 @@ async fn reaction_change(
         if distinct >= MAX_REACTIONS_PER_MESSAGE {
             return Err(ApiError::bad_request("too_many_reactions", "Diese Nachricht hat schon zu viele Reaktionen."));
         }
-        sqlx::query("INSERT OR IGNORE INTO reactions (message_id, emoji, user_id, created_at) VALUES (?, ?, ?, ?)")
-            .bind(&mid)
-            .bind(&emoji)
-            .bind(user_id)
-            .bind(now_millis())
-            .execute(&state.db)
-            .await?
-            .rows_affected()
+        // An existing normal reaction becomes a super one; never the other way round.
+        sqlx::query(
+            "INSERT INTO reactions (message_id, emoji, user_id, created_at, burst) VALUES (?, ?, ?, ?, ?) \
+             ON CONFLICT (message_id, emoji, user_id) DO UPDATE SET burst = excluded.burst WHERE burst < excluded.burst",
+        )
+        .bind(&mid)
+        .bind(&emoji)
+        .bind(user_id)
+        .bind(now_millis())
+        .bind(burst)
+        .execute(&state.db)
+        .await?
+        .rows_affected()
     } else {
         sqlx::query("DELETE FROM reactions WHERE message_id = ? AND emoji = ? AND user_id = ?")
             .bind(&mid)
@@ -480,12 +507,20 @@ async fn reaction_change(
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[derive(Deserialize)]
+struct ReactQuery {
+    /// `?burst=true`: a super reaction.
+    #[serde(default)]
+    burst: bool,
+}
+
 async fn react(
     State(state): State<Arc<AppState>>,
     AuthUser(claims): AuthUser,
     Path((channel_id, mid, emoji)): Path<(String, String, String)>,
+    Query(q): Query<ReactQuery>,
 ) -> Result<StatusCode, ApiError> {
-    reaction_change(&state, &claims.sub, channel_id, mid, emoji, true).await
+    reaction_change(&state, &claims.sub, channel_id, mid, emoji, true, q.burst).await
 }
 
 async fn unreact(
@@ -493,5 +528,5 @@ async fn unreact(
     AuthUser(claims): AuthUser,
     Path((channel_id, mid, emoji)): Path<(String, String, String)>,
 ) -> Result<StatusCode, ApiError> {
-    reaction_change(&state, &claims.sub, channel_id, mid, emoji, false).await
+    reaction_change(&state, &claims.sub, channel_id, mid, emoji, false, false).await
 }

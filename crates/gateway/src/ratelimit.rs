@@ -38,6 +38,10 @@ pub const PASSWORD_CHANGE_PER_USER: Limit =
 pub const MESSAGE_PER_USER: Limit = Limit { name: "message", max: 10, window: Duration::from_secs(10) };
 /// Edits, deletes and reactions share one budget.
 pub const MESSAGE_ACTION_PER_USER: Limit = Limit { name: "message_action", max: 30, window: Duration::from_secs(10) };
+/// Custom emoji and sticker uploads (owner only, so generous).
+pub const EMOJI_UPLOAD_PER_USER: Limit = Limit { name: "emoji_upload", max: 200, window: HOUR };
+/// Super reactions: they animate on every screen, so tighter than ordinary reactions.
+pub const BURST_PER_USER: Limit = Limit { name: "burst", max: 10, window: Duration::from_secs(60) };
 pub const ATTACHMENT_PER_USER: Limit = Limit { name: "attachment", max: 30, window: Duration::from_secs(60) };
 /// Soundboard plays: one per 1.5 s per user.
 pub const SOUNDBOARD_PLAY_PER_USER: Limit =

@@ -5,6 +5,7 @@ pub mod auth;
 pub mod config;
 pub mod db;
 pub mod dms;
+pub mod emoji;
 pub mod error;
 pub mod extract;
 pub mod mail;
@@ -79,6 +80,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .merge(dms::routes())
         .merge(spaces::routes())
         .merge(soundboard::routes())
+        .merge(emoji::routes())
         .merge(messages::routes())
         .merge(attachments::routes());
     if let Some(web_app) = web_app {

@@ -201,7 +201,9 @@ pub async fn list_spaces(db: &SqlitePool) -> Result<Vec<Space>, ApiError> {
             }
         }
         let owner_id = space_owner(db, &id).await?;
-        out.push(Space { id, name, icon_url, owner_id, categories, members: members.clone() });
+        let emojis = crate::emoji::emojis_of(db, &id).await?;
+        let stickers = crate::emoji::stickers_of(db, &id).await?;
+        out.push(Space { id, name, icon_url, owner_id, categories, members: members.clone(), emojis, stickers });
     }
     Ok(out)
 }

@@ -92,6 +92,11 @@ pub struct Space {
     pub categories: Vec<Category>,
     /// All members (every verified user is a member of the default space).
     pub members: Vec<PublicUser>,
+    /// Custom emoji of this space (also usable in every other space and in DMs).
+    #[serde(default)]
+    pub emojis: Vec<CustomEmoji>,
+    #[serde(default)]
+    pub stickers: Vec<Sticker>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -179,8 +184,12 @@ pub struct Attachment {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Reaction {
+    /// A unicode emoji, or `c:<emoji id>` for a custom emoji.
     pub emoji: String,
     pub user_ids: Vec<String>,
+    /// The subset of `user_ids` whose reaction is a super reaction (burst).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub burst_user_ids: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -357,6 +366,10 @@ pub enum ServerFrame {
     /// `sound_id` is a soundboard sound id or a built-in `default:<key>`; each client plays it locally.
     /// Also sent (to everyone but the joiner) when someone joins with a personal join sound.
     SoundboardPlay { channel_id: String, sound_id: String, user_id: String },
+    /// A space's custom emoji changed (full list).
+    EmojiUpdate { space_id: String, emojis: Vec<CustomEmoji> },
+    /// A space's stickers changed (full list).
+    StickerUpdate { space_id: String, stickers: Vec<Sticker> },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -423,6 +436,37 @@ pub struct Sound {
     pub url: String,
     pub created_by: Option<String>,
     pub created_at: i64,
+}
+
+// ---- custom emoji and stickers --------------------------------------------------------------
+
+pub const MAX_EMOJI_BYTES: usize = 256 * 1024;
+pub const MAX_EMOJIS_PER_SPACE: usize = 100;
+pub const MAX_STICKER_BYTES: usize = 512 * 1024;
+pub const MAX_STICKERS_PER_SPACE: usize = 60;
+
+/// A custom emoji. In message text it is written `<:name:id>` (`<a:name:id>` when animated),
+/// as a reaction its key is `c:<id>`. `url` is relative to the gateway.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct CustomEmoji {
+    pub id: String,
+    pub space_id: String,
+    /// `[a-z0-9_]{2,32}`, unique per space.
+    pub name: String,
+    pub animated: bool,
+    pub url: String,
+}
+
+/// A sticker. It is sent as a message whose whole content is `<sticker:id>`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Sticker {
+    pub id: String,
+    pub space_id: String,
+    pub name: String,
+    /// Optional related unicode emoji.
+    pub emoji: Option<String>,
+    pub animated: bool,
+    pub url: String,
 }
 
 #[cfg(test)]
