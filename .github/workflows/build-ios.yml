@@ -1,0 +1,88 @@
+# Builds the iOS app (apps/ios) as an UNSIGNED .ipa for sideloading (AltStore, Sideloadly, Xcode,
+# TrollStore, jailbreak). Actions → "iOS build" → Run workflow. The IPA is kept as a workflow
+# artifact for 7 days. A second job boots an iPhone simulator, starts the app and uploads a screenshot.
+name: iOS build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ipa:
+    # Intel Macs get a runner within minutes; the arm64 queue often waited for hours.
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        run: xcodegen generate
+        working-directory: apps/ios
+      - name: Build for device (unsigned)
+        working-directory: apps/ios
+        run: |
+          xcodebuild -project Lumen.xcodeproj -scheme Lumen -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+      - name: Package Lumen-iOS.ipa
+        working-directory: apps/ios
+        run: |
+          rm -rf Payload Lumen-iOS.ipa
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/Lumen.app Payload/Lumen.app
+          zip -qry Lumen-iOS.ipa Payload
+          ls -l Lumen-iOS.ipa
+          file Payload/Lumen.app/Lumen
+          plutil -p Payload/Lumen.app/Info.plist | head -30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lumen-iOS
+          path: apps/ios/Lumen-iOS.ipa
+          retention-days: 7
+
+  simulator:
+    # Nice-to-have check: the app starts in an iPhone simulator. Never blocks the IPA.
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: xcodegen generate
+        working-directory: apps/ios
+      - name: Build for simulator
+        working-directory: apps/ios
+        run: |
+          xcodebuild -project Lumen.xcodeproj -scheme Lumen -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+      - name: Boot simulator, launch app, screenshot
+        working-directory: apps/ios
+        run: |
+          UDID=$(xcrun simctl list devices available | grep -m1 "iPhone" | grep -oE '[0-9A-F]{8}-([0-9A-F]{4}-){3}[0-9A-F]{12}')
+          echo "Simulator: $UDID"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/Lumen.app
+          xcrun simctl privacy "$UDID" grant microphone org.cousinsmp.lumen || true
+          xcrun simctl launch "$UDID" org.cousinsmp.lumen
+          sleep 25
+          mkdir -p shots
+          xcrun simctl io "$UDID" screenshot shots/lumen-launch.png
+          xcrun simctl listapps "$UDID" | grep -A3 org.cousinsmp.lumen || true
+          # still running?
+          xcrun simctl spawn "$UDID" launchctl list | grep org.cousinsmp.lumen
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Lumen-iOS-simulator-screenshot
+          path: apps/ios/shots
+          retention-days: 7
+          if-no-files-found: ignore
