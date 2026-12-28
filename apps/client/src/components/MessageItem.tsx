@@ -1,7 +1,7 @@
-import { Bookmark, Copy, CornerUpLeft, Hash, Pencil, Plus, SmilePlus, Trash2, Zap } from 'lucide-react'
+import { Bookmark, Copy, CornerUpLeft, Hash, Pencil, Pin, PinOff, Plus, SmilePlus, Trash2, Zap } from 'lucide-react'
 import { memo, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { deleteMessage, editMessage, toggleReaction } from '../lib/actions'
+import { deleteMessage, editMessage, togglePin, toggleReaction } from '../lib/actions'
 import { sendMessage } from '../lib/connection'
 import type { ReceiptStatus } from '../lib/receipts'
 import { AttachmentList } from './Attachments'
@@ -13,6 +13,7 @@ import { quickReactions, pushRecent, findEmoji, shortName } from '../lib/emoji'
 import type { Message, PublicUser } from '../lib/protocol'
 import { displayName } from '../lib/protocol'
 import { toggleBookmark, useBookmarks } from '../lib/bookmarks'
+import { canPin } from '../lib/pins'
 import { burst, replay, superBurst } from '../lib/fx'
 import { useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
@@ -80,6 +81,10 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
     toggleReaction(m, emoji, burst).catch((e) => setError(e instanceof Error ? e.message : 'Reaktion fehlgeschlagen'))
   }
 
+  // Pinned for everyone in the channel (DMs: any member; spaces: the author or the space owner).
+  const pinnable = actionable && canPin(m)
+  const pin = () => togglePin(m).catch((e) => setError(e instanceof Error ? e.message : 'Anheften fehlgeschlagen'))
+
   const remove = (skipConfirm: boolean) => {
     if (skipConfirm) deleteMessage(m).catch((e) => setError(e.message))
     else setConfirmDelete(true)
@@ -130,6 +135,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
               <span className="lm-time text-xs text-faint" title={fullStamp(m.created_at)}>
                 {stampOf(m.created_at)}
               </span>
+              {m.pinned && <Pin size={12} className="shrink-0 self-center text-accent" aria-label="Angeheftet" />}
             </div>
           )}
           {editing ? (
@@ -222,6 +228,11 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
           <BarButton label={saved ? 'Aus Gemerkt entfernen' : 'Merken'} onClick={remember}>
             <Bookmark size={17} className={saved ? 'fill-[#ffcf74]/60 text-[#ffcf74]' : ''} />
           </BarButton>
+          {pinnable && (
+            <BarButton label={m.pinned ? 'Lösen' : 'Anheften'} onClick={pin}>
+              {m.pinned ? <PinOff size={17} /> : <Pin size={17} />}
+            </BarButton>
+          )}
           <BarButton label="Text kopieren" onClick={() => void navigator.clipboard?.writeText(m.content)}>
             <Copy size={17} />
           </BarButton>
@@ -252,6 +263,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
           <MenuItem icon={<CornerUpLeft size={16} />} label="Antworten" onClick={() => (close(), onReply(m.id))} />
           {mine && <MenuItem icon={<Pencil size={16} />} label="Nachricht bearbeiten" onClick={() => (close(), onEdit(m.id))} />}
           <MenuItem icon={<Bookmark size={16} />} label={saved ? 'Aus Gemerkt entfernen' : 'Merken'} onClick={() => (close(), remember())} />
+          {pinnable && <MenuItem icon={m.pinned ? <PinOff size={16} /> : <Pin size={16} />} label={m.pinned ? 'Lösen' : 'Anheften'} onClick={() => (close(), pin())} />}
           <MenuItem icon={<Copy size={16} />} label="Text kopieren" onClick={() => (close(), copyText(m.content))} />
           <MenuSeparator />
           <MenuItem icon={<Hash size={16} />} label="Nachrichten-ID kopieren" onClick={() => (close(), copyText(m.id))} />

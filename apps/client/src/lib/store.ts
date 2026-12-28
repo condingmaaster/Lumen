@@ -41,6 +41,8 @@ export interface LumenState {
   unread: Record<string, number>
   /** DM channel_id → member user_id → their delivered/read marker (other members only). */
   readStates: Record<string, Record<string, ReadState>>
+  /** channel_id → its pinned messages, newest pin first; missing until fetched (again, see lib/pins.ts). */
+  pins: Record<string, Message[]>
   activeChannelId: string | null
 
   setConn: (c: ConnState) => void
@@ -51,6 +53,7 @@ export interface LumenState {
   /** Remove a client-only message (failed send) by id. */
   dropLocal: (channelId: string, id: string) => void
   setHistory: (channelId: string, msgs: Message[]) => void
+  setPins: (channelId: string, msgs: Message[]) => void
   /** Merge the device's stored history (doesn't mark channels as loaded from the gateway). */
   loadLocal: (byChannel: Record<string, Message[]>) => void
   setActiveChannel: (id: string | null) => void
@@ -76,6 +79,7 @@ const empty = {
   historyLoaded: {},
   unread: {},
   readStates: {},
+  pins: {},
   activeChannelId: null,
 }
 
@@ -107,6 +111,20 @@ function purgeAuthor(messages: Record<string, Message[]>, userId: string, upTo: 
       .map((m) => (quotes(m) ? { ...m, reply_to: null } : m))
   }
   if (files.length) void forgetAttachments(files)
+  return next
+}
+
+/** Applies `pin_update` to a channel's pin list. A new pin whose message isn't here drops the list, so it is fetched again. */
+function pinsAfter(pins: LumenState['pins'], messages: Message[] | undefined, f: { channel_id: string; message_id: string; pinned: boolean }): LumenState['pins'] {
+  const list = pins[f.channel_id]
+  if (!list) return pins
+  const rest = list.filter((m) => m.id !== f.message_id)
+  if (!f.pinned) return rest.length === list.length ? pins : { ...pins, [f.channel_id]: rest }
+  if (rest.length < list.length) return pins
+  const m = messages?.find((x) => x.id === f.message_id)
+  const next = { ...pins }
+  if (m) next[f.channel_id] = [{ ...m, pinned: true }, ...rest]
+  else delete next[f.channel_id]
   return next
 }
 
@@ -175,6 +193,8 @@ export const useStore = create<LumenState>((set, get) => ({
           messages,
           historyLoaded: {},
           readStates: (f.read_states ?? []).reduce(mergeReadState, {}),
+          // Pins may have changed while offline: fetched again when shown.
+          pins: {},
         })
         break
       }
@@ -197,9 +217,14 @@ export const useStore = create<LumenState>((set, get) => ({
         })
         break
       }
-      case 'message_update':
-        set({ messages: { ...s.messages, [f.message.channel_id]: upsertMessage(s.messages[f.message.channel_id], f.message) } })
+      case 'message_update': {
+        const pins = s.pins[f.message.channel_id]
+        set({
+          messages: { ...s.messages, [f.message.channel_id]: upsertMessage(s.messages[f.message.channel_id], f.message) },
+          pins: pins?.some((m) => m.id === f.message.id) ? { ...s.pins, [f.message.channel_id]: pins.map((m) => (m.id === f.message.id ? f.message : m)) } : s.pins,
+        })
         break
+      }
       case 'message_delete': {
         deletedIds.add(f.message_id)
         const gone = (s.messages[f.channel_id] ?? []).find((m) => m.id === f.message_id)
@@ -209,11 +234,13 @@ export const useStore = create<LumenState>((set, get) => ({
             ...s.messages,
             [f.channel_id]: (s.messages[f.channel_id] ?? []).filter((m) => m.id !== f.message_id),
           },
+          // A deleted message is unpinned too (the gateway sends no pin_update for it).
+          pins: pinsAfter(s.pins, undefined, { channel_id: f.channel_id, message_id: f.message_id, pinned: false }),
         })
         break
       }
       case 'messages_purged':
-        set({ messages: purgeAuthor(s.messages, f.user_id, f.purged_at) })
+        set({ messages: purgeAuthor(s.messages, f.user_id, f.purged_at), pins: purgeAuthor(s.pins, f.user_id, f.purged_at) })
         break
       case 'reaction_update':
         set({
@@ -223,6 +250,15 @@ export const useStore = create<LumenState>((set, get) => ({
               m.id === f.message_id ? { ...m, reactions: f.reactions } : m,
             ),
           },
+        })
+        break
+      case 'pin_update':
+        set({
+          messages: {
+            ...s.messages,
+            [f.channel_id]: (s.messages[f.channel_id] ?? []).map((m) => (m.id === f.message_id ? { ...m, pinned: f.pinned } : m)),
+          },
+          pins: pinsAfter(s.pins, s.messages[f.channel_id], f),
         })
         break
       case 'typing':
@@ -322,8 +358,8 @@ export const useStore = create<LumenState>((set, get) => ({
       if (deletedIds.has(m.id)) continue
       const have = list.find((x) => x.id === m.id)
       const keepLocal = have && !have.pending && (m.edited_at ?? 0) <= (have.edited_at ?? 0)
-      // Reactions don't touch edited_at, so always take them from the snapshot.
-      list = upsertMessage(list, keepLocal ? { ...have, reactions: m.reactions } : m)
+      // Reactions and pins don't touch edited_at, so always take them from the snapshot.
+      list = upsertMessage(list, keepLocal ? { ...have, reactions: m.reactions, pinned: m.pinned } : m)
     }
     set({
       messages: { ...s.messages, [channelId]: list },
@@ -333,6 +369,11 @@ export const useStore = create<LumenState>((set, get) => ({
         msgs.map((m) => m.author),
       ),
     })
+  },
+
+  setPins: (channelId, msgs) => {
+    const s = get()
+    set({ pins: { ...s.pins, [channelId]: msgs.filter((m) => !deletedIds.has(m.id)) }, users: rememberUsers(s.users, msgs.map((m) => m.author)) })
   },
 
   loadLocal: (byChannel) => {

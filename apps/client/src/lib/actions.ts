@@ -3,6 +3,7 @@
 
 import { dispatchLocal, isDemoMode, rest, send } from './connection'
 import type { Cosmetics } from './cosmetics'
+import { pulsePin } from './pins'
 import { usePrefs } from './prefs'
 import type { Channel, CustomEmoji, DmChannel, Friend, Me, Message, OwnStatus, PublicUser, Reaction, Space, Sticker } from './protocol'
 import { useStore } from './store'
@@ -334,4 +335,20 @@ export async function deleteSticker(s: Sticker) {
   noDemo()
   const stickers = await rest<Sticker[]>('DELETE', `/spaces/${s.space_id}/stickers/${s.id}`)
   useStore.getState().apply({ op: 'sticker_update', space_id: s.space_id, stickers })
+}
+
+/** Pins or unpins a message for the whole channel. Optimistic; the gateway's pin_update frame is authoritative. */
+export async function togglePin(m: Message) {
+  const current = useStore.getState().messages[m.channel_id]?.find((x) => x.id === m.id) ?? m
+  const pinned = !current.pinned
+  const apply = (on: boolean) => dispatchLocal({ op: 'pin_update', channel_id: m.channel_id, message_id: m.id, pinned: on })
+  apply(pinned)
+  pulsePin(m.channel_id, pinned)
+  if (isDemoMode()) return
+  try {
+    await rest<void>(pinned ? 'PUT' : 'DELETE', `/channels/${m.channel_id}/pins/${m.id}`)
+  } catch (e) {
+    apply(!pinned)
+    throw e
+  }
 }
