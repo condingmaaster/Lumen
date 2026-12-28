@@ -10,10 +10,15 @@ import { UserAvatar } from './Avatar'
 import { GroupIcon, dmTitle, Badge } from './DmList'
 import { Modal } from './Overlay'
 
-export const useSwitcher = create<{ open: boolean; set: (open: boolean) => void }>((set) => ({
+/** "recent" (Alt+R) starts with the last six different places instead of the full list. */
+export const useSwitcher = create<{ open: boolean; recent: boolean; set: (open: boolean, recent?: boolean) => void }>((set) => ({
   open: false,
-  set: (open) => set({ open }),
+  recent: false,
+  set: (open, recent = false) => set({ open, recent }),
 }))
+
+/** Option+letter types characters on macOS: there Alt+R stays text input inside fields. */
+const mac = /Mac|iPhone|iPad/.test(navigator.platform)
 
 interface Item {
   key: string
@@ -50,15 +55,35 @@ export function QuickSwitcherHost() {
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         set(!useSwitcher.getState().open)
+      } else if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.code === 'KeyR') {
+        const t = e.target as HTMLElement | null
+        if (mac && t?.closest('input, textarea, [contenteditable="true"]')) return
+        e.preventDefault()
+        const s = useSwitcher.getState()
+        set(!(s.open && s.recent), true)
       }
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
   }, [set])
-  return open ? <QuickSwitcher onClose={() => set(false)} /> : null
+  const recent = useSwitcher((s) => s.recent)
+  return open ? <QuickSwitcher key={String(recent)} recent={recent} onClose={() => set(false)} /> : null
 }
 
-function QuickSwitcher({ onClose }: { onClose: () => void }) {
+/** Keys (channel or DM id) of the last six different places, newest first, without the current one. */
+function recentKeys(): string[] {
+  const { back, view } = useUi.getState()
+  const keyOf = (v: typeof view) => (v.kind === 'home' ? v.dmId : v.channelId)
+  const out: string[] = []
+  const here = keyOf(view)
+  for (let i = back.length - 1; i >= 0 && out.length < 6; i--) {
+    const k = keyOf(back[i])
+    if (k && k !== here && !out.includes(k)) out.push(k)
+  }
+  return out
+}
+
+function QuickSwitcher({ onClose, recent }: { onClose: () => void; recent: boolean }) {
   const [q, setQ] = useState('')
   const [sel, setSel] = useState(0)
   const list = useRef<HTMLDivElement>(null)
@@ -133,10 +158,14 @@ function QuickSwitcher({ onClose }: { onClose: () => void }) {
       .map((i) => ({ i, s: score(i, query) }))
       .filter((x): x is { i: Item; s: number } => x.s !== null)
     // Without a query: unread first, then conversations, then the rest.
+    if (!query && recent) {
+      const keys = recentKeys()
+      return keys.map((k) => items.find((i) => i.key === k)).filter((i): i is Item => !!i)
+    }
     if (!query) scored.sort((a, b) => (b.i.unread > 0 ? 1 : 0) - (a.i.unread > 0 ? 1 : 0))
     else scored.sort((a, b) => a.s - b.s || b.i.unread - a.i.unread)
     return scored.slice(0, 50).map((x) => x.i)
-  }, [items, q])
+  }, [items, q, recent])
 
   useEffect(() => setSel(0), [q])
   useEffect(() => {
@@ -152,7 +181,7 @@ function QuickSwitcher({ onClose }: { onClose: () => void }) {
   return (
     <Modal onClose={onClose} label="Schnellwechsel" className="max-w-xl">
       <div className="p-4">
-        <div className="mb-1 text-center font-display text-lg font-bold">Wohin soll es gehen?</div>
+        <div className="mb-1 text-center font-display text-lg font-bold">{recent ? 'Zuletzt geöffnet' : 'Wohin soll es gehen?'}</div>
         <p className="mb-3 text-center text-xs text-muted">
           Tipp: <span className="lm-kbd">#</span> nur Kanäle, <span className="lm-kbd">@</span> nur Personen
         </p>
@@ -177,7 +206,11 @@ function QuickSwitcher({ onClose }: { onClose: () => void }) {
           />
         </div>
         <div ref={list} className="mt-3 max-h-[min(50vh,420px)] overflow-y-auto">
-          {results.length === 0 && <p className="py-8 text-center text-sm text-muted">Nichts gefunden.</p>}
+          {results.length === 0 && (
+            <p className="py-8 text-center text-sm text-muted">
+              {recent && !q.trim() ? 'Wechsle den Kanal, um ihn hier wiederzufinden.' : 'Nichts gefunden.'}
+            </p>
+          )}
           {results.map((r, i) => (
             <button
               key={r.key}
