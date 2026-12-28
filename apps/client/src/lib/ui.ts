@@ -42,11 +42,16 @@ function restore(s: { lastChannel: Record<string, string> }, v: View) {
 }
 
 /** One-shot "put the cursor there" request from a menu or list; the target component consumes and clears it. */
+/** True once a focus request is too old to act on (its channel took more than 2 s to show up, or never did). */
+export const staleFocus = (r: FocusRequest) => Date.now() - (r.at ?? 0) > 2000
+
 export interface FocusRequest {
   kind: 'composer' | 'search'
   channelId: string
   /** For search: the query to put into the field. */
   text?: string
+  /** Set by requestFocus; a request whose channel never mounted goes stale instead of firing much later. */
+  at?: number
 }
 
 export type GroupDialog = { mode: 'create' } | { mode: 'add'; dmId: string }
@@ -156,7 +161,7 @@ export const useUi = create<UiState>((set, get) => ({
   closeMembersDrawer: () => set({ membersDrawer: false }),
   setReply: (channelId, messageId) => set((s) => ({ replyTo: { ...s.replyTo, [channelId]: messageId } })),
   setMobileMain: (mobileMain) => set({ mobileMain }),
-  requestFocus: (focusRequest) => set({ focusRequest }),
+  requestFocus: (focusRequest) => set({ focusRequest: focusRequest && { ...focusRequest, at: Date.now() } }),
   setPendingJump: (pendingJump) => set({ pendingJump }),
 }))
 

@@ -9,7 +9,7 @@ import type { Emoji } from '../lib/emoji'
 import type { Attachment, PublicUser } from '../lib/protocol'
 import { displayName } from '../lib/protocol'
 import { useStore } from '../lib/store'
-import { useUi } from '../lib/ui'
+import { staleFocus, useUi } from '../lib/ui'
 import { UserAvatar } from './Avatar'
 import { EmojiPicker } from './EmojiPicker'
 import { Floating, Portal, anchorOf } from './Overlay'
@@ -137,7 +137,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
   const focusRequest = useUi((s) => s.focusRequest)
   useEffect(() => {
     if (focusRequest?.kind !== 'composer' || focusRequest.channelId !== channelId) return
-    ref.current?.focus()
+    if (!staleFocus(focusRequest)) ref.current?.focus()
     useUi.getState().requestFocus(null)
   }, [focusRequest, channelId])
   useEffect(() => {

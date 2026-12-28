@@ -5,7 +5,7 @@ import { isDemoMode, loadHistory, loadOlder } from '../lib/connection'
 import type { Channel, DmChannel, Message, PublicUser } from '../lib/protocol'
 import { displayName } from '../lib/protocol'
 import { typingIn, useStore } from '../lib/store'
-import { useMembersShown, useUi } from '../lib/ui'
+import { staleFocus, useMembersShown, useUi } from '../lib/ui'
 import { useShallow } from 'zustand/react/shallow'
 import { UserAvatar } from './Avatar'
 import { MessageItem, stampOf } from './MessageItem'
@@ -432,8 +432,9 @@ function SearchField({ channelId, value, onChange }: { channelId: string; value:
   const request = useUi((s) => s.focusRequest)
   useEffect(() => {
     if (request?.kind !== 'search' || request.channelId !== channelId) return
-    onChange(request.text ?? '')
     useUi.getState().requestFocus(null)
+    if (staleFocus(request)) return
+    onChange(request.text ?? '')
     // After the frame: a freshly opened chat focuses its composer in this same commit.
     requestAnimationFrame(() => ref.current?.focus())
   }, [request, channelId])
