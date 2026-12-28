@@ -246,7 +246,8 @@ function runCanvas(el: HTMLCanvasElement, fx: CanvasFx, ambient = false) {
   let dense = 1
   const fit = () => {
     const r = el.getBoundingClientRect()
-    const dpr = Math.min(2, devicePixelRatio || 1)
+    // Ambient layers are big: drawn at plain resolution, which their soft motion doesn't miss.
+    const dpr = ambient ? 1 : Math.min(2, devicePixelRatio || 1)
     w = r.width
     h = r.height
     el.width = Math.round(w * dpr)
@@ -306,7 +307,7 @@ function runCanvas(el: HTMLCanvasElement, fx: CanvasFx, ambient = false) {
     fx.overlay?.(c, w, h, t, k)
     c.globalAlpha = 1
   }
-  const stop = frameLoop(tick)
+  const stop = frameLoop(tick, ambient ? 30 : 0)
   return () => {
     stop()
     ro.disconnect()
@@ -326,7 +327,7 @@ export function ProfileEffect({ id, ambient = false }: { id: string; ambient?: b
   useEffect(() => {
     const el = canvas.current
     if (!el || !fx || off) return
-    const stop = fx.kind === 'gl' ? runGl(el, fx, ambient ? () => AMBIENT : introK) : runCanvas(el, fx, ambient)
+    const stop = fx.kind === 'gl' ? runGl(el, fx, ambient ? () => AMBIENT : introK, ambient) : runCanvas(el, fx, ambient)
     return stop ?? undefined
   }, [fx, off, ambient])
   if (off) return null

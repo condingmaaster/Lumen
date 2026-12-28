@@ -64,18 +64,23 @@ export const fxAwake = () => awake
 
 /**
  * requestAnimationFrame loop that stops while effects sleep and starts again on wake, so a sleeping
- * effect costs nothing. Returns the stop function.
+ * effect costs nothing. `fps` caps the rate (big area layers run at 30). Returns the stop function.
  */
-export function frameLoop(tick: (now: number) => void) {
+export function frameLoop(tick: (now: number) => void, fps = 0) {
   let frame = 0
   let stopped = false
+  let prev = 0
+  const gap = fps ? 1000 / fps - 2 : 0
   const run = (now: number) => {
     if (stopped) return
     if (!awake) {
       frame = 0
       return
     }
-    tick(now)
+    if (now - prev >= gap) {
+      prev = now
+      tick(now)
+    }
     frame = requestAnimationFrame(run)
   }
   const wake = () => {

@@ -28,7 +28,8 @@ function compile(gl: WebGLRenderingContext, type: number, src: string) {
   return s
 }
 
-export function runGl(canvas: HTMLCanvasElement, fx: GlFx, k: (t: number) => number) {
+/** `ambient`: a big area layer, drawn coarser and at 30 frames per second to spare the GPU. */
+export function runGl(canvas: HTMLCanvasElement, fx: GlFx, k: (t: number) => number, ambient = false) {
   const gl = canvas.getContext('webgl', { premultipliedAlpha: true, alpha: true, antialias: false, powerPreference: 'low-power' })
   if (!gl) return null
   const vs = compile(gl, gl.VERTEX_SHADER, VERT)
@@ -52,7 +53,7 @@ export function runGl(canvas: HTMLCanvasElement, fx: GlFx, k: (t: number) => num
   gl.uniform1f(gl.getUniformLocation(prog, 'u_seed'), Math.random())
   gl.clearColor(0, 0, 0, 0)
 
-  const scale = Math.max(0.25, Math.min(1, fx.scale ?? 0.5))
+  const scale = Math.max(0.25, Math.min(1, fx.scale ?? 0.5) * (ambient ? 0.6 : 1))
   const fit = () => {
     const r = canvas.getBoundingClientRect()
     const dpr = Math.min(2, devicePixelRatio || 1) * scale
@@ -76,7 +77,7 @@ export function runGl(canvas: HTMLCanvasElement, fx: GlFx, k: (t: number) => num
     gl.clear(gl.COLOR_BUFFER_BIT)
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
   }
-  const stop = frameLoop(tick)
+  const stop = frameLoop(tick, ambient ? 30 : 0)
   return () => {
     stop()
     ro.disconnect()
