@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
+# Der Horizon-Mod wird in Horizons Workspace gebaut (horizon-mixins), nicht hier.
+exclude = ["integrations/minecraft-horizon"]
 
 [workspace.package]
 edition = "2024"

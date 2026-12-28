@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "id": "lumen_licht",
+  "version": "0.1.0",
+  "game": "26.3",
+  "horizon": "e5a138fac7b9632eb6317d29ee1262cfee146ade",
+  "mixins": "e59da9094f0c2fdda6c627fe9eff22dec6a906f0"
+}

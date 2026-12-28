@@ -1,0 +1,55 @@
+# Lumen Licht fuer Horizon: schickt den Spielzustand an die Lumen-Desktop-App (127.0.0.1:47823).
+# Protokoll: integrations/minecraft-fabric/PROTOKOLL.md im Lumen-Repository.
+
+[mod]
+id = "lumen_licht"
+version = "0.1.0"
+
+# Gebaut und geprueft gegen den Horizon-Stand, den BuildMC mitbringt (API 359).
+# Die beiden Raw-Ziele (predict_break, remote_explode) sind keine stabilen Hooks,
+# deshalb ist der Stand festgenagelt.
+[compatibility]
+horizon_revision = "e5a138fac7b9632eb6317d29ee1262cfee146ade"
+
+# Einmal pro Frame (auch im Titelbildschirm, fuer den Heartbeat).
+[[injection]]
+id = "frame"
+hook = "frame"
+hook_version = 1
+kind = "HEAD"
+helper = "frame.rs"
+bindings = [{ name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" }]
+
+# MultiPlayerGameMode.destroyBlock: der Client baut einen Block ab -> Event "blockbreak".
+[[injection]]
+id = "block-break"
+target = "horizon_client::game::remote::Game<'_>::predict_break"
+kind = "HEAD"
+helper = "block_break.rs"
+bindings = [
+    { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+    { name = "state", ty = "horizon_world::registry::BlockStateId", value = "state" },
+]
+
+# ClientPacketListener.handleExplosion -> Event "explosion".
+[[injection]]
+id = "explode"
+target = "horizon_client::game::lan_particles::Game<'_>::remote_explode"
+kind = "HEAD"
+helper = "explode.rs"
+bindings = [
+    { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+    { name = "packet", ty = "&horizon_protocol::packets::play::Explode", value = "p" },
+]
+
+# Der Glue: liest Game-Felder (Kindmodul von game, daher private Felder lesbar).
+[[module]]
+id = "glue"
+file = "crates/horizon-client/src/game.rs"
+name = "lumen_licht"
+source = "glue.rs"
+
+# Events, JSON, Rate/Heartbeat, Sende-Thread. Nur std.
+[[crate]]
+id = "engine"
+path = "engine"

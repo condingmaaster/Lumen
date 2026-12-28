@@ -1,0 +1,8 @@
+[package]
+name = "lumen-licht-engine"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+description = "Lumen Licht fuer Horizon: Spielzustand -> JSON -> 127.0.0.1:47823 (nur std)"
+
+[dependencies]
