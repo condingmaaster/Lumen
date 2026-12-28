@@ -1800,3 +1800,9 @@ html[data-contrast="on"][data-mode="light"] .lm-main {
   position: absolute;
   inset: 0;
 }
+/* Whole-app effect: over everything except dialogs and menus (z 60/70), never catches clicks. */
+.lm-areafx.is-app {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+}

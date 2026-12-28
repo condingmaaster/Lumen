@@ -26,7 +26,23 @@ export interface AreaChoice {
   fx: string
   /** Strength 10–100 (layer opacity). */
   strength: number
+  /** Whole-app effect only: SPARES ids it leaves free. */
+  spare?: string[]
 }
+
+/** The whole-app effect is stored under this key and drawn over everything, with holes. */
+export const APP = 'app'
+
+/** Spots the whole-app effect can leave free (soft holes in its mask), so it never covers what you read. */
+export const SPARES: Area[] = [
+  { id: 'messages', label: 'Nachrichten', selector: '.lm-msgs' },
+  { id: 'composer', label: 'Eingabefeld', selector: '.lm-composer' },
+  { id: 'head', label: 'Kopfzeile', selector: '.lm-main .lm-head' },
+  { id: 'sidebar', label: 'Kanalliste', selector: '.lm-sidebar' },
+  { id: 'members', label: 'Mitgliederliste', selector: '.lm-members, .lm-side-panel' },
+  { id: 'self', label: 'Deine Leiste', selector: '.lm-self' },
+]
+export const DEFAULT_SPARE = ['messages', 'composer']
 
 const KEY = 'lumen.areaFx'
 

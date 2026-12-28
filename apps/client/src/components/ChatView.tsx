@@ -333,7 +333,7 @@ export function ChatView({ channelId }: { channelId: string }) {
             </button>
           </div>
         )}
-        <div ref={scroller} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+        <div ref={scroller} onScroll={onScroll} className="lm-msgs min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
           <div ref={feed} className="lm-feed flex min-h-full flex-col justify-end px-4 pt-6 pb-4">
             {start > 0 || older === 'busy' ? (
               <div className="py-4 text-center text-xs text-faint">Ältere Nachrichten werden geladen …</div>
