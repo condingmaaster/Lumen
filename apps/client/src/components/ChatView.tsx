@@ -10,13 +10,14 @@ import { useShallow } from 'zustand/react/shallow'
 import { UserAvatar } from './Avatar'
 import { MessageItem, stampOf } from './MessageItem'
 import { Composer } from './Composer'
-import { ConfirmDialog, Floating, MenuItem, anchorOf, menuClass } from './Overlay'
+import { ConfirmDialog, Floating, MenuItem, MenuPanel, anchorOf } from './Overlay'
 import type { Anchor } from './Overlay'
 import { CallButton } from './voice/CallButton'
 import { DmCall } from './voice/VoiceStage'
 import { dmTitle, GroupIcon } from './DmList'
 import { MobileBack } from './MobileBack'
 import { reducedMotion } from '../lib/motion'
+import { HAS_FILTERS, foldText, highlightRanges, matches, parseQuery } from '../lib/search'
 
 const EMPTY: Message[] = []
 const GROUP_GAP_MS = 7 * 60_000
@@ -198,6 +199,26 @@ export function ChatView({ channelId }: { channelId: string }) {
   const jumpToRef = useRef(jumpTo)
   jumpToRef.current = jumpTo
 
+  // A hit in another channel: open that channel first, then scroll to the message once its chat is up.
+  const jumpFromSearch = useCallback(
+    (hitChannel: string, id: string) => {
+      if (hitChannel === channelId || !channel) return jumpTo(id)
+      const ui = useUi.getState()
+      ui.setPendingJump({ channelId: hitChannel, messageId: id })
+      ui.openSpace(channel.space_id, hitChannel)
+    },
+    [channelId, channel, jumpTo],
+  )
+  useEffect(() => {
+    const pending = useUi.getState().pendingJump
+    if (pending?.channelId !== channelId) return
+    const t = setTimeout(() => {
+      useUi.getState().setPendingJump(null)
+      jumpToRef.current(pending.messageId)
+    }, 200)
+    return () => clearTimeout(t)
+  }, [channelId])
+
   const onReply = useCallback((id: string) => setReply(channelId, id), [channelId, setReply])
   const onEdit = useCallback((id: string | null) => setEditing(id), [])
   const editLast = useCallback(() => {
@@ -307,7 +328,9 @@ export function ChatView({ channelId }: { channelId: string }) {
           </div>
         </div>
 
-        {search.trim() && <SearchResults channelId={channelId} query={search} onJump={jumpTo} onClose={() => setSearch('')} />}
+        {search.trim() && (
+          <SearchResults channelId={channelId} query={search} onJump={jumpFromSearch} onQuery={setSearch} onClose={() => setSearch('')} />
+        )}
 
         {(showJump || unseen > 0) && (
           <button
@@ -392,7 +415,7 @@ function HeaderButton({ title, onClick, active, className = '', children }: { ti
 }
 
 /** Header search over the messages stored on this device (Ctrl+F). */
-function SearchField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+function SearchField({ channelId, value, onChange }: { channelId: string; value: string; onChange: (v: string) => void }) {
   const ref = useRef<HTMLInputElement>(null)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -405,6 +428,15 @@ function SearchField({ value, onChange }: { value: string; onChange: (v: string)
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
   }, [])
+  // "Hier suchen" in a channel menu: fill in the channel filter and put the cursor behind it.
+  const request = useUi((s) => s.focusRequest)
+  useEffect(() => {
+    if (request?.kind !== 'search' || request.channelId !== channelId) return
+    onChange(request.text ?? '')
+    useUi.getState().requestFocus(null)
+    // After the frame: a freshly opened chat focuses its composer in this same commit.
+    requestAnimationFrame(() => ref.current?.focus())
+  }, [request, channelId])
   return (
     <div className="lm-search group/search relative ml-2 hidden md:block">
       <Search size={15} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-faint" />
@@ -427,54 +459,94 @@ function SearchField({ value, onChange }: { value: string; onChange: (v: string)
   )
 }
 
-/** Local search: `from:name` filters by author, the rest matches the text. */
-function SearchResults({ channelId, query, onJump, onClose }: { channelId: string; query: string; onJump: (id: string) => void; onClose: () => void }) {
-  const messages = useStore((s) => s.messages[channelId] ?? EMPTY)
+/** Local search over the messages on this device: free words plus von:, hat:… and #channel (see lib/search.ts). */
+function SearchResults({
+  channelId,
+  query,
+  onJump,
+  onQuery,
+  onClose,
+}: {
+  channelId: string
+  query: string
+  onJump: (channelId: string, messageId: string) => void
+  onQuery: (q: string) => void
+  onClose: () => void
+}) {
+  const all = useStore((s) => s.messages)
+  const space = useStore((s) => {
+    const ch = findChannel(s.spaces, channelId)
+    return ch ? s.spaces.find((x) => x.id === ch.space_id) : undefined
+  })
+  const q = useMemo(() => parseQuery(query, !!space), [query, space])
+  const channelNames = useMemo(() => new Map((space?.categories ?? []).flatMap((c) => c.channels).map((c) => [c.id, c.name])), [space])
   const results = useMemo(() => {
-    let text = query.toLowerCase()
-    let from: string | null = null
-    const m = /(?:^|\s)from:(\S+)/.exec(text)
-    if (m) {
-      from = m[1].replace(/^@/, '')
-      text = text.replace(m[0], '')
+    if (!q.words.length && !q.from && !q.has.length && !q.channel) return []
+    // Without #channel the search stays in the open channel; with it, in the named one(s) of this space.
+    let ids = [channelId]
+    if (q.channel) {
+      const named = [...channelNames].map(([id, name]) => ({ id, name: foldText(name) }))
+      const exact = named.filter((c) => c.name === q.channel)
+      ids = (exact.length ? exact : named.filter((c) => c.name.startsWith(q.channel!))).map((c) => c.id)
     }
-    const words = text.split(/\s+/).filter(Boolean)
-    return messages
-      .filter((msg) => {
-        if (from && !msg.author.username.toLowerCase().startsWith(from) && !(msg.author.display_name ?? '').toLowerCase().startsWith(from)) return false
-        const c = msg.content.toLowerCase()
-        return words.every((w) => c.includes(w))
-      })
-      .reverse()
+    return ids
+      .flatMap((id) => all[id] ?? EMPTY)
+      .filter((m) => matches(m, q))
+      .sort((a, b) => b.created_at - a.created_at)
       .slice(0, 100)
-  }, [messages, query])
+  }, [all, q, channelId, channelNames])
+  const toggle = (token: string) => {
+    const tokens = query.split(/\s+/).filter(Boolean)
+    const has = tokens.some((t) => foldText(t) === token)
+    onQuery(has ? tokens.filter((t) => foldText(t) !== token).join(' ') : `${tokens.join(' ')} ${token} `.trimStart())
+  }
   return (
     <aside className="glass flex w-[340px] shrink-0 flex-col border-l border-line bg-sidebar animate-in">
       <div className="flex h-11 shrink-0 items-center justify-between border-b border-line px-4">
-        <span className="text-sm font-semibold">
+        <span role="status" className="text-sm font-semibold">
           {results.length} {results.length === 1 ? 'Ergebnis' : 'Ergebnisse'}
         </span>
         <button onClick={onClose} className="rounded p-1 text-muted hover:bg-surface-2 hover:text-fg" title="Schließen">
           <X size={16} />
         </button>
       </div>
+      {/* Filter chips add to the query; mousedown must not pull focus out of the search field. */}
+      <div className="flex shrink-0 flex-wrap gap-1.5 border-b border-line px-3 py-2">
+        {HAS_FILTERS.map((f) => {
+          const token = `hat:${f}`
+          const on = q.has.includes(f)
+          return (
+            <button
+              key={f}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => toggle(token)}
+              aria-pressed={on}
+              className={`rounded-full border px-2 py-0.5 text-xs transition-colors ${on ? 'border-accent/60 bg-accent-soft text-fg' : 'border-line text-muted hover:text-fg'}`}
+            >
+              {token}
+            </button>
+          )
+        })}
+      </div>
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
         {results.length === 0 && (
           <p className="px-2 py-8 text-center text-sm text-muted">
-            Nichts gefunden. Gesucht wird in den Nachrichten auf deinem Gerät. Tipp: <span className="lm-kbd">from:name</span>
+            Nichts gefunden. Gesucht wird in den Nachrichten auf deinem Gerät. Tipp: <span className="lm-kbd">von:name</span>{' '}
+            {space && <span className="lm-kbd">#kanal</span>}
           </p>
         )}
         {results.map((m) => (
-          <button key={m.id} onClick={() => onJump(m.id)} className="lm-card block w-full rounded-xl p-2.5 text-left">
+          <button key={m.id} onClick={() => onJump(m.channel_id, m.id)} className="lm-card block w-full rounded-xl p-2.5 text-left">
             <div className="flex items-center gap-2">
               <UserAvatar user={m.author} size={20} />
               <span className="truncate text-sm font-semibold" style={m.author.accent_color ? { color: m.author.accent_color } : undefined}>
                 {displayName(m.author)}
               </span>
+              {m.channel_id !== channelId && <span className="shrink-0 text-xs text-faint">#{channelNames.get(m.channel_id)}</span>}
               <span className="ml-auto shrink-0 text-[11px] text-faint">{stampOf(m.created_at)}</span>
             </div>
             <p className="mt-1 line-clamp-3 text-sm break-words text-fg/90">
-              <Highlight text={m.content} query={query} />
+              <Highlight text={m.content} words={q.words} />
             </p>
           </button>
         ))}
@@ -483,28 +555,22 @@ function SearchResults({ channelId, query, onJump, onClose }: { channelId: strin
   )
 }
 
-function Highlight({ text, query }: { text: string; query: string }) {
-  const words = query
-    .toLowerCase()
-    .replace(/(?:^|\s)from:\S+/, '')
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-  if (!words.length) return <>{text}</>
-  const parts = text.split(new RegExp(`(${words.join('|')})`, 'gi'))
-  return (
-    <>
-      {parts.map((p, i) =>
-        i % 2 ? (
-          <mark key={i} className="rounded-sm bg-accent-soft px-0.5 text-fg">
-            {p}
-          </mark>
-        ) : (
-          p
-        ),
-      )}
-    </>
-  )
+function Highlight({ text, words }: { text: string; words: string[] }) {
+  const parts: React.ReactNode[] = []
+  let at = 0
+  for (const [a, b] of highlightRanges(text, words)) {
+    // The two s of an ß can both match: the second range lies inside the first.
+    if (a < at) continue
+    parts.push(text.slice(at, a))
+    parts.push(
+      <mark key={a} className="rounded-sm bg-accent-soft px-0.5 text-fg">
+        {text.slice(a, b)}
+      </mark>,
+    )
+    at = b
+  }
+  parts.push(text.slice(at))
+  return <>{parts}</>
 }
 
 interface SearchProps {
@@ -532,7 +598,7 @@ function ChannelHeader({ channel, search, onSearch }: { channel: Channel } & Sea
         <HeaderButton title={showMembers ? 'Mitgliederliste ausblenden' : 'Mitgliederliste anzeigen'} onClick={toggle} active={showMembers} className="lm-side-toggle">
           <Users size={20} />
         </HeaderButton>
-        <SearchField value={search} onChange={onSearch} />
+        <SearchField channelId={channel.id} value={search} onChange={onSearch} />
       </div>
     </header>
   )
@@ -621,12 +687,12 @@ function DmHeader({ dm, search, onSearch }: { dm: DmChannel } & SearchProps) {
             <AtSign size={20} />
           </HeaderButton>
         )}
-        <SearchField value={search} onChange={onSearch} />
+        <SearchField channelId={dm.id} value={search} onChange={onSearch} />
       </div>
 
       {menu && (
         <Floating anchor={menu} side="bottom" align="end" onClose={() => setMenu(null)}>
-          <div className={menuClass}>
+          <MenuPanel>
             <MenuItem
               icon={<Pencil size={15} />}
               label="Gruppe umbenennen"
@@ -639,7 +705,7 @@ function DmHeader({ dm, search, onSearch }: { dm: DmChannel } & SearchProps) {
             <MenuItem icon={<UserPlus size={15} />} label="Mitglieder hinzufügen" onClick={() => (setMenu(null), useUi.getState().setGroupDialog({ mode: 'add', dmId: dm.id }))} />
             <div className="my-1 h-px bg-line" />
             <MenuItem icon={<LogOut size={15} />} label="Gruppe verlassen" danger onClick={() => (setMenu(null), setLeave(true))} />
-          </div>
+          </MenuPanel>
         </Floating>
       )}
       {leave && me && (
