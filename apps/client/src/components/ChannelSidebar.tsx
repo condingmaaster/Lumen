@@ -321,7 +321,7 @@ function TextChannelRow({ channel, active, hidden, manage, sortProps }: { channe
   // Collapsed categories still show the active or unread channels, like Discord.
   if (hidden && !active && !unread) return null
   return (
-    <div {...sortProps} className="group relative my-px">
+    <div {...sortProps} data-channel-row={channel.id} className="group relative my-px">
       <button
         ref={btn}
         onClick={() => openSpace(channel.space_id, channel.id)}
@@ -381,7 +381,7 @@ function VoiceChannelRow({ channel, active, collapsed, manage, sortProps }: { ch
 
   if (collapsed && !active && !states.length) return null
   return (
-    <div {...sortProps}>
+    <div {...sortProps} data-channel-row={channel.id}>
       <button
         onClick={onClick}
         onContextMenu={menu.open}
