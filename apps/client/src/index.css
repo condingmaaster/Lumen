@@ -601,6 +601,89 @@ body::before {
   animation: lm-float 4s ease-in-out infinite;
 }
 
+/* Merken: a saved message glows gold for a moment, the rail bookmark answers with a small pulse. */
+@keyframes lm-saved-glow {
+  from {
+    background-color: #ffcf7433;
+  }
+  to {
+    background-color: transparent;
+  }
+}
+@keyframes lm-bm-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  46% {
+    transform: scale(1.13);
+  }
+}
+[data-motion="full"]:not([data-saver="on"]) .lm-saved-glow {
+  animation: lm-saved-glow 0.6s ease-out;
+}
+[data-motion="full"]:not([data-saver="on"]) .lm-bm-pulse {
+  animation: lm-bm-pulse 0.31s ease-out;
+}
+.lm-bm svg {
+  transition:
+    transform 0.2s,
+    fill 0.2s,
+    color 0.2s;
+}
+.lm-bm:hover svg,
+.lm-bm[data-has] svg {
+  fill: #ffcf7466;
+  color: #ffcf74;
+}
+[data-motion="full"] .lm-bm:hover svg,
+[data-motion="full"] .lm-bm[data-has] svg {
+  transform: translateY(-2px);
+}
+
+/* Local tasks ("[ ] text" in a message). */
+.lm-task {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: 100%;
+  margin: 2px 0;
+  padding: 6px 10px;
+  border: 1px solid var(--lm-border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--lm-surface-2) 70%, transparent);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  transition: border-color 0.15s;
+}
+.lm-task:hover {
+  border-color: color-mix(in srgb, var(--lm-accent) 50%, transparent);
+}
+.lm-task[data-static] {
+  cursor: default;
+}
+.lm-task-box {
+  flex: none;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  margin-top: 4px;
+  border: 1px solid var(--lm-accent);
+  border-radius: 5px;
+  font: bold 12px/12px system-ui;
+  text-align: center;
+}
+.lm-task[data-done] {
+  color: var(--lm-text-muted);
+  text-decoration: line-through;
+}
+.lm-task[data-done] .lm-task-box {
+  border-color: transparent;
+  background: #88edc0;
+  color: #17111c;
+}
+
 [data-motion="reduced"] *,
 [data-motion="reduced"] *::before,
 [data-motion="reduced"] *::after {

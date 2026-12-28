@@ -140,6 +140,7 @@ const SHORTCUTS: [string, [string, string[]][]][] = [
       ['Nächster ungelesener Kanal', ['Alt', 'U']],
       ['Favoriten', ['Alt', 'P']],
       ['Entwürfe', ['Alt', 'J']],
+      ['Offene Aufgaben', ['Alt', 'T']],
       ['Lesemodus', ['Alt', 'L']],
       ['Einstellungen schließen / Dialog schließen', ['Esc']],
     ],

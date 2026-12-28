@@ -1,10 +1,12 @@
-// Local message search: free words plus `von:name` (or `from:`), `hat:bild|datei|reaktion|antwort|ort` and `#kanal`.
+// Local message search: free words plus `von:name` (or `from:`), `hat:bild|datei|reaktion|antwort|ort|stern|aufgabe` and `#kanal`.
 // Everything is compared "folded": lower case, without accents or umlaut dots, ß as ss.
 
+import { isBookmarked } from './bookmarks'
 import type { Message } from './protocol'
+import { hasTask } from './tasks'
 
 /** `hat:` filters that the data on this device can answer. */
-export const HAS_FILTERS = ['bild', 'datei', 'reaktion', 'antwort', 'ort'] as const
+export const HAS_FILTERS = ['bild', 'datei', 'reaktion', 'antwort', 'ort', 'stern', 'aufgabe'] as const
 
 /** Same pattern the chat uses to turn "XYZ 80 64 -30" into a coordinate card. */
 export const XYZ = /(?<![^\s])xyz\s*:?\s+(-?\d{1,8})[,\s]+(-?\d{1,4})[,\s]+(-?\d{1,8})(?=\s|$)/i
@@ -56,6 +58,8 @@ const HAS_TEST: Record<string, (m: Message) => boolean> = {
   reaktion: (m) => m.reactions.some((r) => r.user_ids.length > 0),
   antwort: (m) => m.reply_to != null,
   ort: (m) => XYZ.test(m.content),
+  stern: (m) => isBookmarked(m.id),
+  aufgabe: (m) => hasTask(m.content),
 }
 
 /** Whether a message passes every condition. The channel is the caller's business. */

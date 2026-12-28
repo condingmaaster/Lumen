@@ -1,4 +1,4 @@
-import { Copy, CornerUpLeft, Hash, Pencil, Plus, SmilePlus, Trash2 } from 'lucide-react'
+import { Bookmark, Copy, CornerUpLeft, Hash, Pencil, Plus, SmilePlus, Trash2 } from 'lucide-react'
 import { memo, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { deleteMessage, editMessage, toggleReaction } from '../lib/actions'
@@ -7,6 +7,7 @@ import { AttachmentList } from './Attachments'
 import { emojiOnlyCount, quickReactions, pushRecent, replaceShortcodes, findEmoji, shortName } from '../lib/emoji'
 import type { Message, PublicUser } from '../lib/protocol'
 import { displayName } from '../lib/protocol'
+import { toggleBookmark, useBookmarks } from '../lib/bookmarks'
 import { burst, replay } from '../lib/fx'
 import { useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
@@ -54,6 +55,16 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
   const menu = useContextMenu()
   const authorMenu = useContextMenu()
   const actionable = !editing && !m.pending && !m.failed
+  const saved = useBookmarks((s) => Object.hasOwn(s.items, m.id))
+
+  // A fresh save lights the message up for a moment (the CSS keeps still with motion off or the saver on).
+  const remember = () => {
+    if (!toggleBookmark(m)) return
+    const el = document.getElementById(`msg-${m.id}`)
+    if (!el) return
+    replay(el, 'lm-saved-glow')
+    el.addEventListener('animationend', () => el.classList.remove('lm-saved-glow'), { once: true })
+  }
 
   const react = (emoji: string) => {
     pushRecent(emoji)
@@ -82,7 +93,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
       onDoubleClick={(e) => {
         // Double-click on free message area starts a reply; text, links and controls keep their own behaviour.
         if (!actionable || getSelection()?.toString()) return
-        if ((e.target as HTMLElement).closest('button, a, input, textarea, img, video, audio, [role="button"], .lm-spoiler')) return
+        if ((e.target as HTMLElement).closest('button, a, input, textarea, img, video, audio, [role="button"], [role="checkbox"], .lm-task, .lm-spoiler')) return
         onReply(m.id)
       }}
       data-mention={mentioned || undefined}
@@ -122,6 +133,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
                 text={m.content}
                 self={me?.username.toLowerCase()}
                 jumbo={jumbo}
+                taskId={actionable ? m.id : undefined}
                 known={(name) => !!findUser(name)}
                 onMention={(name, el) => {
                   const u = findUser(name)
@@ -191,6 +203,9 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
               <Pencil size={17} />
             </BarButton>
           )}
+          <BarButton label={saved ? 'Aus Gemerkt entfernen' : 'Merken'} onClick={remember}>
+            <Bookmark size={17} className={saved ? 'fill-[#ffcf74]/60 text-[#ffcf74]' : ''} />
+          </BarButton>
           <BarButton label="Text kopieren" onClick={() => void navigator.clipboard?.writeText(m.content)}>
             <Copy size={17} />
           </BarButton>
@@ -220,6 +235,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
           <MenuItem icon={<SmilePlus size={16} />} label="Reaktion hinzufügen" onClick={() => (close(), setReactAnchor(anchorOf(document.getElementById(`msg-${m.id}`)!)))} />
           <MenuItem icon={<CornerUpLeft size={16} />} label="Antworten" onClick={() => (close(), onReply(m.id))} />
           {mine && <MenuItem icon={<Pencil size={16} />} label="Nachricht bearbeiten" onClick={() => (close(), onEdit(m.id))} />}
+          <MenuItem icon={<Bookmark size={16} />} label={saved ? 'Aus Gemerkt entfernen' : 'Merken'} onClick={() => (close(), remember())} />
           <MenuItem icon={<Copy size={16} />} label="Text kopieren" onClick={() => (close(), copyText(m.content))} />
           <MenuSeparator />
           <MenuItem icon={<Hash size={16} />} label="Nachrichten-ID kopieren" onClick={() => (close(), copyText(m.id))} />

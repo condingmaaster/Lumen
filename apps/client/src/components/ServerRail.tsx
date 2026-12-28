@@ -1,10 +1,13 @@
-import { MessageCircle, Search } from 'lucide-react'
-import { useState } from 'react'
+import { Bookmark, MessageCircle, Search } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
+import { useBookmarks } from '../lib/bookmarks'
 import { mediaUrl } from '../lib/connection'
 import { useMuted } from '../lib/muted'
+import { replay } from '../lib/fx'
 import type { Space } from '../lib/protocol'
+import { openQuickList } from '../lib/quickList'
 import { useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { Badge } from './DmList'
@@ -18,6 +21,9 @@ function RailButton({
   badge,
   onClick,
   disabled,
+  className = '',
+  has,
+  pulse,
   children,
 }: {
   label: string
@@ -26,9 +32,18 @@ function RailButton({
   badge?: number
   onClick?: () => void
   disabled?: boolean
+  className?: string
+  /** Lit state (the bookmark when the open chat holds a saved message). */
+  has?: boolean
+  /** A counter: every change plays a short pulse on the button. */
+  pulse?: number
   children: ReactNode
 }) {
   const [tip, setTip] = useState<{ x: number; y: number } | null>(null)
+  const btn = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (pulse && btn.current) replay(btn.current, 'lm-bm-pulse')
+  }, [pulse])
   return (
     <div
       className="group relative flex w-full justify-center"
@@ -44,11 +59,13 @@ function RailButton({
         }`}
       />
       <button
+        ref={btn}
         aria-label={label}
         onClick={onClick}
         disabled={disabled}
         data-active={active || undefined}
-        className={`lm-rail-btn relative grid h-12 w-12 place-items-center transition-all duration-200 ${
+        data-has={has || undefined}
+        className={`${className} lm-rail-btn relative grid h-12 w-12 place-items-center transition-all duration-200 ${
           active
             ? 'rounded-2xl bg-accent text-on-accent neon-glow pixel-edge'
             : disabled
@@ -108,6 +125,13 @@ export function ServerRail() {
   // DM unread total + incoming friend requests on the home button.
   const dmUnread = useStore(useShallow((s) => Object.keys(s.dms).reduce((n, id) => n + (s.unread[id] ?? 0), 0)))
   const incoming = useStore((s) => Object.values(s.friends).filter((f) => f.kind === 'incoming').length)
+  // Saved messages (this device): the count sits on the bookmark, and it lights up when this chat holds one.
+  const saved = useBookmarks((s) => Object.keys(s.items).length)
+  const pulse = useBookmarks((s) => s.pulse)
+  const here = useBookmarks((s) => {
+    const id = view.kind === 'home' ? view.dmId : view.channelId
+    return !!id && Object.values(s.items).some((b) => b.channelId === id)
+  })
 
   return (
     <nav className="lm-rail glass flex w-[72px] shrink-0 flex-col items-center gap-2 overflow-y-auto border-r border-line bg-rail py-3">
@@ -127,6 +151,9 @@ export function ServerRail() {
         <SpaceButton key={sp.id} space={sp} active={view.kind === 'space' && view.spaceId === sp.id} />
       ))}
       <div className="my-0.5 h-0.5 w-8 rounded-full bg-line" />
+      <RailButton label="Gemerkt" badge={saved} has={here} pulse={pulse} className="lm-bm" onClick={() => openQuickList('bookmarks')}>
+        <Bookmark size={21} />
+      </RailButton>
       <RailButton label="Suchen (Strg+K)" onClick={() => useSwitcher.getState().set(true)}>
         <Search size={21} />
       </RailButton>

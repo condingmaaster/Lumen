@@ -210,8 +210,9 @@ export function ChatView({ channelId }: { channelId: string }) {
     },
     [channelId, channel, jumpTo],
   )
+  // Also while this channel is already open: a saved message or task from the lists jumps within it.
+  const pending = useUi((s) => s.pendingJump)
   useEffect(() => {
-    const pending = useUi.getState().pendingJump
     if (pending?.channelId !== channelId) return
     // Left again before the jump fired: a later visit to this channel shouldn't scroll to that old hit.
     if (Date.now() - (pending.at ?? 0) > 2000) return useUi.getState().setPendingJump(null)
@@ -220,7 +221,7 @@ export function ChatView({ channelId }: { channelId: string }) {
       jumpToRef.current(pending.messageId)
     }, 200)
     return () => clearTimeout(t)
-  }, [channelId])
+  }, [channelId, pending])
 
   const onReply = useCallback((id: string) => setReply(channelId, id), [channelId, setReply])
   const onEdit = useCallback((id: string | null) => setEditing(id), [])

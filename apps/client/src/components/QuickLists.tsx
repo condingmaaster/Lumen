@@ -1,18 +1,20 @@
-import { Bell, Hash, Pencil, Star, Volume2 } from 'lucide-react'
+import { Bell, Bookmark, Check, Hash, Pencil, Star, Volume2, X } from 'lucide-react'
 import { useEffect } from 'react'
 import type { ReactNode } from 'react'
-import { create } from 'zustand'
+import { removeBookmark, useBookmarks } from '../lib/bookmarks'
 import { useDrafts } from '../lib/drafts'
 import { useFavorites } from '../lib/favorites'
 import { useMuted } from '../lib/muted'
+import { useQuickList } from '../lib/quickList'
+import type { QuickKind } from '../lib/quickList'
+import { displayName } from '../lib/protocol'
 import { useStore } from '../lib/store'
+import { taskDone, taskKey, taskLines, useTasks } from '../lib/tasks'
 import { useUi } from '../lib/ui'
 import { dmTitle } from './DmList'
 import { Modal, ModalHeader, hasOpenLayer, useMenuNav } from './Overlay'
 
-type Kind = 'favorites' | 'drafts' | 'activity'
-
-const useQuickList = create<{ kind: Kind | null; set: (k: Kind | null) => void }>((set) => ({ kind: null, set: (kind) => set({ kind }) }))
+type Kind = QuickKind
 
 /** Channels and DMs with unread messages, minus the muted ones (the bell in the chat header). */
 const useActivityIds = () => {
@@ -45,7 +47,7 @@ export function ActivityBell() {
   )
 }
 
-/** Alt+P: favourite channels. Alt+J: unsent drafts. Each shortcut closes its own list again. */
+/** Alt+P: favourite channels. Alt+J: unsent drafts. Alt+T: open tasks. Each shortcut closes its own list again. */
 const mac = /Mac|iPhone|iPad/.test(navigator.platform)
 
 export function QuickListHost() {
@@ -54,9 +56,9 @@ export function QuickListHost() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // e.code, not e.key: with Alt held, macOS reports characters like "π" for Alt+P.
-      const next: Kind | null = e.code === 'KeyP' ? 'favorites' : e.code === 'KeyJ' ? 'drafts' : null
+      const next: Kind | null = e.code === 'KeyP' ? 'favorites' : e.code === 'KeyJ' ? 'drafts' : e.code === 'KeyT' ? 'tasks' : null
       if (!next || !e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.repeat || e.defaultPrevented) return
-      // On macOS Option+P/J type "π" and "º" in a text field: leave those alone there, as Alt+R does.
+      // On macOS Option+P/J/T type "π", "º" and "†" in a text field: leave those alone there, as Alt+R does.
       if (mac && (e.target as Element | null)?.closest?.('input, textarea, [contenteditable="true"]')) return
       if (useQuickList.getState().kind === next) set(null)
       else if (useUi.getState().settings || hasOpenLayer()) return
@@ -75,6 +77,10 @@ interface Entry {
   hint: string
   icon: ReactNode
   go: () => void
+  /** A message to scroll to once the place is open (saved messages, tasks). */
+  jump?: { channelId: string; messageId: string }
+  /** Offers a way to drop the entry from the list. */
+  remove?: () => void
 }
 
 function QuickList({ kind, onClose }: { kind: Kind; onClose: () => void }) {
@@ -84,6 +90,9 @@ function QuickList({ kind, onClose }: { kind: Kind; onClose: () => void }) {
   const favorites = useFavorites((s) => s.ids)
   const unreadIds = useActivityIds()
   const drafts = useDrafts((s) => s.drafts)
+  const bookmarks = useBookmarks((s) => s.items)
+  const messages = useStore((s) => s.messages)
+  const taskState = useTasks((s) => s.done)
   const nav = useMenuNav()
 
   // Every place that can hold a draft or a favourite, by id.
@@ -112,6 +121,35 @@ function QuickList({ kind, onClose }: { kind: Kind; onClose: () => void }) {
       const p = places.get(id)
       if (p) entries.push({ ...p, hint: p.space ?? '' })
     }
+  } else if (kind === 'bookmarks') {
+    for (const b of Object.values(bookmarks).sort((x, y) => y.savedAt - x.savedAt)) {
+      const p = places.get(b.channelId)
+      if (p)
+        entries.push({
+          ...p,
+          id: b.messageId,
+          title: b.author,
+          icon: <Bookmark size={18} />,
+          hint: `${p.title} · ${b.text}`,
+          jump: { channelId: b.channelId, messageId: b.messageId },
+          remove: () => removeBookmark(b.messageId),
+        })
+    }
+  } else if (kind === 'tasks') {
+    // Only what is loaded on this device: every channel whose messages were fetched this session.
+    const open: { at: number; entry: Entry }[] = []
+    for (const [channelId, list] of Object.entries(messages)) {
+      const p = places.get(channelId)
+      if (!p) continue
+      for (const m of list)
+        for (const t of taskLines(m.content))
+          if (!taskDone(taskState, taskKey(m.id, t.line), t.checked))
+            open.push({
+              at: m.created_at,
+              entry: { ...p, id: taskKey(m.id, t.line), title: t.text, icon: <Check size={18} />, hint: `${p.title} · ${displayName(m.author)}`, jump: { channelId, messageId: m.id } },
+            })
+    }
+    for (const o of open.sort((x, y) => y.at - x.at).slice(0, 100)) entries.push(o.entry)
   } else {
     for (const [id, text] of Object.entries(drafts)) {
       const p = places.get(id)
@@ -121,10 +159,12 @@ function QuickList({ kind, onClose }: { kind: Kind; onClose: () => void }) {
 
   const open = (e: Entry) => {
     onClose()
+    // A saved message or task: the chat that opens (or is open already) scrolls to it.
+    if (e.jump) useUi.getState().setPendingJump(e.jump)
     e.go()
-    if (kind !== 'activity') useUi.getState().requestFocus({ kind: 'composer', channelId: e.id })
+    if (!e.jump && kind !== 'activity') useUi.getState().requestFocus({ kind: 'composer', channelId: e.id })
   }
-  const title = kind === 'favorites' ? 'Favoriten' : kind === 'activity' ? 'Ungelesen' : 'Entwürfe'
+  const title = { favorites: 'Favoriten', drafts: 'Entwürfe', activity: 'Ungelesen', bookmarks: 'Gemerkt', tasks: 'Offene Aufgaben' }[kind]
 
   return (
     <Modal onClose={onClose} label={title}>
@@ -132,28 +172,38 @@ function QuickList({ kind, onClose }: { kind: Kind; onClose: () => void }) {
       <div {...nav} className="max-h-[50vh] overflow-y-auto px-3 pb-4 outline-none">
         {entries.length === 0 ? (
           <div className="flex flex-col items-center gap-2 px-4 py-8 text-center text-sm text-muted">
-            {kind === 'favorites' ? <Star size={26} className="text-faint" /> : kind === 'activity' ? <Bell size={26} className="text-faint" /> : <Pencil size={26} className="text-faint" />}
+            {kind === 'favorites' ? <Star size={26} className="text-faint" /> : kind === 'activity' ? <Bell size={26} className="text-faint" /> : kind === 'bookmarks' ? <Bookmark size={26} className="text-faint" /> : kind === 'tasks' ? <Check size={26} className="text-faint" /> : <Pencil size={26} className="text-faint" />}
             <p>
-              {kind === 'favorites'
-                ? 'Noch keine Favoriten. Rechtsklick auf einen Kanal, dann „Zu Favoriten hinzufügen“.'
-                : kind === 'activity'
-                  ? 'Alles gelesen. Stummgeschaltete Kanäle erscheinen hier nicht.'
-                  : 'Keine Entwürfe. Fang eine Nachricht an und wechsle den Kanal, dann taucht sie hier auf.'}
+              {
+                {
+                  favorites: 'Noch keine Favoriten. Rechtsklick auf einen Kanal, dann „Zu Favoriten hinzufügen“.',
+                  drafts: 'Keine Entwürfe. Fang eine Nachricht an und wechsle den Kanal, dann taucht sie hier auf.',
+                  activity: 'Alles gelesen. Stummgeschaltete Kanäle erscheinen hier nicht.',
+                  bookmarks: 'Noch nichts gemerkt. Das Lesezeichen an einer Nachricht merkt sie dir, nur auf diesem Gerät.',
+                  tasks: 'Alles erledigt. Schreibe „[ ] “ und dahinter die Aufgabe, dann taucht sie hier auf.',
+                }[kind]
+              }
             </p>
           </div>
         ) : (
           entries.map((e) => (
-            <button
-              key={e.id}
-              onClick={() => open(e)}
-              className="flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left text-muted outline-none transition-colors hover:bg-surface-2 hover:text-fg focus-visible:bg-accent-soft focus-visible:text-fg"
-            >
-              <span className="shrink-0 text-faint">{e.icon}</span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[15px] font-medium text-fg">{e.title}</span>
-                <span className="block truncate text-xs text-faint">{e.hint}</span>
-              </span>
-            </button>
+            <div key={e.id} className="flex items-center">
+              <button
+                onClick={() => open(e)}
+                className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2.5 py-2 text-left text-muted outline-none transition-colors hover:bg-surface-2 hover:text-fg focus-visible:bg-accent-soft focus-visible:text-fg"
+              >
+                <span className="shrink-0 text-faint">{e.icon}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[15px] font-medium text-fg">{e.title}</span>
+                  <span className="block truncate text-xs text-faint">{e.hint}</span>
+                </span>
+              </button>
+              {e.remove && (
+                <button onClick={e.remove} title="Aus Gemerkt entfernen" className="ml-1 shrink-0 rounded-md p-1.5 text-faint hover:bg-surface-2 hover:text-fg">
+                  <X size={16} />
+                </button>
+              )}
+            </div>
           ))
         )}
       </div>

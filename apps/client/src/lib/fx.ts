@@ -1,6 +1,7 @@
 // Small one-shot effects from the Nebula design.
 
 import { reducedMotion as reduced, useMotion } from './motion'
+import { saverOn } from './saver'
 
 // Running Web Animations effects: cancelled as soon as motion goes off or the tab is hidden.
 const live = new Set<Animation>()
@@ -16,8 +17,18 @@ document.addEventListener('visibilitychange', () => document.hidden && stopAll()
 /** Sparks flying up out of an element (reaction added): nine flecks, every fourth one the emoji. */
 export function burst(el: Element, emoji: string) {
   if (reduced() || document.hidden || document.documentElement.dataset.theme !== 'nebula') return
+  spray(el, emoji, 9)
+}
+
+/** A few check marks flying up out of an element (task done); in every theme, but not with motion off or the saver on. */
+export function checkBurst(el: Element) {
+  if (reduced() || saverOn() || document.hidden) return
+  spray(el, '✓', 6)
+}
+
+function spray(el: Element, emoji: string, count: number) {
   const r = el.getBoundingClientRect()
-  for (let n = 0; n < 9; n++) {
+  for (let n = 0; n < count; n++) {
     const a = document.createElement('span')
     const angle = ((192 + n * 19) * Math.PI) / 180
     const radius = 26 + (n % 3) * 16

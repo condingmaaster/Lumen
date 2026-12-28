@@ -1,11 +1,13 @@
 import { Check, Copy } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import { checkBurst } from '../lib/fx'
 import { XYZ } from '../lib/search'
+import { fenceParts, taskDone, taskKey, taskOf, toggleTask, useTasks } from '../lib/tasks'
 import { copyText } from './Overlay'
 
 // Small, safe subset: ```code blocks```, **bold**, *italic*, __underline__, ~~strike~~, `code`, ||spoiler||,
-// links, @mentions and "XYZ 80 64 -30" coordinates. Builds React nodes, never HTML strings.
+// links, @mentions, "XYZ 80 64 -30" coordinates and "[ ] task" lines. Builds React nodes, never HTML strings.
 // The first alternative has to stay in step with XYZ in lib/search.ts.
 const TOKEN =
   /((?<![^\s])[xX][yY][zZ]\s*:?\s+-?\d{1,8}[,\s]+-?\d{1,4}[,\s]+-?\d{1,8}(?=\s|$)|\*\*[^*]+\*\*|__[^_]+__|~~[^~]+~~|\*[^*\s][^*]*\*|`[^`]+`|\|\|[^|]+\|\||https?:\/\/[^\s<]+|@[a-zA-Z0-9_.-]{2,32})/g
@@ -19,21 +21,26 @@ interface Props {
   known?: (username: string) => boolean
   /** Bigger glyphs for emoji-only messages. */
   jumbo?: boolean
+  /** The message this text belongs to: its task lines can be ticked (kept on this device). Without it they are read-only. */
+  taskId?: string
 }
 
-export function Markdown({ text, self, onMention, known, jumbo }: Props) {
+export function Markdown({ text, self, onMention, known, jumbo, taskId }: Props) {
   if (jumbo) return <span className="text-[44px] leading-[1.2]">{text}</span>
-  const parts = text.split(/```(?:[a-z0-9]+\n)?([\s\S]*?)```/g)
   return (
     <>
-      {parts.map((p, i) =>
-        i % 2 === 1 ? (
+      {fenceParts(text).map((part, i) =>
+        part.code ? (
           <pre key={i} className="my-1 max-w-full overflow-x-auto rounded-lg border border-line bg-surface-2 p-2.5 font-mono text-[0.85em] leading-relaxed whitespace-pre-wrap">
-            {p.replace(/^\n|\n$/g, '')}
+            {part.text.replace(/^\n|\n$/g, '')}
           </pre>
         ) : (
-          quoteBlocks(p).map((b, j) =>
-            b.quote ? (
+          quoteBlocks(part.text, part.line).map((b, j) =>
+            b.task ? (
+              <TaskLine key={`${i}.${j}`} id={taskId} line={b.line} checked={b.task.checked}>
+                <Inline text={b.task.text} self={self} onMention={onMention} known={known} />
+              </TaskLine>
+            ) : b.quote ? (
               <blockquote key={`${i}.${j}`} className="lm-blockquote">
                 <Inline text={b.text} self={self} onMention={onMention} known={known} />
               </blockquote>
@@ -47,20 +54,68 @@ export function Markdown({ text, self, onMention, known, jumbo }: Props) {
   )
 }
 
-/** Splits text into plain runs and "> quote" blocks (consecutive quoted lines). Block boundaries swallow their newline. */
-function quoteBlocks(text: string): { quote: boolean; text: string }[] {
-  if (!text.includes('>')) return [{ quote: false, text }]
-  const out: { quote: boolean; text: string }[] = []
-  for (const line of text.split('\n')) {
+interface Block {
+  quote: boolean
+  text: string
+  /** A "[ ] task" line (alone in its block) and its line index within the message. */
+  task?: { text: string; checked: boolean }
+  line: number
+}
+
+/** Splits text into plain runs, "> quote" blocks (consecutive quoted lines) and task lines. Block boundaries swallow their newline. */
+function quoteBlocks(text: string, firstLine: number): Block[] {
+  if (!text.includes('>') && !text.includes('[')) return [{ quote: false, text, line: firstLine }]
+  const out: Block[] = []
+  text.split('\n').forEach((line, n) => {
     const q = /^> (.*)$/.exec(line)
+    const task = q ? null : taskOf(line)
     const prev = out[out.length - 1]
-    if (prev && prev.quote === !!q) prev.text += `\n${q ? q[1] : line}`
-    else out.push({ quote: !!q, text: q ? q[1] : line })
-  }
+    if (task) out.push({ quote: false, text: line, task, line: firstLine + n })
+    else if (prev && !prev.task && prev.quote === !!q) prev.text += `\n${q ? q[1] : line}`
+    else out.push({ quote: !!q, text: q ? q[1] : line, line: firstLine + n })
+  })
   return out
 }
 
-function Inline({ text, self, onMention, known }: Omit<Props, 'jumbo'>) {
+/** One "[ ] task" line as a checkbox. A tick is local to this device; a message that is not sent yet has no id to keep it under. */
+function TaskLine({ id, line, checked, children }: { id?: string; line: number; checked: boolean; children: ReactNode }) {
+  const key = id ? taskKey(id, line) : null
+  const done = useTasks((s) => taskDone(s.done, key ?? '', checked))
+  const box = useRef<HTMLSpanElement>(null)
+  const toggle = () => {
+    if (key && toggleTask(key, checked) && box.current) checkBurst(box.current)
+  }
+  return (
+    <div
+      className="lm-task"
+      data-done={done || undefined}
+      data-static={!key || undefined}
+      onClick={(e) => {
+        // Links and mentions keep their own behaviour, a text selection is not a tick.
+        if ((e.target as HTMLElement).closest('a, [role="button"]') || getSelection()?.toString()) return
+        toggle()
+      }}
+    >
+      <span
+        ref={box}
+        role="checkbox"
+        aria-checked={done}
+        tabIndex={key ? 0 : -1}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter' && e.key !== ' ') return
+          e.preventDefault()
+          toggle()
+        }}
+        className="lm-task-box"
+      >
+        {done ? '✓' : ''}
+      </span>
+      <span className="min-w-0">{children}</span>
+    </div>
+  )
+}
+
+function Inline({ text, self, onMention, known }: Omit<Props, 'jumbo' | 'taskId'>) {
   const out: ReactNode[] = []
   let last = 0
   for (const m of text.matchAll(TOKEN)) {
