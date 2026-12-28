@@ -1,6 +1,9 @@
 //! Relay-cache messages (max 7 days), edits, deletes with tombstones, reactions.
 
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
 use axum::{
     Json, Router,
@@ -97,7 +100,7 @@ pub async fn tombstones_since(db: &SqlitePool, user_id: &str, since: Option<i64>
 // ---- hydration -----------------------------------------------------------------------------
 
 #[derive(sqlx::FromRow, Clone)]
-struct MessageRow {
+pub(crate) struct MessageRow {
     id: String,
     channel_id: String,
     author_id: String,
@@ -107,7 +110,7 @@ struct MessageRow {
     edited_at: Option<i64>,
 }
 
-const MESSAGE_COLS: &str = "id, channel_id, author_id, content, reply_to_id, created_at, edited_at";
+pub(crate) const MESSAGE_COLS: &str = "id, channel_id, author_id, content, reply_to_id, created_at, edited_at";
 
 async fn reactions_for(db: &SqlitePool, ids: &[String]) -> Result<HashMap<String, Vec<Reaction>>, ApiError> {
     let mut out: HashMap<String, Vec<Reaction>> = HashMap::new();
@@ -139,8 +142,23 @@ async fn reactions_for(db: &SqlitePool, ids: &[String]) -> Result<HashMap<String
     Ok(out)
 }
 
-/// Turns rows into full `Message`s (authors, reply previews, reactions). `nonce` is `null`.
-async fn hydrate(db: &SqlitePool, rows: Vec<MessageRow>) -> Result<Vec<Message>, ApiError> {
+/// Which of `ids` are pinned.
+async fn pinned_of(db: &SqlitePool, ids: &[String]) -> Result<HashSet<String>, ApiError> {
+    let mut out = HashSet::new();
+    for chunk in ids.chunks(500) {
+        let sql = format!("SELECT message_id FROM pins WHERE message_id IN ({})", placeholders(chunk.len()));
+        let mut q = sqlx::query_scalar::<_, String>(sqlx::AssertSqlSafe(sql));
+        for id in chunk {
+            q = q.bind(id);
+        }
+        out.extend(q.fetch_all(db).await?);
+    }
+    Ok(out)
+}
+
+/// Turns rows into full `Message`s (authors, reply previews, reactions, pinned), in the given order.
+/// `nonce` is `null`.
+pub(crate) async fn hydrate(db: &SqlitePool, rows: Vec<MessageRow>) -> Result<Vec<Message>, ApiError> {
     let reply_ids: Vec<String> = rows.iter().filter_map(|r| r.reply_to_id.clone()).collect();
     let mut replies: HashMap<String, MessageRow> = HashMap::new();
     for chunk in reply_ids.chunks(500) {
@@ -161,6 +179,7 @@ async fn hydrate(db: &SqlitePool, rows: Vec<MessageRow>) -> Result<Vec<Message>,
     let ids: Vec<String> = rows.iter().map(|r| r.id.clone()).collect();
     let mut reactions = reactions_for(db, &ids).await?;
     let mut files = attachments::for_messages(db, &ids).await?;
+    let pinned = pinned_of(db, &ids).await?;
 
     Ok(rows
         .into_iter()
@@ -176,6 +195,7 @@ async fn hydrate(db: &SqlitePool, rows: Vec<MessageRow>) -> Result<Vec<Message>,
             Some(Message {
                 reactions: reactions.remove(&r.id).unwrap_or_default(),
                 attachments: files.remove(&r.id).unwrap_or_default(),
+                pinned: pinned.contains(&r.id),
                 id: r.id,
                 channel_id: r.channel_id,
                 author,
@@ -189,7 +209,7 @@ async fn hydrate(db: &SqlitePool, rows: Vec<MessageRow>) -> Result<Vec<Message>,
         .collect())
 }
 
-async fn message_row(db: &SqlitePool, channel_id: &str, id: &str) -> Result<MessageRow, ApiError> {
+pub(crate) async fn message_row(db: &SqlitePool, channel_id: &str, id: &str) -> Result<MessageRow, ApiError> {
     sqlx::query_as::<_, MessageRow>(sqlx::AssertSqlSafe(format!("SELECT {MESSAGE_COLS} FROM messages WHERE id = ? AND channel_id = ?")))
         .bind(id)
         .bind(channel_id)
@@ -205,6 +225,16 @@ pub(crate) async fn load(db: &SqlitePool, channel_id: &str, id: &str) -> Result<
 
 fn message_not_found() -> ApiError {
     not_found("message_not_found", "Diese Nachricht wurde nicht gefunden.")
+}
+
+/// Who may manage someone's message (delete it; pin it in a space channel): its author, and in space
+/// channels the space owner (there are no roles yet).
+pub(crate) async fn may_manage(db: &SqlitePool, user_id: &str, scope: &Scope, row: &MessageRow) -> Result<bool, ApiError> {
+    Ok(row.author_id == user_id
+        || match scope {
+            Scope::Space { space_id, .. } => spaces::space_owner(db, space_id).await? == user_id,
+            Scope::Dm { .. } => false,
+        })
 }
 
 // ---- shared operations (REST + WS) -----------------------------------------------------------
@@ -410,15 +440,11 @@ async fn remove(
     state.limiter.hit(MESSAGE_ACTION_PER_USER, &claims.sub)?;
     let scope = spaces::resolve(&state.db, &claims.sub, &channel_id).await?;
     let row = message_row(&state.db, &channel_id, &mid).await?;
-    let allowed = row.author_id == claims.sub
-        || match &scope {
-            Scope::Space { space_id, .. } => spaces::space_owner(&state.db, space_id).await? == claims.sub,
-            Scope::Dm { .. } => false,
-        };
-    if !allowed {
+    if !may_manage(&state.db, &claims.sub, &scope, &row).await? {
         return Err(forbidden());
     }
     let mut tx = state.db.begin().await?;
+    // Its pin and reactions go with it (ON DELETE CASCADE); `message_delete` also means unpinned.
     sqlx::query("DELETE FROM messages WHERE id = ?").bind(&mid).execute(&mut *tx).await?;
     sqlx::query("INSERT OR REPLACE INTO tombstones (message_id, channel_id, deleted_at) VALUES (?, ?, ?)")
         .bind(&mid)
