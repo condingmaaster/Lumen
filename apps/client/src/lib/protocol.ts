@@ -91,6 +91,16 @@ export interface Attachment {
   width: number | null
   height: number | null
   url: string
+  /** Large file (above 100 MB, up to 5 GB): downloaded on demand, deleted from the server after 24 h. */
+  large?: boolean
+  /** Large files: when the server deletes the file (unix ms). */
+  expires_at?: number
+  /** Large files: no longer on the server (expired, deleted by the sender, or everyone has it). */
+  gone?: boolean
+  /** Large files: recipients who downloaded it completely (a download count in space channels). */
+  delivered?: number
+  /** Large files in DMs/groups: number of recipients ("angekommen bei 2/3"). */
+  recipients?: number
 }
 
 export interface Message {

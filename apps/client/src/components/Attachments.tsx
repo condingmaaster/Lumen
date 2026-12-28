@@ -9,6 +9,7 @@ import {
   FileCode,
   FileText,
   FileVideo,
+  Hourglass,
   ImageOff,
   Loader2,
   Maximize2,
@@ -17,7 +18,7 @@ import {
   X,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { downloadAttachment, formatSize, isImage, useAttachmentSrc } from '../lib/attachments'
+import { deliveryText, downloadAttachment, downloadLarge, formatRemaining, formatSize, isImage, largeGone, useAttachmentSrc } from '../lib/attachments'
 import { useFewImages } from '../lib/fewImages'
 import { reducedMotion } from '../lib/motion'
 import type { Attachment } from '../lib/protocol'
@@ -25,7 +26,7 @@ import { Portal, useLayer } from './Overlay'
 import './attachments.css'
 
 /** Images as a grid (click = lightbox), other files as download cards. */
-export function AttachmentList({ attachments, pending }: { attachments: Attachment[]; pending?: boolean }) {
+export function AttachmentList({ attachments, pending, mine }: { attachments: Attachment[]; pending?: boolean; mine?: boolean }) {
   const [open, setOpen] = useState<number | null>(null)
   const images = attachments.filter(isImage)
   const files = attachments.filter((a) => !isImage(a))
@@ -39,9 +40,7 @@ export function AttachmentList({ attachments, pending }: { attachments: Attachme
           ))}
         </div>
       )}
-      {files.map((a) => (
-        <FileCard key={a.id} a={a} />
-      ))}
+      {files.map((a) => (a.large ? <LargeFileCard key={a.id} a={a} mine={!!mine} /> : <FileCard key={a.id} a={a} />))}
       {open !== null && <Lightbox images={images} index={open} onIndex={setOpen} onClose={() => setOpen(null)} />}
     </div>
   )
@@ -138,6 +137,91 @@ function FileCard({ a }: { a: Attachment }) {
       >
         {state === 'busy' ? <Loader2 size={20} className="animate-spin" /> : <Download size={20} />}
       </button>
+    </div>
+  )
+}
+
+/** Re-renders every `ms` (for countdowns). */
+function useNow(ms = 60_000) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), ms)
+    return () => clearInterval(t)
+  }, [ms])
+  return now
+}
+
+/**
+ * A large file (> 100 MB): never stored on this device automatically. Shows how long it stays on
+ * the server, and to the sender who already has it; "Abgelaufen" once it's gone.
+ */
+function LargeFileCard({ a, mine }: { a: Attachment; mine: boolean }) {
+  const now = useNow()
+  const [state, setState] = useState<'idle' | 'busy' | 'started' | 'done' | 'expired' | 'offline'>('idle')
+  const [progress, setProgress] = useState<number | null>(null)
+  const Icon = fileIcon(a.filename)
+  const gone = largeGone(a, now) || state === 'expired'
+  const everyone = a.recipients !== undefined && a.recipients > 0 && (a.delivered ?? 0) >= a.recipients
+  const download = async () => {
+    if (gone || state === 'busy') return
+    setState('busy')
+    setProgress(null)
+    const r = await downloadLarge(a, setProgress)
+    setProgress(null)
+    setState(r === 'ok' ? ('lumenDesktop' in window ? 'done' : 'started') : r === 'canceled' ? 'idle' : r)
+  }
+  const remaining = a.expires_at !== undefined ? formatRemaining(a.expires_at, now) : null
+  let status: string
+  if (gone) {
+    status = everyone
+      ? 'Bei allen angekommen – nicht mehr auf dem Server'
+      : a.expires_at !== undefined && a.expires_at <= now
+        ? 'Abgelaufen – große Dateien bleiben nur 24 Stunden auf dem Server'
+        : 'Nicht mehr auf dem Server'
+  } else if (state === 'offline') {
+    status = 'Server nicht erreichbar – versuch es gleich nochmal'
+  } else if (state === 'busy' && progress !== null) {
+    status = `Wird gespeichert … ${Math.floor(progress * 100)} %`
+  } else {
+    status = [formatSize(a.size), remaining && `${remaining} auf dem Server`, state === 'started' && 'Download gestartet', state === 'done' && 'Gespeichert']
+      .filter(Boolean)
+      .join(' · ')
+  }
+  return (
+    <div className={`lm-card flex w-full max-w-[420px] flex-col gap-1.5 rounded-xl border border-line bg-surface-2/70 px-3 py-2.5 ${gone ? 'opacity-75' : ''}`}>
+      <div className="flex items-center gap-3">
+        <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-lg ${gone ? 'bg-surface text-faint' : 'bg-accent-soft text-accent'}`}>
+          {gone ? <Hourglass size={20} /> : <Icon size={22} />}
+        </span>
+        <span className="min-w-0 flex-1">
+          {gone ? (
+            <span className="block max-w-full truncate font-medium text-muted" title={a.filename}>
+              {a.filename}
+            </span>
+          ) : (
+            <button onClick={download} className="block max-w-full truncate text-left font-medium text-accent hover:underline" title={a.filename}>
+              {a.filename}
+            </button>
+          )}
+          <span className="block text-xs text-faint">{status}</span>
+          {mine && <span className="block text-xs text-muted">{deliveryText(a)}</span>}
+        </span>
+        {!gone && (
+          <button
+            onClick={download}
+            disabled={state === 'busy'}
+            className="lm-att-dl rounded-lg p-2 text-muted transition-colors hover:bg-surface hover:text-fg disabled:opacity-50"
+            title="Herunterladen"
+          >
+            {state === 'busy' ? <Loader2 size={20} className="animate-spin" /> : <Download size={20} />}
+          </button>
+        )}
+      </div>
+      {state === 'busy' && progress !== null && (
+        <div className="h-1 overflow-hidden rounded-full bg-surface">
+          <div className="h-full bg-accent transition-[width]" style={{ width: `${Math.round(progress * 100)}%` }} />
+        </div>
+      )}
     </div>
   )
 }

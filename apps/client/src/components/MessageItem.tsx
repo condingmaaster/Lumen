@@ -158,7 +158,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
               )}
             </div>
           )}
-          {!editing && m.attachments && <AttachmentList attachments={m.attachments} pending={m.pending} />}
+          {!editing && m.attachments && <AttachmentList attachments={m.attachments} pending={m.pending} mine={mine} />}
           {m.failed && (
             <div className="text-xs text-danger">
               Nicht gesendet.{' '}

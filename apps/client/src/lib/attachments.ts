@@ -5,15 +5,36 @@ import { accessTokenNow, isDemoMode, mediaUrl, rest } from './connection'
 import type { Attachment } from './protocol'
 
 export const MAX_ATTACHMENT_BYTES = 100 * 1024 * 1024
+/** Files above MAX_ATTACHMENT_BYTES are "large": chunked upload, 24 h on the server (see uploadLarge). */
+export const MAX_LARGE_BYTES = 5 * 1024 * 1024 * 1024
 export const MAX_ATTACHMENTS = 10
 
-export const isImage = (a: Pick<Attachment, 'content_type'>) => a.content_type.startsWith('image/')
+export const isImage = (a: Pick<Attachment, 'content_type' | 'large'>) => !a.large && a.content_type.startsWith('image/')
 
 export function formatSize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0).replace('.', ',')} KB`
-  return `${(bytes / 1024 / 1024).toFixed(1).replace('.', ',')} MB`
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1).replace('.', ',')} MB`
+  return `${(bytes / 1024 / 1024 / 1024).toFixed(2).replace('.', ',')} GB`
 }
+
+/** "noch 17 Std." / "noch 25 Min." until `at` (unix ms), or null once it passed. */
+export function formatRemaining(at: number, now = Date.now()) {
+  const ms = at - now
+  if (ms <= 0) return null
+  const h = Math.floor(ms / 3_600_000)
+  if (h >= 1) return `noch ${h} Std.`
+  return `noch ${Math.max(1, Math.ceil(ms / 60_000))} Min.`
+}
+
+/** "angekommen bei 2/3" (DMs/groups) or "3× heruntergeladen" (space channels, no member list). */
+export function deliveryText(a: Attachment) {
+  const n = a.delivered ?? 0
+  return a.recipients !== undefined ? `angekommen bei ${n}/${a.recipients}` : n === 1 ? '1× heruntergeladen' : `${n}× heruntergeladen`
+}
+
+/** A large file can no longer be downloaded (gone from the server or past its expiry). */
+export const largeGone = (a: Attachment, now = Date.now()) => !!a.gone || (a.expires_at !== undefined && a.expires_at <= now)
 
 async function imageSize(file: File): Promise<{ width: number; height: number } | null> {
   if (!/^image\/(png|jpeg|gif|webp)$/.test(file.type)) return null
@@ -34,8 +55,9 @@ export async function uploadAttachment(
   onProgress: (fraction: number) => void,
   signal: AbortSignal,
 ): Promise<Attachment> {
-  if (file.size > MAX_ATTACHMENT_BYTES) throw new ApiError('file_too_large', 'Dateien dürfen höchstens 100 MB groß sein.', 413)
+  if (file.size > MAX_LARGE_BYTES) throw new ApiError('file_too_large', 'Dateien dürfen höchstens 5 GB groß sein.', 413)
   if (file.size === 0) throw new ApiError('empty_file', 'Die Datei ist leer.', 400)
+  if (file.size > MAX_ATTACHMENT_BYTES && !isDemoMode()) return uploadLarge(channelId, file, onProgress, signal)
   const size = await imageSize(file)
   signal.throwIfAborted()
   if (isDemoMode()) {
@@ -199,6 +221,8 @@ export async function forgetAttachments(ids: string[]) {
  * throws when the server can't be reached right now.
  */
 export async function fetchAttachment(a: Attachment): Promise<Blob | null> {
+  // Large files never go through memory or IndexedDB (see downloadLarge).
+  if (a.large) return null
   const local = await recall(a.id)
   if (local) return local
   const url = mediaUrl(a.url)
@@ -296,6 +320,255 @@ export async function downloadAttachment(a: Attachment): Promise<'ok' | 'expired
   const link = document.createElement('a')
   link.href = url
   link.download = a.filename
+  document.body.append(link)
+  link.click()
+  link.remove()
+  return 'ok'
+}
+
+// ---- large files (> 100 MB, up to 5 GB) ---------------------------------------------------------
+// Uploaded in chunks with a SHA-256 per chunk; an interrupted upload resumes where the server's
+// copy ends. The server keeps the file for 24 hours at most; recipients download it on demand,
+// straight to disk.
+
+/** The gateway refused a large upload; `retryAt` (unix ms) for the daily limit. */
+export class LargeUploadError extends ApiError {
+  readonly retryAt: number | null
+  constructor(code: string, message: string, status: number, retryAt: number | null = null) {
+    super(code, message, status)
+    this.retryAt = retryAt
+  }
+}
+
+interface UploadSession {
+  id: string
+  size: number
+  chunk_size: number
+  received: number
+}
+
+interface CallInit {
+  body?: BodyInit
+  json?: unknown
+  headers?: Record<string, string>
+  signal?: AbortSignal
+}
+
+async function call<T>(method: string, path: string, init: CallInit = {}): Promise<T> {
+  const token = await accessTokenNow()
+  const headers: Record<string, string> = { ...init.headers }
+  if (token) headers.authorization = `Bearer ${token}`
+  if (init.json !== undefined) headers['content-type'] = 'application/json'
+  let res: Response
+  try {
+    res = await fetch(GATEWAY_URL + path, {
+      method,
+      headers,
+      body: init.json !== undefined ? JSON.stringify(init.json) : init.body,
+      signal: init.signal,
+    })
+  } catch {
+    init.signal?.throwIfAborted()
+    throw new ApiError('network', 'Server nicht erreichbar.', 0)
+  }
+  if (res.status === 204) return undefined as T
+  const data = await res.json().catch(() => null)
+  if (!res.ok) {
+    throw new LargeUploadError(
+      data?.error ?? `http_${res.status}`,
+      data?.message ?? `Fehler ${res.status}`,
+      res.status,
+      typeof data?.retry_at === 'number' ? data.retry_at : null,
+    )
+  }
+  return data as T
+}
+
+async function sha256Hex(buf: ArrayBuffer) {
+  if (!crypto.subtle) throw new ApiError('no_crypto', 'Dieses Gerät kann die Datei nicht prüfen (unsichere Verbindung).', 0)
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', buf))
+  return Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+/** Waits `ms`, or less when the device comes back online. */
+const pause = (ms: number, signal: AbortSignal) =>
+  new Promise<void>((resolve, reject) => {
+    const cleanup = () => {
+      clearTimeout(timer)
+      removeEventListener('online', done)
+      signal.removeEventListener('abort', abort)
+    }
+    const done = () => {
+      cleanup()
+      resolve()
+    }
+    const abort = () => {
+      cleanup()
+      reject(signal.reason)
+    }
+    const timer = setTimeout(done, ms)
+    addEventListener('online', done)
+    signal.addEventListener('abort', abort)
+  })
+
+/** Problems worth retrying (network, server restarting); everything else is final. */
+const transient = (e: unknown) =>
+  e instanceof ApiError &&
+  (e.status === 0 ||
+    (e.status >= 500 && e.status !== 507) ||
+    ['upload_busy', 'chunk_corrupt', 'too_many_parallel_uploads', 'rate_limited'].includes(e.code))
+
+/** Consecutive failed attempts before giving up (with backoff up to 30 s: roughly 15 minutes). */
+const MAX_FAILURES = 30
+
+/** Chunked upload of a large file. Survives network drops (resumes from the server's state). */
+async function uploadLarge(channelId: string, file: File, onProgress: (fraction: number) => void, signal: AbortSignal): Promise<Attachment> {
+  const session = await call<UploadSession>('POST', `/channels/${channelId}/uploads`, {
+    json: { filename: file.name || 'datei', size: file.size },
+    signal,
+  })
+  // Abandoned uploads free their slot right away (the server drops idle ones after an hour anyway).
+  const cancel = () => void call('DELETE', `/uploads/${session.id}`).catch(() => {})
+  signal.addEventListener('abort', cancel)
+  const status = async () => (await call<UploadSession>('GET', `/uploads/${session.id}`, { signal })).received
+  try {
+    let received = session.received
+    let failures = 0
+    onProgress(received / file.size)
+    while (received < file.size) {
+      signal.throwIfAborted()
+      const end = Math.min(received + session.chunk_size, file.size)
+      try {
+        const buf = await file.slice(received, end).arrayBuffer()
+        const hash = await sha256Hex(buf)
+        const r = await call<{ received: number }>('PUT', `/uploads/${session.id}?offset=${received}`, {
+          body: buf,
+          headers: { 'content-type': 'application/octet-stream', 'x-chunk-sha256': hash },
+          signal,
+        })
+        received = r.received
+        failures = 0
+        onProgress(received / file.size)
+      } catch (e) {
+        signal.throwIfAborted()
+        if (e instanceof ApiError && e.code === 'wrong_offset') {
+          // A reply got lost on the way: continue from the server's state.
+          received = await status()
+          continue
+        }
+        if (!transient(e) || ++failures > MAX_FAILURES) throw e
+        await pause(Math.min(1000 * 2 ** Math.min(failures, 5), 30_000), signal)
+        try {
+          received = await status()
+        } catch (e2) {
+          signal.throwIfAborted()
+          if (!transient(e2)) throw e2
+        }
+      }
+    }
+    // The server re-reads the whole file to check it.
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const att = await call<Attachment>('POST', `/uploads/${session.id}/finish`, { signal })
+        signal.removeEventListener('abort', cancel)
+        return att
+      } catch (e) {
+        signal.throwIfAborted()
+        if (!transient(e) || attempt >= 5) throw e
+        await pause(3000, signal)
+      }
+    }
+  } catch (e) {
+    signal.removeEventListener('abort', cancel)
+    if (!(e instanceof ApiError && e.code === 'upload_not_found')) cancel()
+    throw e
+  }
+}
+
+export interface StoredLargeFile {
+  attachment: Attachment
+  channel_id: string
+  message_id: string | null
+  created_at: number
+  /** Every recipient of the DM/group has it: deleting loses nothing. */
+  delivered_to_all: boolean
+}
+
+export interface StoredLargeFiles {
+  files: StoredLargeFile[]
+  uploads_in_progress: number
+  max_files: number
+}
+
+/** My large files on the server right now (for the "delete some?" dialog). */
+export const listLargeFiles = () => rest<StoredLargeFiles>('GET', '/attachments/large')
+
+/** Deletes one of my large files from the server at once. */
+export const deleteLargeFile = (id: string) => rest<void>('DELETE', `/attachments/${id}`)
+
+interface DownloadEvent {
+  id: string
+  state: string
+  received: number
+  total: number
+}
+
+interface DesktopDownloads {
+  start: (url: string, filename: string) => Promise<{ ok: boolean; id?: string }>
+  onEvent: (cb: (e: DownloadEvent) => void) => () => void
+}
+
+const desktopDownloads = () => (window as unknown as { lumenDesktop?: { downloads?: DesktopDownloads } }).lumenDesktop?.downloads
+
+export type LargeDownloadResult = 'ok' | 'expired' | 'offline' | 'canceled'
+
+/**
+ * Downloads a large file. Desktop app: straight into the chosen file, with progress. Browser: a
+ * normal download (the browser shows progress). The server counts it as delivered once the last
+ * byte went out.
+ */
+export async function downloadLarge(a: Attachment, onProgress?: (fraction: number) => void): Promise<LargeDownloadResult> {
+  if (largeGone(a)) return 'expired'
+  let url: string
+  try {
+    url = (await rest<{ url: string }>('POST', `/attachments/${a.id}/download`)).url
+  } catch (e) {
+    return e instanceof ApiError && e.status === 404 ? 'expired' : 'offline'
+  }
+  const abs = mediaUrl(url)!
+  const bridge = desktopDownloads()
+  if (bridge) {
+    return new Promise((resolve) => {
+      let id: string | undefined
+      const early: DownloadEvent[] = []
+      const handle = (e: DownloadEvent) => {
+        if (e.state === 'progressing') onProgress?.(e.total > 0 ? e.received / e.total : 0)
+        else if (e.state === 'completed') finish('ok')
+        else if (e.state === 'cancelled') finish('canceled')
+        else if (e.state === 'interrupted') finish('offline')
+      }
+      const off = bridge.onEvent((e) => {
+        if (id === undefined) early.push(e)
+        else if (e.id === id) handle(e)
+      })
+      const finish = (r: LargeDownloadResult) => {
+        off()
+        resolve(r)
+      }
+      bridge.start(abs, a.filename).then(
+        (r) => {
+          if (!r.ok || !r.id) return finish('canceled')
+          id = r.id
+          early.filter((e) => e.id === id).forEach(handle)
+        },
+        () => finish('offline'),
+      )
+    })
+  }
+  // Content-Disposition: attachment makes this a download, not a navigation.
+  const link = document.createElement('a')
+  link.href = abs
+  link.rel = 'noopener'
   document.body.append(link)
   link.click()
   link.remove()
