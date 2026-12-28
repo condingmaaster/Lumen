@@ -4,6 +4,9 @@ import type { ReactNode } from 'react'
 import { removeBookmark, useBookmarks } from '../lib/bookmarks'
 import { useDrafts } from '../lib/drafts'
 import { useFavorites } from '../lib/favorites'
+import { moveId, moveInScope, sortByOrder, useOrder } from '../lib/order'
+import type { Fresh, Target } from '../lib/order'
+import { useReorder } from '../lib/reorder'
 import { useMuted } from '../lib/muted'
 import { useQuickList } from '../lib/quickList'
 import type { QuickKind } from '../lib/quickList'
@@ -71,6 +74,14 @@ export function QuickListHost() {
   return kind ? <QuickList kind={kind} onClose={() => set(null)} /> : null
 }
 
+/** Lists with a personal order (this device): where it is kept and where new entries show up. Favourites keep
+ * their own list order; the unread list follows the activity and has none. */
+const ORDER: Partial<Record<Kind, { scope: string; fresh: Fresh }>> = {
+  bookmarks: { scope: 'bookmarks', fresh: 'start' },
+  tasks: { scope: 'tasks', fresh: 'start' },
+  drafts: { scope: 'drafts', fresh: 'end' },
+}
+
 interface Entry {
   id: string
   title: string
@@ -93,6 +104,7 @@ function QuickList({ kind, onClose }: { kind: Kind; onClose: () => void }) {
   const bookmarks = useBookmarks((s) => s.items)
   const messages = useStore((s) => s.messages)
   const taskState = useTasks((s) => s.done)
+  const lists = useOrder((s) => s.lists)
   const nav = useMenuNav()
 
   // Every place that can hold a draft or a favourite, by id.
@@ -157,6 +169,15 @@ function QuickList({ kind, onClose }: { kind: Kind; onClose: () => void }) {
     }
   }
 
+  const own = ORDER[kind]
+  const shown = own ? sortByOrder(entries, (e) => e.id, lists[own.scope], own.fresh) : entries
+  const ids = shown.map((e) => e.id)
+  const onMove = (id: string, target: Target) => {
+    if (kind === 'favorites') useFavorites.setState((s) => ({ ids: moveId(s.ids, id, target) }))
+    else if (own) moveInScope(own.scope, ids, id, target)
+  }
+  const sort = useReorder({ group: `quick:${kind}`, ids, onMove, disabled: kind === 'activity' })
+
   const open = (e: Entry) => {
     onClose()
     // A saved message or task: the chat that opens (or is open already) scrolls to it.
@@ -186,8 +207,8 @@ function QuickList({ kind, onClose }: { kind: Kind; onClose: () => void }) {
             </p>
           </div>
         ) : (
-          entries.map((e) => (
-            <div key={e.id} className="flex items-center">
+          shown.map((e) => (
+            <div key={e.id} {...sort.item(e.id)} className="flex items-center">
               <button
                 onClick={() => open(e)}
                 className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2.5 py-2 text-left text-muted outline-none transition-colors hover:bg-surface-2 hover:text-fg focus-visible:bg-accent-soft focus-visible:text-fg"

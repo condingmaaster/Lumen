@@ -1,11 +1,13 @@
 import { Bookmark, MessageCircle, Search } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { HTMLAttributes, ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useBookmarks } from '../lib/bookmarks'
 import { mediaUrl } from '../lib/connection'
 import { useMuted } from '../lib/muted'
 import { replay } from '../lib/fx'
+import { moveInScope, useOrdered } from '../lib/order'
+import { useReorder } from '../lib/reorder'
 import type { Space } from '../lib/protocol'
 import { openQuickList } from '../lib/quickList'
 import { useStore } from '../lib/store'
@@ -24,6 +26,7 @@ function RailButton({
   className = '',
   has,
   pulse,
+  sortProps,
   children,
 }: {
   label: string
@@ -37,6 +40,8 @@ function RailButton({
   has?: boolean
   /** A counter: every change plays a short pulse on the button. */
   pulse?: number
+  /** Drag-and-drop props for a movable entry (servers). */
+  sortProps?: HTMLAttributes<HTMLDivElement>
   children: ReactNode
 }) {
   const [tip, setTip] = useState<{ x: number; y: number } | null>(null)
@@ -46,6 +51,7 @@ function RailButton({
   }, [pulse])
   return (
     <div
+      {...sortProps}
       className="group relative flex w-full justify-center"
       onMouseEnter={(e) => {
         const r = e.currentTarget.getBoundingClientRect()
@@ -98,14 +104,14 @@ const initials = (name: string) =>
     .slice(0, 3)
     .toUpperCase()
 
-function SpaceButton({ space, active }: { space: Space; active: boolean }) {
+function SpaceButton({ space, active, sortProps }: { space: Space; active: boolean; sortProps: HTMLAttributes<HTMLDivElement> }) {
   const channelIds = space.categories.flatMap((c) => c.channels.filter((ch) => ch.kind === 'text').map((ch) => ch.id))
   const muted = useMuted((s) => s.ids)
   const unread = useStore((s) => channelIds.reduce((n, id) => n + (muted.includes(id) ? 0 : (s.unread[id] ?? 0)), 0))
   const openSpace = useUi((s) => s.openSpace)
   const icon = mediaUrl(space.icon_url)
   return (
-    <RailButton label={space.name} active={active} unread={unread > 0} onClick={() => openSpace(space.id)}>
+    <RailButton label={space.name} active={active} unread={unread > 0} onClick={() => openSpace(space.id)} sortProps={sortProps}>
       {icon ? (
         <img src={icon} alt="" className="h-full w-full object-cover" />
       ) : (
@@ -119,7 +125,10 @@ function SpaceButton({ space, active }: { space: Space; active: boolean }) {
 }
 
 export function ServerRail() {
-  const spaces = useStore((s) => s.spaces)
+  // Servers in this device's own order (drag them, or Alt+Shift+↑/↓); new servers join at the end.
+  const spaces = useOrdered('servers', useStore((s) => s.spaces), (s) => s.id, 'end')
+  const ids = spaces.map((s) => s.id)
+  const sort = useReorder({ group: 'servers', ids, onMove: (id, target) => moveInScope('servers', ids, id, target) })
   const view = useUi((s) => s.view)
   const openHome = useUi((s) => s.openHome)
   // DM unread total + incoming friend requests on the home button.
@@ -148,7 +157,7 @@ export function ServerRail() {
       </RailButton>
       <div className="my-0.5 h-0.5 w-8 rounded-full bg-line" />
       {spaces.map((sp) => (
-        <SpaceButton key={sp.id} space={sp} active={view.kind === 'space' && view.spaceId === sp.id} />
+        <SpaceButton key={sp.id} space={sp} active={view.kind === 'space' && view.spaceId === sp.id} sortProps={sort.item(sp.id)} />
       ))}
       <div className="my-0.5 h-0.5 w-8 rounded-full bg-line" />
       <RailButton label="Gemerkt" badge={saved} has={here} pulse={pulse} className="lm-bm" onClick={() => openQuickList('bookmarks')}>

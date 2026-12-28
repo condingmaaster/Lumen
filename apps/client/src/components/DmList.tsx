@@ -1,9 +1,12 @@
-import { Plus, Search, Users, X } from 'lucide-react'
+import { Pin, PinOff, Plus, Search, Users, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import type { HTMLAttributes } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { addGroupMember, openDm, removeGroupMember } from '../lib/actions'
 import type { DmChannel, Me, PublicUser } from '../lib/protocol'
 import { displayName } from '../lib/protocol'
+import { movePin, togglePin, useDmPins } from '../lib/dmPins'
+import { useReorder } from '../lib/reorder'
 import { load } from '../lib/storage'
 import { useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
@@ -37,7 +40,7 @@ export function GroupIcon({ dm, size = 32 }: { dm: DmChannel; size?: number }) {
   )
 }
 
-/** DM list for the home sidebar, sorted by last activity. */
+/** DM list for the home sidebar: pinned conversations first (own order, draggable), then by last activity. */
 export function DmList() {
   const dms = useStore(useShallow((s) => Object.values(s.dms)))
   const [onlyHistory, setOnlyHistory] = useState(false)
@@ -52,6 +55,10 @@ export function DmList() {
   const filtering = onlyHistory || onlyNote
   const view = useUi((s) => s.view)
   const activeId = view.kind === 'home' ? view.dmId : null
+  const pinIds = useDmPins((s) => s.ids)
+  const pinned = pinIds.map((id) => shown.find((dm) => dm.id === id)).filter((dm): dm is DmChannel => !!dm)
+  const rest = shown.filter((dm) => !pinIds.includes(dm.id))
+  const sort = useReorder({ group: 'dms-pinned', ids: pinned.map((dm) => dm.id), onMove: movePin })
 
   return (
     <div>
@@ -86,14 +93,25 @@ export function DmList() {
       )}
       {sorted.length === 0 && <p className="px-2 py-2 text-sm text-faint">Noch keine Unterhaltungen. Schreib einem Freund!</p>}
       {sorted.length > 0 && shown.length === 0 && filtering && <p className="px-2 py-2 text-sm text-faint">Keine Unterhaltung passt zu diesem Filter.</p>}
-      {shown.map((dm) => (
+      {pinned.length > 0 && (
+        <>
+          <div className="mt-2 mb-0.5 flex items-center gap-1 px-2 text-[10px] font-bold tracking-wider text-faint uppercase">
+            <Pin size={11} /> Angeheftet
+          </div>
+          {pinned.map((dm) => (
+            <DmRow key={dm.id} dm={dm} active={activeId === dm.id} pinned sortProps={sort.item(dm.id)} />
+          ))}
+          {rest.length > 0 && <div className="mx-2 my-1.5 h-px bg-line" />}
+        </>
+      )}
+      {rest.map((dm) => (
         <DmRow key={dm.id} dm={dm} active={activeId === dm.id} />
       ))}
     </div>
   )
 }
 
-function DmRow({ dm, active }: { dm: DmChannel; active: boolean }) {
+function DmRow({ dm, active, pinned, sortProps }: { dm: DmChannel; active: boolean; pinned?: boolean; sortProps?: HTMLAttributes<HTMLDivElement> }) {
   const me = useStore((s) => s.me)
   const unread = useStore((s) => s.unread[dm.id] ?? 0)
   const other = dm.kind === 'dm' ? dm.recipients[0] : undefined
@@ -104,10 +122,14 @@ function DmRow({ dm, active }: { dm: DmChannel; active: boolean }) {
 
   return (
     <div
+      {...sortProps}
       role="button"
       tabIndex={0}
       onClick={() => openHome(dm.id)}
-      onKeyDown={(e) => e.key === 'Enter' && openHome(dm.id)}
+      onKeyDown={(e) => {
+        sortProps?.onKeyDown?.(e)
+        if (e.key === 'Enter') openHome(dm.id)
+      }}
       className={`group relative my-0.5 flex cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 transition-colors ${
         active ? 'bg-accent-soft text-fg' : unread ? 'text-fg hover:bg-surface-2' : 'text-muted hover:bg-surface-2 hover:text-fg'
       } ${plated ? 'cz-plated' : ''}`}
@@ -122,7 +144,18 @@ function DmRow({ dm, active }: { dm: DmChannel; active: boolean }) {
         )}
       </div>
       {unread > 0 && !active && <Badge count={unread} />}
-      {plated && other && <Nameplate user={other} />}
+      <button
+        title={pinned ? 'Nicht mehr anheften' : 'Oben anheften'}
+        aria-label={pinned ? 'Nicht mehr anheften' : 'Oben anheften'}
+        onClick={(e) => {
+          e.stopPropagation()
+          togglePin(dm.id)
+        }}
+        onKeyDown={(e) => e.stopPropagation()}
+        className={`rounded p-0.5 text-faint hover:text-fg focus-visible:block ${unread && !active ? 'hidden' : 'hidden group-hover:block'}`}
+      >
+        {pinned ? <PinOff size={15} /> : <Pin size={15} />}
+      </button>
       {dm.kind === 'group_dm' && (
         <button
           title="Gruppe verlassen"
@@ -148,6 +181,7 @@ function DmRow({ dm, active }: { dm: DmChannel; active: boolean }) {
           Willst du die Gruppe wirklich verlassen? Du kannst nur wieder beitreten, wenn dich jemand erneut hinzufügt.
         </ConfirmDialog>
       )}
+      {plated && other && <Nameplate user={other} />}
     </div>
   )
 }

@@ -1,5 +1,6 @@
 import { CheckCheck, ChevronDown, Copy, Search, HeadphoneOff, Hash, Mail, MessageSquare, MicOff, Pencil, Plus, Settings, Star, Trash2, Users, Video, Volume2 } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
+import type { HTMLAttributes } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { markRead, markUnread } from '../lib/actions'
 import { useDrafts } from '../lib/drafts'
@@ -7,6 +8,8 @@ import { toggleFavorite, useFavorites } from '../lib/favorites'
 import { toggleMuted, useMuted } from '../lib/muted'
 import type { Category, Channel, Space, VoiceState } from '../lib/protocol'
 import { reducedMotion } from '../lib/motion'
+import { categoriesScope, channelsScope, moveInScope, sortedCategories, sortedChannels, useOrder } from '../lib/order'
+import { useReorder } from '../lib/reorder'
 import { saverOn } from '../lib/saver'
 import { load, save } from '../lib/storage'
 import { displayName } from '../lib/protocol'
@@ -82,7 +85,12 @@ export function SpaceSidebar({ space }: { space: Space }) {
   const [dialog, setDialog] = useState<{ category?: Category; channel?: Channel } | null>(null)
   const [removing, setRemoving] = useState<Channel | null>(null)
   const menu = useAnchor()
-  const firstCategory = [...space.categories].sort((a, b) => a.position - b.position)[0]
+  // The shared order (channel positions) with this device's own rearrangement on top: lib/order.
+  const lists = useOrder((s) => s.lists)
+  const categories = sortedCategories(space, lists)
+  const firstCategory = categories[0]
+  const catIds = categories.map((c) => c.id)
+  const catSort = useReorder({ group: `cats:${space.id}`, ids: catIds, onMove: (id, target) => moveInScope(categoriesScope(space.id), catIds, id, target) })
 
   const toggle = (id: string) =>
     setCollapsed((c) => {
@@ -132,45 +140,81 @@ export function SpaceSidebar({ space }: { space: Space }) {
       }
     >
       <div className="space-y-4">
-        {[...space.categories]
-          .sort((a, b) => a.position - b.position)
-          .map((cat) => (
-            <section key={cat.id}>
-              <div className="group/cat mb-1 flex items-center pr-1">
-                <button
-                  onClick={() => toggle(cat.id)}
-                  aria-expanded={!collapsed[cat.id]}
-                  className="lm-cat flex min-w-0 flex-1 items-center gap-1 px-1 text-[11px] font-bold tracking-wider text-faint uppercase hover:text-muted"
-                >
-                  <ChevronDown size={12} className={`shrink-0 transition-transform ${collapsed[cat.id] ? '-rotate-90' : ''}`} />
-                  <span className="truncate">{cat.name}</span>
-                  <span className="lm-cat-count ml-1 rounded-full bg-surface-2 px-1.5 text-[10px] leading-4 font-semibold tracking-normal tabular-nums">{cat.channels.length}</span>
-                </button>
-                {isOwner && (
-                  <button
-                    title="Kanal erstellen"
-                    onClick={() => setDialog({ category: cat })}
-                    className="rounded p-0.5 text-faint opacity-0 transition-opacity group-hover/cat:opacity-100 hover:text-fg focus:opacity-100"
-                  >
-                    <Plus size={15} />
-                  </button>
-                )}
-              </div>
-              {[...cat.channels]
-                .sort((a, b) => a.position - b.position)
-                .map((ch) =>
-                  ch.kind === 'text' ? (
-                    <TextChannelRow key={ch.id} channel={ch} active={current === ch.id} hidden={!!collapsed[cat.id]} manage={manage} />
-                  ) : (
-                    <VoiceChannelRow key={ch.id} channel={ch} active={current === ch.id} collapsed={!!collapsed[cat.id]} manage={manage} />
-                  ),
-                )}
-            </section>
-          ))}
+        {categories.map((cat) => (
+          <CategorySection
+            key={cat.id}
+            category={cat}
+            channels={sortedChannels(cat, lists)}
+            sort={catSort}
+            collapsed={!!collapsed[cat.id]}
+            onToggle={() => toggle(cat.id)}
+            current={current}
+            onCreate={isOwner ? () => setDialog({ category: cat }) : undefined}
+            manage={manage}
+          />
+        ))}
       </div>
       {dialog && <ChannelDialog spaceId={space.id} category={dialog.category} channel={dialog.channel} onClose={() => setDialog(null)} />}
       {removing && <DeleteChannelDialog channel={removing} onClose={() => setRemoving(null)} />}
     </SidebarFrame>
+  )
+}
+
+/**
+ * One category: its header grabs the whole section (categories reorder), its rows reorder within it.
+ * Both orders are personal (this device): the gateway has no endpoint to change channel positions.
+ */
+function CategorySection({
+  category: cat,
+  channels,
+  sort,
+  collapsed,
+  onToggle,
+  current,
+  onCreate,
+  manage,
+}: {
+  category: Category
+  channels: Channel[]
+  sort: ReturnType<typeof useReorder>
+  collapsed: boolean
+  onToggle: () => void
+  current: string | null
+  onCreate?: () => void
+  manage?: Manage
+}) {
+  const ids = channels.map((c) => c.id)
+  const rows = useReorder({ group: `chans:${cat.id}`, ids, onMove: (id, target) => moveInScope(channelsScope(cat.id), ids, id, target) })
+  return (
+    <section {...sort.frame(cat.id)}>
+      <div {...sort.handle(cat.id)} className="group/cat mb-1 flex items-center pr-1">
+        <button
+          onClick={onToggle}
+          aria-expanded={!collapsed}
+          className="lm-cat flex min-w-0 flex-1 items-center gap-1 px-1 text-[11px] font-bold tracking-wider text-faint uppercase hover:text-muted"
+        >
+          <ChevronDown size={12} className={`shrink-0 transition-transform ${collapsed ? '-rotate-90' : ''}`} />
+          <span className="truncate">{cat.name}</span>
+          <span className="lm-cat-count ml-1 rounded-full bg-surface-2 px-1.5 text-[10px] leading-4 font-semibold tracking-normal tabular-nums">{cat.channels.length}</span>
+        </button>
+        {onCreate && (
+          <button
+            title="Kanal erstellen"
+            onClick={onCreate}
+            className="rounded p-0.5 text-faint opacity-0 transition-opacity group-hover/cat:opacity-100 hover:text-fg focus:opacity-100"
+          >
+            <Plus size={15} />
+          </button>
+        )}
+      </div>
+      {channels.map((ch) =>
+        ch.kind === 'text' ? (
+          <TextChannelRow key={ch.id} channel={ch} active={current === ch.id} hidden={collapsed} manage={manage} sortProps={rows.item(ch.id)} />
+        ) : (
+          <VoiceChannelRow key={ch.id} channel={ch} active={current === ch.id} collapsed={collapsed} manage={manage} sortProps={rows.item(ch.id)} />
+        ),
+      )}
+    </section>
   )
 }
 
@@ -261,7 +305,9 @@ function useBarTravel(ref: React.RefObject<HTMLButtonElement | null>, spaceId: s
   }, [ref, spaceId, active])
 }
 
-function TextChannelRow({ channel, active, hidden, manage }: { channel: Channel; active: boolean; hidden: boolean; manage?: Manage }) {
+type SortProps = HTMLAttributes<HTMLDivElement>
+
+function TextChannelRow({ channel, active, hidden, manage, sortProps }: { channel: Channel; active: boolean; hidden: boolean; manage?: Manage; sortProps?: SortProps }) {
   const muted = useMuted((s) => s.ids.includes(channel.id))
   // A muted channel reads as read: no bold, dot or badge.
   const unread = useStore((s) => (muted ? 0 : (s.unread[channel.id] ?? 0)))
@@ -275,7 +321,7 @@ function TextChannelRow({ channel, active, hidden, manage }: { channel: Channel;
   // Collapsed categories still show the active or unread channels, like Discord.
   if (hidden && !active && !unread) return null
   return (
-    <div className="group relative my-px">
+    <div {...sortProps} className="group relative my-px">
       <button
         ref={btn}
         onClick={() => openSpace(channel.space_id, channel.id)}
@@ -316,7 +362,7 @@ function TextChannelRow({ channel, active, hidden, manage }: { channel: Channel;
   )
 }
 
-function VoiceChannelRow({ channel, active, collapsed, manage }: { channel: Channel; active: boolean; collapsed: boolean; manage?: Manage }) {
+function VoiceChannelRow({ channel, active, collapsed, manage, sortProps }: { channel: Channel; active: boolean; collapsed: boolean; manage?: Manage; sortProps?: SortProps }) {
   const menu = useContextMenu()
   const states = useStore(useShallow((s) => voiceIn(s, channel.id)))
   const voice = useVoice()
@@ -335,7 +381,7 @@ function VoiceChannelRow({ channel, active, collapsed, manage }: { channel: Chan
 
   if (collapsed && !active && !states.length) return null
   return (
-    <div>
+    <div {...sortProps}>
       <button
         onClick={onClick}
         onContextMenu={menu.open}

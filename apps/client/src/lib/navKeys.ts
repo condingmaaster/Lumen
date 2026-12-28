@@ -5,15 +5,15 @@ import { useEffect } from 'react'
 import { hasOpenLayer } from '../components/Overlay'
 import type { Space } from './protocol'
 import { isMuted } from './muted'
+import { sortedCategories, sortedChannels } from './order'
 import { setReading, toggleReading, useReading } from './reading'
 import { useStore } from './store'
 import { useUi } from './ui'
 
-/** The text channels of a space in sidebar order. */
+/** The text channels of a space in sidebar order (including this device's own order). */
 const textChannels = (space: Space) =>
-  [...space.categories]
-    .sort((a, b) => a.position - b.position)
-    .flatMap((c) => [...c.channels].sort((a, b) => a.position - b.position))
+  sortedCategories(space)
+    .flatMap((c) => sortedChannels(c))
     .filter((c) => c.kind === 'text')
 
 let noticeTimer = 0
