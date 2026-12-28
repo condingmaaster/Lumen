@@ -1,6 +1,7 @@
 // Settings → Profil → Profil-Deko: pickers for every profile cosmetic (lib/cosmetics.ts). All free.
 
-import { Ban, Check, Palette } from 'lucide-react'
+import { Ban, Check, Palette, Search } from 'lucide-react'
+import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { DECORATIONS, EFFECTS, FONTS, FRAMES, MAX_PRONOUNS, NAMEPLATES, NAME_EFFECTS, NAME_TEXT_FX, TWO_COLOR_EFFECTS, joinNameEffect, nameColorFx, nameStyleProps, nameTextFx } from '../lib/cosmetics'
 import type { Cosmetics } from '../lib/cosmetics'
@@ -70,6 +71,47 @@ function effectGroups() {
   return [...out]
 }
 
+/** Fold umlauts and case, so "gluh" finds "Glühwürmchen". */
+const fold = (s: string) => s.toLowerCase().replace(/ä/g, 'a').replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ß/g, 'ss')
+
+/** Hundreds of effects: a search plus one section at a time (the current effect's section first). */
+function EffectPicker({ value, onPick }: { value: string | null; onPick: (id: string | null) => void }) {
+  const groups = effectGroups()
+  const current = groups.find(([, list]) => list.some((e) => e.id === value))?.[0]
+  const [group, setGroup] = useState(current ?? groups[0][0])
+  const [query, setQuery] = useState('')
+  const q = fold(query.trim())
+  const list = q ? EFFECTS.filter((e) => fold(`${e.label} ${e.id} ${e.group ?? 'Klassiker'}`).includes(q)) : (groups.find(([g]) => g === group)?.[1] ?? [])
+  const chip = (on: boolean) => `rounded-full border px-2.5 py-1 text-xs transition-colors ${on ? 'border-accent bg-accent/15 text-fg' : 'border-line text-muted hover:text-fg'}`
+  return (
+    <div className="space-y-2.5">
+      <label className="flex items-center gap-2 rounded-md border border-line bg-app/60 px-2.5 py-1.5 focus-within:border-accent">
+        <Search size={15} className="shrink-0 text-muted" />
+        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={`${EFFECTS.length} Effekte durchsuchen …`} className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
+      </label>
+      {!q && (
+        <div className="flex flex-wrap gap-1.5">
+          {groups.map(([g, l]) => (
+            <button key={g} type="button" onClick={() => setGroup(g)} className={chip(g === group)}>
+              {g} <span className="opacity-60">{l.length}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(84px,1fr))] gap-2">
+        <NoneTile on={!value} onClick={() => onPick(null)} />
+        {list.map((e) => (
+          <button key={e.id} onClick={() => onPick(e.id)} className={tile(value === e.id)}>
+            <span className="grid h-12 w-12 place-items-center text-2xl">{e.icon}</span>
+            {e.label}
+          </button>
+        ))}
+      </div>
+      {q && !list.length && <p className="text-xs text-muted">Kein Effekt gefunden.</p>}
+    </div>
+  )
+}
+
 /** Picker grids for all cosmetics; `name` is the preview name for the name-style chips. */
 export function ProfileDecoPickers({ value, onChange, name }: { value: Cosmetics; onChange: (patch: Partial<Cosmetics>) => void; name: string }) {
   // Color style and text effect are picked independently and combine ("gradient+fx-welle").
@@ -107,22 +149,7 @@ export function ProfileDecoPickers({ value, onChange, name }: { value: Cosmetics
       </Group>
 
       <Group title="Profil-Effekt" hint="Spielt beim Öffnen deines Profils und läuft dann ruhig weiter.">
-        <div className="space-y-3">
-          {effectGroups().map(([group, list], i) => (
-            <div key={group}>
-              {group && <div className="mb-1.5 text-[11px] font-semibold text-muted">{group}</div>}
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(84px,1fr))] gap-2">
-                {i === 0 && <NoneTile on={!value.profile_effect} onClick={() => onChange({ profile_effect: null })} />}
-                {list.map((e) => (
-                  <button key={e.id} onClick={() => onChange({ profile_effect: e.id })} className={tile(value.profile_effect === e.id)}>
-                    <span className="grid h-12 w-12 place-items-center text-2xl">{e.icon}</span>
-                    {e.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
+        <EffectPicker value={value.profile_effect ?? null} onPick={(id) => onChange({ profile_effect: id })} />
       </Group>
 
       <Group title="Namensschild" hint="Hintergrund hinter deinem Namen in der Mitglieder- und DM-Liste.">
