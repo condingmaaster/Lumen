@@ -227,6 +227,8 @@ interface VoiceLive {
 const useLive = create<VoiceLive>(() => ({ speaking: {}, media: {}, quality: 'unknown', rtt: null }))
 
 export const useSpeaking = (userId: string) => useLive((s) => !!s.speaking[userId])
+/** Someone other than `self` is speaking in the current voice channel (for the keyboard light). */
+export const someoneSpeaking = (self?: string) => Object.entries(useLive.getState().speaking).some(([id, on]) => on && id !== self)
 const NO_MEDIA: ParticipantMedia = {}
 export const useParticipantMedia = (userId: string) => useLive((s) => s.media[userId] ?? NO_MEDIA)
 export const useAllMedia = () => useLive((s) => s.media)

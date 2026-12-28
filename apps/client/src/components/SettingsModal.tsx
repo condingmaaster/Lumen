@@ -1,4 +1,4 @@
-import { Bell, Check, ChevronLeft, ImagePlus, Keyboard, Laptop, LockKeyhole, LogOut, Monitor, Moon, Palette, Shield, Smile, Sticker, Sun, Trash2, User, UserCircle, Volume2, X } from 'lucide-react'
+import { Bell, Check, ChevronLeft, ImagePlus, Keyboard, Laptop, Lightbulb, LockKeyhole, LogOut, Monitor, Moon, Palette, Shield, Smile, Sticker, Sun, Trash2, User, UserCircle, Volume2, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -36,6 +36,8 @@ import { ProfileEffect } from './ProfileEffect'
 import { ConfirmDialog, Portal, useLayer } from './Overlay'
 import { DataPage, ShortcutsPage } from './SettingsExtra'
 import { UpdateSettings } from './UpdateSettings'
+import { LightSettings } from './LightSettings'
+import { rgbBridge } from '../lib/rgb/bridge'
 import { SoundboardSettings } from './SoundboardSettings'
 import { EmojisPage, StickersPage } from './SpaceSettings'
 import { VoiceSettings } from './voice/VoiceSettings'
@@ -54,6 +56,7 @@ const NAV: { group: string; items: [SettingsPage, string, LucideIcon][] }[] = [
       ['appearance', 'Darstellung', Palette],
       ['notifications', 'Benachrichtigungen', Bell],
       ['voice', 'Sprache & Video', Volume2],
+      ['light', 'Licht', Lightbulb],
       ['data', 'Daten & Privatsphäre', LockKeyhole],
       ['shortcuts', 'Tastenkürzel', Keyboard],
     ],
@@ -105,7 +108,8 @@ function Settings({ page }: { page: SettingsPage }) {
               <div key={g.group} className="mb-4">
                 <div className="mb-1 px-2.5 text-[11px] font-bold uppercase tracking-wider text-faint">{g.group}</div>
                 {/* No keyboard on phones, so no shortcuts page there. */}
-                {g.items.filter(([id]) => !(mobile && id === 'shortcuts')).map(([id, label, Icon]) => (
+                {/* "Licht" only in the desktop app with RGB support. */}
+                {g.items.filter(([id]) => !(mobile && id === 'shortcuts') && (id !== 'light' || (!mobile && rgbBridge()))).map(([id, label, Icon]) => (
                   <button
                     key={id}
                     onClick={() => {
@@ -154,6 +158,7 @@ function Settings({ page }: { page: SettingsPage }) {
             {page === 'shortcuts' && <ShortcutsPage />}
             {page === 'emojis' && <EmojisPage />}
             {page === 'stickers' && <StickersPage />}
+            {page === 'light' && <LightSettings />}
             {page === 'voice' && (
               <>
                 <PageTitle>Sprache & Video</PageTitle>
