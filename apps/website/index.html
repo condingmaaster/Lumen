@@ -177,6 +177,13 @@
   }
   .guide li span { padding-top: 3px; }
   .guide .note { color: var(--faint); font-size: 13px; margin-top: 16px; }
+  .ipa { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--border); }
+  .ipa h3 { font-size: 16px; letter-spacing: -0.01em; }
+  .ipa p { color: var(--muted); font-size: 14px; margin-top: 8px; }
+  .ipa .old { color: var(--text); background: rgb(139 92 246 / 0.14); border-radius: 10px; padding: 10px 12px; }
+  .ipa .old[hidden] { display: none; }
+  .ipa a.ipa-dl { display: inline-block; margin-top: 12px; padding: 9px 16px; border-radius: 10px; font-weight: 600; font-size: 14px; color: #fff; background: var(--surface); border: 1px solid var(--border); text-decoration: none; }
+  .ipa a.ipa-dl:hover { border-color: var(--accent); }
   .key { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 7px; background: rgb(255 255 255 / 0.08); border: 1px solid var(--border); font-weight: 600; white-space: nowrap; }
   .key svg { width: 15px; height: 15px; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto; } }
@@ -290,6 +297,12 @@
         <li><span>Fertig: Starte Lumen ab jetzt über das neue Symbol auf deinem Home-Bildschirm.</span></li>
       </ol>
       <p class="note">Beim ersten Anruf fragt das iPhone nach dem Mikrofon – einfach erlauben. Bildschirm teilen geht auf dem iPhone leider nicht (das erlaubt Apple nicht).</p>
+      <div class="ipa">
+        <h3>iPhone-App (.ipa) zum Sideloaden</h3>
+        <p class="old" id="old-ios" hidden>Läuft die Web-App auf deinem älteren iPhone nicht richtig? Dann probier die .ipa-App unten.</p>
+        <p>Für Fortgeschrittene: Die App ist <b>nicht signiert</b> und kommt nicht aus dem App Store. Installiere sie mit <b>AltStore</b>, <b>Sideloadly</b> oder <b>Xcode</b> (mit kostenloser Apple-ID musst du sie alle 7 Tage neu signieren) – oder mit <b>TrollStore</b> bzw. auf einem Jailbreak-iPhone. Für alle anderen bleibt die Web-App über „Zum Home-Bildschirm“ der beste Weg.</p>
+        <a class="ipa-dl" href="https://github.com/condingmaaster/Lumen/releases/latest/download/Lumen-iOS.ipa">Lumen-iOS.ipa herunterladen</a>
+      </div>
     </div>
     <div class="guide" data-guide="android" hidden>
       <ol>
@@ -345,6 +358,13 @@
       window.lumenShowGuide('ios');
       document.getElementById('handy').scrollIntoView({ behavior: 'smooth' });
     });
+  })();
+  // iOS older than 16.4: the home-screen web app is flaky there, point to the IPA.
+  (function () {
+    var m = /OS (\d+)_(\d+)/.exec(navigator.userAgent || '');
+    if (!m || !/iPhone|iPad|iPod/.test(navigator.userAgent)) return;
+    var v = +m[1] + (+m[2]) / 100;
+    if (v < 16.04) document.getElementById('old-ios').hidden = false;
   })();
   // Highlight the download that matches the visitor's system.
   (function () {
