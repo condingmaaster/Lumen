@@ -51,6 +51,7 @@ import { MobileBack } from '../MobileBack'
 import { canShareScreen, useIsMobile } from '../../lib/mobile'
 import { useCallWindow } from '../../lib/callWindow'
 import { Grip } from './CallWindow'
+import { hasOpenLayer } from '../Overlay'
 import { Upscaler, upscaleLayout } from '../../lib/upscale'
 
 /* ------------------------------------------------------------- video */
@@ -430,6 +431,15 @@ function ScreenTile({
       ref={ref}
       onClick={onClick}
       onDoubleClick={toggleFs}
+      role="button"
+      tabIndex={windowFs ? -1 : 0}
+      aria-pressed={!!focused}
+      aria-label={`${isMe ? 'Dein Bildschirm' : `Bildschirm von ${name}`}, ${focused ? 'zurück zu den Kacheln' : 'groß anzeigen'}`}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return
+        e.preventDefault()
+        onClick()
+      }}
       className={`lm-tile lm-scene group cursor-pointer overflow-hidden bg-black ${
         windowFs ? 'lm-winfs fixed inset-0 z-[100]' : 'relative h-full w-full rounded-card border border-line'
       }`}
@@ -582,6 +592,21 @@ export function VoiceStage({
 
   const focused = focus ? tiles.find((t) => t.key === focus) : undefined
   const rest = focused ? tiles.filter((t) => t !== focused) : tiles
+
+  // Escape first returns from the single view to the tiles (before the window minimizes or the stage
+  // closes); a window-filling screen handles its own Escape first.
+  useEffect(() => {
+    if (!focused) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || hasOpenLayer() || document.querySelector('.lm-winfs')) return
+      const t = e.target as HTMLElement | null
+      if (t?.closest('input, textarea, [contenteditable="true"]')) return
+      e.preventDefault()
+      setFocus(null)
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [focused])
   // DM calls sit in a short strip: taller tiles leave room for avatar, voice wave and name.
   const ratio = compact ? 4 / 3 : 16 / 9
   const fit = useFitGrid(gridRef, focused ? 0 : tiles.length, 12, ratio)
@@ -684,7 +709,9 @@ export function VoiceStage({
           </div>
         ) : focused ? (
           <div className="flex min-h-0 flex-1 flex-col gap-3">
-            <div className="relative min-h-0 flex-1">{renderTile(focused, { focused: true })}</div>
+            <div key={focused.key} className="lm-focus-in relative min-h-0 flex-1">
+              {renderTile(focused, { focused: true })}
+            </div>
             {rest.length > 0 && (
               <div className="flex h-28 shrink-0 justify-center gap-3 overflow-x-auto pb-1">
                 {rest.map((t) => (

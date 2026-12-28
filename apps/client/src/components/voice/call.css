@@ -777,3 +777,18 @@ body.lm-moving * {
 [data-saver='on'] .lm-call-fog {
   display: none !important;
 }
+
+/* Glass outline flying from the window to the mini bar. */
+.lm-win-flight {
+  position: fixed;
+  z-index: 47;
+  pointer-events: none;
+  border: 1px solid color-mix(in srgb, var(--lm-accent) 45%, #ffffff40);
+  background: color-mix(in srgb, var(--lm-elevated) 35%, transparent);
+  box-shadow: 0 18px 50px rgb(0 0 0 / 0.3);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+[data-saver='on'] .lm-win-flight {
+  display: none;
+}

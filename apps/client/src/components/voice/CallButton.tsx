@@ -22,7 +22,7 @@ export function CallButton({ channelId }: { channelId: string }) {
   }
 
   const iconBtn =
-    'grid h-8 w-8 place-items-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-fg disabled:opacity-50'
+    'lm-callkey grid h-8 w-8 place-items-center rounded-lg text-muted hover:bg-surface-2 hover:text-fg disabled:opacity-50'
 
   if (here) {
     return (
@@ -47,7 +47,7 @@ export function CallButton({ channelId }: { channelId: string }) {
         type="button"
         onClick={() => void start(false)}
         title="Dem Anruf beitreten"
-        className="flex h-8 items-center gap-1.5 rounded-lg bg-success px-3 text-sm font-semibold text-white shadow-sm transition-all hover:brightness-110 active:scale-95"
+        className="lm-callkey flex h-8 items-center gap-1.5 rounded-lg bg-success px-3 text-sm font-semibold text-white shadow-sm hover:brightness-110"
       >
         <PhoneCall size={15} /> Beitreten
       </button>

@@ -26,6 +26,8 @@ import {
   viewport,
 } from '../../lib/callWindow'
 import { useIsMobile } from '../../lib/mobile'
+import { reducedMotion } from '../../lib/motion'
+import { saverOn } from '../../lib/saver'
 import { displayName } from '../../lib/protocol'
 import { useStore, voiceIn } from '../../lib/store'
 import { useUi } from '../../lib/ui'
@@ -59,6 +61,25 @@ const isTyping = (t: EventTarget | null) =>
  * A fixed, draggable, resizable frame. Pointer events only on the frame itself: the chat behind stays
  * usable. Position and size live in useCallWindow; while dragging the DOM is written directly.
  */
+// Minimizing and reopening travel between the window and the mini bar: a glass outline flies to where
+// the bar really lands, and the window opens out of the bar's (possibly moved) spot.
+type Box = { left: number; top: number; width: number; height: number }
+let flight: { to: 'mini' | 'window'; from: Box; at: number } | null = null
+/** The window's opening move; grabbing the window mid-way interrupts it. */
+let opening: Animation | null = null
+
+function launch(to: 'mini' | 'window', el: Element | null) {
+  const r = el?.getBoundingClientRect()
+  flight = r && !reducedMotion() && !saverOn() ? { to, from: { left: r.left, top: r.top, width: r.width, height: r.height }, at: performance.now() } : null
+}
+function land(to: 'mini' | 'window'): Box | null {
+  // Only right after the click that launched it (a bar that shows for another reason just appears).
+  const f = flight?.to === to && performance.now() - flight.at < 1000 ? flight.from : null
+  // Cleared after this commit, so the dev double effect run still finds it.
+  if (f) queueMicrotask(() => (flight = null))
+  return f
+}
+
 /** Ring cards mounted right now: while one is open, it alone gets Escape (never passed to the call below). */
 let ringFrames = 0
 
@@ -131,6 +152,31 @@ export function FloatFrame({
     setGeo(slot, (g) => ({ fit: !g.fit }))
   }
 
+  useLayoutEffect(() => {
+    const el = ref.current
+    const from = view === 'ring' ? null : land('window')
+    if (!el || !from || !el.animate) return
+    const r = el.getBoundingClientRect()
+    if (!r.width || !r.height) return
+    const a = el.animate(
+      [
+        {
+          transformOrigin: 'top left',
+          transform: `translate(${from.left - r.left}px, ${from.top - r.top}px) scale(${from.width / r.width}, ${from.height / r.height})`,
+          opacity: 0.55,
+        },
+        { transformOrigin: 'top left', transform: 'none', opacity: 1 },
+      ],
+      { duration: 380, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
+    )
+    opening = a
+    a.onfinish = a.oncancel = () => {
+      if (opening === a) opening = null
+    }
+    return () => a.cancel()
+    // Mount only: the flight belongs to this window's arrival.
+  }, [])
+
   useEffect(() => {
     if (view !== 'ring') return
     ringFrames++
@@ -159,6 +205,15 @@ export function FloatFrame({
   function start(e: ReactPointerEvent<HTMLElement>, resize: boolean) {
     if (e.button !== 0 || !e.isPrimary || drag.current || !ref.current) return
     if (!resize && (e.target as Element).closest('button,a,input,textarea,select')) return
+    if (opening) {
+      // Grabbed while still opening: stop right where it is and drag from there.
+      const v = ref.current.getBoundingClientRect()
+      opening.cancel()
+      const end = ref.current.getBoundingClientRect()
+      const p = clampBox(v.left, v.top, end.width, end.height, viewport())
+      Object.assign(ref.current.style, { left: `${p.left}px`, top: `${p.top}px` })
+      setGeo(slot, { fit: false, anchor: p })
+    }
     const r = ref.current.getBoundingClientRect()
     drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, left: r.left, top: r.top, w: r.width, h: r.height, moved: false, resize }
     e.currentTarget.setPointerCapture?.(e.pointerId)
@@ -350,7 +405,10 @@ export function CallHost() {
 function StageWindow({ channelId, group }: { channelId: string; group: boolean }) {
   const sharing = useStore((s) => voiceIn(s, channelId).some((x) => x.streaming))
   const view: CallView = sharing ? 'share' : group ? 'group' : 'direct'
-  const minimize = () => useCallWindow.setState({ mini: true, fit: false })
+  const minimize = () => {
+    launch('mini', document.querySelector('.lm-callwin'))
+    useCallWindow.setState({ mini: true, fit: false })
+  }
   const dock = () => {
     useCallWindow.setState({ docked: true, fit: false, mini: false })
     useUi.getState().openHome(channelId)
@@ -403,7 +461,10 @@ function MiniBar({ channelId }: { channelId: string }) {
 
   const other = dm?.recipients[0]
   const name = dm?.kind === 'group_dm' ? (dm.name ?? dm.recipients.map(displayName).join(', ')) : other ? displayName(other) : 'Anruf'
-  const open = () => useCallWindow.setState({ mini: false, docked: false })
+  const open = () => {
+    launch('window', ref.current)
+    useCallWindow.setState({ mini: false, docked: false })
+  }
 
   // Without a saved spot the bar sits bottom right (CSS); a saved spot is kept on screen.
   const [box, setBox] = useState<{ left: number; top: number } | null>(null)
@@ -412,6 +473,40 @@ function MiniBar({ channelId }: { channelId: string }) {
     if (!el || !pos) return setBox(null)
     setBox(clampBox(pos.left, pos.top, el.offsetWidth, el.offsetHeight, viewport()))
   }, [pos, tick])
+
+  // Arriving from the window: a glass outline flies onto the bar's real spot while the bar brightens.
+  useLayoutEffect(() => {
+    const el = ref.current
+    const from = land('mini')
+    if (!el || !from || !el.animate) return
+    const w = el.offsetWidth
+    const h = el.offsetHeight
+    const to = pos ? { ...clampBox(pos.left, pos.top, w, h, viewport()), width: w, height: h } : el.getBoundingClientRect()
+    const ghost = document.createElement('div')
+    ghost.className = 'lm-win-flight'
+    ghost.setAttribute('aria-hidden', 'true')
+    document.body.append(ghost)
+    const box = (b: Box, radius: number) => ({
+      left: `${b.left}px`,
+      top: `${b.top}px`,
+      width: `${b.width}px`,
+      height: `${b.height}px`,
+      borderRadius: `${radius}px`,
+    })
+    const fly = ghost.animate([{ ...box(from, 30), opacity: 0.9 }, { ...box(to, 40), opacity: 0.25 }], {
+      duration: 420,
+      easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+      fill: 'forwards',
+    })
+    fly.onfinish = fly.oncancel = () => ghost.remove()
+    el.style.animation = 'none'
+    const glow = el.animate([{ opacity: 0.3 }, { opacity: 1 }], { duration: 420, easing: 'ease-out' })
+    return () => {
+      fly.cancel()
+      glow.cancel()
+    }
+    // Mount only: the flight belongs to this bar's arrival.
+  }, [])
 
   const start = (e: ReactPointerEvent<HTMLElement>) => {
     if (e.button !== 0 || !e.isPrimary || !ref.current) return
