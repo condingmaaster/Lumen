@@ -37,8 +37,10 @@ pub(super) fn explosion(game: &Game<'_>, packet: &horizon_protocol::packets::pla
     }
     let center = packet.center;
     let Some(p) = game.player.as_ref() else { return };
+    // Wie im Fabric-Mod: nur Explosionen mit erkennbarer Quelle (kein Bett, Anker, ...).
+    let Some(source) = explosion_source(game, center) else { return };
     let me = [p.position.x, p.position.y, p.position.z];
-    engine::explosion(explosion_source(game, center), distance(me, center));
+    engine::explosion(source, distance(me, center));
 }
 
 fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
@@ -46,8 +48,9 @@ fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
     (dx * dx + dy * dy + dz * dz).sqrt()
 }
 
-/// Was explodiert ist: das naechste passende Objekt am Explosionsort, sonst "unknown".
-fn explosion_source(game: &Game<'_>, center: [f64; 3]) -> &'static str {
+/// Was explodiert ist: das naechste passende Objekt am Explosionsort (das Explosionspaket kommt
+/// vor dem Entfernen des Objekts an).
+fn explosion_source(game: &Game<'_>, center: [f64; 3]) -> Option<&'static str> {
     const NEAR: f64 = 3.0;
     let mut best: Option<(f64, &'static str)> = None;
     let mut consider = |d: f64, source: &'static str| {
@@ -57,6 +60,17 @@ fn explosion_source(game: &Game<'_>, center: [f64; 3]) -> &'static str {
     };
     for t in &game.tnts {
         consider(distance([t.position.x, t.position.y, t.position.z], center), "tnt");
+    }
+    for c in &game.crystals {
+        consider(distance([c.position.x, c.position.y, c.position.z], center), "end_crystal");
+    }
+    for p in &game.creatures.projectiles {
+        let source = match p.kind.id() {
+            "minecraft:fireball" => "fireball",
+            "minecraft:wither_skull" => "wither_skull",
+            _ => continue,
+        };
+        consider(distance([p.position.x, p.position.y, p.position.z], center), source);
     }
     for m in &game.mobs {
         if m.removed {
@@ -73,7 +87,7 @@ fn explosion_source(game: &Game<'_>, center: [f64; 3]) -> &'static str {
         };
         consider(distance([m.position.x, m.position.y, m.position.z], center), source);
     }
-    best.map_or("unknown", |b| b.1)
+    best.map(|b| b.1)
 }
 
 fn stack(s: Option<&ItemStack>) -> Option<engine::Stack> {

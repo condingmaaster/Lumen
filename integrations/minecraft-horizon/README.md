@@ -49,6 +49,8 @@ Stelle des mitgelieferten.
    setzt den Mod mit `horizon-mixins` ein (aus `~/.local/share/horizon-launcher/native/tools/`)
    und baut `horizon-client`. Die Quelle selbst bleibt unveraendert. Brauchst du einen anderen
    Pfad: `tools/build-horizon.sh /pfad/zu/horizon`, `HORIZON_MIXINS=/pfad/zu/horizon-mixins`.
+   Beim ersten Bau laedt Cargo ein paar Crates von crates.io nach, die noch nicht in `~/.cargo`
+   liegen (z. B. `cpal`, `crunchy`; zusammen etwa 17 MB).
 
 2. **BuildMC schliessen** (kein Horizon-Spiel darf laufen).
 
@@ -106,8 +108,8 @@ Alle Felder aus PROTOKOLL.md werden gesendet. Unterschiede zum Fabric-Mod:
 | `usingItem.kind` | Item-ID bzw. `consumable.animation` | Armbrust-Fortschritt aus Benutzungsdauer − 3 |
 | `riding` | Boote, Loren, Mobs | wie Horizons `native_vehicle_kind` |
 | `portal` (nether) | `portals.player.process` beginnt | statt `portalEffectIntensity` |
-| `blockbreak` | `predict_break` (Client-Vorhersage) | auch Kreativmodus |
-| `explosion` | Explosionspaket vom Server | Quelle = naechste Creeper/TNT/Endkristall/Feuerkugel/Witherkopf im Umkreis von 3 Bloecken, sonst `unknown`; Windkugeln zaehlen nicht. Im **Einzelspieler** kommt kein Paket → kein Event |
+| `blockbreak` | `predict_break` (Client-Vorhersage beim Abbauen) | auch Kreativmodus; nur auf Servern (im Einzelspieler baut Horizon ohne diesen Weg ab) |
+| `explosion` | Explosionspaket vom Server | Quelle = naechster Creeper/TNT (auch TNT-Lore)/Endkristall/Feuerkugel/Witherkopf im Umkreis von 3 Bloecken; ohne erkennbare Quelle (Bett, Seelenanker, Windkugel) kein Event. Nur auf Servern (im Einzelspieler kommt kein Explosionspaket) |
 | `lightning` | neue Eintraege in `Game.bolts` | ≤ 96 Bloecke |
 | `totem`, `eat`, `drink`, `itempickup`, `hurt`, `heal`, `levelup`, `death`, `respawn`, `sleep`, `advancement`, `portal` (end) | abgeleitet wie im Fabric-Mod | gleiche Schwellen, 40 Ticks Ruhe nach Beitritt/Dimensionswechsel |
 

@@ -1,0 +1,4 @@
+# Rust-Build-Reste der Engine-Crate (horizon-mixins lehnt ein Cargo.lock im Bundle ab)
+mixins/lumen_licht/engine/Cargo.lock
+mixins/lumen_licht/engine/target/
+*.hnmod

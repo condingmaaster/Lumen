@@ -40,8 +40,12 @@ rsync -a --delete --exclude target --exclude .git --exclude .local "$QUELLE/" "$
 find "$ARBEIT/src" -type l -delete
 echo "$REV" > "$ARBEIT/src/.horizon-revision"
 
+# Das Bundle ohne Build-Reste kopieren: ein Cargo.lock oder target/ der Engine-Crate
+# (z. B. nach `cargo test`) lehnt horizon-mixins ab.
+rsync -a --delete --exclude target --exclude Cargo.lock "$HIER/mixins/" "$ARBEIT/mods/"
+
 echo "==> Mod anwenden (horizon-mixins)"
-"$MIXINS" apply --workspace "$ARBEIT/src" --mods "$HIER/mixins" --out "$ARBEIT/stage"
+"$MIXINS" apply --workspace "$ARBEIT/src" --mods "$ARBEIT/mods" --out "$ARBEIT/stage"
 
 echo "==> horizon-client bauen (Release, dauert)"
 (cd "$ARBEIT/stage" && CARGO_TARGET_DIR="$ARBEIT/target" cargo build --release --locked -p horizon-client)
