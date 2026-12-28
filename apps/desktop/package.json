@@ -25,6 +25,7 @@
       "preload.cjs",
       "update.cjs",
       "rgb.cjs",
+      "minecraft.cjs",
       "rgb/*.py",
       "icon.png",
       "renderer/**"

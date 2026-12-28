@@ -56,6 +56,21 @@ contextBridge.exposeInMainWorld('lumenDesktop', {
         },
       }
     : {}),
+  // Minecraft live: receiver for the Lumen Licht mod on 127.0.0.1 (see minecraft.cjs).
+  minecraft: {
+    enable: (on) => ipcRenderer.invoke('mc:enable', on === true),
+    status: () => ipcRenderer.invoke('mc:status'),
+    onState: (cb) => {
+      const handler = (_event, payload) => cb(payload)
+      ipcRenderer.on('mc:state', handler)
+      return () => ipcRenderer.removeListener('mc:state', handler)
+    },
+    onStatus: (cb) => {
+      const handler = (_event, payload) => cb(payload)
+      ipcRenderer.on('mc:status', handler)
+      return () => ipcRenderer.removeListener('mc:status', handler)
+    },
+  },
   // Screenshare source picker (see main.cjs). Absent on Wayland, where the system picker is used.
   ...(ipcRenderer.sendSync('screen:picker-supported')
     ? {

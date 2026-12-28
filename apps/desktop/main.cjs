@@ -4,6 +4,7 @@ const { randomUUID } = require('node:crypto')
 const http = require('node:http')
 const net = require('node:net')
 const path = require('node:path')
+const minecraft = require('./minecraft.cjs')
 const rgb = require('./rgb.cjs')
 
 const DEV_URL = process.env.LUMEN_DEV_URL
@@ -278,6 +279,7 @@ ipcMain.on('app:set-icon', (event, png) => {
 })
 
 rgb.register()
+minecraft.register()
 
 ipcMain.on('rpc:update', (_event, payload) => {
   rpcEnabled = !!payload?.enabled
