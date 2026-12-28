@@ -1,10 +1,12 @@
 import { CheckCheck, ChevronDown, Copy, Search, HeadphoneOff, Hash, Mail, MessageSquare, MicOff, Pencil, Plus, Settings, Star, Trash2, Users, Video, Volume2 } from 'lucide-react'
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { markRead, markUnread } from '../lib/actions'
 import { useDrafts } from '../lib/drafts'
 import { toggleFavorite, useFavorites } from '../lib/favorites'
 import type { Category, Channel, Space, VoiceState } from '../lib/protocol'
+import { reducedMotion } from '../lib/motion'
+import { saverOn } from '../lib/saver'
 import { load, save } from '../lib/storage'
 import { displayName } from '../lib/protocol'
 import { useStore, voiceIn } from '../lib/store'
@@ -229,6 +231,27 @@ function ChannelMenu({ channel, manage, close }: { channel: Channel; manage?: Ma
   )
 }
 
+// Where the gold bar last sat: the row that loses "active" leaves its position, the next active row slides in from it.
+let barFrom: { spaceId: string; top: number; at: number } | null = null
+const BAR_TRAVEL_MAX = 360
+
+/** Sets --from / data-travel on the active row so its bar glides in from the previous row (short distances only). */
+function useBarTravel(ref: React.RefObject<HTMLButtonElement | null>, spaceId: string, active: boolean) {
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el || !active) return
+    const delta = barFrom && barFrom.spaceId === spaceId && Date.now() - barFrom.at < 1000 ? barFrom.top - el.getBoundingClientRect().top : 0
+    barFrom = null
+    if (delta && Math.abs(delta) <= BAR_TRAVEL_MAX && !reducedMotion() && !saverOn()) {
+      el.style.setProperty('--from', `${delta}px`)
+      el.setAttribute('data-travel', '')
+    } else el.removeAttribute('data-travel')
+    return () => {
+      barFrom = { spaceId, top: el.getBoundingClientRect().top, at: Date.now() }
+    }
+  }, [ref, spaceId, active])
+}
+
 function TextChannelRow({ channel, active, hidden, manage }: { channel: Channel; active: boolean; hidden: boolean; manage?: Manage }) {
   const unread = useStore((s) => s.unread[channel.id] ?? 0)
   const openSpace = useUi((s) => s.openSpace)
@@ -236,11 +259,14 @@ function TextChannelRow({ channel, active, hidden, manage }: { channel: Channel;
   const fav = useFavorites((s) => s.ids.includes(channel.id))
   // The open channel's own draft is right there in the composer; the row only hints at the others.
   const draft = useDrafts((s) => (active ? undefined : s.drafts[channel.id]))
+  const btn = useRef<HTMLButtonElement>(null)
+  useBarTravel(btn, channel.space_id, active)
   // Collapsed categories still show the active or unread channels, like Discord.
   if (hidden && !active && !unread) return null
   return (
     <div className="group relative my-px">
       <button
+        ref={btn}
         onClick={() => openSpace(channel.space_id, channel.id)}
         onContextMenu={menu.open}
         data-active={active || undefined}
