@@ -5,8 +5,15 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ComponentProps, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
+import { EASE, growFrom, lowEnd, play, rectOf, springFrames } from '../lib/anim'
+import { currentLook, findOpener, focusTarget, leaveBehind, shrinkVector } from '../lib/overlayfx'
 import { sorting } from '../lib/reorder'
+import { toast } from '../lib/toast'
+import { useSaverOn } from '../lib/saver'
+import '../lib/tooltip'
+import './Toasts'
 import './stagger.css'
+import './overlay.css'
 
 // React bubbles events from portals through the component tree; overlays must not trigger
 // click/key handlers of the element they were opened from.
@@ -58,25 +65,107 @@ export function useLayer(ref: { current: HTMLElement | null }, onClose: () => vo
   }, [ref, closeOnOutside])
 }
 
+export type WindowFx = 'grow' | 'drop' | 'full'
+
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
+
+/**
+ * Opening and closing of a window (dialogs, settings, quick switcher). The window grows out of the
+ * control that opened it ('grow'), falls in from above ('drop') or fills the screen from that spot
+ * ('full'); the backdrop fades. Closing is never delayed: React removes the window at once and an
+ * inert copy plays the exit (lib/overlayfx.ts), starting from wherever an interrupted entrance was.
+ * Focus goes back to the opener.
+ */
+export function useOpenFx(backdrop: { current: HTMLElement | null }, dialog: { current: HTMLElement | null }, mode: WindowFx = 'grow') {
+  useLayoutEffect(() => {
+    const bd = backdrop.current
+    const dlg = dialog.current
+    if (!bd || !dlg) return
+    const opener = findOpener()
+    const first = rectOf(opener)
+    const same = bd === dlg
+    const origin = (box: { left: number; top: number; width: number; height: number } | null) =>
+      box ? `${box.left + box.width / 2}px ${box.top + box.height / 2}px` : '50% 50%'
+
+    if (!same) play(bd, [{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: EASE.appear, key: 'fade' })
+    if (mode === 'grow') growFrom(dlg, first)
+    else if (mode === 'drop') {
+      const { frames, duration } = springFrames((p) => ({ opacity: Math.min(1, p * 3), transform: `translateY(${-46 * (1 - p)}px) scale(${0.95 + 0.05 * p})` }), { stiffness: 340, damping: 25 })
+      play(dlg, frames, { duration, easing: 'linear', key: 'grow' })
+    } else {
+      const { frames, duration } = springFrames((p) => ({ opacity: Math.min(1, p * 2.5), transform: `scale(${0.9 + 0.1 * p})`, transformOrigin: origin(first) }), { stiffness: 300, damping: 28 })
+      play(dlg, frames, { duration, easing: 'linear', key: 'grow' })
+    }
+
+    return () => {
+      const to = opener?.isConnected ? rectOf(opener) : first
+      leaveBehind(
+        bd,
+        (live) => {
+          const fade = currentLook(live).opacity
+          const look = currentLook(dlg)
+          const r = dlg.getBoundingClientRect()
+          const v = mode === 'grow' && to ? shrinkVector(r, to) : null
+          return (g) => {
+            const gd = same ? g : g.querySelector<HTMLElement>('[role="dialog"]')
+            if (!same) play(g, [{ opacity: Number(fade) }, { opacity: 0 }], { duration: 220, easing: EASE.in, fill: 'forwards', key: 'fade' })
+            const end =
+              mode === 'drop'
+                ? { transform: 'translateY(-26px) scale(.97)', opacity: 0 }
+                : mode === 'full'
+                  ? { transform: 'scale(.94)', transformOrigin: origin(to), opacity: 0 }
+                  : v
+                    ? { transform: `translate(${v.dx}px, ${v.dy}px) scale(${v.s})`, opacity: 0 }
+                    : { transform: 'translateY(10px) scale(.97)', opacity: 0 }
+            return play(gd, [{ ...look, ...(mode === 'full' ? { transformOrigin: origin(to) } : {}) }, end], {
+              duration: v ? 250 : 200,
+              easing: EASE.in,
+              fill: 'forwards',
+              key: 'exit',
+            })
+          }
+        },
+        () => {
+          const t = focusTarget(opener)
+          const a = document.activeElement
+          if (t && (!a || a === document.body)) t.focus({ preventScroll: true })
+        },
+      )
+    }
+    // Runs once per window: mode and refs never change while it is open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+}
+
 export function Modal({
   onClose,
   children,
   label,
   className = 'max-w-md',
+  fx = 'grow',
 }: {
   onClose: () => void
   children: ReactNode
   label: string
   className?: string
+  /** 'grow' out of the opener (default), 'drop' in from above. */
+  fx?: WindowFx
 }) {
   const ref = useRef<HTMLDivElement>(null)
+  const dlg = useRef<HTMLDivElement>(null)
   useLayer(ref, onClose, false)
+  useOpenFx(ref, dlg, fx)
+  // Blur behind the window only without the power saver and on devices that can afford it.
+  const blur = !useSaverOn() && !lowEnd()
   return (
     <Portal>
-      <div ref={ref} className="lm-backdrop fixed inset-0 z-[60] grid place-items-center bg-black/55 p-4 animate-in" onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+      <div ref={ref} data-fx="" className="lm-backdrop fixed inset-0 z-[60] grid place-items-center bg-black/55 p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}
         {...stopBubbling}
       >
+        {blur && <div className="lm-scrim" aria-hidden />}
         <div
+          ref={dlg}
+          data-fx=""
           role="dialog"
           aria-label={label}
           className={`lm-modal glass relative w-full overflow-hidden rounded-card border border-line bg-elevated shadow-2xl ${className}`}
@@ -167,7 +256,9 @@ export const anchorOf = (el: Element): Anchor => {
 
 /**
  * A floating panel next to an anchor rectangle, clamped to the viewport.
- * Closes on outside mousedown and Escape.
+ * Closes on outside mousedown and Escape. It opens from the anchor: menus grow out of the click point
+ * or the nearest edge of the button ('menu'), cards out of the whole anchor, e.g. an avatar ('card').
+ * A changed anchor while it is open (another right-click, another avatar) moves it across softly.
  */
 export function Floating({
   anchor,
@@ -177,6 +268,7 @@ export function Floating({
   onClose,
   children,
   className = '',
+  fx = 'menu',
 }: {
   anchor: Anchor
   side?: 'right' | 'left' | 'top' | 'bottom'
@@ -185,9 +277,15 @@ export function Floating({
   onClose: () => void
   children: ReactNode
   className?: string
+  fx?: 'menu' | 'card'
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
+  const placed = useRef<{ left: number; top: number } | null>(null)
+  const latest = useRef(anchor)
+  useEffect(() => {
+    latest.current = anchor
+  })
   useLayer(ref, onClose)
 
   useLayoutEffect(() => {
@@ -212,12 +310,58 @@ export function Floating({
     setPos({ left: Math.max(8, Math.min(left, vw - w - 8)), top: Math.max(8, Math.min(top, vh - h - 8)) })
   }, [anchor.x, anchor.y, anchor.w, anchor.h, side, align, gap])
 
+  // Entrance on the first placement, a soft shift on every later one.
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el || !pos) return
+    const before = placed.current
+    placed.current = pos
+    if (before) {
+      if (Math.abs(before.left - pos.left) > 0.5 || Math.abs(before.top - pos.top) > 0.5)
+        play(el, [{ left: `${before.left}px`, top: `${before.top}px` }, { left: `${pos.left}px`, top: `${pos.top}px` }], { duration: 280, key: 'shift' })
+      return
+    }
+    if (fx === 'card') {
+      growFrom(el, { left: anchor.x, top: anchor.y, width: anchor.w, height: anchor.h })
+      return
+    }
+    const r = el.getBoundingClientRect()
+    const ox = clamp(anchor.x + anchor.w / 2 - r.left, 0, r.width)
+    const oy = clamp(anchor.y + anchor.h / 2 - r.top, 0, r.height)
+    const { frames, duration } = springFrames((p) => ({ opacity: Math.min(1, p * 2.5), transform: `scale(${0.92 + 0.08 * p})`, transformOrigin: `${ox}px ${oy}px` }), { stiffness: 430, damping: 27 })
+    play(el, frames, { duration, easing: 'linear', key: 'grow' })
+    // The anchor is read once, on the first placement.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pos])
+
+  // Leaving: an inert copy shrinks back towards where the panel came from.
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    return () => {
+      if (!placed.current) return
+      leaveBehind(el, (live) => {
+        const look = currentLook(live)
+        const r = live.getBoundingClientRect()
+        const a = latest.current
+        if (fx === 'card') {
+          const v = shrinkVector(r, { left: a.x, top: a.y, width: a.w, height: a.h })
+          return (g) => play(g, [look, { transform: `translate(${v.dx}px, ${v.dy}px) scale(${v.s})`, opacity: 0 }], { duration: 220, easing: EASE.in, fill: 'forwards', key: 'exit' })
+        }
+        const origin = `${clamp(a.x + a.w / 2 - r.left, 0, r.width)}px ${clamp(a.y + a.h / 2 - r.top, 0, r.height)}px`
+        return (g) => play(g, [{ ...look, transformOrigin: origin }, { transform: 'scale(.94)', opacity: 0, transformOrigin: origin }], { duration: 120, easing: EASE.in, fill: 'forwards', key: 'exit' })
+      })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   return (
     <Portal>
       <div
         ref={ref}
         {...stopBubbling}
-        className={`lm-float fixed z-[70] ${pos ? 'animate-in' : 'pointer-events-none opacity-0'} ${className}`}
+        data-fx=""
+        className={`lm-float fixed z-[70] ${pos ? '' : 'pointer-events-none opacity-0'} ${className}`}
         style={{ left: pos?.left ?? 0, top: pos?.top ?? 0 }}
       >
         {children}
@@ -326,9 +470,11 @@ export function useContextMenu() {
 export const MenuSeparator = () => <div className="my-1 h-px bg-line" />
 
 /** Copies to the clipboard; false when the browser refuses (no permission, insecure page). */
-export const copyText = async (text: string): Promise<boolean> => {
+export const copyText = async (text: string, notice = !!document.querySelector('.lm-menu')): Promise<boolean> => {
+  // Copying from a menu has no feedback of its own, so it gets a notice; a copy button shows its own.
   try {
     await navigator.clipboard.writeText(text)
+    if (notice) toast('In die Zwischenablage kopiert', { kind: 'ok', ttl: 2200 })
     return true
   } catch {
     return false
