@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="lumen_bg">#100F18</color>
+    <color name="lumen_accent">#8B5CF6</color>
+
+    <string name="app_name">Lumen</string>
+
+    <style name="Theme.Lumen" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/lumen_bg</item>
+        <item name="android:colorBackground">@color/lumen_bg</item>
+        <item name="android:colorAccent">@color/lumen_accent</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>
