@@ -2,6 +2,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
+  ImageIcon,
   File,
   FileArchive,
   FileAudio,
@@ -18,6 +19,7 @@ import {
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { downloadAttachment, formatSize, isImage, useAttachmentSrc } from '../lib/attachments'
+import { useFewImages } from '../lib/fewImages'
 import { reducedMotion } from '../lib/motion'
 import type { Attachment } from '../lib/protocol'
 import { Portal, useLayer } from './Overlay'
@@ -47,7 +49,21 @@ export function AttachmentList({ attachments, pending }: { attachments: Attachme
 }
 
 function ImageTile({ a, single, onOpen }: { a: Attachment; single: boolean; onOpen: () => void }) {
+  // Keeps loading in Bildarm too, so the lightbox opens at once and the local copy stays as before.
   const src = useAttachmentSrc(a)
+  const fewImages = useFewImages((s) => s.fewImages)
+  if (fewImages) {
+    return (
+      <button
+        onClick={onOpen}
+        className="flex h-[45px] w-full max-w-[220px] items-center gap-2 rounded-xl border border-line bg-surface-2/60 px-3 text-sm text-accent transition-colors hover:bg-surface-2"
+        title={a.filename}
+      >
+        <ImageIcon size={18} className="shrink-0" />
+        <span className="truncate">Bild anzeigen</span>
+      </button>
+    )
+  }
   // Reserve the final size up front so the chat doesn't jump while images load.
   const ratio = a.width && a.height ? a.width / a.height : 4 / 3
   const style = single

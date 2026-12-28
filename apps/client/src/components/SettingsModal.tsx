@@ -19,6 +19,7 @@ import { THEMES, useTheme } from '../lib/theme'
 import { setMotion, useMotion } from '../lib/motion'
 import type { MotionPref } from '../lib/motion'
 import { setSaver, useSaver } from '../lib/saver'
+import { setFewImages, useFewImages } from '../lib/fewImages'
 import type { ModePref } from '../lib/theme'
 import { useUi } from '../lib/ui'
 import type { SettingsPage } from '../lib/ui'
@@ -824,6 +825,7 @@ function AppearancePage() {
       <SectionTitle className="mt-8">Animationen</SectionTitle>
       <MotionPicker />
       <SaverRow />
+      <FewImagesRow />
     </>
   )
 }
@@ -839,6 +841,18 @@ function SaverRow() {
         onChange={setSaver}
       />
     </div>
+  )
+}
+
+function FewImagesRow() {
+  const fewImages = useFewImages((s) => s.fewImages)
+  return (
+    <ToggleRow
+      title="Bildarm"
+      desc="Bilder im Chat erscheinen als kleiner Knopf „Bild anzeigen“ statt als große Vorschau. Ein Klick öffnet die Bildansicht. Gilt nur auf diesem Gerät."
+      on={fewImages}
+      onChange={setFewImages}
+    />
   )
 }
 
