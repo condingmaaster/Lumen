@@ -10,7 +10,8 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private static let background = UIColor(red: 0.063, green: 0.059, blue: 0.094, alpha: 1)
 
     private var webView: WKWebView!
-    private var pendingDownloadURL: URL?
+    /// Destination per running download, so two overlapping downloads never swap files.
+    private var downloadFiles: [ObjectIdentifier: URL] = [:]
 
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
 
@@ -148,7 +149,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
         let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler() })
-        present(alert, animated: true)
+        presentOnTop(alert) { completionHandler() }
     }
 
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
@@ -156,7 +157,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "Abbrechen", style: .cancel) { _ in completionHandler(false) })
         alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler(true) })
-        present(alert, animated: true)
+        presentOnTop(alert) { completionHandler(false) }
     }
 
     func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?,
@@ -164,8 +165,17 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         let alert = UIAlertController(title: nil, message: prompt, preferredStyle: .alert)
         alert.addTextField { $0.text = defaultText }
         alert.addAction(UIAlertAction(title: "Abbrechen", style: .cancel) { _ in completionHandler(nil) })
-        alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler(alert.textFields?.first?.text) })
-        present(alert, animated: true)
+        alert.addAction(UIAlertAction(title: "OK", style: .default) { [weak alert] _ in completionHandler(alert?.textFields?.first?.text) })
+        presentOnTop(alert) { completionHandler(nil) }
+    }
+
+    /// Presents above whatever is already showing (a share sheet, another alert). If nothing can be
+    /// presented, `fallback` answers the page so its alert()/confirm()/prompt() never hangs.
+    private func presentOnTop(_ controller: UIViewController, fallback: (() -> Void)? = nil) {
+        var top: UIViewController = self
+        while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
+        guard view.window != nil, !top.isBeingDismissed else { fallback?(); return }
+        top.present(controller, animated: true)
     }
 
     // MARK: - Downloads (saved to a temp file, then handed to the share sheet: "In Dateien sichern" etc.)
@@ -175,26 +185,25 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let dest = dir.appendingPathComponent(suggestedFilename.isEmpty ? "Lumen-Datei" : suggestedFilename)
-        pendingDownloadURL = dest
+        downloadFiles[ObjectIdentifier(download)] = dest
         completionHandler(dest)
     }
 
     func downloadDidFinish(_ download: WKDownload) {
-        guard let file = pendingDownloadURL else { return }
-        pendingDownloadURL = nil
+        guard let file = downloadFiles.removeValue(forKey: ObjectIdentifier(download)) else { return }
         let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
         if let pop = sheet.popoverPresentationController {
             pop.sourceView = view
             pop.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
             pop.permittedArrowDirections = []
         }
-        present(sheet, animated: true)
+        presentOnTop(sheet)
     }
 
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
-        pendingDownloadURL = nil
+        downloadFiles.removeValue(forKey: ObjectIdentifier(download))
         let alert = UIAlertController(title: nil, message: "Die Datei konnte nicht gespeichert werden.", preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "OK", style: .default))
-        present(alert, animated: true)
+        presentOnTop(alert)
     }
 }
