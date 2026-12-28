@@ -26,7 +26,7 @@ use crate::{
     users::{not_found, placeholders, sniff_image},
 };
 
-pub const MAX_ATTACHMENT_BYTES: usize = 25 * 1024 * 1024;
+pub const MAX_ATTACHMENT_BYTES: usize = 100 * 1024 * 1024;
 pub const MAX_ATTACHMENTS_PER_MESSAGE: usize = 10;
 const MAX_PENDING_PER_USER: i64 = 30;
 /// Sent files of one user still waiting on the server for someone to pick them up.
@@ -222,7 +222,7 @@ async fn upload(
         return Err(ApiError::bad_request("empty_file", "Die Datei ist leer."));
     }
     if body.len() > MAX_ATTACHMENT_BYTES {
-        return Err(ApiError::new(StatusCode::PAYLOAD_TOO_LARGE, "file_too_large", "Dateien dürfen höchstens 25 MB groß sein."));
+        return Err(ApiError::new(StatusCode::PAYLOAD_TOO_LARGE, "file_too_large", "Dateien dürfen höchstens 100 MB groß sein."));
     }
     let pending: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM attachments WHERE uploader_id = ? AND attached_at IS NULL")
         .bind(user)

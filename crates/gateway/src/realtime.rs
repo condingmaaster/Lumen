@@ -26,7 +26,7 @@ use lumen_protocol::{
 use tokio::sync::{Notify, mpsc};
 use uuid::Uuid;
 
-use crate::{AppState, dms, error::ApiError, messages, now_millis, social, spaces, users};
+use crate::{AppState, dms, error::ApiError, messages, now_millis, social, soundboard, spaces, users};
 
 /// Frames queued per socket before it is considered stuck and dropped.
 const OUTBOX_CAPACITY: usize = 1024;
@@ -331,8 +331,19 @@ impl Hub {
         (voice, calls)
     }
 
-    fn voice_join(&self, user: &str, channel_id: &str, scope: &spaces::Scope, self_mute: bool, self_deaf: bool) {
+    /// Everyone connected to `channel_id`, if `user` is connected to it too.
+    pub fn voice_peers(&self, user: &str, channel_id: &str) -> Option<Vec<String>> {
+        let inner = self.lock();
+        if !inner.voice.get(user).is_some_and(|v| v.state.channel_id == channel_id) {
+            return None;
+        }
+        Some(inner.voice.values().filter(|v| v.state.channel_id == channel_id).map(|v| v.state.user_id.clone()).collect())
+    }
+
+    /// Returns true when the user newly joined the channel (not a re-announce after a reconnect).
+    fn voice_join(&self, user: &str, channel_id: &str, scope: &spaces::Scope, self_mute: bool, self_deaf: bool) -> bool {
         let mut inner = self.lock();
+        let mut fresh = false;
         let audience = scope.audience();
         if inner.voice.get(user).is_some_and(|v| v.state.channel_id == channel_id) {
             if let Some(v) = inner.voice.get_mut(user) {
@@ -341,6 +352,7 @@ impl Hub {
                 v.grace = None;
             }
         } else {
+            fresh = true;
             inner.leave_voice(user);
             let state = VoiceState {
                 user_id: user.to_owned(),
@@ -379,6 +391,7 @@ impl Hub {
                 }
             }
         }
+        fresh
     }
 
     fn voice_update(
@@ -731,7 +744,9 @@ async fn handle(
                 return Err(ApiError::bad_request("not_a_voice_channel", "Das ist kein Sprachkanal."));
             }
             spaces::check_not_blocked(&state.db, user, &scope).await?;
-            state.hub.voice_join(user, &channel_id, &scope, self_mute, self_deaf);
+            if state.hub.voice_join(user, &channel_id, &scope, self_mute, self_deaf) {
+                soundboard::play_join_sound(state, user, &channel_id).await;
+            }
         }
         ClientFrame::VoiceUpdate { self_mute, self_deaf, video, streaming } => {
             if !state.hub.voice_update(user, self_mute, self_deaf, video, streaming) {
@@ -753,6 +768,7 @@ async fn handle(
             });
         }
         ClientFrame::CallDecline { channel_id } => state.hub.call_decline(user, &channel_id),
+        ClientFrame::SoundboardPlay { channel_id, sound_id } => soundboard::play(state, user, &channel_id, &sound_id).await?,
     }
     Ok(())
 }

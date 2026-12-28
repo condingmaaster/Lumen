@@ -93,12 +93,18 @@ interface Session { id: string; device_name: string; ip: string; created_at: num
 | PATCH | `/spaces/{id}/channels/{cid}` | `{name?, topic?}` (`topic: ""` clears) → `Space` (owner only) |
 | DELETE | `/spaces/{id}/channels/{cid}` | → `Space` (owner only; drops cached messages; never the last text channel, never an occupied voice channel) |
 | GET | `/channels/{id}/messages?before=&after=&limit=50` | → `Message[]` ascending, from the relay cache only (≤ 7 days) |
-| POST | `/channels/{id}/attachments` | raw file body (≤ 25 MB), headers `X-Filename` (percent-encoded), optional `X-Width`/`X-Height` → 201 `Attachment` (pending: must be sent within 1 h, max 30 pending per user) |
+| POST | `/channels/{id}/attachments` | raw file body (≤ 100 MB), headers `X-Filename` (percent-encoded), optional `X-Width`/`X-Height` → 201 `Attachment` (pending: must be sent within 1 h, max 30 pending per user) |
 | GET | `/attachments/{id}/{filename}` | the file (no auth, ids are random); images inline, everything else as download; 404 once expired |
 | POST | `/channels/{id}/messages` | `{content, nonce?, reply_to?, attachments?: string[]}` → `Message` (same as WS send; used by bots later) |
 | PATCH | `/channels/{id}/messages/{mid}` | `{content}` → `Message` (author only) |
 | DELETE | `/channels/{id}/messages/{mid}` | → 204 (author, or space admin) |
 | PUT/DELETE | `/channels/{id}/messages/{mid}/reactions/{emoji}` | (url-encoded emoji) → 204 |
+| GET | `/spaces/{id}/sounds` | → `Sound[]` (soundboard, max 48 per space) |
+| POST | `/spaces/{id}/sounds?name=&emoji=&volume=&duration_ms=` | raw MP3/OGG/WAV body (≤ 512 KB, ≤ 5200 ms, magic bytes checked) → 201 `Sound[]` (owner only) |
+| PATCH | `/spaces/{id}/sounds/{sid}` | `{name?, emoji?, volume?}` → `Sound[]` (owner only) |
+| DELETE | `/spaces/{id}/sounds/{sid}` | → `Sound[]` (owner only; clears join sounds pointing at it) |
+| GET | `/sounds/{id}.{ext}` | the audio file (no auth, ids are random) |
+| GET/PUT | `/me/join-sound` | `{join_sound: string\|null}` — a `Sound` id or built-in `default:<key>` |
 | POST | `/voice/token` | `{room}` → `{url, token}` — room = space voice channel id or a dm/group_dm id the caller is a member of; 403 otherwise |
 
 Permissions (Phase 1, simple): every verified user is a member of the default space; the space owner
@@ -124,6 +130,7 @@ Client → server:
 {op:'voice_leave'}
 {op:'call_ring', channel_id}                           // start ringing the other members (caller must voice_join too)
 {op:'call_decline', channel_id}                        // stop ringing me
+{op:'soundboard_play', channel_id, sound_id}            // play a sound for everyone in my voice channel (1 per 1.5 s)
 ```
 
 Server → client:
@@ -148,6 +155,8 @@ Server → client:
 {op:'voice_state_remove', user_id, channel_id}
 {op:'call_update', call}                               // ringing list changed
 {op:'call_end', channel_id}                            // nobody left in the call
+{op:'soundboard_update', space_id, sounds: Sound[]}    // soundboard changed (full list)
+{op:'soundboard_play', channel_id, sound_id, user_id}  // play locally; also a joiner's join sound (not sent to the joiner)
 ```
 
 Delivery rules: space events go to all space members; DM events only to its members; presence and

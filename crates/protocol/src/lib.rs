@@ -319,6 +319,11 @@ pub enum ClientFrame {
     CallDecline {
         channel_id: String,
     },
+    /// Plays a soundboard sound for everyone in the voice channel the sender is connected to.
+    SoundboardPlay {
+        channel_id: String,
+        sound_id: String,
+    },
 }
 
 /// Frames sent by the gateway to a client.
@@ -347,6 +352,11 @@ pub enum ServerFrame {
     VoiceStateRemove { user_id: String, channel_id: String },
     CallUpdate { call: Call },
     CallEnd { channel_id: String },
+    /// A space's soundboard changed (full list).
+    SoundboardUpdate { space_id: String, sounds: Vec<Sound> },
+    /// `sound_id` is a soundboard sound id or a built-in `default:<key>`; each client plays it locally.
+    /// Also sent (to everyone but the joiner) when someone joins with a personal join sound.
+    SoundboardPlay { channel_id: String, sound_id: String, user_id: String },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -381,6 +391,38 @@ pub enum ErrorCode {
     InvalidRequest,
     RateLimited,
     Internal,
+}
+
+// ---- soundboard -----------------------------------------------------------------------------
+
+pub const MAX_SOUND_NAME_LEN: usize = 32;
+pub const MAX_SOUNDS_PER_SPACE: usize = 48;
+pub const MAX_SOUND_BYTES: usize = 512 * 1024;
+pub const MAX_SOUND_MS: u32 = 5200;
+/// Built-in sounds every client synthesizes itself; usable as `sound_id` and join sound.
+pub const DEFAULT_SOUND_IDS: [&str; 7] = [
+    "default:ding",
+    "default:trommelwirbel",
+    "default:creeper",
+    "default:levelup",
+    "default:applaus",
+    "default:huch",
+    "default:tada",
+];
+
+/// A custom soundboard sound of a space (the audio file is served from `url`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Sound {
+    pub id: String,
+    pub space_id: String,
+    pub name: String,
+    pub emoji: Option<String>,
+    /// 0–100, applied on playback.
+    pub volume: u8,
+    pub duration_ms: u32,
+    pub url: String,
+    pub created_by: Option<String>,
+    pub created_at: i64,
 }
 
 #[cfg(test)]

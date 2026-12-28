@@ -274,7 +274,7 @@ fn channel_topic(raw: &str) -> Result<Option<String>, ApiError> {
     Ok((!t.is_empty()).then(|| t.to_owned()))
 }
 
-async fn require_owner(db: &SqlitePool, space_id: &str, user_id: &str) -> Result<(), ApiError> {
+pub async fn require_owner(db: &SqlitePool, space_id: &str, user_id: &str) -> Result<(), ApiError> {
     let exists: Option<i64> = sqlx::query_scalar("SELECT 1 FROM spaces WHERE id = ?").bind(space_id).fetch_optional(db).await?;
     if exists.is_none() {
         return Err(ApiError::new(StatusCode::NOT_FOUND, "space_not_found", "Dieser Space wurde nicht gefunden."));
