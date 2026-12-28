@@ -25,11 +25,14 @@ jobs:
             script: dist:win
             name: Lumen-Windows
             files: apps/desktop/release/Lumen-Setup.exe
-          - os: macos-latest
+          # Intel Macs get a runner within minutes; the arm64 queue often waited for hours.
+          # The universal build from here runs on Intel and Apple Silicon alike.
+          - os: macos-15-intel
             script: dist:mac
             name: Lumen-Mac
             files: apps/desktop/release/Lumen-Mac.dmg
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
