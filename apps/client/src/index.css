@@ -1354,3 +1354,14 @@ body::after {
 [data-saver="on"][data-theme="nebula"]:not([data-mode="light"]) .lm-menu {
   background-color: #211c30;
 }
+/* Popouts, menus and dialogs float over the chat: the see-through glass themes get their solid colour. */
+[data-saver="on"][data-theme="glass-dark"] {
+  --lm-elevated: rgb(24 21 38);
+}
+[data-saver="on"][data-theme="modern-glass"] {
+  --lm-elevated: color-mix(in srgb, rgb(40 32 70) 80%, #0d0b1a);
+}
+[data-saver="on"][data-theme="glass-dark"][data-mode="light"],
+[data-saver="on"][data-theme="modern-glass"][data-mode="light"] {
+  --lm-elevated: #ffffff;
+}

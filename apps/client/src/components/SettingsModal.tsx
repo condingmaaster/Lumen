@@ -834,7 +834,7 @@ function SaverRow() {
     <div className="mt-6">
       <ToggleRow
         title="Sparmodus"
-        desc="Deckende Flächen statt Glas, kein Nebel, kein Dunst und kein Lichtreflex. Schont Grafikkarte und Akku. Gilt nur auf diesem Gerät."
+        desc="Deckende Flächen statt Glas, kein Nebel, kein Dunst, kein Lichtreflex und keine Pegelwelle. Schont Grafikkarte und Akku. Gilt nur auf diesem Gerät."
         on={saver}
         onChange={setSaver}
       />
