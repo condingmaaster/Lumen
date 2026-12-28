@@ -1,9 +1,10 @@
 import { Crown, UserMinus } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { ensureUser, removeGroupMember } from '../lib/actions'
 import type { DmChannel, PublicUser, Space } from '../lib/protocol'
 import { displayName } from '../lib/protocol'
+import { useFlipList } from '../lib/navFx'
 import { useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { nameplateOf, useLiveUser } from '../lib/cosmetics'
@@ -35,6 +36,9 @@ export function GroupMemberList({ dm }: { dm: DmChannel }) {
   return <Grouped users={members} ownerId={dm.owner_id} dm={dm} />
 }
 
+/** Presence and member changes re-sort the list: note the rows' places just before (A8). */
+const beforeMembers = (cb: () => void) => useStore.subscribe((s, p) => (s.presences !== p.presences || s.users !== p.users) && cb())
+
 function Grouped({ users, ownerId, dm }: { users: PublicUser[]; ownerId: string | null; dm?: DmChannel }) {
   const presences = useStore((s) => s.presences)
   const { online, offline } = useMemo(() => {
@@ -42,9 +46,12 @@ function Grouped({ users, ownerId, dm }: { users: PublicUser[]; ownerId: string 
     const isOn = (u: PublicUser) => (presences[u.id]?.status ?? 'offline') !== 'offline'
     return { online: sorted.filter(isOn), offline: sorted.filter((u) => !isOn(u)) }
   }, [users, presences])
+  // Someone who goes online or offline glides to the new place instead of jumping (A8).
+  const box = useRef<HTMLElement>(null)
+  useFlipList(box, `${online.map((u) => u.id).join()}|${offline.map((u) => u.id).join()}`, beforeMembers)
 
   return (
-    <aside className="lm-members glass hidden w-60 shrink-0 overflow-y-auto border-l border-line bg-sidebar px-2 pt-4 pb-6 min-[1061px]:block">
+    <aside ref={box} className="lm-members glass hidden w-60 shrink-0 overflow-y-auto border-l border-line bg-sidebar px-2 pt-4 pb-6 min-[1061px]:block">
       {dm && <Heading count={users.length} className="mb-3">Mitglieder</Heading>}
       {online.length > 0 && <Heading count={online.length}>Online</Heading>}
       {online.map((u) => (
@@ -76,7 +83,7 @@ function MemberRow({ user, owner, dim, dm }: { user: PublicUser; owner: boolean;
   const menu = useContextMenu()
   const plated = !!nameplateOf(useLiveUser(user))
   return (
-    <div className="group relative">
+    <div data-flip-id={user.id} className="group relative">
       {menu.render((close) => (
         <UserMenuItems user={user} close={close} />
       ))}
