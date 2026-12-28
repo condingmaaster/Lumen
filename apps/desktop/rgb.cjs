@@ -47,8 +47,8 @@ function onLine(line) {
     broadcast()
     return
   }
-  // Live data for effects: pressed keys, CPU load, frames per second.
-  if (msg.event === 'keys' || msg.event === 'sys' || msg.event === 'stats') {
+  // Live data for effects: pressed keys, CPU load, audio samples, frames per second.
+  if (msg.event === 'keys' || msg.event === 'sys' || msg.event === 'stats' || msg.event === 'audio') {
     for (const win of BrowserWindow.getAllWindows()) win.webContents.send('rgb:event', msg)
     return
   }
@@ -119,6 +119,7 @@ function start() {
 function restore() {
   write({ cmd: 'restore' })
   write({ cmd: 'watch', keys: false, sys: false })
+  write({ cmd: 'audio', source: null })
 }
 
 /** Restores the lamps when the window's page dies or reloads: its effect loop is gone. */
@@ -153,6 +154,8 @@ function register() {
   ipcMain.handle('rgb:restore', (_e, id) => call('restore', typeof id === 'string' ? { id } : {}))
   ipcMain.handle('rgb:status', () => call('status'))
   ipcMain.handle('rgb:watch', (_e, opts) => call('watch', { keys: !!opts?.keys, sys: !!opts?.sys }))
+  ipcMain.handle('rgb:audio', (_e, source, app) => call('audio', { source: ['pc', 'app', 'mic'].includes(source) ? source : null, app: typeof app === 'string' ? app : null }))
+  ipcMain.handle('rgb:audio-apps', () => call('audio_apps'))
   ipcMain.handle('rgb:hw-effect', async (_e, opts) => {
     const r = await call('hw_effect', { ...(opts && typeof opts === 'object' ? opts : {}) })
     if (typeof opts?.id === 'string') hwVolatile.add(opts.id)

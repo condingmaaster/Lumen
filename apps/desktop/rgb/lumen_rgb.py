@@ -10,6 +10,7 @@ Electron main process goes quiet for WATCHDOG_S while Lumen controls the lamps. 
 "save to flash" command is only ever sent by `save_flash` with `confirm: true`.
 """
 
+import base64
 import errno
 import fcntl
 import json
@@ -17,12 +18,14 @@ import os
 import select
 import signal
 import struct
+import subprocess
 import sys
 import time
 
 SYS_HIDRAW = '/sys/class/hidraw'
 RESCAN_S = 2.0
 WATCHDOG_S = 3.0
+AUDIO_RATE = 22050  # Hz, mono s16 for the music effects
 # Errors that mean the node vanished (unplugged); a stall (EPIPE) or timeout keeps it.
 GONE = {errno.ENODEV, errno.ENOENT, errno.ESHUTDOWN, errno.ENXIO}
 
@@ -442,6 +445,9 @@ class Helper:
         self.temp_path = None
         self.next_stats = 0.0
         self.stat_frames = {}
+        self.audio = None  # parec process for the audio effects
+        self.audio_buf = b''
+        self.audio_next = 0.0
 
     # ---- discovery
 
@@ -608,6 +614,77 @@ class Helper:
             self.stat_frames[node.info['node']] = node.stats[0]
         if fps:
             send({'event': 'stats', 'fps': fps})
+
+    # ---- audio for the music effects (parec, read-only: no routing is changed)
+
+    @staticmethod
+    def audio_apps():
+        """Apps playing sound right now (PulseAudio/PipeWire sink inputs)."""
+        try:
+            out = subprocess.run(['pactl', '-f', 'json', 'list', 'sink-inputs'], capture_output=True, timeout=3, check=False).stdout
+            items = json.loads(out or b'[]')
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return []
+        apps = []
+        for it in items:
+            props = it.get('properties') or {}
+            name = props.get('application.name') or props.get('application.process.binary') or 'App'
+            if props.get('application.process.id') == str(os.getpid()):
+                continue
+            apps.append({'index': it.get('index'), 'app': name, 'title': props.get('media.name') or '', 'binary': props.get('application.process.binary') or ''})
+        return apps
+
+    def audio_start(self, source, app=None):
+        """source: 'pc' (everything that plays), 'app' (one app, by binary name or index), 'mic'."""
+        self.audio_stop()
+        if source not in ('pc', 'app', 'mic'):
+            return {}
+        args = ['parec', '--raw', '--format=s16le', '--rate=%d' % AUDIO_RATE, '--channels=1', '--latency-msec=20', '--client-name=Lumen Licht']
+        if source == 'pc':
+            args.append('--device=@DEFAULT_MONITOR@')
+        elif source == 'mic':
+            args.append('--device=@DEFAULT_SOURCE@')
+        else:
+            match = [a for a in self.audio_apps() if app is not None and (str(a['index']) == str(app) or a['binary'] == app or a['app'] == app)]
+            if not match:
+                raise ValueError('Diese App spielt gerade nichts ab.')
+            args.append('--monitor-stream=%d' % match[0]['index'])
+        try:
+            self.audio = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        except OSError as e:
+            raise ValueError('parec fehlt (Paket pulseaudio-utils).') from e
+        os.set_blocking(self.audio.stdout.fileno(), False)
+        self.audio_buf = b''
+        return {'rate': AUDIO_RATE}
+
+    def audio_stop(self):
+        p, self.audio = self.audio, None
+        if p:
+            try:
+                p.terminate()
+                p.wait(timeout=1)
+            except (OSError, subprocess.SubprocessError):
+                p.kill()
+
+    def _read_audio(self):
+        p = self.audio
+        try:
+            data = os.read(p.stdout.fileno(), 1 << 16)
+        except BlockingIOError:
+            return
+        except OSError:
+            data = b''
+        if not data:
+            self.audio_stop()
+            send({'event': 'audio', 'error': 'Die Audio-Quelle ist weg (App beendet?).'})
+            return
+        self.audio_buf += data
+        now = time.monotonic()
+        # ~40 chunks per second; the client keeps the last samples for its FFT.
+        if now >= self.audio_next:
+            self.audio_next = now + 0.025
+            pcm, self.audio_buf = self.audio_buf[-AUDIO_RATE // 5 * 2:], b''
+            send({'event': 'audio', 'pcm': base64.b64encode(pcm[len(pcm) % 2:]).decode()})
 
     def _open_vendor(self, info, rid):
         try:
@@ -891,6 +968,10 @@ class Helper:
             r = self.save_flash(msg)
             self.emit_devices()
             return r
+        if cmd == 'audio':
+            return self.audio_start(msg.get('source'), msg.get('app'))
+        if cmd == 'audio_apps':
+            return {'apps': self.audio_apps()}
         if cmd == 'hw_seen':
             # The user re-plugged/power-cycled the keyboard: its own effect is back.
             self.hw_volatile.discard(msg.get('id'))
@@ -918,10 +999,13 @@ class Helper:
             due = self.next_due()
             timeout = min(self.next_scan, now + 0.5, due if due is not None else now + 1) - now
             key_fds = {e[0]: name for name, e in self.key_nodes.items()}
-            ready = select.select([stdin, *key_fds], [], [], max(0.0, timeout))[0]
+            audio_fd = self.audio.stdout.fileno() if self.audio else None
+            ready = select.select([stdin, *key_fds, *([audio_fd] if audio_fd is not None else [])], [], [], max(0.0, timeout))[0]
             for fd in ready:
                 if fd in key_fds:
                     self._read_keys(key_fds[fd])
+                elif fd == audio_fd and self.audio:
+                    self._read_audio()
             if stdin in ready:
                 chunk = os.read(stdin, 1 << 16)
                 if not chunk:
@@ -949,6 +1033,7 @@ class Helper:
         for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
             signal.signal(sig, signal.SIG_IGN)  # a second signal must not cut the restore short
         self.watch(False, False)
+        self.audio_stop()
         try:
             log('exit: lamps handed back to firmware', sorted(self.restore()))
         finally:

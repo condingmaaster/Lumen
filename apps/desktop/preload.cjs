@@ -39,6 +39,8 @@ contextBridge.exposeInMainWorld('lumenDesktop', {
           confirmReplugged: (id) => ipcRenderer.invoke('rgb:hw-seen', id),
           // Pressed keys (also in games) and CPU load for effects; only read while asked for.
           watch: (opts) => ipcRenderer.invoke('rgb:watch', opts),
+          audio: (source, app) => ipcRenderer.invoke('rgb:audio', source, app),
+          audioApps: () => ipcRenderer.invoke('rgb:audio-apps'),
           onEvent: (cb) => {
             const handler = (_event, payload) => cb(payload)
             ipcRenderer.on('rgb:event', handler)
