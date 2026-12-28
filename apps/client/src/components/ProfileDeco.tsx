@@ -149,7 +149,7 @@ export function ProfileDecoPickers({ value, onChange, name }: { value: Cosmetics
               Ohne
             </Chip>
             {NAME_EFFECTS.map((e) => (
-              <Chip key={e.id} on={effect === e.id} onClick={() => onChange({ name_effect: e.id, name_color: value.name_color ?? '#a78bfa' })}>
+              <Chip key={e.id} on={effect === e.id} onClick={() => onChange({ name_effect: e.id, name_color: value.name_color ?? '#a78bfa', name_color2: value.name_color2 ?? '#f472b6' })}>
                 <span className="cz-name font-semibold" data-anim="loop" {...nameStyleProps({ name_effect: e.id, name_color: value.name_color ?? '#a78bfa', name_color2: value.name_color2 ?? '#f472b6' })}>
                   {e.label}
                 </span>

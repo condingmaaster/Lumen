@@ -11,7 +11,8 @@
   overflow: visible;
   z-index: 1;
 }
-.cz-deco * {
+/* Only animated parts: a transform-origin would also shift static parts' SVG transform attributes. */
+.cz-deco :is(.cz-spin, .cz-spin-rev, .cz-spin-slow, .cz-sway, .cz-twinkle, .cz-pulse, .cz-bob, .cz-fall, .cz-glow, .cz-shine, .cz-hue) {
   transform-box: fill-box;
   transform-origin: center;
 }
@@ -37,6 +38,7 @@
   animation: cz-bob 2.8s ease-in-out infinite;
 }
 .cz-flicker {
+  transform-box: fill-box;
   transform-origin: 50% 100%;
   animation: cz-flicker 0.9s ease-in-out infinite alternate;
 }
