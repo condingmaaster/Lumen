@@ -7,7 +7,8 @@ const { spawn } = require('node:child_process')
 const path = require('node:path')
 const readline = require('node:readline')
 
-const SUPPORTED = process.platform === 'linux'
+// LUMEN_NO_RGB=1: a second (test) instance must leave the keyboard to the one already running.
+const SUPPORTED = process.platform === 'linux' && !process.env.LUMEN_NO_RGB
 const PING_MS = 1000 // the helper restores the lamps after 3 s without a message
 const MAX_RESTARTS = 5
 const MAX_QUEUE = 256 * 1024 // bytes waiting in the pipe; frames beyond that are dropped
