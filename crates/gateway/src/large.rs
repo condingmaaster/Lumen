@@ -421,6 +421,7 @@ async fn cancel(
     AuthUser(claims): AuthUser,
     Path(id): Path<String>,
 ) -> Result<StatusCode, ApiError> {
+    let _busy = Busy::take(&state, &id)?;
     let s = session(&state.db, &id, &claims.sub).await?;
     sqlx::query("DELETE FROM large_uploads WHERE id = ? AND finished_at IS NULL").bind(&s.id).execute(&state.db).await?;
     let _ = tokio::fs::remove_file(partial_dir(&state).join(&s.id)).await;
@@ -471,7 +472,11 @@ async fn finish(
 ) -> Result<(StatusCode, Json<Attachment>), ApiError> {
     let user = claims.sub.as_str();
     let _busy = Busy::take(&state, &id)?;
-    let s = session(&state.db, &id, user).await?;
+    let s = match session(&state.db, &id, user).await {
+        Ok(s) => s,
+        // A retried finish (the first answer got lost): hand back the attachment it already became.
+        Err(e) => return finished_before(&state, &id, user).await?.ok_or(e).map(|a| (StatusCode::CREATED, Json(a))),
+    };
     if s.received != s.size {
         return Err(ApiError::new(StatusCode::CONFLICT, "upload_incomplete", "Die Datei ist noch nicht vollständig hochgeladen."));
     }
@@ -512,8 +517,9 @@ async fn finish(
     .execute(&mut *tx)
     .await?;
     // The session stays as the ledger of the daily budget.
-    sqlx::query("UPDATE large_uploads SET finished_at = ?, chunk_hashes = '' WHERE id = ?")
+    sqlx::query("UPDATE large_uploads SET finished_at = ?, chunk_hashes = '', attachment_id = ? WHERE id = ?")
         .bind(now)
+        .bind(&att_id)
         .bind(&s.id)
         .execute(&mut *tx)
         .await?;
@@ -533,6 +539,33 @@ async fn finish(
         recipients: None,
     };
     Ok((StatusCode::CREATED, Json(view)))
+}
+
+/// The still pending attachment a finished upload session of `user` became, if any.
+async fn finished_before(state: &AppState, id: &str, user: &str) -> Result<Option<Attachment>, ApiError> {
+    let row: Option<(String, String, i64, i64)> = sqlx::query_as(
+        "SELECT a.id, a.filename, a.size, a.expires_at FROM large_uploads u JOIN attachments a ON a.id = u.attachment_id \
+         WHERE u.id = ? AND u.user_id = ? AND u.finished_at IS NOT NULL AND a.message_id IS NULL \
+           AND a.file_gone_at IS NULL",
+    )
+    .bind(id)
+    .bind(user)
+    .fetch_optional(&state.db)
+    .await?;
+    Ok(row.map(|(att_id, filename, size, expires_at)| Attachment {
+        url: url_for(&att_id, &filename),
+        id: att_id,
+        filename,
+        content_type: "application/octet-stream".into(),
+        size,
+        width: None,
+        height: None,
+        large: true,
+        expires_at: Some(expires_at),
+        gone: false,
+        delivered: Some(0),
+        recipients: None,
+    }))
 }
 
 #[derive(Serialize)]
@@ -638,7 +671,8 @@ async fn download_link(
     .await?;
     let Some((channel_id, filename, expires_at)) = row else { return Err(gone()) };
     // Only people who can read the channel.
-    spaces::resolve(&state.db, &claims.sub, &channel_id).await.map_err(|_| gone())?;
+    let scope = spaces::resolve(&state.db, &claims.sub, &channel_id).await.map_err(|_| gone())?;
+    spaces::check_not_blocked(&state.db, &claims.sub, &scope).await?;
     let (token, hash) = crate::auth::tokens::new_token();
     sqlx::query("INSERT INTO download_tokens (token, attachment_id, user_id, expires_at) VALUES (?, ?, ?, ?)")
         .bind(hex(&hash))
@@ -686,8 +720,9 @@ pub async fn serve(state: &Arc<AppState>, id: &str, filename: &str, token: Optio
     };
     let Some(token) = token else { return denied() };
     let hash = hex(&crate::auth::tokens::hash_token(token));
-    let row: Option<(String, String)> = match sqlx::query_as(
-        "SELECT t.user_id, a.uploader_id FROM download_tokens t JOIN attachments a ON a.id = t.attachment_id \
+    let row: Option<(String, String, String)> = match sqlx::query_as(
+        "SELECT t.user_id, a.uploader_id, a.channel_id FROM download_tokens t \
+         JOIN attachments a ON a.id = t.attachment_id \
          WHERE t.token = ? AND t.attachment_id = ? AND t.expires_at > ? AND a.expires_at > ?",
     )
     .bind(&hash)
@@ -700,7 +735,16 @@ pub async fn serve(state: &Arc<AppState>, id: &str, filename: &str, token: Optio
         Ok(r) => r,
         Err(_) => return ApiError::internal().into_response(),
     };
-    let Some((user, uploader)) = row else { return denied() };
+    let Some((user, uploader, channel_id)) = row else { return denied() };
+    // Access is checked again on every request: someone who left the group or was blocked since the
+    // link was made can't keep downloading.
+    let allowed = match spaces::resolve(&state.db, &user, &channel_id).await {
+        Ok(scope) => spaces::check_not_blocked(&state.db, &user, &scope).await.is_ok(),
+        Err(_) => false,
+    };
+    if !allowed {
+        return denied();
+    }
     let path = state.config.media_dir.join("attachments").join(id);
     let Ok(mut file) = tokio::fs::File::open(&path).await else {
         return not_found("attachment_not_found", "Diese Datei liegt nicht mehr auf dem Server.").into_response();
@@ -726,13 +770,13 @@ pub async fn serve(state: &Arc<AppState>, id: &str, filename: &str, token: Optio
         return ApiError::internal().into_response();
     }
 
-    // Counts as delivered once the last byte went out (also when a resumed download fetched the rest).
-    let reaches_end = end + 1 >= size;
-    let on_done: Option<Box<dyn FnOnce() + Send>> = (reaches_end && user != uploader).then(|| {
+    // Every fully sent response extends the link's gap-free coverage (`served`); the download counts
+    // as delivered once that reaches the end, also when a resumed download fetched the rest.
+    let on_done: Option<Box<dyn FnOnce() + Send>> = (user != uploader && size > 0).then(|| {
         let (state, id, user) = (state.clone(), id.to_owned(), user.clone());
         Box::new(move || {
             tokio::spawn(async move {
-                if let Err(e) = record_delivery(&state, &id, &user).await {
+                if let Err(e) = extend_coverage(&state, &id, &user, &hash, start, end, size).await {
                     tracing::warn!("recording a large-file delivery failed: {e:?}");
                 }
             });
@@ -746,6 +790,10 @@ pub async fn serve(state: &Arc<AppState>, id: &str, filename: &str, token: Optio
     let stream = futures_util::stream::unfold(Some(Dl { file, left: len, on_done }), |st| async move {
         let mut st = st?;
         if st.left == 0 {
+            // Polled again: the body has taken the last chunk.
+            if let Some(done) = st.on_done.take() {
+                done();
+            }
             return None;
         }
         let n = (st.left as usize).min(READ_BUF);
@@ -753,11 +801,6 @@ pub async fn serve(state: &Arc<AppState>, id: &str, filename: &str, token: Optio
         match st.file.read_exact(&mut buf).await {
             Ok(_) => {
                 st.left -= n as u64;
-                if st.left == 0
-                    && let Some(done) = st.on_done.take()
-                {
-                    done();
-                }
                 Some((Ok::<_, std::io::Error>(Bytes::from(buf)), Some(st)))
             }
             Err(e) => Some((Err(e), None)),
@@ -784,6 +827,31 @@ pub async fn serve(state: &Arc<AppState>, id: &str, filename: &str, token: Optio
     h.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; sandbox"));
     h.insert("cross-origin-resource-policy", HeaderValue::from_static("cross-origin"));
     res
+}
+
+/// A response for `start..=end` went out completely: extend the link's gap-free coverage if it
+/// continues it, and record the delivery once the whole file is covered.
+async fn extend_coverage(
+    state: &AppState,
+    id: &str,
+    user: &str,
+    token_hash: &str,
+    start: u64,
+    end: u64,
+    size: u64,
+) -> Result<(), ApiError> {
+    let served: Option<i64> = sqlx::query_scalar(
+        "UPDATE download_tokens SET served = MAX(served, ?) WHERE token = ? AND served >= ? RETURNING served",
+    )
+    .bind((end + 1) as i64)
+    .bind(token_hash)
+    .bind(start as i64)
+    .fetch_optional(&state.db)
+    .await?;
+    if served.is_some_and(|s| s as u64 >= size) {
+        record_delivery(state, id, user).await?;
+    }
+    Ok(())
 }
 
 /// `user` downloaded the whole file: remember it, and delete the file once every recipient has it.

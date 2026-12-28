@@ -328,6 +328,16 @@ async fn downloads_support_ranges_and_record_delivery() {
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     wait_delivered(&app, &id, 1).await;
 
+    // Fetching only the last byte (or anything with a gap) is no delivery.
+    let (_, l) = link(&app, &carol, &id).await;
+    let (s, _, tail) = app.raw("GET", l["url"].as_str().unwrap(), &[("range", "bytes=-1")], vec![]).await;
+    assert_eq!((s, tail.len()), (StatusCode::PARTIAL_CONTENT, 1));
+    let (s, _, _) = app.raw("GET", l["url"].as_str().unwrap(), &[("range", "bytes=200000-")], vec![]).await;
+    assert_eq!(s, StatusCode::PARTIAL_CONTENT);
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    wait_delivered(&app, &id, 1).await;
+    assert!(app.state.config.media_dir.join("attachments").join(&id).exists());
+
     // Carol completes the group: the file is deleted, the message says it arrived everywhere.
     let (_, l) = link(&app, &carol, &id).await;
     let (s, _, all) = app.raw("GET", l["url"].as_str().unwrap(), &[], vec![]).await;
@@ -416,4 +426,26 @@ async fn large_files_expire_and_go_with_their_message() {
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     }
     assert!(!dir.join(&id).exists());
+}
+
+#[tokio::test]
+async fn retried_finish_returns_the_same_attachment() {
+    let app = TestApp::new().await;
+    let (_, alice) = app.user("alice").await;
+    let (bob_id, _) = app.user("bob").await;
+    let chat = dm(&app, &alice, &[&bob_id]).await;
+    let att = upload(&app, &alice, &chat, "film.mkv", &data(50_000, 3)).await;
+    // The upload id is not the attachment id; find the session that became it.
+    let id: String = sqlx::query_scalar("SELECT id FROM large_uploads WHERE attachment_id = ?")
+        .bind(att["id"].as_str().unwrap())
+        .fetch_one(&app.state.db)
+        .await
+        .unwrap();
+    let (s, again) = app.call("POST", &format!("/uploads/{id}/finish"), None, Some(&alice)).await;
+    assert_eq!(s, StatusCode::CREATED, "{again}");
+    assert_eq!(again["id"], att["id"]);
+    // Once it was sent with a message, a late retry no longer finds it.
+    send(&app, &alice, &chat, &att).await;
+    let (s, _) = app.call("POST", &format!("/uploads/{id}/finish"), None, Some(&alice)).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
 }
