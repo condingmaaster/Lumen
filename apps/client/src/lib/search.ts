@@ -9,7 +9,7 @@ import { hasTask } from './tasks'
 export const HAS_FILTERS = ['bild', 'datei', 'reaktion', 'antwort', 'ort', 'stern', 'aufgabe'] as const
 
 /** Same pattern the chat uses to turn "XYZ 80 64 -30" into a coordinate card. */
-export const XYZ = /(?<![^\s])xyz\s*:?\s+(-?\d{1,8})[,\s]+(-?\d{1,4})[,\s]+(-?\d{1,8})(?=\s|$)/i
+export const XYZ = /(?<![^\s])xyz(?:\s*:)?\s+(-?\d{1,8})[,\s]+(-?\d{1,4})[,\s]+(-?\d{1,8})(?=\s|$)/i
 
 /** Folds text for comparison; `map[i]` is the index in `text` of the character that folded character `i` came from. */
 export function fold(text: string): { s: string; map: number[] } {
