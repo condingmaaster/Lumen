@@ -10,9 +10,9 @@
 <meta property="og:image" content="https://lumen.cousinsmp.de/lumen-logo-1024.png">
 <meta name="theme-color" content="#8b5cf6">
 <link rel="icon" href="icon.png">
-<!-- Home-screen app: always opens /app/, never this download page. -->
+<!-- Home-screen app and the Android app: always open /app/, never this download page. -->
 <script>
-  if (navigator.standalone === true || matchMedia('(display-mode: standalone)').matches) location.replace('/app/')
+  if (navigator.standalone === true || matchMedia('(display-mode: standalone)').matches || /LumenAndroid/.test(navigator.userAgent)) location.replace('/app/')
 </script>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -292,7 +292,7 @@
     <div class="guide" data-guide="android" hidden>
       <ol>
         <li><span>Öffne <b>lumen.cousinsmp.de</b> auf deinem Handy und tippe auf <span class="key">Lumen für Android laden</span>.</span></li>
-        <li><span>Ist der Download fertig, tippe auf <b>Lumen-Android.apk</b> (in der Benachrichtigung oder unter „Downloads“).</span></li>
+        <li><span>Chrome warnt evtl., die Datei könnte schädlich sein – tippe auf <span class="key">Trotzdem herunterladen</span>. Ist der Download fertig, tippe auf <b>Lumen-Android.apk</b> (in der Benachrichtigung oder unter „Downloads“).</span></li>
         <li><span>Beim ersten Mal fragt Android, ob dein Browser Apps installieren darf: Tippe auf <span class="key">Einstellungen</span>, schalte <span class="key">Dieser Quelle vertrauen</span> bzw. „Unbekannte Apps installieren“ ein und geh zurück.</span></li>
         <li><span>Bei „Möchtest du diese App installieren?“ tippst du auf <span class="key">Installieren</span>.</span></li>
         <li><span>Fertig: Lumen liegt jetzt bei deinen Apps. Neue Versionen meldet die App selbst.</span></li>
