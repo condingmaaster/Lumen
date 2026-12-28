@@ -98,6 +98,8 @@
   .hint code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--surface-2); padding: 1px 6px; border-radius: 6px; color: var(--muted); }
 
   .preview { position: relative; }
+  /* The glow behind the preview reaches 40px past it; never let it widen the page. */
+  html, body { overflow-x: clip; }
   .preview::before {
     content: ""; position: absolute; inset: -40px; z-index: -1; border-radius: 50%;
     background: radial-gradient(closest-side, rgb(139 92 246 / 0.28), transparent);
