@@ -123,13 +123,6 @@
   }
 }
 
-/* In lists the frame only moves while its row is hovered (like Discord). */
-.cz-deco[data-anim="hover"] * {
-  animation-play-state: paused;
-}
-:is(.lm-msg, .lm-member, .lm-tile, button, [role="button"], .cz-hover):hover .cz-deco[data-anim="hover"] * {
-  animation-play-state: running;
-}
 /* A decorated avatar stays round, also where the theme makes avatars squircles. */
 [data-decorated] > :is(img, div:first-child) {
   border-radius: 50% !important;
@@ -192,32 +185,8 @@
     background-position: -150% 0;
   }
 }
-/* In lists and messages the shimmer runs on hover; in profiles it loops. */
-.cz-name[data-anim="hover"] {
-  animation-play-state: paused;
-}
-:is(.lm-msg, .lm-member, button, [role="button"]):hover .cz-name[data-anim="hover"],
-.cz-name[data-anim="hover"]:hover {
-  animation-play-state: running;
-}
-/* Text effects on a name (fx-…) follow the same rule; pseudo-elements cannot sit inside :is().
-   :root outweighs the animation shorthand in textfx.css, which would reset the play state. */
-:root .cz-name[data-anim="hover"] .lm-tfx,
-:root .cz-name[data-anim="hover"] .lm-tfx > span,
-:root .cz-name[data-anim="hover"] .lm-tfx::before,
-:root .cz-name[data-anim="hover"] .lm-tfx::after {
-  animation-play-state: paused;
-}
-:is(.lm-msg, .lm-member, button, [role="button"]):hover .cz-name[data-anim="hover"] .lm-tfx,
-:is(.lm-msg, .lm-member, button, [role="button"]):hover .cz-name[data-anim="hover"] .lm-tfx > span,
-:is(.lm-msg, .lm-member, button, [role="button"]):hover .cz-name[data-anim="hover"] .lm-tfx::before,
-:is(.lm-msg, .lm-member, button, [role="button"]):hover .cz-name[data-anim="hover"] .lm-tfx::after,
-.cz-name[data-anim="hover"]:hover .lm-tfx,
-.cz-name[data-anim="hover"]:hover .lm-tfx > span,
-.cz-name[data-anim="hover"]:hover .lm-tfx::before,
-.cz-name[data-anim="hover"]:hover .lm-tfx::after {
-  animation-play-state: running;
-}
+/* Name styles, text effects and avatar frames always move (no waiting for a hover like Nitro);
+   only motion off and the saver hold them still. */
 
 /* ---- nameplates (member and DM list rows) ---- */
 .cz-plated {
@@ -243,7 +212,15 @@
 }
 .cz-plated:hover .cz-plate {
   opacity: 0.85;
-  background-position: 100% 0;
+}
+/* The plate drifts on its own, not only on hover. */
+[data-motion="full"]:not([data-saver="on"]) .cz-plate {
+  animation: cz-plate-drift 7s ease-in-out infinite alternate;
+}
+@keyframes cz-plate-drift {
+  to {
+    background-position: 100% 0;
+  }
 }
 .cz-plate[data-plate="nebula"] {
   background-image:
@@ -405,4 +382,64 @@ html:root :is(.pf-card, .lm-side-panel)[data-pf-theme] {
 .pf-card:has(> .cz-effect.is-back) > :not(.cz-effect):not(.cz-frame) {
   position: relative;
   z-index: 1;
+}
+
+/* ---- color style + text effect on one name (data-name-mix, e.g. "gradient+fx-welle") ----
+   The style paints, the text effect brings its motion and shape. Text effects that only recolor
+   (Regenbogen, Feuer, Glitzer, Glühen, Neon, Pixel) give up their own colors for the style's. */
+.cz-name[data-name-mix] .lm-tfx,
+.cz-name[data-name-mix] .lm-tfx > span {
+  color: inherit !important;
+  background-image: none;
+}
+/* Clipped gradients: the name's own background would paint the letters where they stood, so the
+   gradient moves onto the text effect: whole runs get it directly, single moving letters each get
+   their slice of it (--i of --n), so it still spans the whole name. */
+.cz-name[data-name-mix]:is([data-name-fx="gradient"], [data-name-fx="shimmer"]) {
+  --cz-paint: linear-gradient(90deg, var(--cz-c1), var(--cz-c2));
+  background: none;
+  animation: none;
+}
+.cz-name[data-name-mix][data-name-fx="shimmer"] {
+  --cz-paint: linear-gradient(100deg, var(--cz-c1) 0%, var(--cz-c2) 38%, #fff 50%, var(--cz-c2) 62%, var(--cz-c1) 100%);
+}
+.cz-name[data-name-mix]:is([data-name-fx="gradient"], [data-name-fx="shimmer"]) .lm-tfx:not(.lm-tfx-glitch),
+.cz-name[data-name-mix]:is([data-name-fx="gradient"], [data-name-fx="shimmer"]) .lm-tfx > span {
+  background-image: var(--cz-paint);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent !important;
+}
+.cz-name[data-name-mix]:is([data-name-fx="gradient"], [data-name-fx="shimmer"]) .lm-tfx[style*="--n"] {
+  background-image: none;
+}
+.cz-name[data-name-mix]:is([data-name-fx="gradient"], [data-name-fx="shimmer"]) .lm-tfx > span {
+  background-size: calc(var(--n, 1) * 100%) 100%;
+  background-position: calc(var(--i, 0) / max(1, var(--n, 1) - 1) * 100%) 0;
+}
+.cz-name[data-name-mix][data-name-fx="shimmer"] .lm-tfx:not(.lm-tfx-glitch):not([style*="--n"]) {
+  background-size: 250% 100%;
+  animation: cz-shimmer 3.2s linear infinite;
+}
+.cz-name[data-name-mix="gluehen"] .lm-tfx {
+  text-shadow: 0 0 6px color-mix(in srgb, var(--cz-c1) 70%, transparent);
+}
+.cz-name[data-name-mix="neon"] .lm-tfx {
+  text-shadow:
+    0 0 2px #fff,
+    0 0 6px var(--cz-c1),
+    0 0 12px var(--cz-c1),
+    0 0 20px var(--cz-c2);
+}
+.cz-name[data-name-mix="glitch"] .lm-tfx::before {
+  color: var(--cz-c2);
+}
+.cz-name[data-name-mix="glitch"] .lm-tfx::after {
+  color: var(--cz-c1);
+}
+.cz-name[data-name-mix="feuer"] .lm-tfx {
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--cz-c1) 60%, transparent));
+}
+.cz-name[data-name-mix="glitch"]:is([data-name-fx="gradient"], [data-name-fx="shimmer"]) .lm-tfx {
+  color: var(--cz-c1) !important;
 }

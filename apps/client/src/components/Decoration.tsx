@@ -1,6 +1,6 @@
 // Avatar decorations: Lumen's own animated SVG frames. Drawn in a 120 × 120 box around the avatar
 // (the avatar is the circle r=50 at 50,50), so the frame sticks out 10 % on every side like Discord's.
-// Animation is CSS (cosmetics.css): looping in the profile, on hover in lists, still with motion off or the saver on.
+// Animation is CSS (cosmetics.css): always looping, still with motion off or the saver on.
 
 import { useId } from 'react'
 import type { ReactNode } from 'react'
@@ -280,8 +280,8 @@ function design(id: string, u: string): ReactNode {
 }
 
 /**
- * The frame around an avatar of `size` px. `anim`: 'loop' (profile cards), 'hover' (lists: plays while
- * the row under the pointer is hovered). Unknown ids render nothing.
+ * The frame around an avatar of `size` px. It always moves; `anim` is kept as a data attribute only.
+ * Unknown ids render nothing.
  */
 export function AvatarDecoration({ id, anim = 'hover' }: { id: string; anim?: 'loop' | 'hover' }) {
   const u = useId().replace(/:/g, '')

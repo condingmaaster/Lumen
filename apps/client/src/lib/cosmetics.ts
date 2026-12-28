@@ -88,11 +88,23 @@ export const NAME_EFFECTS: Choice[] = [
 /** The message text effects as name effects ("fx-regenbogen"); they bring their own colors. Groß and Tippen don't suit a name. */
 export const NAME_TEXT_FX: string[] = ['regenbogen', 'welle', 'wackeln', 'huepfen', 'gluehen', 'neon', 'glitzer', 'feuer', 'glitch', 'pixel']
 
+/** A name effect is a color style, an `fx-…` text effect, or both: "gradient+fx-welle". */
+const nameParts = (id: string | null | undefined) => {
+  const parts = id ? id.split('+') : []
+  return { style: parts.find((p) => !p.startsWith('fx-')) ?? null, fx: parts.find((p) => p.startsWith('fx-')) ?? null }
+}
+
 /** The text effect of a name effect id, or null for the color effects and unknown ids. */
 export const nameTextFx = (id: string | null | undefined) => {
-  const fx = id?.startsWith('fx-') ? id.slice(3) : null
+  const fx = nameParts(id).fx?.slice(3) ?? null
   return fx && NAME_TEXT_FX.includes(fx) ? fx : null
 }
+
+/** The color style part of a name effect id ('solid', 'gradient' …), or null. */
+export const nameColorFx = (id: string | null | undefined) => known(NAME_EFFECTS, nameParts(id).style)
+
+/** Joins a color style and a text effect (either may be null) into one name effect id. */
+export const joinNameEffect = (style: string | null, fx: string | null) => [style, fx ? `fx-${fx}` : null].filter(Boolean).join('+') || null
 
 /** Effects that use the second name color. */
 export const TWO_COLOR_EFFECTS = new Set(['gradient', 'shimmer'])
@@ -143,9 +155,9 @@ function ensureFont(id: string) {
  * Attributes for a styled display name: font, effect and colors as data attributes / CSS variables
  * (painted by cosmetics.css). Returns nothing for users without a name style.
  */
-export function nameStyleProps(u: Partial<PublicUser>): { 'data-name-fx'?: string; 'data-name-font'?: string; style?: CSSProperties } {
+export function nameStyleProps(u: Partial<PublicUser>): { 'data-name-fx'?: string; 'data-name-font'?: string; 'data-name-mix'?: string; style?: CSSProperties } {
   const font = FONTS.find((f) => f.id === u.name_font)
-  const effect = known(NAME_EFFECTS, u.name_effect)
+  const effect = nameColorFx(u.name_effect)
   if (!font && !(effect && u.name_color)) return {}
   if (font) ensureFont(font.id)
   const style: Record<string, string> = {}
@@ -154,7 +166,10 @@ export function nameStyleProps(u: Partial<PublicUser>): { 'data-name-fx'?: strin
     style['--cz-c1'] = u.name_color
     style['--cz-c2'] = u.name_color2 ?? u.name_color
   }
-  return { 'data-name-font': font?.id, 'data-name-fx': effect && u.name_color ? effect : undefined, style: style as CSSProperties }
+  const painted = effect && u.name_color ? effect : undefined
+  // With a text effect on top, the color style paints the letters and the text effect moves them.
+  const mix = painted ? (nameTextFx(u.name_effect) ?? undefined) : undefined
+  return { 'data-name-font': font?.id, 'data-name-fx': painted, 'data-name-mix': mix, style: style as CSSProperties }
 }
 
 /**

@@ -353,12 +353,18 @@ async fn profile_cosmetics_use_allow_lists() {
         json!({ "avatar_decoration": "nitro" }),
         json!({ "profile_effect": "../x" }),
         json!({ "name_effect": "blink" }),
+        json!({ "name_effect": "fx-welle+gradient" }),
+        json!({ "name_effect": "gradient+neon" }),
+        json!({ "name_effect": "gradient+fx-welle+fx-neon" }),
         json!({ "theme_primary": "#12345" }),
         json!({ "pronouns": "p".repeat(41) }),
     ] {
         let (s, _) = app.call("PATCH", "/me", Some(bad.clone()), Some(&a)).await;
         assert_eq!(s, StatusCode::BAD_REQUEST, "{bad}");
     }
+    // A color style and a text effect combine.
+    let (s, me) = app.call("PATCH", "/me", Some(json!({ "name_effect": "gradient+fx-welle" })), Some(&a)).await;
+    assert_eq!((s, me["name_effect"].as_str()), (StatusCode::OK, Some("gradient+fx-welle")));
     // Null and empty clear, absent fields stay.
     let (_, me) = app.call("PATCH", "/me", Some(json!({ "avatar_decoration": null, "nameplate": "" })), Some(&a)).await;
     assert_eq!((&me["avatar_decoration"], &me["nameplate"]), (&Value::Null, &Value::Null));

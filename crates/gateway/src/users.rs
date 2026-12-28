@@ -247,6 +247,19 @@ fn pick_id(raw: Patch, allowed: &[&str], code: &'static str) -> Result<Patch, Ap
     Ok(v)
 }
 
+/// A name effect: one color style, one `fx-…` text effect, or both as "style+fx-…".
+fn pick_name_effect(raw: Patch) -> Result<Patch, ApiError> {
+    let v = raw.map(|v| clean_text(v, false));
+    let ok = |s: &str| match s.split_once('+') {
+        Some((style, fx)) => !style.starts_with("fx-") && fx.starts_with("fx-") && NAME_EFFECTS.contains(&style) && NAME_EFFECTS.contains(&fx),
+        None => NAME_EFFECTS.contains(&s),
+    };
+    if v.as_ref().is_some_and(|v| v.as_deref().is_some_and(|s| !ok(s))) {
+        return Err(ApiError::bad_request("invalid_name_effect", "Diese Profil-Deko gibt es nicht."));
+    }
+    Ok(v)
+}
+
 /// A `#rrggbb` color, stored lowercase.
 fn pick_color(raw: Patch, code: &'static str) -> Result<Patch, ApiError> {
     let v = raw.map(|v| clean_text(v, false).map(|s| s.to_ascii_lowercase()));
@@ -290,7 +303,7 @@ async fn patch_me(
         ("nameplate", pick_id(req.nameplate, NAMEPLATES, "invalid_nameplate")?),
         ("profile_frame", pick_id(req.profile_frame, PROFILE_FRAMES, "invalid_profile_frame")?),
         ("name_font", pick_id(req.name_font, NAME_FONTS, "invalid_name_font")?),
-        ("name_effect", pick_id(req.name_effect, NAME_EFFECTS, "invalid_name_effect")?),
+        ("name_effect", pick_name_effect(req.name_effect)?),
         ("name_color", pick_color(req.name_color, "invalid_name_color")?),
         ("name_color2", pick_color(req.name_color2, "invalid_name_color")?),
         ("theme_primary", pick_color(req.theme_primary, "invalid_theme_color")?),
