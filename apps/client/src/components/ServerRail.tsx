@@ -1,8 +1,9 @@
 import { Bookmark, MessageCircle, Search } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { HTMLAttributes, ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useBookmarks } from '../lib/bookmarks'
+import { motionOk, play, springFrames } from '../lib/anim'
 import { mediaUrl } from '../lib/connection'
 import { useMuted } from '../lib/muted'
 import { replay } from '../lib/fx'
@@ -61,7 +62,8 @@ function RailButton({
     >
       <span
         className={`lm-rail-pill absolute top-1/2 left-0 w-1 -translate-y-1/2 rounded-r-full bg-fg transition-all duration-200 ${
-          active ? 'h-10' : unread ? 'h-2 group-hover:h-5' : 'h-0 group-hover:h-5'
+          // The active one is the gliding Steg in ServerRail.
+          active ? 'h-0' : unread ? 'h-2 group-hover:h-5' : 'h-0 group-hover:h-5'
         }`}
       />
       <button
@@ -80,7 +82,7 @@ function RailButton({
         }`}
       >
         <span className="grid h-full w-full place-items-center overflow-hidden rounded-[inherit]">{children}</span>
-        {!!badge && <Badge count={badge} className="absolute -right-1 -bottom-1 ring-4 ring-[var(--lm-bg)]" />}
+        <Badge count={badge ?? 0} className="absolute -right-1 -bottom-1 ring-4 ring-[var(--lm-bg)]" />
       </button>
       {tip && (
         <Portal>
@@ -124,6 +126,48 @@ function SpaceButton({ space, active, sortProps }: { space: Space; active: boole
   )
 }
 
+/**
+ * The gold Steg beside the active entry (A3): one bar for the whole rail that glides to the new entry
+ * on a spring and stretches on the way. A switch mid-glide starts from where the bar is.
+ */
+function useSteg() {
+  const nav = useRef<HTMLElement>(null)
+  const bar = useRef<HTMLSpanElement>(null)
+  const at = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    const box = nav.current
+    const el = bar.current
+    if (!box || !el) return
+    const btn = box.querySelector<HTMLElement>('.lm-rail-btn[data-active]')
+    if (!btn) {
+      el.style.opacity = '0'
+      at.current = null
+      return
+    }
+    // Reads first: where the bar is drawn now (mid-glide too), then where it belongs.
+    // Centres, so a bar stretched mid-glide is measured right.
+    const base = box.getBoundingClientRect().top - box.scrollTop
+    const b = el.getBoundingClientRect()
+    const r = btn.getBoundingClientRect()
+    const shown = b.top + b.height / 2 - base - el.offsetHeight / 2
+    const top = Math.round(r.top + r.height / 2 - base - el.offsetHeight / 2)
+    if (at.current === top) return
+    const before = at.current
+    at.current = top
+    el.style.opacity = ''
+    el.style.transform = `translateY(${top}px)`
+    if (before === null || !motionOk()) return
+    const from = shown - top
+    if (Math.abs(from) < 1) return
+    const { frames, duration } = springFrames(
+      (t) => ({ transform: `translateY(${top + from * (1 - t)}px) scaleY(${1 + 0.9 * Math.sin(Math.PI * Math.min(1, t))})` }),
+      { stiffness: 300, damping: 26 },
+    )
+    play(el, frames, { duration, easing: 'linear', key: 'steg' })
+  })
+  return { nav, bar }
+}
+
 export function ServerRail() {
   // Servers in this device's own order (drag them, or Alt+Shift+↑/↓); new servers join at the end.
   const spaces = useOrdered('servers', useStore((s) => s.spaces), (s) => s.id, 'end')
@@ -142,8 +186,11 @@ export function ServerRail() {
     return !!id && Object.values(s.items).some((b) => b.channelId === id)
   })
 
+  const { nav, bar } = useSteg()
+
   return (
-    <nav className="lm-rail glass flex w-[72px] shrink-0 flex-col items-center gap-2 overflow-y-auto border-r border-line bg-rail py-3">
+    <nav ref={nav} className="lm-rail glass relative flex w-[72px] shrink-0 flex-col items-center gap-2 overflow-y-auto border-r border-line bg-rail py-3">
+      <span ref={bar} aria-hidden="true" className="lm-rail-pill lm-steg pointer-events-none absolute top-0 left-0 h-10 w-1 rounded-r-full bg-fg" />
       <RailButton
         label="Direktnachrichten"
         active={view.kind === 'home'}

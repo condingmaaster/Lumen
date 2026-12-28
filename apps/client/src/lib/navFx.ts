@@ -26,6 +26,15 @@ export function translateOf(el: Element): { x: number; y: number } {
   return m[1] ? { x: v[12] || 0, y: v[13] || 0 } : { x: v[4] || 0, y: v[5] || 0 }
 }
 
+/** Rotation (deg) out of a computed transform matrix; 0 for "none". */
+export function angleOf(el: Element) {
+  const t = getComputedStyle(el).transform
+  const m = t && t !== 'none' ? t.match(/matrix\(([^)]+)\)/) : null
+  if (!m) return 0
+  const [a, b] = m[1].split(',').map(Number)
+  return (Math.atan2(b, a) * 180) / Math.PI
+}
+
 /**
  * The box that can move for a column: the desktop wrapper, or on phones (wrapper is display: contents
  * and has no box) its first child.
@@ -98,25 +107,24 @@ export function playIntro(root: ParentNode) {
  * glides from its old place (one read pass, then one write pass). Rows that were not there before fade
  * in. Rows remount freely (moving between groups): positions are keyed by id, not by element.
  */
+// Rows carry `position: relative` (needed for the z-index of far moves).
+function snapshot(el: HTMLElement | null) {
+  if (!el) return null
+  const base = el.getBoundingClientRect()
+  const at = new Map<string, number>()
+  for (const row of el.querySelectorAll<HTMLElement>('[data-flip-id]')) at.set(row.dataset.flipId!, row.getBoundingClientRect().top - base.top + el.scrollTop)
+  return { width: base.width, at }
+}
+
 export function useFlipList(box: React.RefObject<HTMLElement | null>, order: string, capture?: (cb: () => void) => () => void) {
   const last = useRef<{ width: number; at: Map<string, number> } | null>(null)
   const seen = useRef(order)
-
-  // Rows carry `position: relative` (needed for the z-index of far moves).
-  const snapshot = () => {
-    const el = box.current
-    if (!el) return null
-    const base = el.getBoundingClientRect()
-    const at = new Map<string, number>()
-    for (const row of el.querySelectorAll<HTMLElement>('[data-flip-id]')) at.set(row.dataset.flipId!, row.getBoundingClientRect().top - base.top + el.scrollTop)
-    return { width: base.width, at }
-  }
 
   // A store change about to re-render the list: note where the rows are now (mid-flight ones included).
   useLayoutEffect(() => {
     if (!capture) return
     return capture(() => {
-      if (motionOk()) last.current = snapshot()
+      if (motionOk()) last.current = snapshot(box.current)
     })
   }, [capture, box])
 
@@ -130,13 +138,13 @@ export function useFlipList(box: React.RefObject<HTMLElement | null>, order: str
       return
     }
     if (!changed || !before) {
-      last.current = snapshot()
+      last.current = snapshot(box.current)
       return
     }
     const rows = [...el.querySelectorAll<HTMLElement>('[data-flip-id]')]
     // Too many rows: just show the new order.
     if (rows.length > 160) {
-      last.current = snapshot()
+      last.current = snapshot(box.current)
       return
     }
     // Rows still gliding are measured at their resting place, so the new move ends where it should.
