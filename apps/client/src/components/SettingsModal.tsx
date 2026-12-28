@@ -18,6 +18,7 @@ import { useStore } from '../lib/store'
 import { THEMES, useTheme } from '../lib/theme'
 import { setMotion, useMotion } from '../lib/motion'
 import type { MotionPref } from '../lib/motion'
+import { LINE_RANGE, SIZE_RANGE, setContrast, setReadLine, setReadSize, useReading } from '../lib/reading'
 import { setSaver, useSaver } from '../lib/saver'
 import { setFewImages, useFewImages } from '../lib/fewImages'
 import type { ModePref } from '../lib/theme'
@@ -826,6 +827,40 @@ function AppearancePage() {
       <MotionPicker />
       <SaverRow />
       <FewImagesRow />
+
+      <SectionTitle className="mt-8">Lesbarkeit</SectionTitle>
+      <ReadingControls />
+    </>
+  )
+}
+
+/** Message text size, line height and contrast, local to this device (Alt+L toggles the reading mode itself). */
+function ReadingControls() {
+  const { size, line, contrast } = useReading()
+  const slider = (label: string, value: number | null, fallback: number, range: { min: number; max: number; step: number }, onChange: (v: number | null) => void, show: (v: number) => string) => (
+    <label className="flex items-center gap-4 border-b border-line py-3 text-sm">
+      <span className="w-28 shrink-0 font-medium">{label}</span>
+      <input
+        type="range"
+        min={range.min}
+        max={range.max}
+        step={range.step}
+        value={value ?? fallback}
+        onChange={(e) => onChange(Number(e.target.value))}
+        className="min-w-0 flex-1 accent-[var(--lm-accent)]"
+      />
+      <output className="w-16 shrink-0 text-right text-muted tabular-nums">{value == null ? 'Standard' : show(value)}</output>
+      <button type="button" onClick={() => onChange(null)} disabled={value == null} className="shrink-0 text-xs text-muted hover:text-fg disabled:opacity-40">
+        Zurücksetzen
+      </button>
+    </label>
+  )
+  return (
+    <>
+      {slider('Schriftgröße', size, 15, SIZE_RANGE, setReadSize, (v) => `${v} px`)}
+      {slider('Zeilenhöhe', line, 1.6, LINE_RANGE, setReadLine, (v) => v.toFixed(2).replace('.', ','))}
+      <ToggleRow title="Mehr Kontrast" desc="Dunklerer Chat-Hintergrund und kräftigerer Nebentext. Gilt nur auf diesem Gerät." on={contrast} onChange={setContrast} />
+      <p className="mt-3 text-xs text-faint">Lesemodus: Alt + L blendet Server-, Kanal- und Mitgliederleiste aus und hält den Text auf 800 px. Esc beendet ihn.</p>
     </>
   )
 }
