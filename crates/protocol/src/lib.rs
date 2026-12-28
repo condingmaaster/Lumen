@@ -25,7 +25,21 @@ pub const AVATAR_DECORATIONS: &[&str] = &[
 /// Full-card overlays on the profile (`PublicUser::profile_effect`).
 pub const PROFILE_EFFECTS: &[&str] = &[
     "schneefall", "gluehwuermchen", "sternschnuppen", "bluetenregen", "pixelkonfetti", "polarlicht", "funkenregen",
-    "blasen", "herbstlaub", "matrixregen",
+    "blasen", "herbstlaub", "matrixregen", "flammenmeer", "lavalampe", "kaustik", "eisblumen", "rauchschwaden",
+    "gewitter", "teslaspulen", "glutsturm", "regenscheibe", "plasmakugel", "polarsturm", "tornado", "magmaboden",
+    "leuchtwellen", "tintenwolke", "quecksilber", "kristallhoehle", "sonnenmeer", "lichtschaechte", "dampfschlote",
+    "wasserfall", "windhauch", "siedeblasen", "schneesterne", "sandsturm", "schwarzes-loch", "wurmloch",
+    "sternennebel", "spiralgalaxie", "supernova", "pulsar", "hyperraum", "ringplanet", "komet", "sonnenfinsternis",
+    "quasar", "kosmisches-netz", "meteorschauer", "aurora-vorhang", "sternengeburt", "doppelstern", "gezeitenriss",
+    "gasriese", "sternbilder", "dyson-sphaere", "sternhaufen", "magnetosphaere", "galaktischer-kern", "sonnensturm",
+    "schoepfungssaeulen", "vogelschwarm", "feuerwerk-finale", "sandfall", "lebensgarten", "lorenz-attraktor",
+    "aizawa-wirbel", "stroemungsfeld", "gravitationstanz", "fraktalbaum", "eiskristall-dla", "turing-muster",
+    "magnetfeld", "dna-helix", "galaxienrotation", "synthwave-flug", "wackelpudding", "voronoi-zellen",
+    "ameisenstrasse", "schleimpilz", "pendelwelle", "portalwirbel", "endtor-sterne", "verzauberung",
+    "beacon-strahl", "diamant-erz", "voxel-flug", "nether-asche", "ozean-monument", "synthwave", "neonregen",
+    "crt-glitch", "holofolie", "lagerfeuer", "lorenfahrt", "redstone-netz", "xp-orbs", "tnt-kette", "burgbau",
+    "ender-partikel", "vaporwave", "hacker-terminal", "pixel-shooter", "pixel-sakura", "totem-schild",
+    "pixeldrache",
 ];
 /// Backgrounds behind the name in member and DM lists (`PublicUser::nameplate`).
 pub const NAMEPLATES: &[&str] = &["nebula", "sonnenuntergang", "ozean", "lava", "smaragd", "ender", "gold", "polarlicht"];
@@ -680,5 +694,27 @@ mod tests {
         }))
         .unwrap();
         assert!(me.read_receipts);
+    }
+
+    /// Every effect in the client's picker (profileFx/*.meta.ts) must be accepted here, or saving it fails.
+    #[test]
+    fn profile_effects_cover_the_client_picker() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../apps/client/src/components/profileFx");
+        let Ok(entries) = std::fs::read_dir(dir) else { return };
+        let mut missing = Vec::new();
+        for e in entries.flatten() {
+            let path = e.path();
+            if !path.to_string_lossy().ends_with(".meta.ts") {
+                continue;
+            }
+            let src = std::fs::read_to_string(&path).unwrap();
+            for part in src.split("id: '").skip(1) {
+                let id = part.split('\'').next().unwrap();
+                if !PROFILE_EFFECTS.contains(&id) {
+                    missing.push(id.to_string());
+                }
+            }
+        }
+        assert!(missing.is_empty(), "profile effects missing from PROFILE_EFFECTS: {missing:?}");
     }
 }
