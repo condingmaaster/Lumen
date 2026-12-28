@@ -514,3 +514,171 @@
 [data-motion="reduced"] .lm-call-ring, [data-motion="reduced"] .lm-call-fog {
     display: none !important;
   }
+
+/* ---------- Floating call window (ring card, stage window) and mini bar ---------- */
+/* Non-modal: only the window takes pointer events; the chat behind stays usable. */
+.lm-win.lm-call {
+  position: fixed;
+  z-index: 56;
+  max-width: none;
+  max-height: none;
+}
+.lm-win.lm-callwin {
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  border-radius: 30px;
+}
+.lm-win[data-fit='yes'] {
+  border-radius: 23px;
+}
+.lm-win[data-motion='yes'] {
+  transition:
+    left 0.38s cubic-bezier(0.2, 0.8, 0.2, 1),
+    top 0.38s cubic-bezier(0.2, 0.8, 0.2, 1),
+    width 0.38s cubic-bezier(0.2, 0.8, 0.2, 1),
+    height 0.38s cubic-bezier(0.2, 0.8, 0.2, 1),
+    border-radius 0.38s ease;
+}
+.lm-callwin > .lm-stage {
+  z-index: 3;
+  background: transparent;
+}
+.lm-win-handle {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.lm-win-handle:focus-visible {
+  outline: 2px solid var(--lm-accent);
+  outline-offset: -2px;
+  border-radius: 14px;
+}
+body.lm-moving,
+body.lm-moving * {
+  cursor: grabbing !important;
+  user-select: none !important;
+}
+.lm-win-grip {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  flex-shrink: 0;
+  opacity: 0.55;
+}
+.lm-win-handle:hover .lm-win-grip {
+  opacity: 0.9;
+}
+.lm-call-top.lm-win-handle {
+  left: 10px;
+  right: 10px;
+  top: 10px;
+  padding: 6px 6px 6px 2px;
+  border-radius: 16px;
+}
+.lm-win-btn {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: 11px;
+  color: inherit;
+  opacity: 0.75;
+  transition:
+    background 0.15s,
+    opacity 0.15s;
+}
+.lm-win-btn:hover {
+  opacity: 1;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.lm-win-btn[data-on='muted'] {
+  color: var(--lm-danger);
+  opacity: 1;
+}
+.lm-win-sizer {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  width: 27px;
+  height: 27px;
+  cursor: nwse-resize;
+  touch-action: none;
+  background: radial-gradient(circle at 70% 70%, color-mix(in srgb, currentColor 45%, transparent) 1.4px, transparent 1.6px) 0 0 / 7px 7px;
+  -webkit-mask: linear-gradient(135deg, transparent 52%, #000 53%);
+  mask: linear-gradient(135deg, transparent 52%, #000 53%);
+  opacity: 0.5;
+}
+.lm-win-sizer:hover {
+  opacity: 0.9;
+}
+
+.lm-callmini {
+  position: fixed;
+  right: 18px;
+  bottom: 94px;
+  z-index: 46;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 6px 5px 4px;
+  border-radius: 40px;
+  border: 1px solid var(--lm-border);
+  background: var(--lm-elevated);
+  color: var(--lm-text);
+  box-shadow: 0 18px 50px rgb(0 0 0 / 0.45);
+  animation: lm-call-open 0.4s cubic-bezier(0.15, 0.83, 0.25, 1.08) both;
+}
+.lm-callmini-grip {
+  height: 34px;
+  cursor: grab;
+  touch-action: none;
+}
+.lm-callmini-open {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 9px;
+  padding: 2px 10px 2px 2px;
+  border-radius: 30px;
+  text-align: left;
+}
+.lm-callmini-open:hover {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+.lm-callmini-sub {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--lm-success);
+}
+.lm-callmini-hang {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--lm-danger);
+  color: #fff;
+  transition: filter 0.15s;
+}
+.lm-callmini-hang:hover {
+  filter: brightness(1.12);
+}
+[data-theme='nebula'] .lm-callmini {
+  border-color: #ffffff38;
+  background: linear-gradient(145deg, #2c254869, #151125a8 85%);
+  backdrop-filter: blur(22px) saturate(140%);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  box-shadow:
+    0 18px 50px #05031085,
+    inset 0 1px 0 #ffffff55;
+  color: #fff;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lm-win[data-motion='yes'] {
+    transition: none;
+  }
+}

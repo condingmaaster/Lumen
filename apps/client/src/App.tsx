@@ -11,6 +11,7 @@ import { QuickSwitcherHost } from './components/QuickSwitcher'
 import { ServerRail } from './components/ServerRail'
 import { SettingsModal } from './components/SettingsModal'
 import { CallOverlay } from './components/voice/CallOverlay'
+import { CallHost } from './components/voice/CallWindow'
 import { VoiceStage } from './components/voice/VoiceStage'
 import { applyOwnPresence } from './lib/actions'
 import { onFrame, useConnection } from './lib/connection'
@@ -71,6 +72,7 @@ function Client() {
       <ProfileModalHost />
       <GroupDialogHost />
       <CallOverlay />
+      <CallHost />
       <QuickSwitcherHost />
       {mobile && !mobileMain && <InstallBanner />}
     </>
@@ -125,7 +127,9 @@ function Shell({ mobile, mobileMain }: { mobile: boolean; mobileMain: boolean })
         <div className="flex min-w-0 flex-1 flex-col">
           <ConnectionBanner />
           <div className="flex min-h-0 flex-1">
-            {main}
+            <div data-lm-center className="flex min-h-0 min-w-0 flex-1">
+              {main}
+            </div>
             {!mobile && !mid && side}
             {!mobile && mid && side && <MembersDrawer>{side}</MembersDrawer>}
           </div>

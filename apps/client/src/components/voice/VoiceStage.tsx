@@ -12,6 +12,7 @@ import {
   MonitorUp,
   PhoneCall,
   PhoneOff,
+  PictureInPicture2,
   RotateCcw,
   Users,
   Video,
@@ -21,7 +22,7 @@ import {
   X,
 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { MouseEvent as ReactMouseEvent, RefObject } from 'react'
+import type { HTMLAttributes, MouseEvent as ReactMouseEvent, ReactNode, RefObject } from 'react'
 import type { Track } from 'livekit-client'
 import { createPortal } from 'react-dom'
 import { useShallow } from 'zustand/react/shallow'
@@ -47,7 +48,9 @@ import {
 import { RoundButton, clamp, useChannelLabel } from './shared'
 import { VoiceWave } from './Wave'
 import { MobileBack } from '../MobileBack'
-import { canShareScreen } from '../../lib/mobile'
+import { canShareScreen, useIsMobile } from '../../lib/mobile'
+import { useCallWindow } from '../../lib/callWindow'
+import { Grip } from './CallWindow'
 import { Upscaler, upscaleLayout } from '../../lib/upscale'
 
 /* ------------------------------------------------------------- video */
@@ -218,7 +221,7 @@ function UserMenu({ menu, onClose }: { menu: MenuState; onClose: () => void }) {
   }, [onClose])
 
   const name = user ? displayName(user) : 'Benutzer'
-  return (
+  return createPortal(
     <div
       ref={ref}
       role="menu"
@@ -272,7 +275,8 @@ function UserMenu({ menu, onClose }: { menu: MenuState; onClose: () => void }) {
           {pref.muted && <X size={11} strokeWidth={3} />}
         </span>
       </button>
-    </div>
+    </div>,
+    document.body,
   )
 }
 
@@ -512,11 +516,48 @@ function RingTile({ userId }: { userId: string }) {
 /** The call area on top of a DM while a call runs there (Discord-style). */
 export function DmCall({ channelId }: { channelId: string }) {
   const active = useStore((s) => !!s.calls[channelId] || voiceIn(s, channelId).length > 0)
-  return active ? <VoiceStage channelId={channelId} embedded /> : null
+  const mobile = useIsMobile()
+  const v = useVoice()
+  const docked = useCallWindow((s) => s.docked && s.session === channelId)
+  const mine = v.channelId === channelId && (v.state === 'connected' || v.state === 'connecting')
+  if (!active) return null
+  // One stage only: on desktop my running call lives in the floating window unless it's docked here.
+  if (mine && !mobile && !docked) return null
+  const float = () => useCallWindow.setState({ docked: false, mini: false })
+  return (
+    <VoiceStage
+      channelId={channelId}
+      embedded
+      tools={
+        mine && docked ? (
+          <button type="button" className="lm-win-btn" onClick={float} title="Als Fenster lösen" aria-label="Als Fenster lösen">
+            <PictureInPicture2 size={16} />
+          </button>
+        ) : undefined
+      }
+    />
+  )
 }
 
 /** Main view of a voice channel or DM call. */
-export function VoiceStage({ channelId, embedded = false }: { channelId: string; embedded?: boolean }) {
+export function VoiceStage({
+  channelId,
+  embedded = false,
+  variant,
+  handle,
+  tools,
+}: {
+  channelId: string
+  embedded?: boolean
+  /** "window": fills the floating call window (CallWindow.tsx). */
+  variant?: 'window'
+  /** Drag props for the header when the stage sits in a window. */
+  handle?: HTMLAttributes<HTMLDivElement>
+  /** Extra buttons at the right of the header. */
+  tools?: ReactNode
+}) {
+  const win = variant === 'window'
+  const compact = embedded || win
   const v = useVoice()
   const reconnecting = useVoiceReconnecting()
   const notice = useVoiceNotice()
@@ -542,7 +583,7 @@ export function VoiceStage({ channelId, embedded = false }: { channelId: string;
   const focused = focus ? tiles.find((t) => t.key === focus) : undefined
   const rest = focused ? tiles.filter((t) => t !== focused) : tiles
   // DM calls sit in a short strip: taller tiles leave room for avatar, voice wave and name.
-  const ratio = embedded ? 4 / 3 : 16 / 9
+  const ratio = compact ? 4 / 3 : 16 / 9
   const fit = useFitGrid(gridRef, focused ? 0 : tiles.length, 12, ratio)
 
   const openMenu = (e: ReactMouseEvent, userId: string) => {
@@ -577,18 +618,23 @@ export function VoiceStage({ channelId, embedded = false }: { channelId: string;
   return (
     <div
       className={`lm-stage relative flex min-w-0 flex-col bg-black/20 ${
-        embedded ? 'lm-dmcall h-[clamp(250px,42vh,460px)] shrink-0 border-b border-line' : 'min-h-0 flex-1'
+        win
+          ? 'lm-stage-win h-full min-h-0'
+          : embedded
+            ? 'lm-dmcall h-[clamp(250px,42vh,460px)] shrink-0 border-b border-line'
+            : 'min-h-0 flex-1'
       }`}
     >
       {/* header */}
-      <div className="lm-stage-top flex h-12 shrink-0 items-center gap-2 px-4">
-        {!embedded && <MobileBack />}
-        {embedded ? (
+      <div {...handle} className={`lm-stage-top flex h-12 shrink-0 items-center gap-2 ${win ? 'lm-win-handle px-2' : 'px-4'}`}>
+        {win && <Grip />}
+        {!compact && <MobileBack />}
+        {compact ? (
           <PhoneCall size={17} className="text-success" />
         ) : (
           <Volume2 size={18} className="text-muted" />
         )}
-        <span className="lm-stage-title truncate font-semibold">{embedded ? 'Anruf' : (label?.name ?? 'Sprachkanal')}</span>
+        <span className="lm-stage-title truncate font-semibold">{compact ? 'Anruf' : (label?.name ?? 'Sprachkanal')}</span>
         {states.length > 0 && (
           <span className="flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-xs text-muted">
             <Users size={12} /> {states.length}
@@ -600,6 +646,7 @@ export function VoiceStage({ channelId, embedded = false }: { channelId: string;
             <LoaderCircle size={13} className="animate-spin" /> Verbindung wird wiederhergestellt…
           </span>
         )}
+        {tools && <div className={`flex shrink-0 items-center gap-1 ${here && reconnecting ? '' : 'ml-auto'}`}>{tools}</div>}
       </div>
 
       {notice && here && (
@@ -672,7 +719,7 @@ export function VoiceStage({ channelId, embedded = false }: { channelId: string;
       )}
 
       {/* control bar */}
-      <div className="flex shrink-0 justify-center px-4 pb-5 pt-2">
+      <div className={`flex shrink-0 justify-center px-4 pt-2 ${win ? 'pb-3' : 'pb-5'}`}>
       <div className="lm-callbar glass flex items-center gap-3 rounded-full border border-line bg-elevated/80 p-2 shadow-card">
         <RoundButton onClick={v.toggleMute} danger={v.muted} title={v.muted ? 'Stummschaltung aufheben' : 'Stummschalten'}>
           {v.muted ? <MicOff size={20} /> : <Mic size={20} />}
@@ -731,7 +778,7 @@ export function VoiceStage({ channelId, embedded = false }: { channelId: string;
 }
 
 /** "12:34" since joining, ticking every second. */
-function CallTimer({ since }: { since?: number }) {
+export function CallTimer({ since, plain = false }: { since?: number; plain?: boolean }) {
   const [now, setNow] = useState(Date.now())
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000)
@@ -742,6 +789,7 @@ function CallTimer({ since }: { since?: number }) {
   const h = Math.floor(sec / 3600)
   const mm = String(Math.floor((sec % 3600) / 60)).padStart(h ? 2 : 1, '0')
   const ss = String(sec % 60).padStart(2, '0')
+  if (plain) return <small className="lm-callmini-sub tabular-nums">{h ? `${h}:` : ''}{mm}:{ss}</small>
   return (
     <span className="flex items-center gap-1.5 rounded-full bg-success/15 px-2 py-0.5 text-xs font-semibold text-success tabular-nums" title="Seit du im Kanal bist">
       <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-success" />

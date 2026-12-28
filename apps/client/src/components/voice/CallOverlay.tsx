@@ -1,5 +1,6 @@
 import { Phone, PhoneIncoming, PhoneOff, Video } from 'lucide-react'
 import { useEffect, useRef } from 'react'
+import type { ReactNode } from 'react'
 import { Avatar } from '../Avatar'
 import type { Call } from '../../lib/protocol'
 import { displayName } from '../../lib/protocol'
@@ -9,6 +10,10 @@ import { getVoiceState, sendVoice, useVoice, voiceActions } from '../../lib/voic
 import { ScreenPicker } from './ScreenPicker'
 import { useChannelLabel } from './shared'
 import { prefersReducedMotion, runFog } from './fog'
+import { FloatFrame, Grip } from './CallWindow'
+import type { WindowHandle } from './CallWindow'
+import { endCallSession, startCallSession } from '../../lib/callWindow'
+import { useIsMobile } from '../../lib/mobile'
 import './call.css'
 
 /**
@@ -23,7 +28,18 @@ function IncomingCall({ call }: { call: Call }) {
   const dm = useStore((s) => s.dms[call.channel_id])
   const label = useChannelLabel(call.channel_id)
   const v = useVoice()
+  const mobile = useIsMobile()
   const fog = useRef<HTMLCanvasElement>(null)
+
+  // The ring card and the call window after accepting share one window session (same spot).
+  useEffect(() => {
+    const id = call.channel_id
+    startCallSession(id)
+    return () => {
+      const now = getVoiceState()
+      if (now.channelId !== id || now.state === 'idle' || now.state === 'error') endCallSession()
+    }
+  }, [call.channel_id])
 
   const stopRing = useRef<() => void>(() => {})
   useEffect(() => {
@@ -62,33 +78,36 @@ function IncomingCall({ call }: { call: Call }) {
   // Glint follows the mouse across the glass, like the design.
   const shine = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType !== 'mouse' || prefersReducedMotion()) return
-    const r = e.currentTarget.getBoundingClientRect()
-    if (!r.width || !r.height) return
+    const card = e.currentTarget.closest<HTMLElement>('.lm-call')
+    const r = card?.getBoundingClientRect()
+    if (!card || !r?.width || !r.height) return
     const x = Math.min(100, Math.max(0, (100 * (e.clientX - r.left)) / r.width))
     const y = Math.min(100, Math.max(0, (100 * (e.clientY - r.top)) / r.height))
-    e.currentTarget.style.setProperty('--gx', `${Math.round(x)}%`)
-    e.currentTarget.style.setProperty('--gy', `${Math.round(y)}%`)
+    card.style.setProperty('--gx', `${Math.round(x)}%`)
+    card.style.setProperty('--gy', `${Math.round(y)}%`)
   }
   const unshine = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.currentTarget.style.removeProperty('--gx')
-    e.currentTarget.style.removeProperty('--gy')
+    const card = e.currentTarget.closest<HTMLElement>('.lm-call')
+    card?.style.removeProperty('--gx')
+    card?.style.removeProperty('--gy')
   }
 
   const callerName = caller ? displayName(caller) : 'Jemand'
   const group = dm?.kind === 'group_dm'
 
-  return (
-    <div className="lm-call-backdrop" role="dialog" aria-label={`Eingehender Anruf von ${callerName}`}>
-      <div className="lm-call" onPointerMove={shine} onPointerLeave={unshine}>
+  const label_ = `Eingehender Anruf von ${callerName}`
+  const body = (h?: WindowHandle): ReactNode => (
+    <>
         <div className="lm-call-horizon" />
         <canvas ref={fog} className="lm-call-fog" aria-hidden="true" />
-        <div className="lm-call-top">
+        <div className={`lm-call-top ${h ? 'lm-win-handle' : ''}`} {...h?.handle}>
           <div className="lm-call-origin">
-            <PhoneIncoming />
+            {h ? <Grip /> : <PhoneIncoming />}
             <span>
               Lumen <span style={{ opacity: 0.58 }}>·</span> {group ? label?.name : (label?.context ?? 'Anruf')}
             </span>
           </div>
+          {h?.sizeButton}
         </div>
         <div className="lm-call-calling">
           <div className="lm-call-caller">
@@ -127,8 +146,26 @@ function IncomingCall({ call }: { call: Call }) {
             </button>
           </div>
         </div>
+    </>
+  )
+
+  // Phones keep the full-screen ring; elsewhere it's a window that leaves the chat usable.
+  if (mobile)
+    return (
+      <div className="lm-call-backdrop" role="dialog" aria-label={label_}>
+        <div className="lm-call" onPointerMove={shine} onPointerLeave={unshine}>
+          {body()}
+        </div>
       </div>
-    </div>
+    )
+  return (
+    <FloatFrame view="ring" className="lm-call lm-callring" label={label_}>
+      {(h) => (
+        <div className="contents" onPointerMove={shine} onPointerLeave={unshine}>
+          {body(h)}
+        </div>
+      )}
+    </FloatFrame>
   )
 }
 

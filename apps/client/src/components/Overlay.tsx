@@ -19,6 +19,9 @@ export function Portal({ children }: { children: ReactNode }) {
 // Escape, and an outside click never closes a layer when it lands in a layer opened above it.
 const layers: HTMLElement[] = []
 
+/** Whether a modal, popout or menu is open (those get Escape before any floating window). */
+export const hasOpenLayer = () => layers.length > 0
+
 export function useLayer(ref: { current: HTMLElement | null }, onClose: () => void, closeOnOutside = true) {
   const cb = useRef(onClose)
   useEffect(() => {
