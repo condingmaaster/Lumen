@@ -436,7 +436,7 @@ function AudioOptions() {
       <div className="mt-1 flex items-center gap-2 text-sm">
         <Music size={16} className="text-accent" />
         <span className="font-medium" aria-live="polite">
-          {audio.state === 'live' ? `Hört zu: ${label}` : audio.state === 'starting' ? 'Audio wird gestartet …' : audio.state === 'error' ? audio.message : 'Startet, sobald Lumen-Licht an ist.'}
+          {audio.state === 'live' ? `Hört zu: ${label}` : audio.state === 'starting' ? 'Audio wird gestartet …' : audio.state === 'error' ? audio.message : 'Startet gleich …'}
         </span>
       </div>
       <Row label="Quelle">

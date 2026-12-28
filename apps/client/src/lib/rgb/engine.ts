@@ -10,7 +10,7 @@ import { load, save } from '../storage'
 import { screenBridge } from '../screenshare'
 import { useStore } from '../store'
 import { someoneSpeaking } from '../voice'
-import { audioError, feedAudio, readAudio, startAudio, stopAudio } from './audio'
+import { audioError, feedAudio, readAudio, startAudio, stopAudio, useAudioInput } from './audio'
 import { rgbBridge } from './bridge'
 import type { HardwareEffect, RgbDevice, RgbEvent } from './bridge'
 import { DEFAULT_EFFECT, effectInfo, hexToRgb, newEffectState, press, render } from './effects'
@@ -95,6 +95,7 @@ let flash: { color: [number, number, number]; until: number; start: number } | n
 let ringing = false
 let watching = ''
 let audioKey: string | null = null
+let audioRetry = 0
 let helperKeys = false
 
 const HEX = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, '0'))
@@ -123,8 +124,11 @@ function syncInputs(active: boolean) {
       .catch(() => {})
   }
   const key = need === 'audio' ? `${settings.audioSource}|${settings.audioApp}` : null
-  if (key !== audioKey) {
+  // A music app that stopped playing (its stream is gone) is retried every few seconds.
+  const retry = key !== null && settings.audioSource === 'app' && useAudioInput.getState().state === 'error' && performance.now() - audioRetry > 5000
+  if (key !== audioKey || retry) {
     audioKey = key
+    audioRetry = performance.now()
     if (key === null) stopAudio()
     else void startAudio(settings.audioSource, settings.audioApp)
   }
