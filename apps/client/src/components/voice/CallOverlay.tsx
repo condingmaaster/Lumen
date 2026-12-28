@@ -1,5 +1,5 @@
 import { Phone, PhoneIncoming, PhoneOff, Video } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { Avatar } from '../Avatar'
 import type { Call } from '../../lib/protocol'
@@ -14,6 +14,8 @@ import { FloatFrame, Grip } from './CallWindow'
 import type { WindowHandle } from './CallWindow'
 import { endCallSession, startCallSession } from '../../lib/callWindow'
 import { useIsMobile } from '../../lib/mobile'
+import { useReducedMotion } from '../../lib/motion'
+import { useTheme } from '../../lib/theme'
 import './call.css'
 
 /**
@@ -22,6 +24,31 @@ import './call.css'
  */
 let answerSeq = 0
 let answering = false
+
+const reducedMotionNow = prefersReducedMotion
+
+/**
+ * Inert, aria-hidden copy of the leaving ring card (fog frame included) that plays the exit and
+ * removes itself. Purely visual: no media, no handlers, the call is already signalled.
+ */
+function depart(card: HTMLElement, accepted: boolean) {
+  const r = card.getBoundingClientRect()
+  if (!r.width || !r.height) return
+  const ghost = card.cloneNode(true) as HTMLElement
+  const from = card.querySelector('canvas')
+  const to = ghost.querySelector('canvas')
+  if (from && to && from.width && from.height) to.getContext('2d')?.drawImage(from, 0, 0)
+  ghost.inert = true
+  ghost.setAttribute('aria-hidden', 'true')
+  ghost.removeAttribute('role')
+  ghost.removeAttribute('aria-label')
+  ghost.classList.add('lm-call-ghost', accepted ? 'lm-call-lift' : 'lm-call-depart')
+  ghost.querySelector('.lm-win-sizer')?.remove()
+  Object.assign(ghost.style, { position: 'fixed', left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, margin: '0' })
+  // The phone layout wraps the card in a backdrop; the copy goes straight onto <body>.
+  document.body.append(ghost)
+  setTimeout(() => ghost.remove(), accepted ? 900 : 720)
+}
 
 function IncomingCall({ call }: { call: Call }) {
   const caller = useStore((s) => s.users[call.started_by])
@@ -49,15 +76,36 @@ function IncomingCall({ call }: { call: Call }) {
     stopRing.current = stop
     return stop
   }, [call.channel_id])
-  // The fog is part of the Nebula look only; other themes keep the plain card.
+  // The fog is part of the Nebula look only; other themes keep the plain card. Restarts on a new
+  // ring, a theme switch and when motion comes back on.
+  const { theme } = useTheme()
+  const still = useReducedMotion()
   useEffect(() => {
-    if (!fog.current || document.documentElement.dataset.theme !== 'nebula') return
-    return runFog(fog.current)
-  }, [call.channel_id])
+    const card = fog.current?.closest<HTMLElement>('.lm-call')
+    if (!fog.current || !card || theme !== 'nebula') return
+    return runFog(fog.current, card)
+  }, [call.channel_id, theme, still, mobile])
+
+  // Leaving (accepted, declined, cancelled by the caller): a short inert copy lets the card and its
+  // fog fade out while the real card is already gone and the call already signalled.
+  const accepted = useRef(false)
+  useLayoutEffect(() => {
+    const canvas = fog.current
+    const id = call.channel_id
+    return () => {
+      const card = canvas?.closest<HTMLElement>('.lm-call')
+      if (!card || reducedMotionNow()) return
+      // Still ringing and not accepted: a remount (layout switch, dev double effects), not a goodbye.
+      const st = useStore.getState()
+      if (!accepted.current && st.me && st.calls[id]?.ringing.includes(st.me.id)) return
+      depart(card, accepted.current)
+    }
+  }, [call.channel_id, mobile])
 
   const accept = async (withVideo: boolean) => {
     if (answering) return
     answering = true
+    accepted.current = true
     stopRing.current()
     const seq = ++answerSeq
     const id = call.channel_id
@@ -72,25 +120,36 @@ function IncomingCall({ call }: { call: Call }) {
   }
   const decline = () => {
     answerSeq++
+    accepted.current = false
     sendVoice({ op: 'call_decline', channel_id: call.channel_id })
   }
 
-  // Glint follows the mouse across the glass, like the design.
+  // Glint follows the mouse across the glass, like the design: mouse only, not while dragging,
+  // at most one write per frame.
+  const glint = useRef(0)
   const shine = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.pointerType !== 'mouse' || prefersReducedMotion()) return
+    if (e.pointerType !== 'mouse' || prefersReducedMotion() || document.body.classList.contains('lm-moving')) return
     const card = e.currentTarget.closest<HTMLElement>('.lm-call')
-    const r = card?.getBoundingClientRect()
-    if (!card || !r?.width || !r.height) return
-    const x = Math.min(100, Math.max(0, (100 * (e.clientX - r.left)) / r.width))
-    const y = Math.min(100, Math.max(0, (100 * (e.clientY - r.top)) / r.height))
-    card.style.setProperty('--gx', `${Math.round(x)}%`)
-    card.style.setProperty('--gy', `${Math.round(y)}%`)
+    const { clientX, clientY } = e
+    if (!card || glint.current) return
+    glint.current = requestAnimationFrame(() => {
+      glint.current = 0
+      const r = card.getBoundingClientRect()
+      if (!r.width || !r.height) return
+      const x = Math.min(100, Math.max(0, (100 * (clientX - r.left)) / r.width))
+      const y = Math.min(100, Math.max(0, (100 * (clientY - r.top)) / r.height))
+      card.style.setProperty('--gx', `${Math.round(x)}%`)
+      card.style.setProperty('--gy', `${Math.round(y)}%`)
+    })
   }
   const unshine = (e: React.PointerEvent<HTMLDivElement>) => {
+    cancelAnimationFrame(glint.current)
+    glint.current = 0
     const card = e.currentTarget.closest<HTMLElement>('.lm-call')
     card?.style.removeProperty('--gx')
     card?.style.removeProperty('--gy')
   }
+  useEffect(() => () => cancelAnimationFrame(glint.current), [])
 
   const callerName = caller ? displayName(caller) : 'Jemand'
   const group = dm?.kind === 'group_dm'

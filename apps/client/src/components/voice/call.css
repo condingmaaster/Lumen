@@ -15,8 +15,8 @@
 }
 
 .lm-call {
-  --gx: 27%;
-  --gy: 5%;
+  --gx: 32%;
+  --gy: 4%;
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -226,7 +226,6 @@
   background:
     radial-gradient(ellipse at 15% 0%, #c2b4ff22, transparent 58%),
     linear-gradient(145deg, #2c254869, #151125a8 85%);
-  background-color: #1b172dea;
   backdrop-filter: blur(22px) saturate(140%);
   -webkit-backdrop-filter: blur(22px) saturate(140%);
   box-shadow:
@@ -269,6 +268,14 @@
 @supports not (mask-composite: exclude) {
   [data-theme='nebula'] .lm-call::after {
     display: none;
+  }
+}
+/* Near-opaque base only where the glass can't blur, so it stays readable over any chat. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  [data-theme='nebula'] .lm-call,
+  [data-theme='nebula'] .lm-call-pill,
+  [data-theme='nebula'] .lm-callmini {
+    background-color: #1b172dea;
   }
 }
 
@@ -396,7 +403,6 @@
   background:
     radial-gradient(ellipse at 15% 0%, #c2b4ff22, transparent 58%),
     linear-gradient(145deg, #2c254869, #151125a8 85%);
-  background-color: #1b172dea;
   backdrop-filter: blur(22px) saturate(140%);
   -webkit-backdrop-filter: blur(22px) saturate(140%);
   box-shadow: 0 16px 48px #05031070, 0 0 0 1px #0f09212e, inset 0 1px 0 #ffffff66, inset 0 0 24px #e6deff13;
@@ -680,5 +686,67 @@ body.lm-moving * {
 @media (prefers-reduced-motion: reduce) {
   .lm-win[data-motion='yes'] {
     transition: none;
+  }
+}
+
+/* ---------- Leaving ring card (inert visual copy, see depart() in CallOverlay) ---------- */
+.lm-call.lm-call-ghost {
+  z-index: 57;
+  pointer-events: none;
+}
+/* A clone restarts every CSS animation; freeze all but the exit ones. */
+.lm-call-ghost *:not(.lm-call-fog):not(.lm-call-calling) {
+  animation: none !important;
+}
+.lm-call.lm-call-depart {
+  animation: lm-call-out 0.72s ease both;
+}
+.lm-call-depart .lm-call-calling {
+  animation: lm-call-disperse 0.66s ease-in both !important;
+}
+.lm-call-depart .lm-call-fog {
+  animation: lm-call-swallow 0.72s ease-in both !important;
+}
+.lm-call.lm-call-lift {
+  animation: lm-call-out 0.9s ease both;
+}
+.lm-call-lift .lm-call-calling {
+  animation: lm-call-answer-zoom 0.6s ease-in both !important;
+}
+.lm-call-lift .lm-call-fog {
+  animation: lm-call-part 0.9s cubic-bezier(0.32, 0.08, 0.28, 0.96) both !important;
+}
+@keyframes lm-call-out {
+  0%,
+  37% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes lm-call-disperse {
+  to {
+    transform: translateY(18px) scale(0.84);
+    filter: blur(10px);
+    opacity: 0;
+  }
+}
+@keyframes lm-call-swallow {
+  to {
+    transform: translateY(-23%) scale(1.36);
+    opacity: 1;
+  }
+}
+@keyframes lm-call-part {
+  to {
+    transform: scale(1.66, 1.28) translateY(12%);
+    opacity: 0;
+  }
+}
+@keyframes lm-call-answer-zoom {
+  to {
+    opacity: 0;
+    transform: scale(1.2) translateY(-4%);
   }
 }

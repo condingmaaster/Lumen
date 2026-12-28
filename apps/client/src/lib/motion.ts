@@ -1,6 +1,7 @@
 // Animation preference. Lumen's own setting wins over the system: on Linux, desktops that turn
 // off their own animations make every app report "reduce motion", which hid all of Lumen's motion.
 
+import { useSyncExternalStore } from 'react'
 import { create } from 'zustand'
 import { load, save } from './storage'
 
@@ -26,3 +27,15 @@ const apply = () => (document.documentElement.dataset.motion = reducedMotion() ?
 apply()
 useMotion.subscribe(apply)
 system.addEventListener('change', apply)
+
+/** reducedMotion() as a hook: re-renders on the setting and on system changes. */
+export function useReducedMotion() {
+  return useSyncExternalStore((cb) => {
+    const off = useMotion.subscribe(cb)
+    system.addEventListener('change', cb)
+    return () => {
+      off()
+      system.removeEventListener('change', cb)
+    }
+  }, reducedMotion)
+}

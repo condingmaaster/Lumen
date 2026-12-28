@@ -104,35 +104,71 @@ function fogField(W: number, H: number) {
 
 export const prefersReducedMotion = reducedMotion
 
-/** Animates the fog into `canvas` until the returned stop function runs or the canvas leaves the DOM. */
-export function runFog(canvas: HTMLCanvasElement): () => void {
-  if (prefersReducedMotion()) {
-    canvas.style.display = 'none'
-    return () => {}
-  }
-  const W = innerWidth < 740 ? 168 : 248
-  const H = Math.min(260, Math.max(112, Math.round((W * innerHeight) / innerWidth)))
-  canvas.width = W
-  canvas.height = H
+/** Field size for a card: 176 cells wide, rows follow the card's aspect (not the viewport's). */
+export const fogSize = (card: { width: number; height: number }): [number, number] => [
+  176,
+  Math.min(244, Math.max(112, Math.round((176 * card.height) / Math.max(1, card.width)))),
+]
+
+/**
+ * Animates the fog into `canvas`, sized to `card`, until the returned stop function runs.
+ * Pauses in hidden tabs; a resized card is stretched by CSS first and sampled anew once it settles.
+ */
+export function runFog(canvas: HTMLCanvasElement, card: HTMLElement): () => void {
+  // Reset first: a previous run with motion off left it hidden.
+  canvas.style.display = prefersReducedMotion() ? 'none' : 'block'
+  if (prefersReducedMotion()) return () => {}
   const ctx = canvas.getContext('2d')
   if (!ctx) return () => {}
-  const model = fogField(W, H)
-  const pix = ctx.createImageData(W, H)
+  let model: ReturnType<typeof fogField> | null = null
+  let pix: ImageData | null = null
+  const build = () => {
+    const [W, H] = fogSize({ width: card.clientWidth || 418, height: card.clientHeight || 484 })
+    if (canvas.width === W && canvas.height === H && model) return
+    canvas.width = W
+    canvas.height = H
+    model = fogField(W, H)
+    pix = ctx.createImageData(W, H)
+  }
+  build()
   let raf = 0
-  let last = 0
-  let start = 0
+  let last: number | null = null
+  let elapsed = 0
+  let disposed = false
   const frame = (now: number) => {
-    if (!canvas.isConnected) return
-    if (!start) start = now
-    const interval = now - start < 4500 ? 32 : 47
-    if (!last || now - last >= interval) {
-      const dt = last ? Math.min(0.075, (now - last) / 1000) : 0.035
-      pix.data.set(model.advance(dt))
-      ctx.putImageData(pix, 0, 0)
+    if (disposed || document.hidden || !canvas.isConnected) return
+    const delta = last === null ? 35 : now - last
+    if (last === null || delta >= (elapsed < 4500 ? 32 : 47)) {
       last = now
+      elapsed += delta
+      if (model && pix) {
+        pix.data.set(model.advance(Math.min(75, delta) / 1000))
+        ctx.putImageData(pix, 0, 0)
+      }
     }
     raf = requestAnimationFrame(frame)
   }
-  raf = requestAnimationFrame(frame)
-  return () => cancelAnimationFrame(raf)
+  const restart = () => {
+    cancelAnimationFrame(raf)
+    last = null
+    if (!document.hidden && !disposed) raf = requestAnimationFrame(frame)
+  }
+  let settle: ReturnType<typeof setTimeout> | undefined
+  const ro =
+    typeof ResizeObserver === 'undefined'
+      ? null
+      : new ResizeObserver(() => {
+          clearTimeout(settle)
+          settle = setTimeout(build, 240)
+        })
+  ro?.observe(card)
+  document.addEventListener('visibilitychange', restart)
+  restart()
+  return () => {
+    disposed = true
+    cancelAnimationFrame(raf)
+    clearTimeout(settle)
+    ro?.disconnect()
+    document.removeEventListener('visibilitychange', restart)
+  }
 }
