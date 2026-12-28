@@ -195,3 +195,29 @@ async fn waiting_files_are_capped_per_user() {
     assert_eq!(s, StatusCode::BAD_REQUEST);
     assert_eq!(err["error"], "too_many_waiting");
 }
+
+#[tokio::test]
+async fn stored_bytes_and_parallel_uploads_are_capped_per_user() {
+    let app = TestApp::new().await;
+    let (alice_id, alice) = app.user("alice").await;
+    let (_, img) = upload(&app, &alice, "bild.png", PNG, &[]).await;
+    let first = img["id"].as_str().unwrap();
+    // Pretend the pending file is nearly 1 GB: there is no room for another one.
+    sqlx::query("UPDATE attachments SET size = ? WHERE id = ?")
+        .bind(lumen_gateway::attachments::MAX_STORED_BYTES_PER_USER - 10)
+        .bind(first)
+        .execute(&app.state.db)
+        .await
+        .unwrap();
+    let (s, err) = upload(&app, &alice, "noch-eins.png", PNG, &[]).await;
+    assert_eq!((s, err["error"].as_str()), (StatusCode::BAD_REQUEST, Some("storage_quota")));
+    // Others are not affected.
+    let (_, bob) = app.user("bob").await;
+    assert_eq!(upload(&app, &bob, "bild.png", PNG, &[]).await.0, StatusCode::CREATED);
+
+    // Three uploads already receiving their body: a fourth is refused before it is read.
+    sqlx::query("UPDATE attachments SET size = 1 WHERE id = ?").bind(first).execute(&app.state.db).await.unwrap();
+    app.state.uploads_in_flight.lock().unwrap().insert(alice_id, 3);
+    let (s, err) = upload(&app, &alice, "noch-eins.png", PNG, &[]).await;
+    assert_eq!((s, err["error"].as_str()), (StatusCode::TOO_MANY_REQUESTS, Some("too_many_parallel_uploads")));
+}

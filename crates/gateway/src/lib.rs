@@ -45,6 +45,8 @@ pub struct AppState {
     pub discord: auth::discord::Discord,
     /// Serializes friend/block and group-membership changes (read-check-write).
     pub social_lock: tokio::sync::Mutex<()>,
+    /// Attachment bodies being received per user (see `attachments::UploadSlot`).
+    pub uploads_in_flight: std::sync::Mutex<std::collections::HashMap<String, u32>>,
 }
 
 impl AppState {
@@ -61,6 +63,7 @@ impl AppState {
             hub: realtime::Hub::new(),
             discord: auth::discord::Discord::new()?,
             social_lock: tokio::sync::Mutex::new(()),
+            uploads_in_flight: Default::default(),
         }))
     }
 }

@@ -7,8 +7,8 @@ use std::{collections::HashMap, path::PathBuf, sync::Arc};
 use axum::{
     Json, Router,
     body::Bytes,
-    extract::{DefaultBodyLimit, Path, State},
-    http::{HeaderMap, HeaderValue, StatusCode, header},
+    extract::{DefaultBodyLimit, FromRequestParts, Path, State},
+    http::{HeaderMap, HeaderValue, StatusCode, header, request::Parts},
     response::{IntoResponse, Response},
     routing::{get, post},
 };
@@ -31,6 +31,10 @@ pub const MAX_ATTACHMENTS_PER_MESSAGE: usize = 10;
 const MAX_PENDING_PER_USER: i64 = 30;
 /// Sent files of one user still waiting on the server for someone to pick them up.
 pub const MAX_WAITING_PER_USER: i64 = 100;
+/// Bytes of one user's pending and waiting files together (the per-file cap is 100 MB).
+pub const MAX_STORED_BYTES_PER_USER: i64 = 1024 * 1024 * 1024;
+/// Uploads one user may have in flight at once: each body is buffered in memory.
+const MAX_UPLOADS_IN_FLIGHT: u32 = 3;
 /// A file nobody picked up by then is deleted anyway (e.g. a recipient who never comes back),
 /// together with its message.
 pub const MAX_WAIT_MS: i64 = crate::messages::MESSAGE_TTL_MS;
@@ -206,11 +210,89 @@ fn header_str<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
     headers.get(name).and_then(|v| v.to_str().ok())
 }
 
+/// Held while an upload body is received. It is an extractor placed before the body one, so the
+/// cap applies before a single byte is buffered.
+struct UploadSlot {
+    state: Arc<AppState>,
+    user: String,
+}
+
+impl FromRequestParts<Arc<AppState>> for UploadSlot {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &Arc<AppState>) -> Result<Self, Self::Rejection> {
+        let AuthUser(claims) = AuthUser::from_request_parts(parts, state).await?;
+        let mut map = state.uploads_in_flight.lock().unwrap_or_else(|e| e.into_inner());
+        let n = map.entry(claims.sub.clone()).or_default();
+        if *n >= MAX_UPLOADS_IN_FLIGHT {
+            return Err(ApiError::new(
+                StatusCode::TOO_MANY_REQUESTS,
+                "too_many_parallel_uploads",
+                "Es laufen schon drei Uploads. Warte, bis einer fertig ist.",
+            ));
+        }
+        *n += 1;
+        Ok(Self { state: state.clone(), user: claims.sub })
+    }
+}
+
+impl Drop for UploadSlot {
+    fn drop(&mut self) {
+        let mut map = self.state.uploads_in_flight.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(n) = map.get_mut(&self.user) {
+            *n -= 1;
+            if *n == 0 {
+                map.remove(&self.user);
+            }
+        }
+    }
+}
+
+fn too_many_uploads() -> ApiError {
+    ApiError::bad_request("too_many_uploads", "Du hast zu viele ungesendete Anhänge. Sende oder entferne erst welche.")
+}
+
+fn too_many_waiting() -> ApiError {
+    ApiError::bad_request(
+        "too_many_waiting",
+        "Schon 100 deiner Dateien warten auf dem Server darauf, abgeholt zu werden. Sobald die Empfänger sie geladen haben (spätestens nach 7 Tagen), kannst du wieder welche senden.",
+    )
+}
+
+fn storage_full() -> ApiError {
+    ApiError::bad_request(
+        "storage_quota",
+        "Deine Dateien auf dem Server belegen schon 1 GB. Sobald die Empfänger sie geladen haben (spätestens nach 7 Tagen) oder wenn du ungesendete Anhänge entfernst, kannst du wieder welche senden.",
+    )
+}
+
+/// Which of the per-user caps (pending count, waiting count, pending+waiting bytes) a new
+/// upload of `size` bytes would break. Advisory; the INSERT in `upload` re-checks atomically.
+async fn check_quota(db: &SqlitePool, user: &str, size: i64) -> Result<(), ApiError> {
+    let (pending, waiting, bytes): (i64, i64, i64) = sqlx::query_as(
+        "SELECT COUNT(*) FILTER (WHERE attached_at IS NULL), COUNT(*) FILTER (WHERE attached_at IS NOT NULL),          COALESCE(SUM(size), 0) FROM attachments WHERE uploader_id = ? AND file_gone_at IS NULL",
+    )
+    .bind(user)
+    .fetch_one(db)
+    .await?;
+    if pending >= MAX_PENDING_PER_USER {
+        return Err(too_many_uploads());
+    }
+    if waiting >= MAX_WAITING_PER_USER {
+        return Err(too_many_waiting());
+    }
+    if bytes + size > MAX_STORED_BYTES_PER_USER {
+        return Err(storage_full());
+    }
+    Ok(())
+}
+
 /// `POST /channels/{id}/attachments` with the raw file as body, `X-Filename` (percent-encoded)
 /// and optional `X-Width`/`X-Height` for image layout. Returns the pending attachment.
 async fn upload(
     State(state): State<Arc<AppState>>,
     AuthUser(claims): AuthUser,
+    _slot: UploadSlot,
     Path(channel_id): Path<String>,
     headers: HeaderMap,
     body: Bytes,
@@ -224,25 +306,7 @@ async fn upload(
     if body.len() > MAX_ATTACHMENT_BYTES {
         return Err(ApiError::new(StatusCode::PAYLOAD_TOO_LARGE, "file_too_large", "Dateien dürfen höchstens 100 MB groß sein."));
     }
-    let pending: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM attachments WHERE uploader_id = ? AND attached_at IS NULL")
-        .bind(user)
-        .fetch_one(&state.db)
-        .await?;
-    if pending >= MAX_PENDING_PER_USER {
-        return Err(ApiError::bad_request("too_many_uploads", "Du hast zu viele ungesendete Anhänge. Sende oder entferne erst welche."));
-    }
-    let waiting: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM attachments WHERE uploader_id = ? AND attached_at IS NOT NULL AND file_gone_at IS NULL",
-    )
-    .bind(user)
-    .fetch_one(&state.db)
-    .await?;
-    if waiting >= MAX_WAITING_PER_USER {
-        return Err(ApiError::bad_request(
-            "too_many_waiting",
-            "Schon 100 deiner Dateien warten auf dem Server darauf, abgeholt zu werden. Sobald die Empfänger sie geladen haben (spätestens nach 7 Tagen), kannst du wieder welche senden.",
-        ));
-    }
+    check_quota(&state.db, user, body.len() as i64).await?;
     let filename = clean_filename(&decode(header_str(&headers, "x-filename").unwrap_or("datei")));
     // Only sniffed images are served inline; everything else is a download.
     let image = sniff_image(&body);
@@ -264,11 +328,9 @@ async fn upload(
     let tmp = dir.join(format!(".{id}.tmp"));
     tokio::fs::write(&tmp, &body).await.map_err(anyhow::Error::from)?;
     tokio::fs::rename(&tmp, dir.join(&id)).await.map_err(anyhow::Error::from)?;
-    // Re-check the pending cap atomically: parallel uploads may all have passed the count above.
+    // Re-check the caps atomically: parallel uploads may all have passed `check_quota`.
     let inserted = sqlx::query(
-        "INSERT INTO attachments (id, channel_id, uploader_id, filename, content_type, size, width, height, created_at) \
-         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? \
-         WHERE (SELECT COUNT(*) FROM attachments WHERE uploader_id = ? AND attached_at IS NULL) < ?",
+        "INSERT INTO attachments (id, channel_id, uploader_id, filename, content_type, size, width, height, created_at)          SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?          WHERE (SELECT COUNT(*) FROM attachments WHERE uploader_id = ? AND attached_at IS NULL) < ?            AND (SELECT COUNT(*) FROM attachments WHERE uploader_id = ? AND attached_at IS NOT NULL AND file_gone_at IS NULL) < ?            AND (SELECT COALESCE(SUM(size), 0) FROM attachments WHERE uploader_id = ? AND file_gone_at IS NULL) + ? <= ?",
     )
     .bind(&id)
     .bind(&channel_id)
@@ -281,11 +343,17 @@ async fn upload(
     .bind(now_millis())
     .bind(user)
     .bind(MAX_PENDING_PER_USER)
+    .bind(user)
+    .bind(MAX_WAITING_PER_USER)
+    .bind(user)
+    .bind(body.len() as i64)
+    .bind(MAX_STORED_BYTES_PER_USER)
     .execute(&state.db)
     .await?;
     if inserted.rows_affected() == 0 {
         let _ = tokio::fs::remove_file(dir.join(&id)).await;
-        return Err(ApiError::bad_request("too_many_uploads", "Du hast zu viele ungesendete Anhänge. Sende oder entferne erst welche."));
+        check_quota(&state.db, user, body.len() as i64).await?;
+        return Err(too_many_uploads());
     }
     let view = Attachment {
         url: url_for(&id, &filename),
