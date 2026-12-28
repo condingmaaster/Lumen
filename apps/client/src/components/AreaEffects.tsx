@@ -60,7 +60,7 @@ function AreaLayer({ area, choice }: { area: Area; choice: AreaChoice }) {
   useEffect(() => {
     if (slot) slot.style.opacity = String(choice.strength / 100)
   }, [slot, choice.strength])
-  return slot ? createPortal(<ProfileEffect id={choice.fx} />, slot) : null
+  return slot ? createPortal(<ProfileEffect id={choice.fx} ambient />, slot) : null
 }
 
 /** An SVG mask: opaque everywhere, with feathered holes over the given rects. */
@@ -123,7 +123,7 @@ function AppLayer({ choice }: { choice: AreaChoice }) {
   useEffect(() => {
     if (slot) slot.style.opacity = String(choice.strength / 100)
   }, [slot, choice.strength])
-  return slot ? createPortal(<ProfileEffect id={choice.fx} />, slot) : null
+  return slot ? createPortal(<ProfileEffect id={choice.fx} ambient />, slot) : null
 }
 
 export function AreaEffects() {

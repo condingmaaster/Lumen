@@ -13,6 +13,8 @@ import type { CanvasFx, Fx, P } from './profileFx/types'
 const INTRO = 3600
 /** Share of the intro's particle rate kept for the idle loop. */
 const IDLE = 0.18
+/** Steady rate of ambient layers (area effects): livelier than a card's idle loop, calmer than its intro. */
+const AMBIENT = 0.5
 
 /** Standard Galactic Alphabet, the enchanting-table script. */
 const GLYPHS = 'ᔑʖᓵ↸ᒷ⎓⊣⍑╎ꖌꖎᒲリᑑ∷ᓭℸ⚍⍊∴'
@@ -223,11 +225,16 @@ function useFx(id: string): Fx | undefined {
 /** Intro share: 1 in the intro, then easing down to the idle loop over one second. */
 const introK = (t: number) => (t < INTRO ? 1 : Math.max(IDLE, 1 - (t - INTRO) / 1000))
 
-function runCanvas(el: HTMLCanvasElement, fx: CanvasFx) {
+/** Card area the rates are tuned for; ambient layers (area effects) scale up from it. */
+const CARD_AREA = 340 * 320
+
+function runCanvas(el: HTMLCanvasElement, fx: CanvasFx, ambient = false) {
   const c = el.getContext('2d')
   if (!c) return null
   let w = 0
   let h = 0
+  // Ambient: as dense as on a card however big the area is (up to 5×).
+  let dense = 1
   const fit = () => {
     const r = el.getBoundingClientRect()
     const dpr = Math.min(2, devicePixelRatio || 1)
@@ -236,6 +243,7 @@ function runCanvas(el: HTMLCanvasElement, fx: CanvasFx) {
     el.width = Math.round(w * dpr)
     el.height = Math.round(h * dpr)
     c.setTransform(dpr, 0, 0, dpr, 0, 0)
+    if (ambient) dense = Math.max(1, Math.min(5, (w * h) / CARD_AREA))
     fx.init?.(w, h)
   }
   fit()
@@ -243,21 +251,36 @@ function runCanvas(el: HTMLCanvasElement, fx: CanvasFx) {
   ro.observe(el)
   const parts: P[] = []
   const max = fx.max ?? 220
-  const start = performance.now()
-  let last = start
   let due = 0
+  /** One simulation step; `draw` false only advances (prewarm). */
+  const step = (dt: number, t: number, k: number, intro: boolean, draw: boolean) => {
+    due += fx.rate * dense * k * dt
+    while (due >= 1 && parts.length < max * dense) {
+      parts.push(fx.spawn(w, h, intro))
+      due -= 1
+    }
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const p = parts[i]
+      p.age += dt
+      p.x += p.vx * dt
+      p.y += p.vy * dt
+      p.rot += p.vr * dt
+      fx.step?.(p, dt, t, parts)
+      if (p.age >= p.life || p.y > h + 40 || p.y < -60 || p.x < -60 || p.x > w + 60) parts.splice(i, 1)
+      else if (draw) fx.draw(c, p, t)
+    }
+  }
+  // Ambient layers start already full instead of slowly filling a whole column from the top.
+  const warm = ambient ? 8 : 0
+  for (let t = 0; t < warm; t += 0.05) step(0.05, t * 1000, AMBIENT, false, false)
+  const start = performance.now() - warm * 1000
+  let last = performance.now()
   let frame = 0
   const tick = (now: number) => {
     const dt = Math.min(0.05, (now - last) / 1000)
     last = now
     const t = now - start
-    const intro = t < INTRO
-    const k = introK(t)
-    due += fx.rate * k * dt
-    while (due >= 1 && parts.length < max) {
-      parts.push(fx.spawn(w, h, intro))
-      due -= 1
-    }
+    const k = ambient ? AMBIENT : introK(t)
     if (fx.trail) {
       // Fade the last frame instead of clearing: moving things leave trails.
       c.globalCompositeOperation = 'destination-out'
@@ -267,16 +290,7 @@ function runCanvas(el: HTMLCanvasElement, fx: CanvasFx) {
       c.globalAlpha = 1
     } else c.clearRect(0, 0, w, h)
     fx.backdrop?.(c, w, h, t, k)
-    for (let i = parts.length - 1; i >= 0; i--) {
-      const p = parts[i]
-      p.age += dt
-      p.x += p.vx * dt
-      p.y += p.vy * dt
-      p.rot += p.vr * dt
-      fx.step?.(p, dt, t, parts)
-      if (p.age >= p.life || p.y > h + 40 || p.y < -60 || p.x < -60 || p.x > w + 60) parts.splice(i, 1)
-      else fx.draw(c, p, t)
-    }
+    step(dt, t, k, !ambient && t < INTRO, true)
     c.globalAlpha = 1
     c.globalCompositeOperation = 'source-over'
     fx.overlay?.(c, w, h, t, k)
@@ -290,8 +304,11 @@ function runCanvas(el: HTMLCanvasElement, fx: CanvasFx) {
   }
 }
 
-/** The overlay of profile effect `id` over its (relative) parent. */
-export function ProfileEffect({ id }: { id: string }) {
+/**
+ * The overlay of profile effect `id` over its (relative) parent. `ambient`: a large area layer (area
+ * effects), which starts already full, without the card intro, and as dense as on a card.
+ */
+export function ProfileEffect({ id, ambient = false }: { id: string; ambient?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const still = useReducedMotion()
   const saver = useSaverOn()
@@ -300,9 +317,9 @@ export function ProfileEffect({ id }: { id: string }) {
   useEffect(() => {
     const el = canvas.current
     if (!el || !fx || off) return
-    const stop = fx.kind === 'gl' ? runGl(el, fx, introK) : runCanvas(el, fx)
+    const stop = fx.kind === 'gl' ? runGl(el, fx, ambient ? () => AMBIENT : introK) : runCanvas(el, fx, ambient)
     return stop ?? undefined
-  }, [fx, off])
+  }, [fx, off, ambient])
   if (off) return null
   // key: a canvas can't switch between a 2D and a WebGL context.
   return <canvas key={`${id}:${fx.kind ?? 'canvas'}`} ref={canvas} className={`cz-effect ${fx.layer === 'back' ? 'is-back' : ''}`} aria-hidden />
