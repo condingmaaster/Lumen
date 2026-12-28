@@ -26,7 +26,7 @@ use crate::{
     error::ApiError,
     extract::{ApiJson, AuthUser},
     now_millis,
-    ratelimit::SOUNDBOARD_PLAY_PER_USER,
+    ratelimit::{SOUNDBOARD_JOIN_PER_USER, SOUNDBOARD_PLAY_PER_USER},
     realtime::Audience,
     spaces,
 };
@@ -363,11 +363,16 @@ pub async fn play(state: &AppState, user: &str, channel_id: &str, sound_id: &str
 }
 
 /// Called when a user newly joined a voice channel: plays their join sound for the others.
+/// Has its own, slower limit (so a join does not eat the first manual play): hopping between
+/// channels cannot spam, a limited join sound is skipped and the join itself still works.
 pub async fn play_join_sound(state: &AppState, user: &str, channel_id: &str) {
     let sound: Result<Option<Option<String>>, _> =
         sqlx::query_scalar("SELECT join_sound FROM users WHERE id = ?").bind(user).fetch_optional(&state.db).await;
     let Ok(Some(Some(sound_id))) = sound else { return };
     let Some(members) = state.hub.voice_peers(user, channel_id) else { return };
+    if state.limiter.hit(SOUNDBOARD_JOIN_PER_USER, user).is_err() {
+        return;
+    }
     let others = members.into_iter().filter(|m| m != user).collect();
     state.hub.send(
         &Audience::Users(others),

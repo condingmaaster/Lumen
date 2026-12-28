@@ -46,6 +46,9 @@ pub const ATTACHMENT_PER_USER: Limit = Limit { name: "attachment", max: 30, wind
 /// Soundboard plays: one per 1.5 s per user.
 pub const SOUNDBOARD_PLAY_PER_USER: Limit =
     Limit { name: "soundboard_play", max: 1, window: Duration::from_millis(1500) };
+/// Join sounds: one per 5 s per user, so alternating between voice channels is not a siren.
+pub const SOUNDBOARD_JOIN_PER_USER: Limit =
+    Limit { name: "soundboard_join", max: 1, window: Duration::from_secs(5) };
 pub const FRIEND_REQUEST_PER_USER: Limit = Limit { name: "friend_request", max: 30, window: HOUR };
 pub const DM_CREATE_PER_USER: Limit = Limit { name: "dm_create", max: 30, window: HOUR };
 

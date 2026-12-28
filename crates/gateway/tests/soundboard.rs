@@ -115,3 +115,24 @@ async fn sounds_play_for_the_voice_channel_only_and_are_rate_limited() {
     wb.expect_none("soundboard_play", 300).await;
     let _ = b_id;
 }
+
+#[tokio::test]
+async fn join_sounds_are_rate_limited_but_the_join_still_works() {
+    let app = TestApp::new().await;
+    let addr = app.serve().await;
+    let (_, a) = app.user("hopper").await;
+    let (_, b) = app.user("listener").await;
+    let (mut wa, _) = Ws::identify(addr, &a).await;
+    let (mut wb, _) = Ws::identify(addr, &b).await;
+    let (s, _) = app.call("PUT", "/me/join-sound", Some(json!({ "join_sound": "default:tada" })), Some(&a)).await;
+    assert_eq!(s, StatusCode::OK);
+    wb.send(json!({ "op": "voice_join", "channel_id": SPACE_VOICE })).await;
+
+    wa.send(json!({ "op": "voice_join", "channel_id": SPACE_VOICE })).await;
+    wb.expect("soundboard_play").await;
+    // Leaving and rejoining right away: no second sound, but the join goes through.
+    wa.send(json!({ "op": "voice_leave" })).await;
+    wa.send(json!({ "op": "voice_join", "channel_id": SPACE_VOICE })).await;
+    wb.expect_none("soundboard_play", 300).await;
+    wa.expect_none("error", 200).await;
+}
