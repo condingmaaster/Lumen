@@ -143,6 +143,7 @@ function IncomingCall({ call }: { call: Call }) {
     if (withVideo && !now.video) await voiceActions.toggleVideo()
   }
   const decline = () => {
+    stopRing.current()
     answerSeq++
     accepted.current = false
     sendVoice({ op: 'call_decline', channel_id: call.channel_id })

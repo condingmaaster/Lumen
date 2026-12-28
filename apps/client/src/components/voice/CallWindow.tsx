@@ -191,7 +191,8 @@ export function FloatFrame({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented || isTyping(e.target) || hasOpenLayer()) return
+      // A held Escape must not leave chat size and then, on the repeat, minimize too.
+      if (e.key !== 'Escape' || e.repeat || e.defaultPrevented || isTyping(e.target) || hasOpenLayer()) return
       if (view !== 'ring' && ringFrames > 0) return
       if (geo().fit) {
         e.preventDefault()
@@ -209,7 +210,7 @@ export function FloatFrame({
   function start(e: ReactPointerEvent<HTMLElement>, resize: boolean) {
     if (e.button !== 0 || !e.isPrimary || drag.current || !ref.current) return
     if (!resize && (e.target as Element).closest('button,a,input,textarea,select')) return
-    if (opening) {
+    if (opening && (opening.effect as KeyframeEffect | null)?.target === ref.current) {
       // Grabbed while still opening: stop right where it is and drag from there.
       const v = ref.current.getBoundingClientRect()
       opening.cancel()
