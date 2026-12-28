@@ -6,7 +6,9 @@ import type { DmChannel, PublicUser, Space } from '../lib/protocol'
 import { displayName } from '../lib/protocol'
 import { useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
+import { nameplateOf, useLiveUser } from '../lib/cosmetics'
 import { UserAvatar } from './Avatar'
+import { Nameplate, StyledName } from './Cosmetics'
 import { ConfirmDialog, useContextMenu } from './Overlay'
 import { UserMenuItems } from './UserMenu'
 
@@ -72,6 +74,7 @@ function MemberRow({ user, owner, dim, dm }: { user: PublicUser; owner: boolean;
   const [confirm, setConfirm] = useState(false)
   const canKick = !!dm && dm.kind === 'group_dm' && dm.owner_id === meId && user.id !== meId
   const menu = useContextMenu()
+  const plated = !!nameplateOf(useLiveUser(user))
   return (
     <div className="group relative">
       {menu.render((close) => (
@@ -81,14 +84,13 @@ function MemberRow({ user, owner, dim, dm }: { user: PublicUser; owner: boolean;
         onClick={(e) => openPopout(user.id, e.currentTarget, 'left')}
         onContextMenu={menu.open}
         data-dim={dim || undefined}
-        className={`lm-member flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left transition-[background,opacity] hover:bg-surface-2 hover:opacity-100 ${dim ? 'opacity-45' : ''}`}
+        className={`lm-member flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left transition-[background,opacity] hover:bg-surface-2 hover:opacity-100 ${dim ? 'opacity-45' : ''} ${plated ? 'cz-plated' : ''}`}
       >
+        {plated && <Nameplate user={user} />}
         <UserAvatar user={user} size={32} showStatus={!dim} ring="border-app" />
         <div className="min-w-0 flex-1 leading-tight">
           <div className="flex items-center gap-1">
-            <span className="truncate text-[15px] font-medium" style={user.accent_color && !dim ? { color: user.accent_color } : undefined}>
-              {displayName(user)}
-            </span>
+            <StyledName user={user} className="truncate text-[15px] font-medium" style={user.accent_color && !dim ? { color: user.accent_color } : undefined} />
             {owner && (
               <span title={dm ? 'Gruppenbesitzer' : 'Space-Besitzer'}>
                 <Crown size={13} className="lm-crown shrink-0 text-warning" />

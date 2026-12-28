@@ -27,6 +27,7 @@ import type { Track } from 'livekit-client'
 import { createPortal } from 'react-dom'
 import { useShallow } from 'zustand/react/shallow'
 import { Avatar } from '../Avatar'
+import { decorationOf } from '../../lib/cosmetics'
 import './stage.css'
 import { displayName } from '../../lib/protocol'
 import type { VoiceState } from '../../lib/protocol'
@@ -323,7 +324,8 @@ function UserTile({ state, isMe, live, compact, focused, onClick, onMenu }: Tile
       className={`lm-tile group relative h-full w-full overflow-hidden rounded-card border transition-[box-shadow,border-color] duration-150 ${
         speaking ? 'border-success shadow-[0_0_0_2px_var(--lm-success),0_0_24px_-4px_var(--lm-success)]' : 'border-line'
       } ${onClick ? 'cursor-pointer' : ''}`}
-      style={{ background: tileBg(user?.accent_color), ['--lm-tone' as string]: toneOf(user?.accent_color) }}
+      // A profile theme colours the tile like the profile card; otherwise the accent colour does.
+      style={{ background: tileBg(user?.theme_primary ?? user?.accent_color), ['--lm-tone' as string]: toneOf(user?.theme_primary ?? user?.accent_color) }}
     >
       {camera ? (
         <TrackVideo track={camera} mirror={isMe} fit={focused ? 'contain' : 'cover'} />
@@ -332,7 +334,7 @@ function UserTile({ state, isMe, live, compact, focused, onClick, onMenu }: Tile
         <div className={`absolute inset-0 grid place-items-center ${compact ? '' : 'pb-8 pt-2'}`}>
           <div className="flex flex-col items-center">
             <div className={`lm-tile-av rounded-full transition-transform duration-150 ${speaking ? 'lm-speaking scale-105' : ''}`}>
-              <Avatar name={name} src={user?.avatar_url} size={avatarSize} />
+              <Avatar name={name} src={user?.avatar_url} size={avatarSize} decoration={user && decorationOf(user)} />
             </div>
             {live && !compact && !muted && <VoiceWave read={() => getUserLevel(state.user_id)} bars={34} className="lm-tile-wave" />}
           </div>

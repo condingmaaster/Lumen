@@ -6,7 +6,9 @@ import type { OwnStatus } from '../lib/protocol'
 import { displayName } from '../lib/protocol'
 import { useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
+import { decorationOf } from '../lib/cosmetics'
 import { Avatar, STATUS_LABEL, StatusDot } from './Avatar'
+import { StyledName } from './Cosmetics'
 import { Floating, Modal, ModalHeader, useAnchor } from './Overlay'
 
 const OPTIONS: { id: OwnStatus; hint?: string }[] = [
@@ -37,7 +39,7 @@ export function UserBar() {
         className="flex min-w-0 flex-1 items-center gap-2 rounded-lg py-1 pr-1 pl-0.5 text-left transition-colors hover:bg-surface-2"
         title="Status ändern"
       >
-        <Avatar name={displayName(me)} src={me.avatar_url} size={34} status={conn === 'online' ? shownStatus(status) : 'offline'} ring="border-app" />
+        <Avatar name={displayName(me)} src={me.avatar_url} size={34} status={conn === 'online' ? shownStatus(status) : 'offline'} ring="border-app" decoration={decorationOf(me)} />
         <div className="min-w-0 flex-1 leading-tight">
           <div className="truncate text-sm font-semibold">{displayName(me)}</div>
           <div className="truncate text-xs text-muted">{sub}</div>
@@ -56,9 +58,9 @@ export function UserBar() {
             />
             <div className="-mt-8 px-3">
               <div className="inline-block rounded-full border-4 border-elevated">
-                <Avatar name={displayName(me)} src={me.avatar_url} size={56} status={shownStatus(status)} ring="border-elevated" />
+                <Avatar name={displayName(me)} src={me.avatar_url} size={56} status={shownStatus(status)} ring="border-elevated" decoration={decorationOf(me)} decoAnim="loop" />
               </div>
-              <div className="font-display text-lg font-bold leading-tight">{displayName(me)}</div>
+              <StyledName user={me} live={false} anim="loop" className="block font-display text-lg font-bold leading-tight" />
               <div className="text-sm text-muted">@{me.username}</div>
             </div>
             <div className="m-2 rounded-lg bg-surface p-1">

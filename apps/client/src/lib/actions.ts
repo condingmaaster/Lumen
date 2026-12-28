@@ -2,6 +2,7 @@
 // The gateway echoes changes as WS frames; responses are applied right away too so the UI feels instant.
 
 import { dispatchLocal, isDemoMode, rest, send } from './connection'
+import type { Cosmetics } from './cosmetics'
 import { usePrefs } from './prefs'
 import type { Channel, CustomEmoji, DmChannel, Friend, Me, Message, OwnStatus, PublicUser, Reaction, Space, Sticker } from './protocol'
 import { useStore } from './store'
@@ -192,7 +193,7 @@ export function ensureUser(id: string) {
     .finally(() => fetching.delete(id))
 }
 
-export async function updateProfile(patch: { display_name?: string | null; bio?: string | null; accent_color?: string | null }) {
+export async function updateProfile(patch: { display_name?: string | null; bio?: string | null; accent_color?: string | null } & Partial<Cosmetics>) {
   const s = useStore.getState()
   if (isDemoMode()) {
     if (s.me) s.setMe({ ...s.me, ...patch })

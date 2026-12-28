@@ -26,7 +26,12 @@ import type { ModePref } from '../lib/theme'
 import { useUi } from '../lib/ui'
 import type { SettingsPage } from '../lib/ui'
 import { AppIconPicker } from './AppIconPicker'
+import { COSMETIC_KEYS, cosmeticsOf, decorationOf, effectOf, themeProps } from '../lib/cosmetics'
+import type { Cosmetics } from '../lib/cosmetics'
 import { Avatar } from './Avatar'
+import { ProfileFrame, StyledName } from './Cosmetics'
+import { ProfileDecoPickers } from './ProfileDeco'
+import { ProfileEffect } from './ProfileEffect'
 import { ConfirmDialog, Portal, useLayer } from './Overlay'
 import { DataPage, ShortcutsPage } from './SettingsExtra'
 import { SoundboardSettings } from './SoundboardSettings'
@@ -593,6 +598,7 @@ function ProfilePage() {
   const [accent, setAccent] = useState<string | null>(me?.accent_color ?? null)
   const [avatar, setAvatar] = useState<ImageEdit>(null)
   const [banner, setBanner] = useState<ImageEdit>(null)
+  const [deco, setDeco] = useState<Cosmetics>(() => cosmeticsOf(me ?? {}))
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const avatarInput = useRef<HTMLInputElement>(null)
@@ -605,8 +611,13 @@ function ProfilePage() {
   const dirty = useMemo(
     () =>
       !!me &&
-      (displayNameV.trim() !== (me.display_name ?? '') || bio !== (me.bio ?? '') || accent !== (me.accent_color ?? null) || avatar !== null || banner !== null),
-    [me, displayNameV, bio, accent, avatar, banner],
+      (displayNameV.trim() !== (me.display_name ?? '') ||
+        bio !== (me.bio ?? '') ||
+        accent !== (me.accent_color ?? null) ||
+        avatar !== null ||
+        banner !== null ||
+        COSMETIC_KEYS.some((k) => deco[k] !== (me[k] ?? null))),
+    [me, displayNameV, bio, accent, avatar, banner, deco],
   )
 
   if (!me) return null
@@ -626,6 +637,7 @@ function ProfilePage() {
     setDisplayName(me.display_name ?? '')
     setBio(me.bio ?? '')
     setAccent(me.accent_color ?? null)
+    setDeco(cosmeticsOf(me))
     setAvatar(null)
     setBanner(null)
     setMsg(null)
@@ -635,10 +647,11 @@ function ProfilePage() {
     setBusy(true)
     setMsg(null)
     try {
-      const patch: { display_name?: string | null; bio?: string | null; accent_color?: string | null } = {}
+      const patch: Parameters<typeof updateProfile>[0] = {}
       if (displayNameV.trim() !== (me.display_name ?? '')) patch.display_name = displayNameV.trim() || null
       if (bio !== (me.bio ?? '')) patch.bio = bio.trim() || null
       if (accent !== (me.accent_color ?? null)) patch.accent_color = accent
+      for (const k of COSMETIC_KEYS) if (deco[k] !== (me[k] ?? null)) patch[k] = deco[k]?.trim() || null
       if (Object.keys(patch).length) await updateProfile(patch)
       if (avatar) await uploadImage('avatar', avatar === 'remove' ? null : avatar.file)
       if (banner) await uploadImage('banner', banner === 'remove' ? null : banner.file)
@@ -655,6 +668,9 @@ function ProfilePage() {
   const avatarPreview = avatar === 'remove' ? null : avatar ? avatar.url : me.avatar_url
   const bannerPreview = banner === 'remove' ? null : banner ? banner.url : mediaUrl(me.banner_url)
   const previewName = displayNameV.trim() || me.username
+  // Everything the preview card shows, as the profile will look once saved.
+  const preview = { ...me, ...deco, display_name: displayNameV.trim() || null, accent_color: accent }
+  const previewEffect = effectOf(preview)
 
   return (
     <>
@@ -739,18 +755,36 @@ function ProfilePage() {
               <span className={`absolute right-3 bottom-2 text-xs tabular-nums ${bio.length >= 180 ? 'text-warning' : 'text-faint'}`}>{190 - bio.length}</span>
             </div>
           </Field>
+
+          <div className="border-t border-line pt-6">
+            <h3 className="mb-1 font-display text-lg font-bold">Profil-Deko</h3>
+            <p className="mb-5 text-sm text-muted">Rahmen, Effekte, Namensstile und Themes – in Lumen für alle kostenlos, ohne Abo. Alle sehen deine Deko.</p>
+            <ProfileDecoPickers value={deco} onChange={(p) => setDeco((d) => ({ ...d, ...p }))} name={previewName} />
+          </div>
         </div>
 
-        <div>
+        <div className="lg:sticky lg:top-0 lg:self-start">
           <SectionTitle>Vorschau</SectionTitle>
-          <div className="overflow-hidden rounded-card border border-line bg-elevated shadow-xl">
+          <div className="pf-card relative overflow-hidden rounded-card border border-line bg-elevated shadow-xl" {...themeProps(preview)}>
+            <ProfileFrame user={preview} />
+            {/* Picking another effect plays its intro again (a new id restarts the canvas). */}
+            {previewEffect && <ProfileEffect id={previewEffect} />}
             <ProfileBanner me={{ banner_url: null, accent_color: accent }} height={110} override={bannerPreview} />
             <div className="-mt-11 px-4">
-              <div className="inline-block rounded-full border-[6px] border-elevated bg-elevated">
-                <Avatar name={previewName} src={avatarPreview} size={80} status="online" ring="border-elevated" />
+              <div className="inline-block rounded-full border-[6px] border-[color:var(--pf-top,var(--lm-elevated))] bg-[var(--pf-top,var(--lm-elevated))]">
+                <Avatar
+                  name={previewName}
+                  src={avatarPreview}
+                  size={80}
+                  status="online"
+                  ring="border-[color:var(--pf-top,var(--lm-elevated))]"
+                  decoration={decorationOf(preview)}
+                  decoAnim="loop"
+                />
               </div>
-              <div className="font-display text-xl font-bold leading-tight">{previewName}</div>
+              <StyledName user={preview} live={false} anim="loop" className="block font-display text-xl font-bold leading-tight" />
               <div className="text-sm text-muted">@{me.username}</div>
+              {deco.pronouns?.trim() && <div className="text-sm text-muted">{deco.pronouns.trim()}</div>}
             </div>
             <div className="space-y-3 p-4">
               <div className="h-px bg-line" />

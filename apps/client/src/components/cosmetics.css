@@ -1,0 +1,380 @@
+/* Profile cosmetics ("Nitro free", lib/cosmetics.ts): avatar decorations, name styles, nameplates,
+   profile frames, profile themes and the effect canvas. All of Lumen's own design. */
+
+/* ---- avatar decorations (Decoration.tsx) ---- */
+.cz-deco {
+  position: absolute;
+  inset: -10%;
+  width: 120%;
+  height: 120%;
+  pointer-events: none;
+  overflow: visible;
+  z-index: 1;
+}
+.cz-deco * {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.cz-spin {
+  animation: cz-spin 9s linear infinite;
+}
+.cz-spin-rev {
+  animation: cz-spin 13s linear infinite reverse;
+}
+.cz-spin-slow {
+  animation: cz-spin 24s linear infinite;
+}
+.cz-sway {
+  animation: cz-sway 5s ease-in-out infinite alternate;
+}
+.cz-twinkle {
+  animation: cz-twinkle 2.4s ease-in-out infinite;
+}
+.cz-pulse {
+  animation: cz-pulse 1.6s ease-in-out infinite;
+}
+.cz-bob {
+  animation: cz-bob 2.8s ease-in-out infinite;
+}
+.cz-flicker {
+  transform-origin: 50% 100%;
+  animation: cz-flicker 0.9s ease-in-out infinite alternate;
+}
+.cz-fall {
+  animation: cz-fall 4s ease-in infinite;
+}
+.cz-glow {
+  filter: drop-shadow(0 0 2px currentColor);
+  color: #f0abfc;
+  animation: cz-glow 1.8s ease-in-out infinite;
+}
+.cz-glow-2 {
+  color: #67e8f9;
+  animation-delay: 0.9s;
+}
+.cz-shine {
+  animation: cz-spin 3.2s cubic-bezier(0.6, 0, 0.4, 1) infinite;
+  opacity: 0.85;
+}
+.cz-hue {
+  animation: cz-hue 6s linear infinite;
+}
+@keyframes cz-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes cz-sway {
+  from {
+    transform: rotate(-6deg);
+  }
+  to {
+    transform: rotate(6deg);
+  }
+}
+@keyframes cz-twinkle {
+  50% {
+    opacity: 0.25;
+    transform: scale(0.6);
+  }
+}
+@keyframes cz-pulse {
+  50% {
+    transform: scale(1.22);
+  }
+}
+@keyframes cz-bob {
+  50% {
+    transform: translateY(-2.5px);
+  }
+}
+@keyframes cz-flicker {
+  from {
+    transform: scaleY(0.75) scaleX(1.05);
+  }
+  to {
+    transform: scaleY(1.15) scaleX(0.92);
+  }
+}
+@keyframes cz-fall {
+  from {
+    transform: translate(0, -8px) rotate(0deg);
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  to {
+    transform: translate(-6px, 18px) rotate(160deg);
+    opacity: 0;
+  }
+}
+@keyframes cz-glow {
+  50% {
+    filter: drop-shadow(0 0 5px currentColor) drop-shadow(0 0 9px currentColor);
+    opacity: 0.75;
+  }
+}
+@keyframes cz-hue {
+  to {
+    filter: hue-rotate(360deg);
+  }
+}
+
+/* In lists the frame only moves while its row is hovered (like Discord). */
+.cz-deco[data-anim="hover"] * {
+  animation-play-state: paused;
+}
+:is(.lm-msg, .lm-member, .lm-tile, button, [role="button"], .cz-hover):hover .cz-deco[data-anim="hover"] * {
+  animation-play-state: running;
+}
+/* A decorated avatar stays round, also where the theme makes avatars squircles. */
+[data-decorated] > :is(img, div:first-child) {
+  border-radius: 50% !important;
+}
+.lm-msg-av:has([data-decorated]),
+.lm-msg-av > div:has(> .cz-deco),
+.pf-av:has([data-decorated]) {
+  border-radius: 50% !important;
+}
+
+/* ---- display name styles (nameStyleProps) ---- */
+.cz-name[data-name-fx] {
+  color: var(--cz-c1) !important;
+}
+.cz-name:is([data-name-fx="gradient"], [data-name-fx="shimmer"]) {
+  background-image: linear-gradient(90deg, var(--cz-c1), var(--cz-c2));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent !important;
+}
+.cz-name[data-name-fx="shimmer"] {
+  background-image: linear-gradient(100deg, var(--cz-c1) 0%, var(--cz-c2) 38%, #fff 50%, var(--cz-c2) 62%, var(--cz-c1) 100%);
+  background-size: 250% 100%;
+  animation: cz-shimmer 3.2s linear infinite;
+}
+.cz-name[data-name-fx="neon"] {
+  color: color-mix(in srgb, var(--cz-c1) 55%, white) !important;
+  text-shadow:
+    0 0 2px var(--cz-c1),
+    0 0 7px var(--cz-c1),
+    0 0 14px color-mix(in srgb, var(--cz-c1) 60%, transparent);
+}
+.cz-name[data-name-fx="toon"] {
+  text-shadow:
+    -1px -1px 0 #0009,
+    1px -1px 0 #0009,
+    -1px 1px 0 #0009,
+    1px 1px 0 #0009,
+    2px 2.5px 0 color-mix(in srgb, var(--cz-c1) 40%, black);
+}
+.cz-name[data-name-fx="pop"] {
+  font-weight: 800;
+  text-shadow: 2px 2px 0 color-mix(in srgb, var(--cz-c2) 70%, black);
+}
+.cz-name[data-name-font="pixel"] {
+  font-size: 0.86em;
+  letter-spacing: 0.02em;
+}
+.cz-name[data-name-font="schrift"] {
+  font-size: 1.16em;
+}
+.cz-name[data-name-font="block"] {
+  font-size: 0.9em;
+}
+@keyframes cz-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -150% 0;
+  }
+}
+/* In lists and messages the shimmer runs on hover; in profiles it loops. */
+.cz-name[data-anim="hover"] {
+  animation-play-state: paused;
+}
+:is(.lm-msg, .lm-member, button, [role="button"]):hover .cz-name[data-anim="hover"],
+.cz-name[data-anim="hover"]:hover {
+  animation-play-state: running;
+}
+
+/* ---- nameplates (member and DM list rows) ---- */
+.cz-plated {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.cz-plate {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  opacity: 0.55;
+  background-size: 220% 100%;
+  background-position: 0 0;
+  transition:
+    opacity 0.25s,
+    background-position 2.4s ease-in-out;
+  /* Fades out to the left, so avatar and name stay readable. */
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 55%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 55%);
+}
+.cz-plated:hover .cz-plate {
+  opacity: 0.85;
+  background-position: 100% 0;
+}
+.cz-plate[data-plate="nebula"] {
+  background-image:
+    radial-gradient(circle at 78% 30%, #fff8 0 1px, transparent 1.6px),
+    radial-gradient(circle at 92% 70%, #fff6 0 1px, transparent 1.6px),
+    radial-gradient(circle at 64% 80%, #fff5 0 0.8px, transparent 1.4px),
+    linear-gradient(100deg, #3b1d6e, #7c3aed 40%, #db2777 70%, #312e81);
+}
+.cz-plate[data-plate="sonnenuntergang"] {
+  background-image: linear-gradient(100deg, #7c2d12, #f97316 35%, #fb7185 65%, #6d28d9);
+}
+.cz-plate[data-plate="ozean"] {
+  background-image:
+    repeating-radial-gradient(ellipse at 100% 120%, transparent 0 9px, #ffffff18 10px 11px),
+    linear-gradient(100deg, #0c4a6e, #0891b2 45%, #22d3ee 70%, #1e3a8a);
+}
+.cz-plate[data-plate="lava"] {
+  background-image:
+    radial-gradient(circle at 85% 60%, #fde04788 0 3px, transparent 7px),
+    radial-gradient(circle at 70% 25%, #fb923c77 0 2px, transparent 6px),
+    linear-gradient(100deg, #1c0a05, #b91c1c 40%, #f97316 65%, #450a0a);
+}
+.cz-plate[data-plate="smaragd"] {
+  background-image:
+    repeating-linear-gradient(90deg, #ffffff10 0 6px, transparent 6px 12px),
+    repeating-linear-gradient(0deg, #00000018 0 6px, transparent 6px 12px),
+    linear-gradient(100deg, #14532d, #16a34a 40%, #4ade80 65%, #166534);
+}
+.cz-plate[data-plate="ender"] {
+  background-image:
+    radial-gradient(circle at 88% 50%, #2dd4bf 0 3px, #0f766e 3.5px 5px, transparent 5.5px),
+    radial-gradient(circle at 74% 30%, #d8b4fe66 0 1px, transparent 2px),
+    linear-gradient(100deg, #0b0412, #3b0764 45%, #6b21a8 70%, #0b0412);
+}
+.cz-plate[data-plate="gold"] {
+  background-image: linear-gradient(100deg, #422006, #a16207 30%, #fde68a 50%, #ca8a04 70%, #422006);
+}
+.cz-plate[data-plate="polarlicht"] {
+  background-image: linear-gradient(100deg, #022c22, #10b981 30%, #2dd4bf 50%, #a78bfa 72%, #0f172a);
+}
+
+/* ---- profile frames (around the whole card) ---- */
+.cz-frame {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  border-radius: inherit;
+  padding: 5px;
+  /* Paints only the border ring of the box. */
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+}
+.cz-frame[data-frame="goldranke"] {
+  padding: 4px;
+  background:
+    linear-gradient(135deg, #7a4b00, #fde68a 18%, #ca8a04 35%, #fff3b0 50%, #a16207 68%, #fde68a 84%, #7a4b00) border-box;
+}
+.cz-frame[data-frame="pixelrahmen"] {
+  padding: 6px;
+  background:
+    repeating-linear-gradient(90deg, #5fbf3a 0 6px, #4a9a2c 6px 12px, #78d64b 12px 18px) top / 100% 3px no-repeat,
+    repeating-linear-gradient(90deg, #866043 0 6px, #6b4a32 6px 12px, #9b7653 12px 18px),
+    repeating-linear-gradient(0deg, #00000022 0 6px, transparent 6px 12px);
+}
+.cz-frame[data-frame="obsidian"] {
+  padding: 6px;
+  background:
+    radial-gradient(circle at 12% 20%, #c084fc 0 1.5px, transparent 2.5px),
+    radial-gradient(circle at 80% 8%, #a855f7 0 1.5px, transparent 2.5px),
+    radial-gradient(circle at 95% 75%, #e9d5ff 0 1px, transparent 2px),
+    radial-gradient(circle at 30% 96%, #c084fc 0 1.5px, transparent 2.5px),
+    linear-gradient(135deg, #0b0612, #2e1065 30%, #0b0612 55%, #1e0b3b 80%, #0b0612);
+  animation: cz-glint 4s ease-in-out infinite;
+}
+.cz-frame[data-frame="eiskristall"] {
+  padding: 4px;
+  background: linear-gradient(135deg, #e0f2fe, #7dd3fc 25%, #f0f9ff 45%, #38bdf8 65%, #e0f2fe 85%, #bae6fd);
+  background-size: 200% 200%;
+  animation: cz-ice 6s ease-in-out infinite alternate;
+}
+.cz-frame[data-frame="nebula"] {
+  padding: 4px;
+  background: conic-gradient(from var(--cz-angle), #c084fc, #f472b6, #38bdf8, #a78bfa, #c084fc);
+  animation: cz-turn 8s linear infinite;
+}
+.cz-frame[data-frame="holz"] {
+  padding: 7px;
+  background:
+    repeating-linear-gradient(0deg, #00000026 0 1px, transparent 1px 7px),
+    repeating-linear-gradient(90deg, #7c4f2a 0 22px, #8b5a31 22px 44px, #6e4424 44px 66px);
+}
+@property --cz-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes cz-turn {
+  to {
+    --cz-angle: 360deg;
+  }
+}
+@keyframes cz-glint {
+  50% {
+    filter: brightness(1.45);
+  }
+}
+@keyframes cz-ice {
+  to {
+    background-position: 100% 100%;
+  }
+}
+
+/* ---- profile themes (profileThemeVars) ---- */
+[data-pf-theme] {
+  --pf-theme-top: color-mix(in srgb, var(--pf-t1) 58%, #100e17);
+  --pf-theme-bottom: color-mix(in srgb, var(--pf-t2) 58%, #100e17);
+}
+:root[data-mode="light"] [data-pf-theme] {
+  --pf-theme-top: color-mix(in srgb, var(--pf-t1) 34%, white);
+  --pf-theme-bottom: color-mix(in srgb, var(--pf-t2) 34%, white);
+}
+/* Beats the themes' own card backgrounds (profile.css uses !important under Nebula). */
+html:root :is(.pf-card, .lm-side-panel)[data-pf-theme] {
+  background: linear-gradient(180deg, var(--pf-theme-top), var(--pf-theme-bottom)) !important;
+  border-color: color-mix(in srgb, var(--pf-t1) 50%, var(--lm-border)) !important;
+}
+/* Inner panels stay a bit darker so text keeps its contrast on bright themes. */
+[data-pf-theme] .bg-surface-2\/70 {
+  background-color: color-mix(in srgb, var(--lm-bg) 45%, transparent);
+}
+
+/* ---- profile effect canvas ---- */
+.cz-effect {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 4;
+  pointer-events: none;
+}
+
+/* Motion off or saver on: everything stands still (effects are not even drawn, see ProfileEffect). */
+:is([data-motion="reduced"], [data-saver="on"]) :is(.cz-deco, .cz-deco *, .cz-name, .cz-frame) {
+  animation: none !important;
+}
+:is([data-motion="reduced"], [data-saver="on"]) .cz-plate {
+  transition: none;
+}

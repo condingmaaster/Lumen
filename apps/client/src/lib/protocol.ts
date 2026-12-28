@@ -12,6 +12,20 @@ export interface PublicUser {
   accent_color: string | null
   bio: string | null
   created_at: number
+  // Profile cosmetics (free for everyone, ids in lib/cosmetics.ts). Optional: older gateways, demo
+  // users and message authors cached before they existed simply lack them.
+  avatar_decoration?: string | null
+  profile_effect?: string | null
+  nameplate?: string | null
+  profile_frame?: string | null
+  name_font?: string | null
+  name_effect?: string | null
+  name_color?: string | null
+  name_color2?: string | null
+  theme_primary?: string | null
+  theme_secondary?: string | null
+  /** Max 40 characters. */
+  pronouns?: string | null
 }
 export interface Me extends PublicUser {
   email: string

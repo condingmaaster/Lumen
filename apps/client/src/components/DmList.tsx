@@ -7,7 +7,9 @@ import { displayName } from '../lib/protocol'
 import { load } from '../lib/storage'
 import { useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
+import { nameplateOf } from '../lib/cosmetics'
 import { Avatar, UserAvatar } from './Avatar'
+import { Nameplate } from './Cosmetics'
 import { ConfirmDialog, Modal, ModalHeader } from './Overlay'
 
 export function dmTitle(dm: DmChannel, me: Me | null): string {
@@ -95,6 +97,7 @@ function DmRow({ dm, active }: { dm: DmChannel; active: boolean }) {
   const me = useStore((s) => s.me)
   const unread = useStore((s) => s.unread[dm.id] ?? 0)
   const other = dm.kind === 'dm' ? dm.recipients[0] : undefined
+  const plated = useStore((s) => (other ? !!nameplateOf(s.users[other.id] ?? other) : false))
   const custom = useStore((s) => (other ? s.presences[other.id]?.custom_status : null))
   const openHome = useUi((s) => s.openHome)
   const [leaving, setLeaving] = useState(false)
@@ -107,8 +110,9 @@ function DmRow({ dm, active }: { dm: DmChannel; active: boolean }) {
       onKeyDown={(e) => e.key === 'Enter' && openHome(dm.id)}
       className={`group relative my-0.5 flex cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 transition-colors ${
         active ? 'bg-accent-soft text-fg' : unread ? 'text-fg hover:bg-surface-2' : 'text-muted hover:bg-surface-2 hover:text-fg'
-      }`}
+      } ${plated ? 'cz-plated' : ''}`}
     >
+      {plated && other && <Nameplate user={other} />}
       {other ? <UserAvatar user={other} size={32} showStatus ring="border-app" /> : <GroupIcon dm={dm} size={32} />}
       <div className="min-w-0 flex-1 leading-tight">
         <div className={`truncate text-[15px] ${unread ? 'font-semibold' : 'font-medium'}`}>{dmTitle(dm, me)}</div>

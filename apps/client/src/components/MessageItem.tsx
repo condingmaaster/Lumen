@@ -15,6 +15,7 @@ import { burst, replay, superBurst } from '../lib/fx'
 import { useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { UserAvatar } from './Avatar'
+import { StyledName } from './Cosmetics'
 import { EmojiPicker } from './EmojiPicker'
 import { Markdown, mentions } from './Markdown'
 import { ConfirmDialog, Floating, MenuItem, MenuSeparator, anchorOf, copyText, useContextMenu } from './Overlay'
@@ -82,7 +83,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
 
   const author = (
     <button onClick={(e) => openPopout(m.author.id, e.currentTarget)} onContextMenu={authorMenu.open} className="lm-author font-semibold text-fg hover:underline" style={m.author.accent_color ? { color: m.author.accent_color } : undefined}>
-      {displayName(m.author)}
+      <StyledName user={m.author} />
     </button>
   )
 

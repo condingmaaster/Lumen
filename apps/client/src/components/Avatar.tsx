@@ -1,8 +1,10 @@
 import { useState } from 'react'
+import { decorationOf } from '../lib/cosmetics'
 import { mediaUrl } from '../lib/connection'
 import type { PublicUser, UserStatus } from '../lib/protocol'
 import { displayName } from '../lib/protocol'
 import { useStore } from '../lib/store'
+import { AvatarDecoration } from './Decoration'
 
 const HUES = [262, 280, 300, 330, 200, 170, 140, 30]
 
@@ -51,15 +53,23 @@ interface AvatarProps {
   status?: UserStatus
   /** Background class behind the status dot. */
   ring?: string
+  /** Avatar decoration id (lib/cosmetics.ts); shown from 32 px up. */
+  decoration?: string | null
+  /** 'loop' in profile cards, 'hover' in lists. */
+  decoAnim?: 'loop' | 'hover'
 }
 
-export function Avatar({ name, size = 40, speaking = false, src, status, ring }: AvatarProps) {
+/** Below this size a frame would only be noise. */
+const MIN_DECORATED = 32
+
+export function Avatar({ name, size = 40, speaking = false, src, status, ring, decoration, decoAnim }: AvatarProps) {
   const h = hue(name)
   const [broken, setBroken] = useState<string | null>(null)
   const url = mediaUrl(src ?? null)
   const dot = Math.max(8, Math.round(size * 0.28))
+  const deco = decoration && size >= MIN_DECORATED ? decoration : null
   return (
-    <div className="relative shrink-0" style={{ width: size, height: size }}>
+    <div className="relative shrink-0" style={{ width: size, height: size }} data-decorated={deco ? '' : undefined}>
       {url && broken !== url ? (
         <img
           src={url}
@@ -82,7 +92,8 @@ export function Avatar({ name, size = 40, speaking = false, src, status, ring }:
           {name.slice(0, 1).toUpperCase()}
         </div>
       )}
-      {status && <StatusDot status={status} size={dot - 4} ring={ring} className="absolute -bottom-0.5 -right-0.5" />}
+      {deco && <AvatarDecoration id={deco} anim={decoAnim} />}
+      {status && <StatusDot status={status} size={dot - 4} ring={ring} className="absolute -right-0.5 -bottom-0.5 z-[2]" />}
     </div>
   )
 }
@@ -94,14 +105,27 @@ export function UserAvatar({
   showStatus = false,
   ring,
   speaking,
+  decoAnim,
 }: {
   user: PublicUser
   size?: number
   showStatus?: boolean
   ring?: string
   speaking?: boolean
+  decoAnim?: 'loop' | 'hover'
 }) {
   const status = useStore((s) => (showStatus ? (s.presences[user.id]?.status ?? 'offline') : undefined))
   const live = useStore((s) => s.users[user.id]) ?? user
-  return <Avatar name={displayName(live)} src={live.avatar_url} size={size} status={status} ring={ring} speaking={speaking} />
+  return (
+    <Avatar
+      name={displayName(live)}
+      src={live.avatar_url}
+      size={size}
+      status={status}
+      ring={ring}
+      speaking={speaking}
+      decoration={decorationOf(live)}
+      decoAnim={decoAnim}
+    />
+  )
 }

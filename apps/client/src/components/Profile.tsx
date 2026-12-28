@@ -1,15 +1,18 @@
 import { Ban, Check, Clock, Crown, Link2, MessageCircle, MoreHorizontal, Pencil, UserMinus, UserPlus, UserX, Volume2 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import type { CSSProperties, ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { acceptFriend, addFriend, blockUser, ensureUser, openDm, removeFriend, unblockUser } from '../lib/actions'
 import { mediaUrl } from '../lib/connection'
+import { decorationOf, effectOf, themeProps } from '../lib/cosmetics'
 import type { PublicUser } from '../lib/protocol'
 import { displayName } from '../lib/protocol'
 import { useStore } from '../lib/store'
 import { load, save } from '../lib/storage'
 import { useUi } from '../lib/ui'
 import { Avatar, STATUS_LABEL } from './Avatar'
+import { ProfileFrame, StyledName } from './Cosmetics'
+import { ProfileEffect } from './ProfileEffect'
 import { useMist } from './mist'
 import './profile.css'
 import { ConfirmDialog, Floating, MenuItem, MenuPanel, Modal, anchorOf } from './Overlay'
@@ -39,17 +42,6 @@ function Banner({ user, height }: { user: PublicUser; height: number }) {
       )}
     </div>
   )
-}
-
-/** Tints a whole profile card with the user's accent color (top) fading into the surface. */
-function themeStyle(user: PublicUser): CSSProperties {
-  const accent = user.accent_color ?? 'var(--lm-accent)'
-  return {
-    ...(user.accent_color ? { ['--pf-accent' as string]: user.accent_color } : {}),
-    ['--pf-top' as string]: `color-mix(in srgb, ${accent} 26%, var(--lm-elevated))`,
-    backgroundImage: `linear-gradient(180deg, var(--pf-top) 0%, var(--lm-elevated) 75%)`,
-    borderColor: `color-mix(in srgb, ${accent} 35%, var(--lm-border))`,
-  }
 }
 
 /** Owner crown, Discord link, live voice channel. */
@@ -266,6 +258,12 @@ function StatusLine({ userId }: { userId: string }) {
   return <div className="mt-2 rounded-lg bg-surface-2 px-2.5 py-1.5 text-sm text-muted">💬 {p.custom_status}</div>
 }
 
+/** The user's profile effect over the whole card. */
+function CardEffect({ user }: { user: PublicUser }) {
+  const id = effectOf(user)
+  return id ? <ProfileEffect id={id} /> : null
+}
+
 const clamp = (v: number, max: number) => Math.max(-max, Math.min(max, v))
 
 /** `from`: centre of the face that was clicked; the portrait then rises in from that direction (capped at 112 x 96 px). */
@@ -291,13 +289,24 @@ function Identity({ user, size, from }: { user: PublicUser; size: 'sm' | 'lg'; f
   return (
     <div className={`relative ${size === 'lg' ? '-mt-14 px-5' : '-mt-10 px-4'}`}>
       <div ref={av} className="pf-av inline-block rounded-full border-[6px] border-[color:var(--pf-top,var(--lm-elevated))] bg-[var(--pf-top,var(--lm-elevated))]">
-        <Avatar name={displayName(user)} src={user.avatar_url} size={size === 'lg' ? 104 : 76} status={status} ring="border-[color:var(--pf-top,var(--lm-elevated))]" />
+        <Avatar
+          name={displayName(user)}
+          src={user.avatar_url}
+          size={size === 'lg' ? 104 : 76}
+          status={status}
+          ring="border-[color:var(--pf-top,var(--lm-elevated))]"
+          decoration={decorationOf(user)}
+          decoAnim="loop"
+        />
       </div>
       <div className="mt-2">
-        <h3 className={`pf-name font-display font-bold leading-tight ${size === 'lg' ? 'text-2xl' : 'text-xl'}`}>{displayName(user)}</h3>
+        <h3 className={`pf-name font-display font-bold leading-tight ${size === 'lg' ? 'text-2xl' : 'text-xl'}`}>
+          <StyledName user={user} live={false} anim="loop" />
+        </h3>
         <div className="text-sm text-muted">
           @{user.username} <span className="text-faint">· {STATUS_LABEL[status]}</span>
         </div>
+        {user.pronouns && <div className="text-sm text-muted">{user.pronouns}</div>}
       </div>
     </div>
   )
@@ -311,9 +320,11 @@ export function UserPopoutHost() {
   if (!popout) return null
   return (
     <Floating anchor={popout} side={popout.side ?? 'right'} onClose={close} gap={10}>
-      <div className="pf-card pf-popout glass w-[300px] overflow-hidden rounded-card border border-line bg-elevated shadow-2xl animate-pop" style={user ? themeStyle(user) : undefined}>
+      <div className="pf-card pf-popout glass relative w-[300px] overflow-hidden rounded-card border border-line bg-elevated shadow-2xl animate-pop" {...(user ? themeProps(user) : {})}>
         {user ? (
           <>
+            <ProfileFrame user={user} />
+            <CardEffect user={user} />
             <Banner user={user} height={96} />
             <Identity user={user} size="sm" from={{ x: popout.x + popout.w / 2, y: popout.y + popout.h / 2 }} />
             <div className="space-y-3 px-4 pt-1 pb-4">
@@ -353,7 +364,9 @@ export function ProfileModalHost() {
   return (
     <Modal onClose={close} label="Profil" className="max-w-xl">
       {user ? (
-        <div className="pf-card pf-modal border-0" style={themeStyle(user)}>
+        <div className="pf-card pf-modal relative border-0" {...themeProps(user)}>
+          <ProfileFrame user={user} />
+          <CardEffect user={user} />
           <Banner user={user} height={150} />
           <Identity user={user} size="lg" />
           <div className="grid gap-5 px-5 pt-3 pb-5 sm:grid-cols-[1fr_200px]">
@@ -395,7 +408,8 @@ export function DmProfilePanel({ userId }: { userId: string }) {
   const sharedGroups = useStore(useShallow((s) => Object.values(s.dms).filter((d) => d.kind === 'group_dm' && d.recipients.some((r) => r.id === userId))))
   if (!user) return null
   return (
-    <aside className="lm-side-panel glass hidden w-[300px] shrink-0 overflow-y-auto border-l border-line bg-sidebar min-[1061px]:block" style={themeStyle(user)}>
+    <aside className="lm-side-panel glass relative hidden w-[300px] shrink-0 overflow-y-auto border-l border-line bg-sidebar min-[1061px]:block" {...themeProps(user)}>
+      <CardEffect user={user} key={user.id} />
       <Banner user={user} height={120} />
       <Identity user={user} size="sm" />
       <div className="space-y-4 px-4 pt-2 pb-6">

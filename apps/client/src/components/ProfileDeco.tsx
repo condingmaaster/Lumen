@@ -1,0 +1,208 @@
+// Settings → Profil → Profil-Deko: pickers for every profile cosmetic (lib/cosmetics.ts). All free.
+
+import { Ban, Check, Palette } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { DECORATIONS, EFFECTS, FONTS, FRAMES, MAX_PRONOUNS, NAMEPLATES, NAME_EFFECTS, TWO_COLOR_EFFECTS, nameStyleProps } from '../lib/cosmetics'
+import type { Cosmetics } from '../lib/cosmetics'
+import { Avatar } from './Avatar'
+import './cosmetics.css'
+
+/** Ready-made two-color profile themes; any colors can be picked as well. */
+const THEME_PRESETS: { label: string; colors: [string, string] }[] = [
+  { label: 'Nebula', colors: ['#6d28d9', '#db2777'] },
+  { label: 'Ozean', colors: ['#0e7490', '#1e3a8a'] },
+  { label: 'Creeper', colors: ['#15803d', '#14532d'] },
+  { label: 'Lava', colors: ['#c2410c', '#7f1d1d'] },
+  { label: 'Ender', colors: ['#3b0764', '#0f766e'] },
+  { label: 'Gold', colors: ['#a16207', '#422006'] },
+  { label: 'Eis', colors: ['#7dd3fc', '#6366f1'] },
+  { label: 'Kirschblüte', colors: ['#f9a8d4', '#a855f7'] },
+]
+
+const look = (on: boolean) =>
+  `rounded-lg border-2 transition-colors hover:bg-surface-2 hover:text-fg ${on ? 'border-accent bg-accent-soft text-fg' : 'border-transparent bg-surface-2/50 text-muted'}`
+const tile = (on: boolean) => `cz-hover relative flex flex-col items-center gap-1.5 p-2 text-[11px] ${look(on)}`
+const plate = (on: boolean) => `cz-hover flex items-center gap-2 px-3 py-3 text-left text-sm ${look(on)}`
+
+function Group({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+  return (
+    <div>
+      <h4 className="mb-1 text-[11px] font-bold tracking-wider text-faint uppercase">{title}</h4>
+      {hint && <p className="mb-2 text-xs text-faint">{hint}</p>}
+      {children}
+    </div>
+  )
+}
+
+function NoneTile({ on, onClick }: { on: boolean; onClick: () => void }) {
+  return (
+    <button onClick={onClick} className={tile(on)} title="Keine">
+      <span className="grid h-12 w-12 place-items-center text-faint">
+        <Ban size={22} />
+      </span>
+      Keine
+    </button>
+  )
+}
+
+function ColorInput({ value, onChange, label }: { value: string | null; onChange: (c: string) => void; label: string }) {
+  return (
+    <label className="flex cursor-pointer items-center gap-2 rounded-lg bg-surface-2/60 px-2 py-1.5 text-xs text-muted hover:text-fg" title={label}>
+      <span className="relative grid h-7 w-7 place-items-center overflow-hidden rounded-md border border-line" style={{ background: value ?? 'transparent' }}>
+        {!value && <Palette size={14} />}
+        <input type="color" value={value ?? '#8b5cf6'} onChange={(e) => onChange(e.target.value)} className="absolute inset-0 cursor-pointer opacity-0" />
+      </span>
+      {label}
+      {value && <span className="font-mono">{value}</span>}
+    </label>
+  )
+}
+
+/** Picker grids for all cosmetics; `name` is the preview name for the name-style chips. */
+export function ProfileDecoPickers({ value, onChange, name }: { value: Cosmetics; onChange: (patch: Partial<Cosmetics>) => void; name: string }) {
+  const effect = value.name_effect
+  return (
+    <div className="space-y-6">
+      <Group title="Pronomen">
+        <div className="relative">
+          <input
+            value={value.pronouns ?? ''}
+            maxLength={MAX_PRONOUNS}
+            onChange={(e) => onChange({ pronouns: e.target.value || null })}
+            placeholder="z. B. sie/ihr, er/ihm, they/them"
+            className="w-full rounded-lg border border-line bg-app/50 px-3 py-2 pr-12 text-[15px] outline-none transition-colors placeholder:text-faint focus:border-accent"
+          />
+          <span className="absolute top-1/2 right-3 -translate-y-1/2 text-xs text-faint tabular-nums">{MAX_PRONOUNS - (value.pronouns?.length ?? 0)}</span>
+        </div>
+      </Group>
+
+      <Group title="Avatar-Deko" hint="Ein animierter Rahmen um deinen Avatar – in Listen bewegt er sich beim Drüberfahren.">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(84px,1fr))] gap-2">
+          <NoneTile on={!value.avatar_decoration} onClick={() => onChange({ avatar_decoration: null })} />
+          {DECORATIONS.map((d) => (
+            <button key={d.id} onClick={() => onChange({ avatar_decoration: d.id })} className={tile(value.avatar_decoration === d.id)}>
+              <span className="grid h-12 w-12 place-items-center">
+                <Avatar name={name} size={40} decoration={d.id} />
+              </span>
+              {d.label}
+            </button>
+          ))}
+        </div>
+      </Group>
+
+      <Group title="Profil-Effekt" hint="Spielt beim Öffnen deines Profils und läuft dann ruhig weiter.">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(84px,1fr))] gap-2">
+          <NoneTile on={!value.profile_effect} onClick={() => onChange({ profile_effect: null })} />
+          {EFFECTS.map((e) => (
+            <button key={e.id} onClick={() => onChange({ profile_effect: e.id })} className={tile(value.profile_effect === e.id)}>
+              <span className="grid h-12 w-12 place-items-center text-2xl">{e.icon}</span>
+              {e.label}
+            </button>
+          ))}
+        </div>
+      </Group>
+
+      <Group title="Namensschild" hint="Hintergrund hinter deinem Namen in der Mitglieder- und DM-Liste.">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2">
+          <button onClick={() => onChange({ nameplate: null })} className={`${plate(!value.nameplate)} justify-center`}>
+            <Ban size={16} /> Keins
+          </button>
+          {NAMEPLATES.map((p) => (
+            <button key={p.id} onClick={() => onChange({ nameplate: p.id })} className={`${plate(value.nameplate === p.id)} cz-plated`}>
+              <span className="cz-plate" data-plate={p.id} />
+              <span className="font-semibold text-fg">{p.label}</span>
+            </button>
+          ))}
+        </div>
+      </Group>
+
+      <Group title="Profilrahmen" hint="Ein Rahmen um deine ganze Profilkarte.">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(84px,1fr))] gap-2">
+          <NoneTile on={!value.profile_frame} onClick={() => onChange({ profile_frame: null })} />
+          {FRAMES.map((f) => (
+            <button key={f.id} onClick={() => onChange({ profile_frame: f.id })} className={tile(value.profile_frame === f.id)}>
+              <span className="relative h-12 w-10 rounded-lg bg-elevated">
+                <span className="cz-frame" data-frame={f.id} />
+              </span>
+              {f.label}
+            </button>
+          ))}
+        </div>
+      </Group>
+
+      <Group title="Namensstil" hint="Schrift, Effekt und Farben deines Anzeigenamens in Nachrichten, Mitgliederliste und Profil.">
+        <div className="space-y-3">
+          <div className="flex flex-wrap gap-1.5">
+            <Chip on={!value.name_font} onClick={() => onChange({ name_font: null })}>
+              Standard
+            </Chip>
+            {FONTS.map((f) => (
+              <Chip key={f.id} on={value.name_font === f.id} onClick={() => onChange({ name_font: f.id })}>
+                <span className="cz-name" {...nameStyleProps({ name_font: f.id })}>
+                  {f.label}
+                </span>
+              </Chip>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            <Chip on={!effect} onClick={() => onChange({ name_effect: null })}>
+              Ohne
+            </Chip>
+            {NAME_EFFECTS.map((e) => (
+              <Chip key={e.id} on={effect === e.id} onClick={() => onChange({ name_effect: e.id, name_color: value.name_color ?? '#a78bfa' })}>
+                <span className="cz-name font-semibold" data-anim="loop" {...nameStyleProps({ name_effect: e.id, name_color: value.name_color ?? '#a78bfa', name_color2: value.name_color2 ?? '#f472b6' })}>
+                  {e.label}
+                </span>
+              </Chip>
+            ))}
+          </div>
+          {effect && (
+            <div className="flex flex-wrap gap-2">
+              <ColorInput label="Farbe 1" value={value.name_color} onChange={(c) => onChange({ name_color: c })} />
+              {(TWO_COLOR_EFFECTS.has(effect) || effect === 'pop') && (
+                <ColorInput label={effect === 'pop' ? 'Schatten' : 'Farbe 2'} value={value.name_color2} onChange={(c) => onChange({ name_color2: c })} />
+              )}
+            </div>
+          )}
+        </div>
+      </Group>
+
+      <Group title="Profil-Theme" hint="Zwei Farben färben deine ganze Profilkarte als Verlauf.">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => onChange({ theme_primary: null, theme_secondary: null })}
+            className={`grid h-9 place-items-center rounded-lg border-2 bg-surface-2 px-2.5 text-xs text-muted ${!value.theme_primary ? 'border-fg' : 'border-transparent'}`}
+          >
+            Kein Theme
+          </button>
+          {THEME_PRESETS.map((t) => {
+            const on = value.theme_primary === t.colors[0] && value.theme_secondary === t.colors[1]
+            return (
+              <button
+                key={t.label}
+                title={t.label}
+                onClick={() => onChange({ theme_primary: t.colors[0], theme_secondary: t.colors[1] })}
+                className={`grid h-9 w-9 place-items-center rounded-lg border-2 transition-transform hover:scale-105 ${on ? 'border-fg' : 'border-transparent'}`}
+                style={{ background: `linear-gradient(160deg, ${t.colors[0]}, ${t.colors[1]})` }}
+              >
+                {on && <Check size={16} className="text-white" />}
+              </button>
+            )
+          })}
+        </div>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <ColorInput label="Oben" value={value.theme_primary} onChange={(c) => onChange({ theme_primary: c, theme_secondary: value.theme_secondary ?? c })} />
+          <ColorInput label="Unten" value={value.theme_secondary} onChange={(c) => onChange({ theme_secondary: c, theme_primary: value.theme_primary ?? c })} />
+        </div>
+      </Group>
+    </div>
+  )
+}
+
+function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button onClick={onClick} className={`px-2.5 py-1 text-sm ${look(on)}`}>
+      {children}
+    </button>
+  )
+}
