@@ -29,9 +29,7 @@ use crate::{
 pub const MAX_PINS_PER_CHANNEL: i64 = 50;
 
 pub fn routes() -> Router<Arc<AppState>> {
-    Router::new()
-        .route("/channels/{id}/pins", get(list))
-        .route("/channels/{id}/pins/{mid}", put(pin).delete(unpin))
+    Router::new().route("/channels/{id}/pins", get(list)).route("/channels/{id}/pins/{mid}", put(pin).delete(unpin))
 }
 
 /// The channel's pinned messages, newest pin first.
@@ -41,12 +39,11 @@ async fn list(
     Path(channel_id): Path<String>,
 ) -> Result<Json<Vec<Message>>, ApiError> {
     spaces::resolve(&state.db, &claims.sub, &channel_id).await?;
-    let order: Vec<String> = sqlx::query_scalar(
-        "SELECT message_id FROM pins WHERE channel_id = ? ORDER BY pinned_at DESC, message_id DESC",
-    )
-    .bind(&channel_id)
-    .fetch_all(&state.db)
-    .await?;
+    let order: Vec<String> =
+        sqlx::query_scalar("SELECT message_id FROM pins WHERE channel_id = ? ORDER BY pinned_at DESC, message_id DESC")
+            .bind(&channel_id)
+            .fetch_all(&state.db)
+            .await?;
     if order.is_empty() {
         return Ok(Json(vec![]));
     }
@@ -55,39 +52,22 @@ async fn list(
         "SELECT {MESSAGE_COLS} FROM messages WHERE channel_id = ? AND created_at > ? AND id IN ({})",
         placeholders(order.len())
     );
-    let mut q = sqlx::query_as::<_, MessageRow>(sqlx::AssertSqlSafe(sql))
-        .bind(&channel_id)
-        .bind(now_millis() - MESSAGE_TTL_MS);
+    let mut q = sqlx::query_as::<_, MessageRow>(sqlx::AssertSqlSafe(sql)).bind(&channel_id).bind(now_millis() - MESSAGE_TTL_MS);
     for id in &order {
         q = q.bind(id);
     }
-    let rank: HashMap<&str, usize> = order
-        .iter()
-        .enumerate()
-        .map(|(i, id)| (id.as_str(), i))
-        .collect();
+    let rank: HashMap<&str, usize> = order.iter().enumerate().map(|(i, id)| (id.as_str(), i)).collect();
     let mut pinned = messages::hydrate(&state.db, q.fetch_all(&state.db).await?).await?;
     pinned.sort_by_key(|m| rank.get(m.id.as_str()).copied().unwrap_or(usize::MAX));
     Ok(Json(pinned))
 }
 
 /// Whether `user_id` may pin or unpin this message: any member in DMs, see `messages::may_manage` in spaces.
-async fn may_pin(
-    state: &AppState,
-    user_id: &str,
-    scope: &Scope,
-    row: &MessageRow,
-) -> Result<bool, ApiError> {
+async fn may_pin(state: &AppState, user_id: &str, scope: &Scope, row: &MessageRow) -> Result<bool, ApiError> {
     Ok(scope.is_dm() || messages::may_manage(&state.db, user_id, scope, row).await?)
 }
 
-async fn pin_change(
-    state: &AppState,
-    user_id: &str,
-    channel_id: String,
-    mid: String,
-    pin: bool,
-) -> Result<StatusCode, ApiError> {
+async fn pin_change(state: &AppState, user_id: &str, channel_id: String, mid: String, pin: bool) -> Result<StatusCode, ApiError> {
     state.limiter.hit(MESSAGE_ACTION_PER_USER, user_id)?;
     let scope = if pin {
         messages::writable(&state.db, user_id, &channel_id).await?
@@ -116,10 +96,8 @@ async fn pin_change(
         .rows_affected();
         if changed == 0 {
             // Nothing written: either it was pinned already, or the channel is full.
-            let has: Option<i64> = sqlx::query_scalar("SELECT 1 FROM pins WHERE message_id = ?")
-                .bind(&mid)
-                .fetch_optional(&state.db)
-                .await?;
+            let has: Option<i64> =
+                sqlx::query_scalar("SELECT 1 FROM pins WHERE message_id = ?").bind(&mid).fetch_optional(&state.db).await?;
             if has.is_none() {
                 return Err(ApiError::bad_request(
                     "pin_limit",
@@ -129,21 +107,10 @@ async fn pin_change(
         }
         changed
     } else {
-        sqlx::query("DELETE FROM pins WHERE message_id = ?")
-            .bind(&mid)
-            .execute(&state.db)
-            .await?
-            .rows_affected()
+        sqlx::query("DELETE FROM pins WHERE message_id = ?").bind(&mid).execute(&state.db).await?.rows_affected()
     };
     if changed > 0 {
-        state.hub.send(
-            &scope.audience(),
-            &ServerFrame::PinUpdate {
-                channel_id,
-                message_id: mid,
-                pinned: pin,
-            },
-        );
+        state.hub.send(&scope.audience(), &ServerFrame::PinUpdate { channel_id, message_id: mid, pinned: pin });
     }
     Ok(StatusCode::NO_CONTENT)
 }
