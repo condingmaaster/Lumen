@@ -198,7 +198,7 @@ async fn message_row(db: &SqlitePool, channel_id: &str, id: &str) -> Result<Mess
         .ok_or_else(message_not_found)
 }
 
-async fn load(db: &SqlitePool, channel_id: &str, id: &str) -> Result<Message, ApiError> {
+pub(crate) async fn load(db: &SqlitePool, channel_id: &str, id: &str) -> Result<Message, ApiError> {
     let row = message_row(db, channel_id, id).await?;
     hydrate(db, vec![row]).await?.pop().ok_or_else(message_not_found)
 }

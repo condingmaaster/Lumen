@@ -23,16 +23,21 @@ async fn main() -> anyhow::Result<()> {
     let mailer = Mailer::from_config(&config)?;
     let state = AppState::new(config, pool, mailer)?;
 
-    // Hourly housekeeping: drop expired sessions/tokens and stale unverified accounts.
+    // Housekeeping: hourly, drop expired sessions/tokens and stale unverified accounts; every five
+    // minutes, delete attachment files that are due (large files expire after 24 h to the minute).
     let cleanup_db = state.db.clone();
     let media_dir = state.config.media_dir.clone();
     tokio::spawn(async move {
-        let mut tick = tokio::time::interval(Duration::from_secs(60 * 60));
+        let mut tick = tokio::time::interval(Duration::from_secs(5 * 60));
+        let mut round: u64 = 0;
         loop {
             tick.tick().await;
-            if let Err(e) = db::cleanup(&cleanup_db).await {
+            if round.is_multiple_of(12)
+                && let Err(e) = db::cleanup(&cleanup_db).await
+            {
                 tracing::warn!("database cleanup failed: {e}");
             }
+            round += 1;
             if let Err(e) = lumen_gateway::attachments::purge(&cleanup_db, &media_dir).await {
                 tracing::warn!("attachment cleanup failed: {e}");
             }

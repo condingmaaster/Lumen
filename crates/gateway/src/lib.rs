@@ -8,6 +8,7 @@ pub mod dms;
 pub mod emoji;
 pub mod error;
 pub mod extract;
+pub mod large;
 pub mod mail;
 pub mod messages;
 pub mod ratelimit;
@@ -50,6 +51,8 @@ pub struct AppState {
     pub social_lock: tokio::sync::Mutex<()>,
     /// Attachment bodies being received per user (see `attachments::UploadSlot`).
     pub uploads_in_flight: std::sync::Mutex<std::collections::HashMap<String, u32>>,
+    /// Large-upload sessions currently receiving a chunk or being finished (one request at a time each).
+    pub large_busy: std::sync::Mutex<std::collections::HashSet<String>>,
 }
 
 impl AppState {
@@ -68,6 +71,7 @@ impl AppState {
             discord: auth::discord::Discord::new()?,
             social_lock: tokio::sync::Mutex::new(()),
             uploads_in_flight: Default::default(),
+            large_busy: Default::default(),
         }))
     }
 }
@@ -89,7 +93,8 @@ pub fn router(state: Arc<AppState>) -> Router {
         .merge(soundboard::routes())
         .merge(emoji::routes())
         .merge(messages::routes())
-        .merge(attachments::routes());
+        .merge(attachments::routes())
+        .merge(large::routes());
     if let Some(web_app) = web_app {
         app = app
             .nest_service("/app", web_app)

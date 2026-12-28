@@ -235,6 +235,25 @@ pub struct Attachment {
     pub width: Option<i64>,
     pub height: Option<i64>,
     pub url: String,
+    /// A large file (chunked upload above the normal cap, up to 5 GB). It is never shown inline or
+    /// collected automatically: recipients download it on demand through
+    /// `POST /attachments/{id}/download`, and it stays on the server until `expires_at` at the latest.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub large: bool,
+    /// Large files only: when the server deletes the file (unix ms).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<i64>,
+    /// Large files only: the file is no longer on the server (expired, deleted by the sender, or every
+    /// recipient has it).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub gone: bool,
+    /// Large files only: how many recipients downloaded it completely.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delivered: Option<i64>,
+    /// Large files in DMs/groups only: how many recipients there are ("angekommen bei 2/3"). `None` in
+    /// space channels, which have no member list: `delivered` is then a download count.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recipients: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

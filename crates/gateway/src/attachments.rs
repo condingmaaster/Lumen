@@ -7,7 +7,7 @@ use std::{collections::HashMap, path::PathBuf, sync::Arc};
 use axum::{
     Json, Router,
     body::Bytes,
-    extract::{DefaultBodyLimit, FromRequestParts, Path, State},
+    extract::{DefaultBodyLimit, FromRequestParts, Path, Query, State},
     http::{HeaderMap, HeaderValue, StatusCode, header, request::Parts},
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -58,7 +58,7 @@ fn dir(state: &AppState) -> PathBuf {
 }
 
 /// Percent-encodes everything outside the URL-safe set (for paths and Content-Disposition).
-fn encode(s: &str) -> String {
+pub(crate) fn encode(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for b in s.bytes() {
         if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
@@ -90,7 +90,7 @@ fn decode(s: &str) -> String {
 }
 
 /// Keeps a readable name without path separators or control characters.
-fn clean_filename(raw: &str) -> String {
+pub(crate) fn clean_filename(raw: &str) -> String {
     let name: String = raw
         .chars()
         .map(|c| if c.is_control() || matches!(c, '/' | '\\' | ':' | '"' | '<' | '>' | '|' | '?' | '*') { '_' } else { c })
@@ -105,18 +105,24 @@ pub fn url_for(id: &str, filename: &str) -> String {
 }
 
 #[derive(sqlx::FromRow)]
-struct Row {
-    id: String,
-    message_id: Option<String>,
-    filename: String,
-    content_type: String,
-    size: i64,
-    width: Option<i64>,
-    height: Option<i64>,
+pub(crate) struct Row {
+    pub id: String,
+    pub message_id: Option<String>,
+    pub filename: String,
+    pub content_type: String,
+    pub size: i64,
+    pub width: Option<i64>,
+    pub height: Option<i64>,
+    pub large: bool,
+    pub expires_at: Option<i64>,
+    pub file_gone_at: Option<i64>,
+    pub recipient_count: Option<i64>,
+    pub delivered: i64,
 }
 
 impl Row {
-    fn view(self) -> Attachment {
+    pub fn view(self) -> Attachment {
+        let gone = self.large && (self.file_gone_at.is_some() || self.expires_at.is_some_and(|t| t <= now_millis()));
         Attachment {
             url: url_for(&self.id, &self.filename),
             id: self.id,
@@ -125,18 +131,26 @@ impl Row {
             size: self.size,
             width: self.width,
             height: self.height,
+            large: self.large,
+            expires_at: self.expires_at.filter(|_| self.large),
+            gone,
+            delivered: self.large.then_some(self.delivered),
+            recipients: self.recipient_count.filter(|_| self.large),
         }
     }
 }
 
-const COLS: &str = "id, message_id, filename, content_type, size, width, height";
+/// Columns of [`Row`], for a query over `attachments a`.
+pub(crate) const COLS: &str = "a.id, a.message_id, a.filename, a.content_type, a.size, a.width, a.height, a.large, \
+    a.expires_at, a.file_gone_at, a.recipient_count, \
+    (SELECT COUNT(*) FROM large_deliveries d WHERE d.attachment_id = a.id) AS delivered";
 
 /// Attachments of the given messages, in upload order.
 pub async fn for_messages(db: &SqlitePool, ids: &[String]) -> Result<HashMap<String, Vec<Attachment>>, ApiError> {
     let mut out: HashMap<String, Vec<Attachment>> = HashMap::new();
     for chunk in ids.chunks(500) {
         let sql = format!(
-            "SELECT {COLS} FROM attachments WHERE message_id IN ({}) ORDER BY message_id, position",
+            "SELECT {COLS} FROM attachments a WHERE a.message_id IN ({}) ORDER BY a.message_id, a.position",
             placeholders(chunk.len())
         );
         let mut q = sqlx::query_as::<_, Row>(sqlx::AssertSqlSafe(sql));
@@ -171,7 +185,8 @@ pub async fn claim(
     for (pos, id) in ids.iter().enumerate() {
         let done = sqlx::query(
             "UPDATE attachments SET message_id = ?, attached_at = ?, position = ? \
-             WHERE id = ? AND uploader_id = ? AND channel_id = ? AND attached_at IS NULL AND created_at > ?",
+             WHERE id = ? AND uploader_id = ? AND channel_id = ? AND attached_at IS NULL AND created_at > ? \
+                 AND file_gone_at IS NULL AND (expires_at IS NULL OR expires_at > ?)",
         )
         .bind(message_id)
         .bind(now)
@@ -180,6 +195,7 @@ pub async fn claim(
         .bind(user_id)
         .bind(channel_id)
         .bind(now - PENDING_TTL_MS)
+        .bind(now)
         .execute(&mut *tx)
         .await?
         .rows_affected();
@@ -202,6 +218,18 @@ pub async fn claim(
         .bind(channel_id)
         .execute(&mut *tx)
         .await?;
+        // Large files in DMs/groups remember how many recipients there are ("angekommen bei 2/3").
+        sqlx::query(
+            "UPDATE attachments SET recipient_count = \
+                 (SELECT COUNT(*) FROM dm_members WHERE channel_id = ? AND user_id != ?) \
+             WHERE id = ? AND large = 1 AND NOT EXISTS (SELECT 1 FROM channels WHERE id = ?)",
+        )
+        .bind(channel_id)
+        .bind(user_id)
+        .bind(id)
+        .bind(channel_id)
+        .execute(&mut *tx)
+        .await?;
     }
     Ok(())
 }
@@ -212,9 +240,9 @@ fn header_str<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
 
 /// Held while an upload body is received. It is an extractor placed before the body one, so the
 /// cap applies before a single byte is buffered.
-struct UploadSlot {
+pub(crate) struct UploadSlot {
     state: Arc<AppState>,
-    user: String,
+    pub user: String,
 }
 
 impl FromRequestParts<Arc<AppState>> for UploadSlot {
@@ -363,19 +391,31 @@ async fn upload(
         size: body.len() as i64,
         width,
         height,
+        large: false,
+        expires_at: None,
+        gone: false,
+        delivered: None,
+        recipients: None,
     };
     Ok((StatusCode::CREATED, Json(view)))
 }
 
 /// Unauthenticated like avatars: ids are random UUIDs and only reach channel members.
-async fn serve(State(state): State<Arc<AppState>>, Path((id, _name)): Path<(String, String)>) -> Response {
+/// Large files need a download token (`?d=`, see [`crate::large`]) and are streamed with Range support.
+async fn serve(
+    State(state): State<Arc<AppState>>,
+    Path((id, _name)): Path<(String, String)>,
+    Query(query): Query<HashMap<String, String>>,
+    headers: HeaderMap,
+) -> Response {
     let missing = || not_found("attachment_not_found", "Dieser Anhang liegt nicht mehr auf dem Server.").into_response();
     if Uuid::parse_str(&id).is_err() {
         return missing();
     }
-    let row: Option<(String, String)> =
+    let row: Option<(String, String, bool)> =
         match sqlx::query_as(
-            "SELECT filename, content_type FROM attachments WHERE id = ? AND message_id IS NOT NULL AND file_gone_at IS NULL",
+            "SELECT filename, content_type, large FROM attachments \
+             WHERE id = ? AND message_id IS NOT NULL AND file_gone_at IS NULL",
         )
             .bind(&id)
             .fetch_optional(&state.db)
@@ -384,7 +424,10 @@ async fn serve(State(state): State<Arc<AppState>>, Path((id, _name)): Path<(Stri
             Ok(r) => r,
             Err(_) => return ApiError::internal().into_response(),
         };
-    let Some((filename, content_type)) = row else { return missing() };
+    let Some((filename, content_type, large)) = row else { return missing() };
+    if large {
+        return crate::large::serve(&state, &id, &filename, query.get("d").map(String::as_str), &headers).await;
+    }
     let Ok(bytes) = tokio::fs::read(dir(&state).join(&id)).await else { return missing() };
     let inline = content_type.starts_with("image/");
     let mut res = bytes.into_response();
@@ -404,10 +447,11 @@ async fn serve(State(state): State<Arc<AppState>>, Path((id, _name)): Path<(Stri
 
 /// Files waiting on the server for the caller; clients fetch them right after connecting.
 async fn waiting(State(state): State<Arc<AppState>>, AuthUser(claims): AuthUser) -> Result<Json<Vec<Attachment>>, ApiError> {
+    // Large files are downloaded on demand only (they may be 5 GB).
     let sql = format!(
-        "SELECT {} FROM attachments a JOIN attachment_recipients r ON r.attachment_id = a.id \
-         WHERE r.user_id = ? AND a.message_id IS NOT NULL AND a.file_gone_at IS NULL ORDER BY a.attached_at LIMIT 500",
-        COLS.split(", ").map(|c| format!("a.{c}")).collect::<Vec<_>>().join(", ")
+        "SELECT {COLS} FROM attachments a JOIN attachment_recipients r ON r.attachment_id = a.id \
+         WHERE r.user_id = ? AND a.message_id IS NOT NULL AND a.file_gone_at IS NULL AND a.large = 0 \
+         ORDER BY a.attached_at LIMIT 500"
     );
     let rows = sqlx::query_as::<_, Row>(sqlx::AssertSqlSafe(sql)).bind(&claims.sub).fetch_all(&state.db).await?;
     Ok(Json(rows.into_iter().map(Row::view).collect()))
@@ -416,9 +460,14 @@ async fn waiting(State(state): State<Arc<AppState>>, AuthUser(claims): AuthUser)
 /// The caller's client saved its copy: they no longer need the server's. Idempotent, and a no-op
 /// for anyone who isn't a recipient. The last receipt deletes the file.
 async fn received(State(state): State<Arc<AppState>>, AuthUser(claims): AuthUser, Path(id): Path<String>) -> Result<StatusCode, ApiError> {
-    let done = sqlx::query("DELETE FROM attachment_recipients WHERE attachment_id = ? AND user_id = ?")
+    // Large files count as delivered only after a complete download (see `large::serve`).
+    let done = sqlx::query(
+        "DELETE FROM attachment_recipients WHERE attachment_id = ? AND user_id = ? \
+         AND NOT EXISTS (SELECT 1 FROM attachments WHERE id = ? AND large = 1)",
+    )
         .bind(&id)
         .bind(&claims.sub)
+        .bind(&id)
         .execute(&state.db)
         .await?
         .rows_affected();
@@ -435,7 +484,7 @@ async fn received(State(state): State<Arc<AppState>>, AuthUser(claims): AuthUser
 }
 
 /// Deletes a delivered (or expired) file but keeps its row for the message.
-async fn drop_file(db: &SqlitePool, dir: &std::path::Path, id: &str) -> Result<(), sqlx::Error> {
+pub(crate) async fn drop_file(db: &SqlitePool, dir: &std::path::Path, id: &str) -> Result<(), sqlx::Error> {
     sqlx::query("UPDATE attachments SET file_gone_at = ? WHERE id = ? AND file_gone_at IS NULL")
         .bind(now_millis())
         .bind(id)
@@ -484,6 +533,7 @@ pub async fn purge(db: &SqlitePool, media_dir: &std::path::Path) -> anyhow::Resu
     for id in &done {
         drop_file(db, &dir, id).await?;
     }
+    crate::large::purge(db, &dir, now).await?;
     let Ok(mut entries) = tokio::fs::read_dir(&dir).await else { return Ok(()) };
     let known: std::collections::HashSet<String> =
         sqlx::query_scalar::<_, String>("SELECT id FROM attachments WHERE file_gone_at IS NULL")
@@ -492,6 +542,10 @@ pub async fn purge(db: &SqlitePool, media_dir: &std::path::Path) -> anyhow::Resu
             .into_iter()
             .collect();
     while let Some(entry) = entries.next_entry().await? {
+        // `partial/` (large uploads in progress) is cleaned up by `large::purge`.
+        if entry.file_type().await.is_ok_and(|t| t.is_dir()) {
+            continue;
+        }
         let name = entry.file_name().to_string_lossy().into_owned();
         let stem = name.trim_start_matches('.').trim_end_matches(".tmp");
         if known.contains(stem) {
