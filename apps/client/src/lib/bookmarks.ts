@@ -21,8 +21,11 @@ export interface Bookmark {
 const MAX = 500
 
 /** `pulse` counts saves, so the rail button can answer each one; it is not stored. */
+/** Valid JSON of the wrong shape (hand-edited or from an old version) counts as empty. */
+const objectOr = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, Bookmark>) : {})
+
 export const useBookmarks = create<{ items: Record<string, Bookmark>; pulse: number }>(() => ({
-  items: load<Record<string, Bookmark>>('lumen.bookmarks', {}),
+  items: objectOr(load<unknown>('lumen.bookmarks', {})),
   pulse: 0,
 }))
 

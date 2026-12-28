@@ -4,7 +4,8 @@
 import { create } from 'zustand'
 import { load, save } from './storage'
 
-export const useMuted = create<{ ids: string[] }>(() => ({ ids: load<string[]>('lumen.muted', []) }))
+const stored = load<unknown>('lumen.muted', [])
+export const useMuted = create<{ ids: string[] }>(() => ({ ids: Array.isArray(stored) ? stored.filter((x) => typeof x === 'string') : [] }))
 
 export const isMuted = (channelId: string) => useMuted.getState().ids.includes(channelId)
 

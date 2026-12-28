@@ -37,7 +37,7 @@ export function Markdown({ text, self, onMention, known, jumbo, taskId }: Props)
         ) : (
           quoteBlocks(part.text, part.line).map((b, j) =>
             b.task ? (
-              <TaskLine key={`${i}.${j}`} id={taskId} line={b.line} checked={b.task.checked}>
+              <TaskLine key={`${i}.${j}`} id={taskId} line={b.line} text={b.task.text} checked={b.task.checked}>
                 <Inline text={b.task.text} self={self} onMention={onMention} known={known} />
               </TaskLine>
             ) : b.quote ? (
@@ -78,8 +78,8 @@ function quoteBlocks(text: string, firstLine: number): Block[] {
 }
 
 /** One "[ ] task" line as a checkbox. A tick is local to this device; a message that is not sent yet has no id to keep it under. */
-function TaskLine({ id, line, checked, children }: { id?: string; line: number; checked: boolean; children: ReactNode }) {
-  const key = id ? taskKey(id, line) : null
+function TaskLine({ id, line, text, checked, children }: { id?: string; line: number; text: string; checked: boolean; children: ReactNode }) {
+  const key = id ? taskKey(id, line, text) : null
   const done = useTasks((s) => taskDone(s.done, key ?? '', checked))
   const box = useRef<HTMLSpanElement>(null)
   const toggle = () => {

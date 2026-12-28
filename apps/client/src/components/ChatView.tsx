@@ -17,6 +17,7 @@ import { DmCall } from './voice/VoiceStage'
 import { dmTitle, GroupIcon } from './DmList'
 import { MobileBack } from './MobileBack'
 import { ActivityBell } from './QuickLists'
+import { useBookmarks } from '../lib/bookmarks'
 import { reducedMotion } from '../lib/motion'
 import { HAS_FILTERS, foldText, highlightRanges, matches, parseQuery } from '../lib/search'
 
@@ -485,6 +486,8 @@ function SearchResults({
   })
   const q = useMemo(() => parseQuery(query, !!space), [query, space])
   const channelNames = useMemo(() => new Map((space?.categories ?? []).flatMap((c) => c.channels).map((c) => [c.id, c.name])), [space])
+  // hat:stern reads the saved messages: a change there has to refresh the hits.
+  const bookmarks = useBookmarks((s) => s.items)
   const results = useMemo(() => {
     if (!q.words.length && !q.from && !q.has.length && !q.channel) return []
     // Without #channel the search stays in the open channel; with it, in the named one(s) of this space.
@@ -496,10 +499,10 @@ function SearchResults({
     }
     return ids
       .flatMap((id) => all[id] ?? EMPTY)
-      .filter((m) => matches(m, q))
+      .filter((m) => matches(m, q) && (!q.has.includes('stern') || Object.hasOwn(bookmarks, m.id)))
       .sort((a, b) => b.created_at - a.created_at)
       .slice(0, 100)
-  }, [all, q, channelId, channelNames])
+  }, [all, q, channelId, channelNames, bookmarks])
   const toggle = (token: string) => {
     const tokens = query.split(/\s+/).filter(Boolean)
     const has = tokens.some((t) => foldText(t) === token)

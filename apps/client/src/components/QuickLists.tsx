@@ -143,10 +143,10 @@ function QuickList({ kind, onClose }: { kind: Kind; onClose: () => void }) {
       if (!p) continue
       for (const m of list)
         for (const t of taskLines(m.content))
-          if (!taskDone(taskState, taskKey(m.id, t.line), t.checked))
+          if (!taskDone(taskState, taskKey(m.id, t.line, t.text), t.checked))
             open.push({
               at: m.created_at,
-              entry: { ...p, id: taskKey(m.id, t.line), title: t.text, icon: <Check size={18} />, hint: `${p.title} · ${displayName(m.author)}`, jump: { channelId, messageId: m.id } },
+              entry: { ...p, id: taskKey(m.id, t.line, t.text), title: t.text, icon: <Check size={18} />, hint: `${p.title} · ${displayName(m.author)}`, jump: { channelId, messageId: m.id } },
             })
     }
     for (const o of open.sort((x, y) => y.at - x.at).slice(0, 100)) entries.push(o.entry)

@@ -1,5 +1,5 @@
 // Local tasks: a line "[ ] text" or "[x] text" in a message is a checkbox. Ticking one is stored on this
-// device only (per message id and line), the message on the server stays as it was written.
+// device only (per message id, line and text), the message on the server stays as it was written.
 
 import { create } from 'zustand'
 import { load, save } from './storage'
@@ -59,9 +59,13 @@ export function taskLines(content: string): TaskLine[] {
 
 export const hasTask = (content: string) => taskLines(content).length > 0
 
-export const useTasks = create<{ done: Record<string, boolean> }>(() => ({ done: load<Record<string, boolean>>('lumen.tasks', {}) }))
+const stored = load<unknown>('lumen.tasks', {})
+export const useTasks = create<{ done: Record<string, boolean> }>(() => ({
+  done: stored && typeof stored === 'object' && !Array.isArray(stored) ? (stored as Record<string, boolean>) : {},
+}))
 
-export const taskKey = (messageId: string, line: number) => `${messageId}:${line}`
+/** The text is part of the key: after an edit that changes or moves the line, an old tick no longer applies. */
+export const taskKey = (messageId: string, line: number, text: string) => `${messageId}:${line}:${text}`
 
 /** Whether a task counts as done: a tick made here wins over how the line was written. */
 export const taskDone = (done: Record<string, boolean>, key: string, checked: boolean) => (Object.hasOwn(done, key) ? done[key] : checked)
@@ -70,7 +74,10 @@ export const taskDone = (done: Record<string, boolean>, key: string, checked: bo
 export function toggleTask(key: string, checked: boolean): boolean {
   const { done } = useTasks.getState()
   const now = !taskDone(done, key, checked)
-  useTasks.setState({ done: { ...done, [key]: now } })
+  // Back to how the line was written: nothing left to remember, so the list doesn't grow with every click.
+  const next = { ...done, [key]: now }
+  if (now === checked) delete next[key]
+  useTasks.setState({ done: next })
   return now
 }
 
