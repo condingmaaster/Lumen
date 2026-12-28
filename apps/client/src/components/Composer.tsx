@@ -1,4 +1,4 @@
-import { FileUp, Paperclip, PlusCircle, SendHorizontal, Smile, X } from 'lucide-react'
+import { FileUp, Paperclip, PlusCircle, SendHorizontal, Smile, Sparkles, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { MAX_ATTACHMENTS, formatSize, uploadAttachment } from '../lib/attachments'
 import { notifyTyping, resetTyping } from '../lib/actions'
@@ -14,6 +14,7 @@ import { staleFocus, useUi } from '../lib/ui'
 import { UserAvatar } from './Avatar'
 import { EmojiImage } from './CustomEmoji'
 import { ExpressionPicker } from './StickerPicker'
+import { TextFxMenu } from './TextFxMenu'
 import { Floating, Portal, anchorOf } from './Overlay'
 import type { Anchor } from './Overlay'
 
@@ -48,6 +49,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
   const [dismissed, setDismissed] = useState<string | null>(null)
   const [sent, setSent] = useState(0)
   const [picker, setPicker] = useState<Anchor | null>(null)
+  const [fxMenu, setFxMenu] = useState<Anchor | null>(null)
   const ref = useRef<HTMLTextAreaElement>(null)
   const pickerClosedAt = useRef(0)
   const conn = useStore((s) => s.conn)
@@ -407,6 +409,13 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
           <span className={`self-center text-xs tabular-nums ${text.length > MAX ? 'font-semibold text-danger' : 'text-faint'}`}>{MAX - text.length}</span>
         )}
         <button
+          onClick={(e) => setFxMenu(fxMenu ? null : anchorOf(e.currentTarget))}
+          className={`group/fx p-1 transition-colors ${fxMenu ? 'text-accent' : 'text-faint hover:text-fg'}`}
+          title="Texteffekt (markierten Text umschließen)"
+        >
+          <Sparkles size={20} className="transition-transform group-hover/fx:scale-110 group-hover/fx:-rotate-6" />
+        </button>
+        <button
           onClick={(e) => {
             if (Date.now() - pickerClosedAt.current < 250) return
             setPicker(picker ? null : anchorOf(e.currentTarget))
@@ -440,6 +449,17 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
             </div>
           </div>
         </Portal>
+      )}
+
+      {fxMenu && (
+        <Floating anchor={fxMenu} side="top" align="end" onClose={() => setFxMenu(null)}>
+          <TextFxMenu
+            onPick={(id) => {
+              setFxMenu(null)
+              wrap(`{${id}:`, '}')
+            }}
+          />
+        </Floating>
       )}
 
       {picker && (

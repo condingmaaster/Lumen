@@ -6,12 +6,15 @@ import { XYZ } from '../lib/search'
 import { fenceParts, taskDone, taskKey, taskOf, toggleTask, useTasks } from '../lib/tasks'
 import { copyText } from './Overlay'
 import { CustomEmojiImg, JumboText } from './CustomEmoji'
+import { TextFxRun } from './TextFx'
+import { FX_TOKEN, parseFx } from '../lib/textfx'
 
 // Small, safe subset: ```code blocks```, **bold**, *italic*, __underline__, ~~strike~~, `code`, ||spoiler||,
-// links, @mentions, <:name:id> custom emoji, "XYZ 80 64 -30" coordinates and "[ ] task" lines. Builds React nodes, never HTML strings.
-// The first alternative has to stay in step with XYZ in lib/search.ts.
-const TOKEN =
-  /((?<![^\s])[xX][yY][zZ]\s*:?\s+-?\d{1,8}[,\s]+-?\d{1,4}[,\s]+-?\d{1,8}(?=\s|$)|<a?:[a-z0-9_]{2,32}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}>|\*\*[^*]+\*\*|__[^_]+__|~~[^~]+~~|\*[^*\s][^*]*\*|`[^`]+`|\|\|[^|]+\|\||https?:\/\/[^\s<]+|@[a-zA-Z0-9_.-]{2,32})/g
+// links, @mentions, <:name:id> custom emoji, {effect:text} text effects (lib/textfx.ts), "XYZ 80 64 -30" coordinates and "[ ] task" lines. Builds React nodes, never HTML strings.
+// The coordinate alternative has to stay in step with XYZ in lib/search.ts.
+const BASE_TOKEN =
+  /((?<![^\s])[xX][yY][zZ]\s*:?\s+-?\d{1,8}[,\s]+-?\d{1,4}[,\s]+-?\d{1,8}(?=\s|$)|<a?:[a-z0-9_]{2,32}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}>|\*\*[^*]+\*\*|__[^_]+__|~~[^~]+~~|\*[^*\s][^*]*\*|`[^`]+`|\|\|[^|]+\|\||https?:\/\/[^\s<]+|@[a-zA-Z0-9_.-]{2,32})/
+const TOKEN = new RegExp(`(${FX_TOKEN}|${BASE_TOKEN.source.slice(1)}`, 'g')
 
 interface Props {
   text: string
@@ -124,7 +127,14 @@ function Inline({ text, self, onMention, known }: Omit<Props, 'jumbo' | 'taskId'
     const i = m.index ?? 0
     if (i > last) out.push(text.slice(last, i))
     const xyz = XYZ.exec(t)
-    if (t.startsWith('<')) {
+    const fx = t.startsWith('{') ? parseFx(t) : null
+    if (fx)
+      out.push(
+        <TextFxRun key={i} fx={fx.fx} text={fx.text}>
+          <Inline text={fx.text} self={self} onMention={onMention} known={known} />
+        </TextFxRun>,
+      )
+    else if (t.startsWith('<')) {
       const [, name, id] = t.slice(1, -1).split(':')
       out.push(<CustomEmojiImg key={i} id={id} name={name} />)
     } else if (xyz) out.push(<Coords key={i} x={Number(xyz[1])} y={Number(xyz[2])} z={Number(xyz[3])} />)

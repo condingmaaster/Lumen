@@ -1,0 +1,228 @@
+/* Text effects in messages ("{regenbogen:…}"). Motion only with full motion and saver mode off;
+   otherwise every effect keeps a still look (colours, glow, font) without moving. */
+
+.lm-tfx {
+  display: inline-block;
+  max-width: 100%;
+}
+.lm-tfx > span {
+  display: inline-block;
+}
+
+.lm-tfx-regenbogen,
+.lm-tfx-feuer,
+.lm-tfx-glitzer {
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-weight: 600;
+}
+.lm-tfx-regenbogen {
+  background-image: linear-gradient(90deg, #ff4d4d, #ffb84d, #f4ff4d, #4dff88, #4dd2ff, #9a4dff, #ff4dd2, #ff4d4d);
+}
+.lm-tfx-feuer {
+  background-image: linear-gradient(0deg, #ff3b00, #ff9a00 45%, #ffe066 80%, #fff6c8);
+  background-size: 100% 200%;
+  filter: drop-shadow(0 0 4px rgb(255 120 0 / 0.55));
+}
+.lm-tfx-glitzer {
+  background-image: linear-gradient(100deg, var(--lm-text) 35%, #fff 48%, var(--lm-accent-2) 52%, var(--lm-text) 65%);
+  background-size: 250% 100%;
+  background-position: 100% 0;
+}
+.lm-tfx-gluehen {
+  color: var(--lm-accent-2);
+  text-shadow: 0 0 6px color-mix(in srgb, var(--lm-accent-2) 70%, transparent);
+  font-weight: 600;
+}
+.lm-tfx-neon {
+  color: #fff;
+  font-weight: 600;
+  text-shadow: 0 0 2px #fff, 0 0 6px #ff3df2, 0 0 12px #ff3df2, 0 0 20px #00e5ff;
+}
+.lm-tfx-glitch {
+  position: relative;
+  font-weight: 700;
+}
+.lm-tfx-glitch::before,
+.lm-tfx-glitch::after {
+  content: attr(data-text);
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.8;
+}
+.lm-tfx-glitch::before {
+  color: #ff2d55;
+  transform: translate(-1px, 0);
+  mix-blend-mode: screen;
+}
+.lm-tfx-glitch::after {
+  color: #00e5ff;
+  transform: translate(1px, 0);
+  mix-blend-mode: screen;
+}
+.lm-tfx-tippen {
+  overflow: hidden;
+  white-space: nowrap;
+  vertical-align: bottom;
+  border-right: 2px solid var(--lm-accent-2);
+  padding-right: 1px;
+}
+.lm-tfx-pixel {
+  font-family: "Silkscreen", ui-monospace, monospace;
+  font-size: 0.92em;
+  color: #7ee05a;
+  text-shadow: 2px 2px 0 rgb(0 0 0 / 0.45);
+  letter-spacing: 0.02em;
+}
+.lm-tfx-gross {
+  font-size: 2em;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+/* ---- motion ---- */
+[data-motion="full"]:not([data-saver="on"]) .lm-tfx-regenbogen {
+  animation: lm-tfx-slide 3s linear infinite;
+}
+[data-motion="full"]:not([data-saver="on"]) .lm-tfx-feuer {
+  animation: lm-tfx-rise 1.4s ease-in-out infinite alternate;
+}
+[data-motion="full"]:not([data-saver="on"]) .lm-tfx-glitzer {
+  animation: lm-tfx-shine 2.6s ease-in-out infinite;
+}
+[data-motion="full"]:not([data-saver="on"]) .lm-tfx-gluehen {
+  animation: lm-tfx-glow 1.8s ease-in-out infinite alternate;
+}
+[data-motion="full"]:not([data-saver="on"]) .lm-tfx-neon {
+  animation: lm-tfx-flicker 4s linear infinite;
+}
+[data-motion="full"]:not([data-saver="on"]) .lm-tfx-glitch::before {
+  animation: lm-tfx-jitter 1.9s steps(1) infinite;
+}
+[data-motion="full"]:not([data-saver="on"]) .lm-tfx-glitch::after {
+  animation: lm-tfx-jitter 1.9s steps(1) infinite reverse;
+}
+[data-motion="full"]:not([data-saver="on"]) .lm-tfx-tippen {
+  max-width: calc(var(--n) * 1ch + 4px);
+  animation:
+    lm-tfx-type calc(var(--n) * 60ms + 200ms) steps(var(--n)) both,
+    lm-tfx-caret 0.8s step-end infinite;
+}
+[data-motion="full"]:not([data-saver="on"]) .lm-tfx-welle > span {
+  animation: lm-tfx-wave 1.4s ease-in-out infinite;
+  animation-delay: calc(var(--i) * 70ms);
+}
+[data-motion="full"]:not([data-saver="on"]) .lm-tfx-wackeln > span {
+  animation: lm-tfx-shake 0.35s linear infinite;
+  animation-delay: calc(var(--i) * -53ms);
+}
+[data-motion="full"]:not([data-saver="on"]) .lm-tfx-huepfen > span {
+  animation: lm-tfx-hop 2.2s cubic-bezier(0.3, 0, 0.3, 1) infinite;
+  animation-delay: calc(var(--i) * 90ms);
+}
+
+@keyframes lm-tfx-slide {
+  to {
+    background-position: -200% 0;
+  }
+}
+@keyframes lm-tfx-rise {
+  from {
+    background-position: 0 100%;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+@keyframes lm-tfx-shine {
+  0%,
+  20% {
+    background-position: 100% 0;
+  }
+  80%,
+  100% {
+    background-position: -50% 0;
+  }
+}
+@keyframes lm-tfx-glow {
+  to {
+    text-shadow:
+      0 0 10px color-mix(in srgb, var(--lm-accent-2) 90%, transparent),
+      0 0 22px color-mix(in srgb, var(--lm-accent-2) 45%, transparent);
+  }
+}
+@keyframes lm-tfx-flicker {
+  0%,
+  18%,
+  22%,
+  60%,
+  64%,
+  100% {
+    opacity: 1;
+  }
+  20%,
+  62% {
+    opacity: 0.45;
+  }
+}
+@keyframes lm-tfx-jitter {
+  0% {
+    transform: translate(-1px, 0);
+  }
+  30% {
+    transform: translate(-3px, 1px);
+    clip-path: inset(10% 0 55% 0);
+  }
+  45% {
+    transform: translate(2px, -1px);
+    clip-path: inset(60% 0 5% 0);
+  }
+  60% {
+    transform: translate(-1px, 0);
+    clip-path: none;
+  }
+}
+@keyframes lm-tfx-type {
+  from {
+    max-width: 0;
+  }
+}
+@keyframes lm-tfx-caret {
+  50% {
+    border-color: transparent;
+  }
+}
+@keyframes lm-tfx-wave {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-0.28em);
+  }
+}
+@keyframes lm-tfx-shake {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0);
+  }
+  25% {
+    transform: translate(0.6px, -0.6px) rotate(-2deg);
+  }
+  75% {
+    transform: translate(-0.6px, 0.6px) rotate(2deg);
+  }
+}
+@keyframes lm-tfx-hop {
+  0%,
+  30%,
+  100% {
+    transform: translateY(0);
+  }
+  12% {
+    transform: translateY(-0.45em);
+  }
+}
