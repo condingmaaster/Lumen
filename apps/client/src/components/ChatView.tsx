@@ -201,9 +201,11 @@ export function ChatView({ channelId }: { channelId: string }) {
   const onReply = useCallback((id: string) => setReply(channelId, id), [channelId, setReply])
   const onEdit = useCallback((id: string | null) => setEditing(id), [])
   const editLast = useCallback(() => {
+    // An active reply wins: ArrowUp must not yank the user into editing by accident.
+    if (useUi.getState().replyTo[channelId]) return
     const own = [...messages].reverse().find((m) => m.author.id === me?.id && !m.pending)
     if (own) setEditing(own.id)
-  }, [messages, me?.id])
+  }, [messages, me?.id, channelId])
 
   const canModerate = !!space && !!me && space.owner_id === me.id
 

@@ -44,6 +44,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
   const [caret, setCaret] = useState(0)
   const [sel, setSel] = useState(0)
   const [dismissed, setDismissed] = useState<string | null>(null)
+  const [sent, setSent] = useState(0)
   const [picker, setPicker] = useState<Anchor | null>(null)
   const ref = useRef<HTMLTextAreaElement>(null)
   const pickerClosedAt = useRef(0)
@@ -213,8 +214,25 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
       }),
     )
     setText('')
+    setSent((n) => n + 1)
     setReply(channelId, undefined)
     resetTyping(channelId)
+  }
+
+  // Ctrl+B / Ctrl+E / Ctrl+Shift+S: wrap the selection (or the caret) in markers and keep the selection inside them.
+  const wrap = (open: string, close = open) => {
+    const el = ref.current
+    if (!el) return
+    const start = el.selectionStart
+    const end = el.selectionEnd
+    const next = text.slice(0, start) + open + text.slice(start, end) + close + text.slice(end)
+    if (next.length > MAX) return
+    setText(next)
+    requestAnimationFrame(() => {
+      el.focus()
+      el.setSelectionRange(start + open.length, end + open.length)
+      setCaret(start + open.length)
+    })
   }
 
   const syncCaret = () => setCaret(ref.current?.selectionStart ?? 0)
@@ -267,10 +285,11 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
       )}
 
       <div
-        className={`lm-write glass border border-line bg-surface-2 transition-[border-color,box-shadow] focus-within:border-accent/60 focus-within:shadow-glow ${
+        className={`lm-write glass relative border border-line bg-surface-2 transition-[border-color,box-shadow] focus-within:border-accent/60 focus-within:shadow-glow ${
           reply ? 'rounded-b-card' : 'rounded-card'
         }`}
       >
+        <span className="lm-focusline" aria-hidden />
         {uploads.length > 0 && (
           <div className="flex gap-2 overflow-x-auto border-b border-line px-3 pt-3 pb-2.5">
             {uploads.map((u) => (
@@ -316,13 +335,24 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
             addFiles(files)
           }}
           onKeyDown={(e) => {
+            if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.nativeEvent.isComposing) {
+              const k = e.key.toLowerCase()
+              const fmt = k === 'b' && !e.shiftKey ? '**' : k === 'e' && !e.shiftKey ? '`' : k === 's' && e.shiftKey ? '||' : null
+              if (fmt) {
+                e.preventDefault()
+                wrap(fmt)
+                return
+              }
+            }
             if (suggestions.length) {
               if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
                 e.preventDefault()
                 setSel((i) => (i + (e.key === 'ArrowDown' ? 1 : -1) + suggestions.length) % suggestions.length)
                 return
               }
-              if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) {
+              // Tab only completes a clear pick; with several @matches it keeps its normal focus move.
+              const clear = suggestions.length === 1 || suggestions[0].kind === 'emoji'
+              if ((e.key === 'Tab' && clear) || (e.key === 'Enter' && !e.shiftKey)) {
                 e.preventDefault()
                 accept(suggestions[sel])
                 return
@@ -344,7 +374,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
             }
           }}
           placeholder={offline ? 'Keine Verbindung – Nachrichten können gerade nicht gesendet werden' : placeholder}
-          className="max-h-72 min-h-[28px] flex-1 resize-none bg-transparent py-1 leading-relaxed outline-none placeholder:text-faint"
+          className="max-h-72 min-h-[28px] flex-1 resize-none bg-transparent py-1 leading-relaxed caret-[var(--lm-accent-2)] outline-none placeholder:text-faint placeholder:transition-opacity focus:placeholder:opacity-70"
         />
         {text.length > MAX - 200 && (
           <span className={`self-center text-xs tabular-nums ${text.length > MAX ? 'font-semibold text-danger' : 'text-faint'}`}>{MAX - text.length}</span>
@@ -362,10 +392,11 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
         <button
           onClick={submit}
           disabled={(!text.trim() && !ready.length) || uploading || offline || text.length > MAX}
+          data-live={text.trim() ? '' : undefined}
           className="lm-send rounded-lg bg-accent p-1.5 text-on-accent shadow-glow transition-all hover:bg-accent-hover disabled:opacity-30 disabled:shadow-none"
           title={uploading ? 'Warte, bis alles hochgeladen ist' : 'Senden'}
         >
-          <SendHorizontal size={18} />
+          <SendHorizontal key={sent} size={18} className={sent ? 'lm-fly' : undefined} />
         </button>
         </div>
       </div>
