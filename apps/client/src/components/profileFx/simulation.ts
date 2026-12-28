@@ -17,53 +17,56 @@ interface Sim {
   trail?: number
   /** Build or rebuild all state for a card of w × h (also on every new mount: replays the intro). */
   reset(w: number, h: number): void
-  /** Advance by dt seconds; runs at most once per real frame even with two cards showing it. */
+  /** Advance by dt seconds. */
   step(dt: number, t: number, k: number): void
   /** Draw the current state. */
   draw(c: CanvasRenderingContext2D, t: number, k: number): void
 }
 
-/** Wraps a closure simulation as a canvas Fx driven only by backdrop(). */
-function sim(s: Sim): Fx {
-  let W = -1
-  let H = -1
-  let lastT = 0
-  let lastNow = 0
-  let lastReset = -1e9
-  const ensure = (w: number, h: number) => {
-    if (w === W && h === H) return
-    W = w
-    H = h
-    s.reset(w, h)
-    lastReset = performance.now()
-  }
+/** Marks a simulation definition (the state lives in the closure of the perCard factory). */
+const sim = (s: Sim) => s
+
+/**
+ * A closure simulation as a canvas Fx driven only by backdrop(). `make` builds a fresh closure per
+ * canvas, so a card and a background showing the same effect each keep their own state.
+ */
+function perCard(make: () => Sim): Fx {
+  const proto = make()
+  const runs = new WeakMap<CanvasRenderingContext2D, { s: Sim; W: number; H: number; lastT: number; lastNow: number; lastReset: number }>()
   return {
     rate: 0,
     max: 0,
     spawn: none,
     draw: noop,
-    layer: s.layer ?? 'back',
-    heavy: s.heavy,
-    trail: s.trail,
-    init: (w, h) => {
-      if (w > 0 && h > 0) ensure(w, h)
-    },
+    layer: proto.layer ?? 'back',
+    heavy: proto.heavy,
+    trail: proto.trail,
     backdrop: (c, w, h, t, k) => {
       if (w <= 0 || h <= 0) return
-      ensure(w, h)
+      let r = runs.get(c)
+      if (!r) {
+        r = { s: make(), W: -1, H: -1, lastT: 0, lastNow: 0, lastReset: -1e9 }
+        runs.set(c, r)
+      }
       const now = performance.now()
+      if (w !== r.W || h !== r.H) {
+        r.W = w
+        r.H = h
+        r.s.reset(w, h)
+        r.lastReset = now
+      }
       // A freshly mounted card (its clock restarted): replay the intro.
-      if (t < lastT && t < 400 && now - lastReset > 1500) {
-        s.reset(W, H)
-        lastReset = now
+      if (t < r.lastT && t < 400 && now - r.lastReset > 1500) {
+        r.s.reset(w, h)
+        r.lastReset = now
       }
-      lastT = t
-      const dt = Math.min(0.05, (now - lastNow) / 1000)
+      r.lastT = t
+      const dt = Math.min(0.05, (now - r.lastNow) / 1000)
       if (dt > 0.003) {
-        lastNow = now
-        s.step(dt, t, k)
+        r.lastNow = now
+        r.s.step(dt, t, k)
       }
-      s.draw(c, t, k)
+      r.s.draw(c, t, k)
       c.globalCompositeOperation = 'source-over'
       c.globalAlpha = 1
       // the runner's trail fade fills with the current fillStyle: leave it opaque
@@ -245,7 +248,7 @@ function fadeLine(c: CanvasRenderingContext2D, xs: Float32Array, ys: Float32Arra
 }
 
 // ---- 1. Vogelschwarm: boids with separation / alignment / cohesion, a hawk, spatial hash ----
-const vogelschwarm = (() => {
+const vogelschwarm = perCard(() => {
   const N = 360
   const CELL = 34
   const x = new Float32Array(N)
@@ -456,10 +459,10 @@ const vogelschwarm = (() => {
       }
     },
   })
-})()
+})
 
 // ---- 2. Feuerwerk-Finale: rockets, several shell types, gravity, drag, crossettes, flashes ----
-const feuerwerk = (() => {
+const feuerwerk = perCard(() => {
   const M = 2000
   const sx = new Float32Array(M)
   const sy = new Float32Array(M)
@@ -703,10 +706,10 @@ const feuerwerk = (() => {
       for (let i = 0; i < R; i++) if (ron[i]) c.drawImage(atlas, 8 * 16, 0, 16, 16, rx[i] - 5, ry[i] - 5, 10, 10)
     },
   })
-})()
+})
 
 // ---- 3. Sandfall: falling-sand cellular automaton with colour streams, ledges and a drain ----
-const sandfall = (() => {
+const sandfall = perCard(() => {
   const S = 3
   let gw = 100
   let gh = 140
@@ -817,10 +820,10 @@ const sandfall = (() => {
       blit(c, pix, gw * S, gh * S, false)
     },
   })
-})()
+})
 
 // ---- 4. Lebensgarten: Conway's Game of Life with a glider gun, soups and glowing afterimages ----
-const lebensgarten = (() => {
+const lebensgarten = perCard(() => {
   const S = 3
   let gw = 100
   let gh = 140
@@ -940,10 +943,10 @@ const lebensgarten = (() => {
       veil(c, gw * S, gh * S, 0.55)
     },
   })
-})()
+})
 
 // ---- 5. Lorenz-Attraktor: chaotic trajectories diverging from almost the same start, in 3D ----
-const lorenz = (() => {
+const lorenz = perCard(() => {
   const T = 7
   const L = 560
   const px = new Float32Array(T * 3)
@@ -1044,10 +1047,10 @@ const lorenz = (() => {
       }
     },
   })
-})()
+})
 
 // ---- 6. Aizawa-Wirbel: thousands of points iterated onto the Aizawa attractor, rotating in 3D ----
-const aizawa = (() => {
+const aizawa = perCard(() => {
   const N = 3200
   const x = new Float32Array(N)
   const y = new Float32Array(N)
@@ -1152,10 +1155,10 @@ const aizawa = (() => {
       veil(c, W, H, 0.3)
     },
   })
-})()
+})
 
 // ---- 7. Strömungsfeld: thousands of tracers in a time-varying curl-noise (divergence-free) field ----
-const stroemung = (() => {
+const stroemung = perCard(() => {
   const N = 2600
   const CELL = 10
   const x = new Float32Array(N)
@@ -1271,10 +1274,10 @@ const stroemung = (() => {
       veil(c, W, H, 0.08)
     },
   })
-})()
+})
 
 // ---- 8. Gravitationstanz: the figure-eight three-body choreography with a debris disk being flung ----
-const nbody = (() => {
+const nbody = perCard(() => {
   const N = 760
   const bx = new Float64Array(3)
   const by = new Float64Array(3)
@@ -1434,10 +1437,10 @@ const nbody = (() => {
       }
     },
   })
-})()
+})
 
 // ---- 9. Fraktalbaum: a stochastic L-system tree that grows, sways in the wind, blooms and sheds ----
-const fraktalbaum = (() => {
+const fraktalbaum = perCard(() => {
   const MAXN = 1600
   const par = new Int16Array(MAXN)
   const rel = new Float32Array(MAXN)
@@ -1602,10 +1605,10 @@ const fraktalbaum = (() => {
       veil(c, W, H, 0.35)
     },
   })
-})()
+})
 
 // ---- 10. Eiskristall: diffusion-limited aggregation with six-fold symmetry, walkers visible ----
-const eiskristall = (() => {
+const eiskristall = perCard(() => {
   const S = 2
   const WK = 70
   let gw = 150
@@ -1749,10 +1752,10 @@ const eiskristall = (() => {
       veil(c, W, H, 0.3)
     },
   })
-})()
+})
 
 // ---- 11. Turing-Muster: Gray-Scott reaction-diffusion, parameters drifting between spots/coral/worms ----
-const turing = (() => {
+const turing = perCard(() => {
   let gw = 72
   let gh = 100
   let pw = 74
@@ -1882,10 +1885,10 @@ const turing = (() => {
       veil(c, W, H, 0.45)
     },
   })
-})()
+})
 
 // ---- 12. Magnetfeld: field lines traced live between wandering poles, iron filings, flowing charge ----
-const magnetfeld = (() => {
+const magnetfeld = perCard(() => {
   const P = 4
   const qx = new Float32Array(P)
   const qy = new Float32Array(P)
@@ -2034,10 +2037,10 @@ const magnetfeld = (() => {
       veil(c, W, H, 0.3)
     },
   })
-})()
+})
 
 // ---- 13. DNA-Helix: a 3D double helix with base pairs, depth-sorted shaded spheres, zipping intro ----
-const dnaHelix = (() => {
+const dnaHelix = perCard(() => {
   const NP = 36
   const ITEMS = NP * 4
   const zs = new Float32Array(ITEMS)
@@ -2176,10 +2179,10 @@ const dnaHelix = (() => {
       veil(c, W, H, 0.35)
     },
   })
-})()
+})
 
 // ---- 14. Galaxienrotation: density-wave spiral galaxy (stars on precessing ellipses) in 3D ----
-const galaxie = (() => {
+const galaxie = perCard(() => {
   const N = 7000
   const A = new Float32Array(N)
   const PH = new Float32Array(N)
@@ -2254,10 +2257,10 @@ const galaxie = (() => {
       veil(c, W, H, 0.3)
     },
   })
-})()
+})
 
 // ---- 15. Synthwave-Flug: wireframe noise terrain flyover with hidden-line removal and a striped sun ----
-const synthwave = (() => {
+const synthwave = perCard(() => {
   const COLS = 27
   const ROWS = 30
   const X0 = -1.6
@@ -2367,10 +2370,10 @@ const synthwave = (() => {
       veil(c, W, H, 0.25, 0.3, 0.58)
     },
   })
-})()
+})
 
 // ---- 16. Wackelpudding: pressure soft bodies (spring rings + gas pressure) that drop, splat and hop ----
-const wackelpudding = (() => {
+const wackelpudding = perCard(() => {
   const B = 4
   const NP = 22
   const T = B * NP
@@ -2563,10 +2566,10 @@ const wackelpudding = (() => {
       }
     },
   })
-})()
+})
 
 // ---- 17. Voronoi-Zellen: Lloyd relaxation of a living tissue whose cells keep dividing ----
-const voronoi = (() => {
+const voronoi = perCard(() => {
   const S = 4
   const MAXS = 46
   let gw = 75
@@ -2685,10 +2688,10 @@ const voronoi = (() => {
       veil(c, gw * S, gh * S, 0.6)
     },
   })
-})()
+})
 
 // ---- 18. Ameisenstraße: ant colony foraging with two evaporating pheromone fields ----
-const ameisen = (() => {
+const ameisen = perCard(() => {
   const S = 3
   const N = 340
   let gw = 100
@@ -2830,10 +2833,10 @@ const ameisen = (() => {
       veil(c, W, H, 0.3)
     },
   })
-})()
+})
 
 // ---- 19. Schleimpilz: Physarum transport network (thousands of sensing agents + diffusing trail) ----
-const schleimpilz = (() => {
+const schleimpilz = perCard(() => {
   const S = 2
   const N = 7000
   let gw = 150
@@ -2955,10 +2958,10 @@ const schleimpilz = (() => {
       veil(c, W, H, 0.4)
     },
   })
-})()
+})
 
 // ---- 20. Pendelwelle: 20 pendulums with tuned periods drifting in and out of phase, seen in 3D ----
-const pendelwelle = (() => {
+const pendelwelle = perCard(() => {
   const N = 20
   const T = 40
   const K = 28
@@ -3081,10 +3084,10 @@ const pendelwelle = (() => {
       veil(c, W, H, 0.25)
     },
   })
-})()
+})
 
 // ---- 21. Blitzschlag: stepped leader branching down, return stroke + restrikes, rain ----
-const blitzschlag = (() => {
+const blitzschlag = perCard(() => {
   const MS = 1800
   const sx = new Float32Array(MS)
   const sy = new Float32Array(MS)
@@ -3291,10 +3294,10 @@ const blitzschlag = (() => {
       veil(c, W, H, 0.35)
     },
   })
-})()
+})
 
 // ---- 22. Doppelpendel: five RK4 double pendulums, 0.004 rad apart, diverging into chaos ----
-const doppelpendel = (() => {
+const doppelpendel = perCard(() => {
   const P = 5
   const TR = 240
   const G = 9.81
@@ -3416,10 +3419,10 @@ const doppelpendel = (() => {
       veil(c, W, H, 0.3)
     },
   })
-})()
+})
 
 // ---- 23. Lava-Lampe: heated metaballs rising and sinking, lit from the field gradient ----
-const lavalampe = (() => {
+const lavalampe = perCard(() => {
   const S = 3
   const NB = 8
   const bx = new Float32Array(NB)
@@ -3553,10 +3556,10 @@ const lavalampe = (() => {
       veil(c, W, H, 0.5)
     },
   })
-})()
+})
 
 // ---- 24. Punktwolke-Morph: 2400 sprung points morphing between six 3D shapes ----
-const punktwolke = (() => {
+const punktwolke = perCard(() => {
   const N = 2400
   const NS = 6
   const shapes = Array.from({ length: NS }, () => new Float32Array(N * 3))
@@ -3714,10 +3717,10 @@ const punktwolke = (() => {
       veil(c, W, H, 0.35)
     },
   })
-})()
+})
 
 // ---- 25. Vorhang-Riss: verlet cloth curtain sliced by a blade, burning torn edges, rehung ----
-const vorhang = (() => {
+const vorhang = perCard(() => {
   const NX = 19
   const NY = 22
   const NP = NX * NY
@@ -3985,7 +3988,7 @@ const vorhang = (() => {
       veil(c, W, H, 0.45)
     },
   })
-})()
+})
 
 export const FX: Record<string, Fx> = {
   vogelschwarm,

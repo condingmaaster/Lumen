@@ -6,13 +6,15 @@ import type { GlFx } from './types'
 
 const VERT = `attribute vec2 a_pos; varying vec2 v_uv; void main() { v_uv = a_pos * 0.5 + 0.5; gl_Position = vec4(a_pos, 0.0, 1.0); }`
 // High precision where the GPU has it: with mediump (16 bit on iPhones) u_time gets coarse after a few
-// minutes and the animation stutters.
+// minutes and the animation stutters. pow() of a negative base is undefined in GLSL (NaN, black pixels
+// on many GPUs) and the shaders often square signed values, so it always takes the absolute value.
 const HEAD = `#ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
 #else
 precision mediump float;
 #endif
 uniform vec2 u_res; uniform float u_time; uniform float u_k; uniform float u_seed; varying vec2 v_uv;
+#define pow(a, b) pow(abs(a), (b))
 `
 
 function compile(gl: WebGLRenderingContext, type: number, src: string) {

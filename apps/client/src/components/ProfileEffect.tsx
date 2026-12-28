@@ -269,6 +269,8 @@ function runCanvas(el: HTMLCanvasElement, fx: CanvasFx, ambient = false) {
       parts.push(fx.spawn(w, h, intro))
       due -= 1
     }
+    // While the cap is full, don't save up a burst for later.
+    if (due > 1) due = 1
     for (let i = parts.length - 1; i >= 0; i--) {
       const p = parts[i]
       p.age += dt

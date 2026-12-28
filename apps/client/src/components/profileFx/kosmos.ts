@@ -674,7 +674,7 @@ void main() {
     float age = lt - al / spd;
     float tr = step(0.0, al) * step(al, spd * dur) * step(0.0, age) * exp(-age * 1.4);
     float pw = (pe + 0.006 * (noise(vec2(al * 25.0, n + fi)) - 0.5) * age) * u_res.y;
-    col += exp(-pw * pw / (4.0 + age * 12.0)) * tr * tc * 0.3 * on;
+    col += exp(-pw * pw / (4.0 + max(age, 0.0) * 12.0)) * tr * tc * 0.3 * on;
   }
   float m = smoothstep(0.55, 0.78, v_uv.y);
   col += stars(p, 70.0, t) * m * 0.6;
