@@ -2,18 +2,83 @@
 // column never remounts the chat or a running call). Each column has a grip at its top edge to drag it
 // (Alt+Shift+←/→ on the focused grip, right-click for a menu) and, where it makes sense, a border to
 // drag for its width. On phones the wrappers dissolve (display: contents) and the old layout stays.
+// A column that comes or goes while the app runs (member list, hidden rail or list, reading mode) slides
+// its width open or shut and fades its content in after it (Effekte-Plan A10).
 
 import { ArrowLeft, ArrowRight, EyeOff, PanelLeftOpen, PanelRightOpen, RotateCcw } from 'lucide-react'
-import { useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode } from 'react'
 import { COLUMN_NAMES, WIDTH_RANGE, clampWidth, resetLayout, setColumnHidden, setColumnWidth, shiftColumn, useLayout } from '../lib/layout'
 import type { ColumnId, WidthKey } from '../lib/layout'
+import { EASE, motionOk, play, settled } from '../lib/anim'
 import type { useReorder } from '../lib/reorder'
 import { useUi } from '../lib/ui'
 import { MenuItem, MenuSeparator, useContextMenu } from './Overlay'
 import './layout.css'
 
 type Sort = ReturnType<typeof useReorder>
+
+// ---------- Width in and out (A10) ----------
+
+/** Set while the shell is mounted: columns mounting before that are the first build (A1 covers it). */
+let shellUp = false
+/** Marks the shell as built; columns that mount or unmount after this slide in and out. */
+export function useShellUp() {
+  useLayoutEffect(() => {
+    shellUp = true
+    return () => {
+      shellUp = false
+    }
+  }, [])
+}
+
+const shift = (col: HTMLElement) => (col.dataset.edge === 'end' ? 12 : -12)
+const clipW = (w: number) => ({ width: `${w}px`, minWidth: '0px', overflow: 'hidden' })
+
+/** Opens a column from `from` px to its natural width; the content fades in a beat later. */
+export function widthIn(col: HTMLElement, from = 0) {
+  const w = col.getBoundingClientRect().width
+  if (!w) return
+  play(col, [clipW(from), clipW(w)], { duration: 360, easing: EASE.out, key: 'width', heavy: true })
+  play(col.firstElementChild, [{ opacity: 0, transform: `translateX(${shift(col)}px)` }, { opacity: 1, transform: 'none' }], {
+    duration: 300,
+    delay: from ? 0 : 90,
+    fill: 'backwards',
+    key: 'content',
+  })
+}
+
+/**
+ * Shuts a column from its current width to 0. Resolves when it is shut, or right away when motion is
+ * off (the caller hides the column then).
+ */
+export function widthOut(col: HTMLElement) {
+  const w = col.getBoundingClientRect().width
+  play(col.firstElementChild, [{ opacity: 1 }, { opacity: 0, transform: `translateX(${shift(col)}px)` }], { duration: 180, easing: EASE.in, fill: 'forwards', key: 'content' })
+  return play(col, [clipW(w), clipW(0)], { duration: 300, easing: EASE.out, fill: 'forwards', key: 'width', heavy: true })
+}
+
+/**
+ * A column that unmounts leaves an inert copy in its place that shuts (the chat widens smoothly). Waits
+ * a microtask: under StrictMode, or when the whole shell goes, nothing is left to animate.
+ */
+function ghostOut(col: HTMLElement, id: ColumnId) {
+  const parent = col.parentElement
+  if (!shellUp || !parent || !motionOk(true)) return
+  const ghost = col.cloneNode(true) as HTMLElement
+  for (const a of ['data-col', 'data-sort', 'data-sort-id']) ghost.removeAttribute(a)
+  ghost.dataset.ghost = id
+  ghost.inert = true
+  ghost.setAttribute('aria-hidden', 'true')
+  ghost.style.pointerEvents = 'none'
+  queueMicrotask(() => {
+    if (col.isConnected || !parent.isConnected) return
+    parent.append(ghost)
+    const a = widthOut(ghost)
+    if (!a) ghost.remove()
+    else void settled(a).then(() => ghost.remove())
+  })
+}
 
 const hide = (id: ColumnId) => {
   if (id === 'side') useUi.setState({ showMembers: false })
@@ -37,7 +102,29 @@ export function Column({
   const order = useLayout((s) => s.order)
   const width = useLayout((s) => (widthKey ? s.widths[widthKey] : undefined))
   const menu = useContextMenu()
-  if (mobile) return <div className="contents">{children}</div>
+  const self = useRef<HTMLDivElement | null>(null)
+  const phone = useRef(mobile)
+  phone.current = mobile
+  // Mount after the first build: open up (taking over from a copy that is still shutting). Unmount: shut.
+  useLayoutEffect(() => {
+    const el = self.current
+    if (!el || phone.current) return
+    if (shellUp) {
+      const ghost = el.parentElement?.querySelector<HTMLElement>(`:scope > [data-ghost="${id}"]`)
+      const from = ghost ? ghost.getBoundingClientRect().width : 0
+      ghost?.remove()
+      widthIn(el, from)
+    }
+    return () => {
+      if (!phone.current && self.current) ghostOut(self.current, id)
+    }
+  }, [id])
+  if (mobile)
+    return (
+      <div data-col={id} className="contents">
+        {children}
+      </div>
+    )
   const at = order.indexOf(id)
   const chatAt = order.indexOf('chat')
   // Left of the chat the column's border (and resize edge) faces right, right of it faces left.
@@ -46,6 +133,7 @@ export function Column({
   const name = COLUMN_NAMES[id]
   return (
     <div
+      ref={self}
       {...sort.frame(id)}
       data-col={id}
       data-edge={edge}

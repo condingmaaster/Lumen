@@ -120,8 +120,9 @@
 }
 
 @media (min-width: 721px) {
-  /* Reading mode keeps only the chat: the wrappers, stubs and handles go too. */
-  html[data-reading="on"] .lm-col:not([data-col="chat"]),
+  /* Reading mode keeps only the chat: the wrappers, stubs and handles go too (a leaving column first
+     shuts its width, App.tsx). */
+  html[data-reading="on"] .lm-col:not([data-col="chat"]):not([data-leaving]),
   html[data-reading="on"] :is(.lm-col-grip, .lm-col-resize) {
     display: none;
   }
