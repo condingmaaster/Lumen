@@ -47,6 +47,11 @@ function onLine(line) {
     broadcast()
     return
   }
+  // Live data for effects: pressed keys, CPU load, frames per second.
+  if (msg.event === 'keys' || msg.event === 'sys' || msg.event === 'stats') {
+    for (const win of BrowserWindow.getAllWindows()) win.webContents.send('rgb:event', msg)
+    return
+  }
   const p = msg.re != null && pending.get(msg.re)
   if (!p) return
   pending.delete(msg.re)
@@ -75,7 +80,7 @@ function call(cmd, args = {}, timeout = 8000) {
 }
 
 function start() {
-  if (!SUPPORTED || child || quitting) return
+  if (!SUPPORTED || child || quitting || restarts >= MAX_RESTARTS) return
   const cache = path.join(app.getPath('userData'), 'rgb-lamps.json')
   const proc = spawn('python3', ['-I', '-B', script(), '--cache', cache], { stdio: ['pipe', 'pipe', 'inherit'] })
   child = proc
@@ -110,9 +115,10 @@ function start() {
   })
 }
 
-/** Hands all lamps back to the firmware effect (fire and forget). */
+/** Hands all lamps back to the firmware effect and stops key/CPU watching (fire and forget). */
 function restore() {
   write({ cmd: 'restore' })
+  write({ cmd: 'watch', keys: false, sys: false })
 }
 
 /** Restores the lamps when the window's page dies or reloads: its effect loop is gone. */
@@ -132,6 +138,7 @@ function register() {
     try {
       const r = await call('list', { rescan: !!rescan }, 30_000)
       devices = r.devices
+      error = null
     } catch (e) {
       error ??= e.message
     }
@@ -145,6 +152,7 @@ function register() {
   })
   ipcMain.handle('rgb:restore', (_e, id) => call('restore', typeof id === 'string' ? { id } : {}))
   ipcMain.handle('rgb:status', () => call('status'))
+  ipcMain.handle('rgb:watch', (_e, opts) => call('watch', { keys: !!opts?.keys, sys: !!opts?.sys }))
   ipcMain.handle('rgb:hw-effect', async (_e, opts) => {
     const r = await call('hw_effect', { ...(opts && typeof opts === 'object' ? opts : {}) })
     if (typeof opts?.id === 'string') hwVolatile.add(opts.id)
@@ -173,7 +181,11 @@ function register() {
       app.quit()
     }
     proc.once('exit', finish)
-    setTimeout(finish, 800)
+    // A helper stuck in a device call gets SIGTERM, which also restores before it exits.
+    setTimeout(() => {
+      if (proc.exitCode === null) proc.kill('SIGTERM')
+      setTimeout(finish, 400)
+    }, 800)
     proc.stdin.end()
   })
 }

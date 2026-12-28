@@ -37,6 +37,13 @@ contextBridge.exposeInMainWorld('lumenDesktop', {
           hardwareEffect: (opts) => ipcRenderer.invoke('rgb:hw-effect', opts),
           saveToFlash: (id) => ipcRenderer.invoke('rgb:save-flash', id, true),
           confirmReplugged: (id) => ipcRenderer.invoke('rgb:hw-seen', id),
+          // Pressed keys (also in games) and CPU load for effects; only read while asked for.
+          watch: (opts) => ipcRenderer.invoke('rgb:watch', opts),
+          onEvent: (cb) => {
+            const handler = (_event, payload) => cb(payload)
+            ipcRenderer.on('rgb:event', handler)
+            return () => ipcRenderer.removeListener('rgb:event', handler)
+          },
           onDevices: (cb) => {
             const handler = (_event, payload) => cb(payload)
             ipcRenderer.on('rgb:devices', handler)

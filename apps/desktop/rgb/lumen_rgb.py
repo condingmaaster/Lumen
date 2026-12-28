@@ -70,12 +70,14 @@ def log(*args):
 def parse_descriptor(data):
     """Walks a HID report descriptor. Returns application collections (page, usage), LampArray
     report ids by role, feature/input/output report sizes in bytes (incl. report id byte) and the
-    number of lamp slots in a multi update."""
-    apps, lamp_ids = [], {}
+    number of lamp slots in a multi update, plus the key fields of keyboard input reports."""
+    apps, lamp_ids, keys = [], {}, []
+    in_pos = {}  # report id -> bit position of the next input field
     bits = {'in': {}, 'out': {}, 'feat': {}}
     multi_slots = 0
     g = {'page': 0, 'size': 0, 'count': 0, 'rid': 0}
     stack, usages, collections = [], [], []
+    umin = umax = None
     i = 0
     while i < len(data):
         b = data[i]
@@ -102,6 +104,10 @@ def parse_descriptor(data):
         elif typ == 2:
             if tag == 0:
                 usages.append((val >> 16, val & 0xFFFF) if size == 4 else (g['page'], val))
+            elif tag == 1:
+                umin = val & 0xFFFF
+            elif tag == 2:
+                umax = val & 0xFFFF
         elif typ == 0:
             if tag == 0xA:
                 page, usage = usages[0] if usages else (g['page'], 0)
@@ -115,6 +121,14 @@ def parse_descriptor(data):
                 kind = {8: 'in', 9: 'out', 0xB: 'feat'}[tag]
                 rid = g['rid']
                 bits[kind][rid] = bits[kind].get(rid, 0) + g['size'] * g['count']
+                if kind == 'in':
+                    pos = in_pos.get(rid, 0)
+                    in_pos[rid] = pos + g['size'] * g['count']
+                    # Key fields (usage page 7) of a keyboard: modifier/NKRO bitmaps and key arrays.
+                    if collections and collections[0] == (0x01, 0x06) and g['page'] == 0x07 and not val & 1:
+                        keys.append({'rid': rid, 'pos': pos, 'size': g['size'], 'count': g['count'], 'var': bool(val & 2),
+                                     'min': umin or 0, 'max': umax if umax is not None else 0,
+                                     'usages': [u for p_, u in usages if p_ == 0x07]})
                 if kind == 'feat':
                     for page, usage in reversed(collections):
                         if page == 0x59 and usage in LAMP_REPORTS:
@@ -123,8 +137,29 @@ def parse_descriptor(data):
                                 multi_slots = g['count']
                             break
             usages = []
+            umin = umax = None
     sizes = {k: {rid: (n + 7) // 8 + (1 if rid else 0) for rid, n in v.items()} for k, v in bits.items()}
-    return {'apps': apps, 'lamp_ids': lamp_ids, 'sizes': sizes, 'multi_slots': multi_slots}
+    return {'apps': apps, 'lamp_ids': lamp_ids, 'sizes': sizes, 'multi_slots': multi_slots, 'keys': keys}
+
+
+def decode_keys(fields, data):
+    """Pressed HID keyboard usages in one input report."""
+    rid = data[0] if fields and fields[0]['rid'] else 0
+    body = data[1:] if rid else data
+    value = int.from_bytes(body, 'little')
+    down = set()
+    for f in fields:
+        if f['rid'] != rid:
+            continue
+        mask = (1 << f['size']) - 1
+        for i in range(f['count']):
+            v = (value >> (f['pos'] + i * f['size'])) & mask
+            if f['var']:
+                if v:
+                    down.add(f['usages'][i] if i < len(f['usages']) else f['min'] + i)
+            elif v > 3:  # 0 = none, 1..3 = error codes
+                down.add(f['min'] + v)
+    return down
 
 
 # --------------------------------------------------------------------------- sysfs
@@ -280,11 +315,12 @@ class Node:
         n = self.count
         frame = frame[:n * 3].ljust(n * 3, b'\0')
         reports = []
+        last = self.last
         if frame == frame[:3] * n:
-            if self.last != frame:
+            if last != frame:
                 reports.append(('range', 0, n - 1, frame[:3]))
+            sent = list(range(n))
         else:
-            last = self.last
             # Tiny differences are invisible but cost a USB transfer each: skip them.
             changed = [i for i in range(n) if last is None or max(abs(last[i * 3 + c] - frame[i * 3 + c]) for c in range(3)) > 2]
             singles, k = [], 0
@@ -301,11 +337,17 @@ class Node:
                 k = j + 1
             for s in range(0, len(singles), self.slots):
                 reports.append(('multi', singles[s:s + self.slots]))
+            sent = changed
         for idx, r in enumerate(reports):
             final = idx == len(reports) - 1
             buf = self._range(r[1], r[2], r[3], final) if r[0] == 'range' else self._multi(r[1], frame, final)
             set_feature(self.fd, buf)
-        self.last = frame
+        # Remember what the lamps really show: skipped tiny steps add up and go out later.
+        if last is None:
+            self.last = bytearray(frame)
+        else:
+            for i in sent:
+                last[i * 3:i * 3 + 3] = frame[i * 3:i * 3 + 3]
         return len(reports)
 
 
@@ -391,6 +433,15 @@ class Helper:
         self.active = False  # client wants Lumen to drive the lamps
         self.last_msg = time.monotonic()
         self.next_scan = 0.0
+        self.infos = []
+        self.key_nodes = {}  # hidraw name -> [fd, key fields, {report id: pressed set}]
+        self.want_keys = False
+        self.want_sys = False
+        self.next_sys = 0.0
+        self.cpu_prev = None
+        self.temp_path = None
+        self.next_stats = 0.0
+        self.stat_frames = {}
 
     # ---- discovery
 
@@ -404,6 +455,7 @@ class Helper:
             return False
         self.signature = sig
         infos = [node_info(n) for n in names]
+        self.infos = infos
         present = {i['node'] for i in infos}
         for name in list(self.nodes):
             if name not in present:
@@ -416,7 +468,7 @@ class Helper:
                 continue
             try:
                 node = Node(info, self.cache)
-            except OSError as e:
+            except (OSError, struct.error, ValueError) as e:  # short replies raise struct.error
                 self.failed[info['node']] = now
                 self.signature = None  # retry on a later scan
                 log('cannot open', info['path'], e)
@@ -427,15 +479,135 @@ class Helper:
                 plain, rid2 = vendor_interfaces(info, infos)
             self.vendor[info['node']] = (self._open_vendor(plain, 0) if plain and not is_wireless(info) else None,
                                          self._open_vendor(rid2, 2) if rid2 and is_wireless(info) else None)
-            self._read_firmware(info['node'])
+            self._read_firmware(info['node'], is_wireless(info))
             # A node that (re)appears shows its own effect unless a Lumen effect is running.
             try:
                 if not self.active:
                     node.control(True)
             except OSError as e:
                 log('control failed', info['path'], e)
+        # Cable plugged in while Lumen drove the receiver (or the other way round): the path
+        # no longer used gets its own effect back.
+        for nodes in self.groups().values():
+            for node in nodes[1:]:
+                if node.host:
+                    try:
+                        node.control(True)
+                    except OSError as e:
+                        log('control failed', node.info['path'], e)
         self._save_cache()
+        if self.want_keys:
+            self._open_keys()
         return True
+
+    # ---- key presses and system load (only while the client asks for them)
+
+    def watch(self, keys, sys_load):
+        self.want_sys = bool(sys_load)
+        self.want_keys = bool(keys)
+        if self.want_keys:
+            self._open_keys()
+        else:
+            for name in list(self.key_nodes):
+                self._close_keys(name)
+
+    def _open_keys(self):
+        """Keyboard input interfaces of the lighting devices. hidraw readers get a copy of each
+        report; typing keeps working normally. Used only to light the pressed key."""
+        usbs = {n.info['usb'] for n in self.nodes.values()}
+        present = set()
+        for info in self.infos:
+            if not info['desc']['keys'] or info['usb'] not in usbs:
+                continue
+            present.add(info['node'])
+            if info['node'] in self.key_nodes:
+                continue
+            try:
+                fd = os.open(info['path'], os.O_RDONLY | os.O_NONBLOCK)
+            except OSError as e:
+                log('key input unavailable', info['path'], e)
+                continue
+            self.key_nodes[info['node']] = [fd, info['desc']['keys'], {}]
+        for name in list(self.key_nodes):
+            if name not in present:
+                self._close_keys(name)
+
+    def _close_keys(self, name):
+        entry = self.key_nodes.pop(name, None)
+        if entry:
+            try:
+                os.close(entry[0])
+            except OSError:
+                pass
+
+    def _read_keys(self, name):
+        entry = self.key_nodes.get(name)
+        if not entry:
+            return
+        pressed = []
+        while True:
+            try:
+                data = os.read(entry[0], 64)
+            except BlockingIOError:
+                break
+            except OSError:
+                self._close_keys(name)
+                break
+            if not data:
+                break
+            rid = data[0] if entry[1][0]['rid'] else 0
+            fields = [f for f in entry[1] if f['rid'] == rid]
+            if not fields:
+                continue
+            # Boot and NKRO reports are tracked separately (a keyboard may send either).
+            down = decode_keys(fields, data)
+            pressed.extend(sorted(down - entry[2].get(rid, set())))
+            entry[2][rid] = down
+        if pressed:
+            send({'event': 'keys', 'keys': pressed})
+
+    def _sys_tick(self, now):
+        if not self.want_sys or now < self.next_sys:
+            return
+        self.next_sys = now + 1.0
+        cpu = None
+        try:
+            with open('/proc/stat') as f:
+                vals = [int(x) for x in f.readline().split()[1:]]
+            idle, total = vals[3] + (vals[4] if len(vals) > 4 else 0), sum(vals)
+            if self.cpu_prev:
+                dt = total - self.cpu_prev[1]
+                cpu = round(1 - (idle - self.cpu_prev[0]) / dt, 3) if dt > 0 else None
+            self.cpu_prev = (idle, total)
+        except (OSError, ValueError, IndexError):
+            pass
+        if self.temp_path is None:
+            self.temp_path = ''
+            for d in sorted(os.listdir('/sys/class/hwmon')) if os.path.isdir('/sys/class/hwmon') else []:
+                base = os.path.join('/sys/class/hwmon', d)
+                if read_text(os.path.join(base, 'name')).strip() in ('k10temp', 'coretemp', 'zenpower', 'cpu_thermal', 'acpitz'):
+                    self.temp_path = os.path.join(base, 'temp1_input')
+                    break
+        temp = None
+        if self.temp_path:
+            try:
+                temp = int(read_text(self.temp_path).strip()) / 1000
+            except ValueError:
+                pass
+        send({'event': 'sys', 'cpu': cpu, 'temp': temp})
+
+    def _stats_tick(self, now):
+        if now < self.next_stats:
+            return
+        self.next_stats = now + 2.0
+        fps = {}
+        for node in self.nodes.values():
+            if node.host:
+                prev = self.stat_frames.get(node.info['node'], node.stats[0])
+                fps[node.group] = round((node.stats[0] - prev) / 2.0, 1)
+            self.stat_frames[node.info['node']] = node.stats[0]
+        if fps:
+            send({'event': 'stats', 'fps': fps})
 
     def _open_vendor(self, info, rid):
         try:
@@ -444,23 +616,28 @@ class Helper:
             log('vendor channel unavailable', info['path'], e)
             return None
 
-    def _read_firmware(self, name):
-        v = self.vendor.get(name, (None, None))[0]
-        if not v:
-            return
+    def _read_firmware(self, name, wireless):
+        plain, rx = self.vendor.get(name, (None, None))
         try:
-            r = v.ask([0x12, 0x00], bytes([0x12, 0x00]))
-            if r and len(r) > 6:
-                self.firmware[name] = '%02X.%02X.%02X' % (r[6], r[5], r[4])
+            if plain:
+                r = plain.ask([0x12, 0x00], bytes([0x12, 0x00]))
+                if r and len(r) > 6:
+                    self.firmware[name] = '%02X.%02X.%02X' % (r[6], r[5], r[4])
+            elif rx and wireless:
+                # The receiver answers with its own version, then the keyboard's (bytes 12..14).
+                r = rx.ask([0x02, 0x12, 0x00], bytes([0x02, 0x12, 0x00]))
+                if r and len(r) > 14 and any(r[12:15]):
+                    self.firmware[name] = '%02X.%02X.%02X' % (r[14], r[13], r[12])
         except OSError:
             pass
 
     def _drop(self, name):
         node = self.nodes.pop(name, None)
         if node:
-            # Unplugged: the firmware reboots into its saved effect.
-            self.hw_volatile.discard(node.group)
             node.close()
+            # Gone on every path (unplugged): the firmware reboots into its saved effect.
+            if not any(n.group == node.group for n in self.nodes.values()):
+                self.hw_volatile.discard(node.group)
         for v in self.vendor.pop(name, (None, None)):
             if v:
                 v.close()
@@ -490,7 +667,7 @@ class Helper:
         devices = []
         for gid, nodes in sorted(self.groups().items()):
             n = nodes[0]
-            vendor = self.vendor.get(n.info['node'], (None, None))[0]
+            vendor = any(self.vendor.get(n.info['node'], (None, None)))
             devices.append({
                 'id': gid,
                 'name': n.info['name'],
@@ -508,7 +685,7 @@ class Helper:
                 'minUpdateUs': int(n.min_s * 1e6),
                 # [x, y, z, HID keycode or 0, purposes] per lamp, positions in micrometres.
                 'lamps': n.lamps,
-                'hardwareEffects': vendor is not None,
+                'hardwareEffects': vendor,
                 'host': any(x.host for x in nodes),
                 'hwVolatile': gid in self.hw_volatile,
             })
@@ -561,9 +738,12 @@ class Helper:
             frame, node.pending = node.pending, None
             if is_wireless(node.info):
                 self._unlock_receiver(node)
+            took_over = not node.host
             try:
                 t = time.monotonic()
                 reports = node.write_frame(frame)
+                if took_over:
+                    self.emit_devices()
                 if reports:
                     node.next_ok = now + node.min_s
                     node.stats[0] += 1
@@ -596,11 +776,23 @@ class Helper:
     # ---- ASUS hardware effects (wired vendor channel)
 
     def _vendor_for(self, gid):
-        for node in self.groups().get(gid, []):
-            v = self.vendor.get(node.info['node'], (None, None))[0]
-            if v:
-                return node, v
-        raise ValueError('Dieses Gerät hat keine Hardware-Effekte (nur per Kabel).')
+        """Effect channel of the active path: cable (no report id) or receiver (report id 2)."""
+        nodes = self.groups().get(gid, [])
+        if nodes:
+            plain, rx = self.vendor.get(nodes[0].info['node'], (None, None))
+            if plain or rx:
+                return nodes[0], plain or rx
+        raise ValueError('Dieses Gerät hat keine Tastatur-eigenen Effekte.')
+
+    @staticmethod
+    def _vendor_send(v, payload):
+        data = ([v.rid] if v.rid else []) + list(payload)
+        if v.rid:
+            r = v.ask(data, bytes([v.rid]) + bytes(payload[:1]), timeout=0.3)
+            if r and r[1:3] == bytes([0xFF, 0xAA]):
+                raise ValueError('Der Funk-Empfänger hat den Befehl abgelehnt.')
+        else:
+            v.write(data)
 
     def hw_effect(self, msg):
         node, v = self._vendor_for(msg.get('id'))
@@ -646,7 +838,7 @@ class Helper:
             c2 = colors[1] if len(colors) > 1 else c1
             packets = [bytes([0x51, 0x2C, mode, 0x00, speed, bri, cm, direction, 0x02] + c1 + c2 + bg)]
         for p in packets:
-            v.write(p)
+            self._vendor_send(v, p)
             time.sleep(0.02)
         self.hw_volatile.add(node.group)
         return {'volatile': True}
@@ -655,7 +847,7 @@ class Helper:
         if msg.get('confirm') is not True:
             raise ValueError('Speichern nur mit Bestätigung.')
         _node, v = self._vendor_for(msg.get('id'))
-        v.write(ASUS_SAVE_FLASH)
+        self._vendor_send(v, ASUS_SAVE_FLASH)
         self.hw_volatile.discard(msg.get('id'))
         return {'saved': True}
 
@@ -668,6 +860,9 @@ class Helper:
             return None
         if cmd == 'ping':
             return None
+        if cmd == 'watch':
+            self.watch(msg.get('keys'), msg.get('sys'))
+            return {}
         if cmd == 'list':
             if msg.get('rescan'):
                 self.scan(force=True)
@@ -718,10 +913,16 @@ class Helper:
                 log('no word from Lumen for %.0f s, restoring' % WATCHDOG_S)
                 self.restore()
                 self.emit_devices()
+            self._sys_tick(now)
+            self._stats_tick(now)
             due = self.next_due()
             timeout = min(self.next_scan, now + 0.5, due if due is not None else now + 1) - now
-            ready = select.select([stdin], [], [], max(0.0, timeout))[0]
-            if ready:
+            key_fds = {e[0]: name for name, e in self.key_nodes.items()}
+            ready = select.select([stdin, *key_fds], [], [], max(0.0, timeout))[0]
+            for fd in ready:
+                if fd in key_fds:
+                    self._read_keys(key_fds[fd])
+            if stdin in ready:
                 chunk = os.read(stdin, 1 << 16)
                 if not chunk:
                     return  # EOF: Lumen is gone
@@ -745,6 +946,9 @@ class Helper:
             self.flush(time.monotonic())
 
     def shutdown(self):
+        for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+            signal.signal(sig, signal.SIG_IGN)  # a second signal must not cut the restore short
+        self.watch(False, False)
         try:
             log('exit: lamps handed back to firmware', sorted(self.restore()))
         finally:
