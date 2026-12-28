@@ -36,6 +36,65 @@ pub struct Config {
     pub ring_timeout: Duration,
     /// Read receipts of one user in one DM are broadcast at most this often (later marks are coalesced).
     pub receipt_interval: Duration,
+    /// Large files (chunked uploads above the normal attachment cap): see [`LargeFileConfig`].
+    pub large_files: LargeFileConfig,
+}
+
+/// Limits for large files. Each can be set by an environment variable; the defaults suit a server
+/// with a few dozen GB free.
+#[derive(Clone, Debug)]
+pub struct LargeFileConfig {
+    /// `LUMEN_LARGE_MAX_FILE_MB` (default 5120 = 5 GB): biggest single large file.
+    pub max_file_bytes: i64,
+    /// `LUMEN_LARGE_MAX_FILES` (default 3): large files of one user stored at once (incl. uploads in progress).
+    pub max_files_per_user: i64,
+    /// `LUMEN_LARGE_DAILY_MB` (default 10240 = 10 GB): large-file bytes one user may upload per rolling
+    /// 24 hours. Deleting a file does not refund it.
+    pub daily_bytes_per_user: i64,
+    /// `LUMEN_LARGE_DISK_RESERVE_MB` (default 5120 = 5 GB): uploads are refused when the free space on
+    /// the media disk would drop below this (checked at start and for every chunk).
+    pub disk_reserve_bytes: i64,
+    /// `LUMEN_LARGE_TTL_HOURS` (default 24): how long a large file stays on the server.
+    pub ttl_ms: i64,
+}
+
+const MB: i64 = 1024 * 1024;
+
+impl Default for LargeFileConfig {
+    fn default() -> Self {
+        Self {
+            max_file_bytes: 5 * 1024 * MB,
+            max_files_per_user: 3,
+            daily_bytes_per_user: 10 * 1024 * MB,
+            disk_reserve_bytes: 5 * 1024 * MB,
+            ttl_ms: 24 * 60 * 60 * 1000,
+        }
+    }
+}
+
+impl LargeFileConfig {
+    pub fn from_env() -> anyhow::Result<Self> {
+        fn num(name: &str, default: i64) -> anyhow::Result<i64> {
+            match std::env::var(name).ok().filter(|s| !s.trim().is_empty()) {
+                None => Ok(default),
+                Some(v) => {
+                    let n: i64 = v.trim().parse().with_context(|| format!("{name} must be a whole number"))?;
+                    if n < 0 {
+                        bail!("{name} must not be negative");
+                    }
+                    Ok(n)
+                }
+            }
+        }
+        let d = Self::default();
+        Ok(Self {
+            max_file_bytes: num("LUMEN_LARGE_MAX_FILE_MB", d.max_file_bytes / MB)? * MB,
+            max_files_per_user: num("LUMEN_LARGE_MAX_FILES", d.max_files_per_user)?,
+            daily_bytes_per_user: num("LUMEN_LARGE_DAILY_MB", d.daily_bytes_per_user / MB)? * MB,
+            disk_reserve_bytes: num("LUMEN_LARGE_DISK_RESERVE_MB", d.disk_reserve_bytes / MB)? * MB,
+            ttl_ms: num("LUMEN_LARGE_TTL_HOURS", d.ttl_ms / 3_600_000)?.max(1) * 3_600_000,
+        })
+    }
 }
 
 pub const VOICE_GRACE: Duration = Duration::from_secs(15);
@@ -155,6 +214,7 @@ impl Config {
             voice_grace: VOICE_GRACE,
             ring_timeout: RING_TIMEOUT,
             receipt_interval: RECEIPT_INTERVAL,
+            large_files: LargeFileConfig::from_env()?,
         })
     }
 }

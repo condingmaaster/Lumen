@@ -270,7 +270,7 @@ fn storage_full() -> ApiError {
 /// upload of `size` bytes would break. Advisory; the INSERT in `upload` re-checks atomically.
 async fn check_quota(db: &SqlitePool, user: &str, size: i64) -> Result<(), ApiError> {
     let (pending, waiting, bytes): (i64, i64, i64) = sqlx::query_as(
-        "SELECT COUNT(*) FILTER (WHERE attached_at IS NULL), COUNT(*) FILTER (WHERE attached_at IS NOT NULL),          COALESCE(SUM(size), 0) FROM attachments WHERE uploader_id = ? AND file_gone_at IS NULL",
+        "SELECT COUNT(*) FILTER (WHERE attached_at IS NULL), COUNT(*) FILTER (WHERE attached_at IS NOT NULL),          COALESCE(SUM(size), 0) FROM attachments WHERE uploader_id = ? AND file_gone_at IS NULL AND large = 0",
     )
     .bind(user)
     .fetch_one(db)
@@ -330,7 +330,7 @@ async fn upload(
     tokio::fs::rename(&tmp, dir.join(&id)).await.map_err(anyhow::Error::from)?;
     // Re-check the caps atomically: parallel uploads may all have passed `check_quota`.
     let inserted = sqlx::query(
-        "INSERT INTO attachments (id, channel_id, uploader_id, filename, content_type, size, width, height, created_at)          SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?          WHERE (SELECT COUNT(*) FROM attachments WHERE uploader_id = ? AND attached_at IS NULL) < ?            AND (SELECT COUNT(*) FROM attachments WHERE uploader_id = ? AND attached_at IS NOT NULL AND file_gone_at IS NULL) < ?            AND (SELECT COALESCE(SUM(size), 0) FROM attachments WHERE uploader_id = ? AND file_gone_at IS NULL) + ? <= ?",
+        "INSERT INTO attachments (id, channel_id, uploader_id, filename, content_type, size, width, height, created_at)          SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?          WHERE (SELECT COUNT(*) FROM attachments WHERE uploader_id = ? AND attached_at IS NULL AND large = 0) < ?            AND (SELECT COUNT(*) FROM attachments WHERE uploader_id = ? AND attached_at IS NOT NULL AND file_gone_at IS NULL AND large = 0) < ?            AND (SELECT COALESCE(SUM(size), 0) FROM attachments WHERE uploader_id = ? AND file_gone_at IS NULL AND large = 0) + ? <= ?",
     )
     .bind(&id)
     .bind(&channel_id)

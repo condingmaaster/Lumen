@@ -12,6 +12,7 @@ base64 = "0.23.1"
 futures-util = "0.3.34"
 getrandom = "0.4.4"
 jsonwebtoken = { version = "12.0.0", features = ["rust_crypto"] }
+libc = "0.2.192"
 lumen-protocol = { version = "0.1.0", path = "../protocol" }
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "form", "rustls-no-provider"] }
 rustls = { version = "0.23.49", default-features = false, features = ["ring", "std"] }

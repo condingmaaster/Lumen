@@ -1279,6 +1279,7 @@ dependencies = [
  "getrandom 0.4.4",
  "http-body-util",
  "jsonwebtoken",
+ "libc",
  "lumen-protocol",
  "reqwest",
  "rustls",
