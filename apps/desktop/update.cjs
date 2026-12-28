@@ -370,7 +370,12 @@ function init({ app, ipcMain, BrowserWindow, Notification }) {
     }
     save()
   })
-  ipcMain.handle('update:check', () => check())
+  ipcMain.handle('update:check', async () => {
+    const r = await check()
+    // A manual check from the settings page also raises the notice card.
+    if (r.info) send({ type: 'found', info: r.info })
+    return r
+  })
   ipcMain.handle('update:apply', async () => {
     try {
       await apply()

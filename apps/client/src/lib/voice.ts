@@ -234,6 +234,8 @@ export const useConnectionStats = () => useLive(useShallow((s) => ({ quality: s.
 export const useVoiceNotice = () => useCore((s) => s.notice)
 export const useVoiceReconnecting = () => useCore((s) => s.reconnecting)
 export const usePttActive = () => useCore((s) => s.pttActive)
+/** In a voice channel or call (connecting counts): used to hold back app restarts. */
+export const useInVoice = () => useCore((s) => s.channelId !== null && s.state !== 'idle')
 
 let noticeTimer: ReturnType<typeof setTimeout> | undefined
 function notify(msg: string) {

@@ -34,6 +34,7 @@ import { ProfileDecoPickers } from './ProfileDeco'
 import { ProfileEffect } from './ProfileEffect'
 import { ConfirmDialog, Portal, useLayer } from './Overlay'
 import { DataPage, ShortcutsPage } from './SettingsExtra'
+import { UpdateSettings } from './UpdateSettings'
 import { SoundboardSettings } from './SoundboardSettings'
 import { EmojisPage, StickersPage } from './SpaceSettings'
 import { VoiceSettings } from './voice/VoiceSettings'
@@ -254,6 +255,7 @@ function AccountPage({ onLogout }: { onLogout: () => void }) {
       <PasswordSection me={me} />
       <DiscordSection me={me} />
       <SessionsSection />
+      <UpdateSettings />
 
       <SectionTitle className="mt-10">Abmelden</SectionTitle>
       <button onClick={onLogout} className="flex items-center gap-2 rounded-lg border border-danger/60 px-4 py-2 text-sm font-semibold text-danger hover:bg-danger hover:text-white">

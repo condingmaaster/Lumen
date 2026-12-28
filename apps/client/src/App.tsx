@@ -26,6 +26,7 @@ import { setReading, useReading } from './lib/reading'
 import { useSession } from './lib/session'
 import { useIsMidWidth, useIsMobile } from './lib/mobile'
 import { InstallBanner } from './components/InstallBanner'
+import { UpdateNotice } from './components/UpdateNotice'
 import { useStore } from './lib/store'
 import { useUi } from './lib/ui'
 import { AuthScreen } from './screens/AuthScreen'
@@ -82,6 +83,7 @@ function Client() {
       <QuickSwitcherHost />
       <QuickListHost />
       <ReadingBadge />
+      <UpdateNotice />
       {mobile && !mobileMain && <InstallBanner />}
     </>
   )
