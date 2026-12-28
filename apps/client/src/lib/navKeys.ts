@@ -42,7 +42,9 @@ export function useNavShortcuts() {
     const onEsc = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || !useReading.getState().reading || hasOpenLayer()) return
       if ((e.target as Element | null)?.closest?.('.lm-search')) return
-      if (Object.values(useUi.getState().replyTo).some(Boolean)) return
+      const { view, replyTo } = useUi.getState()
+      const open = view.kind === 'space' ? view.channelId : view.kind === 'home' ? view.dmId : null
+      if (open && replyTo[open]) return
       setReading(false)
     }
     window.addEventListener('keydown', onKey)

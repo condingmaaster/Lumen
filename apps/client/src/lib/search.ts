@@ -61,7 +61,7 @@ const HAS_TEST: Record<string, (m: Message) => boolean> = {
 /** Whether a message passes every condition. The channel is the caller's business. */
 export function matches(m: Message, q: Query): boolean {
   if (q.from && !foldText(m.author.username).startsWith(q.from) && !foldText(m.author.display_name ?? '').startsWith(q.from)) return false
-  if (!q.has.every((h) => HAS_TEST[h]?.(m))) return false
+  if (!q.has.every((h) => Object.hasOwn(HAS_TEST, h) && HAS_TEST[h](m))) return false
   if (!q.words.length) return true
   const hay = foldText([m.content, ...(m.attachments ?? []).map((a) => a.filename)].join(' '))
   return q.words.every((w) => hay.includes(w))

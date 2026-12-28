@@ -212,6 +212,8 @@ export function ChatView({ channelId }: { channelId: string }) {
   useEffect(() => {
     const pending = useUi.getState().pendingJump
     if (pending?.channelId !== channelId) return
+    // Left again before the jump fired: a later visit to this channel shouldn't scroll to that old hit.
+    if (Date.now() - (pending.at ?? 0) > 2000) return useUi.getState().setPendingJump(null)
     const t = setTimeout(() => {
       useUi.getState().setPendingJump(null)
       jumpToRef.current(pending.messageId)

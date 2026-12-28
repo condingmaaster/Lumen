@@ -122,7 +122,7 @@ function Shell({ mobile, mobileMain }: { mobile: boolean; mobileMain: boolean })
     } else main = <div className="flex-1 bg-surface" />
   } else if (dm) {
     main = <ChatView key={dm.id} channelId={dm.id} />
-    if (showMembers) side = dm.kind === 'group_dm' ? <GroupMemberList dm={dm} /> : dm.recipients[0] ? <DmProfilePanel userId={dm.recipients[0].id} /> : null
+    if (showMembers) side = dm.kind === 'group_dm' ? <GroupMemberList dm={dm} /> : dm.recipients[0] ? <DmProfilePanel key={dm.recipients[0].id} userId={dm.recipients[0].id} /> : null
   } else main = <FriendsPage />
 
   const showList = !mobile || !mobileMain

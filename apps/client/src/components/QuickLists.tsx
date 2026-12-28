@@ -14,6 +14,8 @@ type Kind = 'favorites' | 'drafts'
 const useQuickList = create<{ kind: Kind | null; set: (k: Kind | null) => void }>((set) => ({ kind: null, set: (kind) => set({ kind }) }))
 
 /** Alt+P: favourite channels. Alt+J: unsent drafts. Each shortcut closes its own list again. */
+const mac = /Mac|iPhone|iPad/.test(navigator.platform)
+
 export function QuickListHost() {
   const kind = useQuickList((s) => s.kind)
   const set = useQuickList((s) => s.set)
@@ -22,6 +24,8 @@ export function QuickListHost() {
       // e.code, not e.key: with Alt held, macOS reports characters like "π" for Alt+P.
       const next: Kind | null = e.code === 'KeyP' ? 'favorites' : e.code === 'KeyJ' ? 'drafts' : null
       if (!next || !e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.repeat || e.defaultPrevented) return
+      // On macOS Option+P/J type "π" and "º" in a text field: leave those alone there, as Alt+R does.
+      if (mac && (e.target as Element | null)?.closest?.('input, textarea, [contenteditable="true"]')) return
       if (useQuickList.getState().kind === next) set(null)
       else if (useUi.getState().settings || hasOpenLayer()) return
       else set(next)

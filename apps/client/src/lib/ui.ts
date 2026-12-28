@@ -78,7 +78,7 @@ interface UiState {
   mobileMain: boolean
   focusRequest: FocusRequest | null
   /** A search hit in another channel: the chat that opens scrolls to it. */
-  pendingJump: { channelId: string; messageId: string } | null
+  pendingJump: { channelId: string; messageId: string; at?: number } | null
 
   openHome: (dmId?: string | null) => void
   openSpace: (spaceId: string, channelId?: string | null) => void
@@ -162,7 +162,7 @@ export const useUi = create<UiState>((set, get) => ({
   setReply: (channelId, messageId) => set((s) => ({ replyTo: { ...s.replyTo, [channelId]: messageId } })),
   setMobileMain: (mobileMain) => set({ mobileMain }),
   requestFocus: (focusRequest) => set({ focusRequest: focusRequest && { ...focusRequest, at: Date.now() } }),
-  setPendingJump: (pendingJump) => set({ pendingJump }),
+  setPendingJump: (pendingJump) => set({ pendingJump: pendingJump && { ...pendingJump, at: Date.now() } }),
 }))
 
 useUi.subscribe((s) => {
