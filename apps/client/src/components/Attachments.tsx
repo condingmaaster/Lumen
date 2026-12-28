@@ -232,9 +232,15 @@ function Lightbox({
   useEffect(() => {
     const s = stage.current
     if (!s || !ready) return
+    let wheel = 0
     const onWheel = (e: WheelEvent) => {
       e.preventDefault()
-      zoomRef.current((z) => z + (e.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP), e)
+      // A mouse notch (~100 px) is one step; a trackpad's many small deltas add up to one, not a jump to 400%.
+      wheel = Math.max(-100, Math.min(100, wheel + (e.deltaMode ? e.deltaY * 33 : e.deltaY)))
+      if (Math.abs(wheel) < 100) return
+      const dir = wheel < 0 ? 1 : -1
+      wheel = 0
+      zoomRef.current((z) => z + dir * ZOOM_STEP, e)
     }
     s.addEventListener('wheel', onWheel, { passive: false })
     return () => s.removeEventListener('wheel', onWheel)
@@ -314,7 +320,8 @@ function Lightbox({
               ref={frame}
               className={`lm-att-zoom flex h-full w-full items-center justify-center ${view.z > 1 ? 'is-zoomed' : ''} ${panning ? 'is-pan' : ''}`}
               style={{ transform: view.z > 1 ? `translate(${view.x}px, ${view.y}px) scale(${view.z})` : undefined }}
-              onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+              // Pointer capture retargets the drag's compatibility mousedown to this frame: that is no backdrop click.
+              onMouseDown={(e) => e.target === e.currentTarget && !drag.current && onClose()}
               onPointerDown={(e) => {
                 if (view.z <= 1 || drag.current || e.button !== 0 || e.target !== img.current) return
                 drag.current = { id: e.pointerId, dx: e.clientX - view.x, dy: e.clientY - view.y }
