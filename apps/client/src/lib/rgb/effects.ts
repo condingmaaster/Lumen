@@ -39,6 +39,8 @@ export interface EffectSettings {
   screenMode: ScreenMode
   /** percent, 100 = unchanged */
   saturation: number
+  /** percent, 100 = unchanged; lifts dark screen colours, the hue stays */
+  screenBoost: number
   /** 0 (instant) .. 90 (very smooth) */
   smoothing: number
   /** Pomodoro length in minutes */
@@ -130,6 +132,7 @@ export const DEFAULT_EFFECT: EffectSettings = {
   paint: {},
   screenMode: 'full',
   saturation: 140,
+  screenBoost: 180,
   smoothing: 50,
   minutes: 25,
   audioSource: 'pc',

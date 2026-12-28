@@ -225,13 +225,16 @@ export function sampleScreen(s: EffectSettings, layout: Layout, out: Float32Arra
       box(p, crop.x0 + u * cw, crop.y0 + v * ch, rx, ry, out, l.index * 3)
     }
   }
-  // Saturation boost, then smoothing against the previous frame.
+  // Saturation boost, brightening (scaled per lamp so the hue stays), then smoothing against the previous frame.
   const sat = s.saturation / 100
+  const boost = s.screenBoost / 100
   const keep = prev ? Math.min(0.9, s.smoothing / 100) : 0
   for (let i = 0; i < lamps.length * 3; i += 3) {
     const gray = (out[i] + out[i + 1] + out[i + 2]) / 3
+    const top = Math.max(out[i], out[i + 1], out[i + 2])
+    const lift = top > 0 ? Math.min(boost, 255 / top) : 1
     for (let j = 0; j < 3; j++) {
-      let c = gray + (out[i + j] - gray) * sat
+      let c = (gray + (out[i + j] - gray) * sat) * lift
       c = c < 0 ? 0 : c > 255 ? 255 : c
       out[i + j] = prev ? prev[i + j] * keep + c * (1 - keep) : c
     }

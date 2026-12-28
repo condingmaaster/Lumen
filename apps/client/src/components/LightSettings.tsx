@@ -351,6 +351,7 @@ function ScreenSync({ devices }: { devices: RgbDevice[] }) {
         />
       </Row>
       <Slider label="Farbsättigung" value={s.saturation} min={50} max={250} step={10} show={`${s.saturation} %`} onChange={(saturation) => updateSettings({ saturation })} />
+      <Slider label="Aufhellen" value={s.screenBoost} min={100} max={300} step={10} show={`${s.screenBoost} %`} onChange={(screenBoost) => updateSettings({ screenBoost })} />
       <Slider label="Glättung" value={s.smoothing} min={0} max={90} step={5} show={`${s.smoothing} %`} onChange={(smoothing) => updateSettings({ smoothing })} />
       <p className="text-xs text-faint">Schwarze Balken (Kinoformat) werden übersprungen. Das Bild wird nur auf diesem Gerät verkleinert ausgewertet und nirgendwohin geschickt.</p>
     </>
