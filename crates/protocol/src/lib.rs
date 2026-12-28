@@ -220,8 +220,34 @@ pub struct Message {
     pub reactions: Vec<Reaction>,
     #[serde(default)]
     pub attachments: Vec<Attachment>,
+    /// An event card ("Zusagen") attached to the message.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub event: Option<Event>,
     pub created_at: i64,
     pub edited_at: Option<i64>,
+}
+
+/// Longest event title / place, in characters.
+pub const MAX_EVENT_TEXT_LEN: usize = 100;
+
+/// A simple event card on a message: when, where, and who said yes.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Event {
+    pub title: String,
+    /// Start time, unix ms.
+    pub starts_at: i64,
+    pub place: Option<String>,
+    /// Everyone who said "Zusagen", oldest first. Count = length; "I said yes" = contains my id.
+    pub rsvp_user_ids: Vec<String>,
+}
+
+/// What a client sends to attach an event to a new message.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct NewEvent {
+    pub title: String,
+    pub starts_at: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<String>,
 }
 
 /// A file sent with a message. `url` is relative to the gateway (like avatar urls).
@@ -382,6 +408,9 @@ pub enum ClientFrame {
         /// Ids of pending uploads (`POST /channels/{id}/attachments`), max 10.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         attachments: Vec<String>,
+        /// An event card for the message; the text may then be empty.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        event: Option<NewEvent>,
     },
     Typing {
         channel_id: String,
@@ -445,6 +474,8 @@ pub enum ServerFrame {
     MessageDelete { channel_id: String, message_id: String },
     MessagesPurged { user_id: String, purged_at: i64 },
     ReactionUpdate { channel_id: String, message_id: String, reactions: Vec<Reaction> },
+    /// Someone said yes to / withdrew from an event; always the full list.
+    RsvpUpdate { channel_id: String, message_id: String, rsvp_user_ids: Vec<String> },
     Typing { channel_id: String, user_id: String },
     PresenceUpdate { presence: Presence },
     UserUpdate { user: PublicUser },
