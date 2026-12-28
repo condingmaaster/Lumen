@@ -16,6 +16,7 @@ import { CallButton } from './voice/CallButton'
 import { DmCall } from './voice/VoiceStage'
 import { dmTitle, GroupIcon } from './DmList'
 import { MobileBack } from './MobileBack'
+import { reducedMotion } from '../lib/motion'
 
 const EMPTY: Message[] = []
 const GROUP_GAP_MS = 7 * 60_000
@@ -91,7 +92,7 @@ export function ChatView({ channelId }: { channelId: string }) {
   const scrollToBottom = useCallback((smooth = false) => {
     const el = scroller.current
     if (!el) return
-    el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' })
+    el.scrollTo({ top: el.scrollHeight, behavior: smooth && !reducedMotion() ? 'smooth' : 'auto' })
     atBottom.current = true
     setShowJump(false)
     setUnseen(0)
@@ -161,11 +162,22 @@ export function ChatView({ channelId }: { channelId: string }) {
       grow.current = el.scrollHeight
       setLimit((l) => l + RENDER_STEP)
     } else if (el.scrollTop < 300 && start === 0) fetchOlder()
-    const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 60
+    const distance = el.scrollHeight - el.scrollTop - el.clientHeight
+    const bottom = distance < 60
     atBottom.current = bottom
-    setShowJump(!bottom)
+    // The jump button only appears once the newest messages are clearly out of reach.
+    setShowJump(distance >= 140)
     if (bottom) setUnseen(0)
   }
+
+  // A resized window changes the distance to the end without a scroll event.
+  useEffect(() => {
+    const el = scroller.current
+    if (!el) return
+    const ro = new ResizeObserver(() => setShowJump(el.scrollHeight - el.scrollTop - el.clientHeight >= 140))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [channelId])
 
   const jumpTo = useCallback((id: string) => {
     const el = document.getElementById(`msg-${id}`)
