@@ -292,7 +292,20 @@ function onPlay(f: Extract<ServerFrame, { op: 'soundboard_play' }>) {
 
 // ---- server sync ----------------------------------------------------------------------------
 
-async function loadAll() {
+let loading: Promise<void> | null = null
+
+/** One load at a time: a `ready` that arrives while one runs (e.g. two sockets at start-up) shares it. */
+function loadAll(): Promise<void> {
+  loading ??= fetchAll().finally(() => (loading = null))
+  return loading
+}
+
+async function loadJoinSound() {
+  const me = await rest<{ join_sound: string | null }>('GET', '/me/join-sound').catch(() => null)
+  if (me) useSoundboard.getState().set({ joinSound: me.join_sound })
+}
+
+async function fetchAll() {
   if (isDemoMode()) return
   const spaces = useStore.getState().spaces
   const lists = await Promise.all(spaces.map((sp) => rest<Sound[]>('GET', `/spaces/${sp.id}/sounds`).catch(() => null)))
@@ -301,8 +314,7 @@ async function loadAll() {
     if (lists[i]) sounds[sp.id] = lists[i]
   })
   useSoundboard.getState().set({ sounds: { ...useSoundboard.getState().sounds, ...sounds } })
-  const me = await rest<{ join_sound: string | null }>('GET', '/me/join-sound').catch(() => null)
-  if (me) useSoundboard.getState().set({ joinSound: me.join_sound })
+  await loadJoinSound()
 }
 
 /** Keeps the soundboard in sync and plays incoming sounds. Mount once (in the signed-in client). */
@@ -313,9 +325,10 @@ export function useSoundboardSync() {
       else if (f.op === 'soundboard_update') {
         const st = useSoundboard.getState()
         st.set({ sounds: { ...st.sounds, [f.space_id]: f.sounds } })
-        // A deleted sound can no longer be the join sound (the server clears it too).
+        // The join sound may live in a space that is not loaded here, so only the server can say it is gone
+        // (it clears it when its sound is deleted).
         const join = st.joinSound
-        if (join && !join.startsWith('default:') && !findSound(join)) st.set({ joinSound: null })
+        if (join && !join.startsWith('default:') && !findSound(join) && !isDemoMode()) void loadJoinSound()
       } else if (f.op === 'soundboard_play') onPlay(f)
     })
   }, [])
