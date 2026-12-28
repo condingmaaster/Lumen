@@ -16,6 +16,7 @@ import { type Slot, closeRing, endCallSession, openRing, startCallSession } from
 import { useIsMobile } from '../../lib/mobile'
 import { useUi } from '../../lib/ui'
 import { useReducedMotion } from '../../lib/motion'
+import { saverOn, useSaverOn } from '../../lib/saver'
 import { useTheme } from '../../lib/theme'
 import './call.css'
 
@@ -97,14 +98,15 @@ function IncomingCall({ call }: { call: Call }) {
     return stop
   }, [call.channel_id])
   // The fog is part of the Nebula look only; other themes keep the plain card. Restarts on a new
-  // ring, a theme switch and when motion comes back on.
+  // ring, a theme switch and when motion comes back on or the power saver goes off.
   const { theme } = useTheme()
   const still = useReducedMotion()
+  const saver = useSaverOn()
   useEffect(() => {
     const card = fog.current?.closest<HTMLElement>('.lm-call')
     if (!fog.current || !card || theme !== 'nebula') return
     return runFog(fog.current, card)
-  }, [call.channel_id, theme, still, mobile])
+  }, [call.channel_id, theme, still, saver, mobile])
 
   // Leaving (accepted, declined, cancelled by the caller): a short inert copy lets the card and its
   // fog fade out while the real card is already gone and the call already signalled.
@@ -148,7 +150,7 @@ function IncomingCall({ call }: { call: Call }) {
   // at most one write per frame.
   const glint = useRef(0)
   const shine = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.pointerType !== 'mouse' || prefersReducedMotion() || document.body.classList.contains('lm-moving')) return
+    if (e.pointerType !== 'mouse' || prefersReducedMotion() || saverOn() || document.body.classList.contains('lm-moving')) return
     const card = e.currentTarget.closest<HTMLElement>('.lm-call')
     const { clientX, clientY } = e
     if (!card || glint.current) return

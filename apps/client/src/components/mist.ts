@@ -2,7 +2,8 @@
 // on idle time and cached as data URLs. Only transforms and opacity animate afterwards.
 
 import { useEffect, useState } from 'react'
-import { reducedMotion } from '../lib/motion'
+import { useReducedMotion } from '../lib/motion'
+import { useSaverOn } from '../lib/saver'
 
 const W = 240
 const H = 144
@@ -86,19 +87,22 @@ function loadMist(): Promise<string[]> {
   return pending
 }
 
-const wantsMist = () =>
-  document.documentElement.dataset.theme === 'nebula' && !reducedMotion()
-
-/** Mist texture URLs under the Nebula theme (null while generating or when motion is reduced). */
+/**
+ * Mist texture URLs under the Nebula theme (null while generating, when motion is reduced or the power
+ * saver is on; generated again when either goes off).
+ */
 export function useMist(): string[] | null {
-  const [urls, setUrls] = useState<string[] | null>(() => (cache.length >= 2 && wantsMist() ? cache : null))
+  const still = useReducedMotion()
+  const saver = useSaverOn()
+  const wants = document.documentElement.dataset.theme === 'nebula' && !still && !saver
+  const [urls, setUrls] = useState<string[] | null>(() => (cache.length >= 2 ? cache : null))
   useEffect(() => {
-    if (urls || !wantsMist()) return
+    if (urls || !wants) return
     let live = true
     void loadMist().then((u) => live && u.length >= 2 && setUrls(u))
     return () => {
       live = false
     }
-  }, [urls])
-  return urls
+  }, [urls, wants])
+  return wants ? urls : null
 }

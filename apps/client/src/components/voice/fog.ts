@@ -3,6 +3,7 @@
 // Ported from the Nebula Float design (fog.js).
 
 import { reducedMotion } from '../../lib/motion'
+import { saverOn } from '../../lib/saver'
 
 function fogField(W: number, H: number) {
   const N = W * H
@@ -145,9 +146,10 @@ export const fogSize = (card: { width: number; height: number }): [number, numbe
  * Pauses in hidden tabs; a resized card is stretched by CSS first and resampled once it settles.
  */
 export function runFog(canvas: HTMLCanvasElement, card: HTMLElement): () => void {
-  // Reset first: a previous run with motion off left it hidden.
-  canvas.style.display = prefersReducedMotion() ? 'none' : 'block'
-  if (prefersReducedMotion()) return () => {}
+  // Reset first: a previous run with motion off or the power saver on left it hidden.
+  const off = prefersReducedMotion() || saverOn()
+  canvas.style.display = off ? 'none' : 'block'
+  if (off) return () => {}
   const ctx = canvas.getContext('2d')
   if (!ctx) return () => {}
   let model: ReturnType<typeof fogField> | null = null

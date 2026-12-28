@@ -766,3 +766,14 @@ body.lm-moving * {
     transform: scale(1.2) translateY(-4%);
   }
 }
+
+/* ---------- Sparmodus (<html data-saver="on">): opaque call surfaces, no fog ---------- */
+/* Same solid base as the no-backdrop-filter fallback above; the blur itself is switched off in index.css. */
+[data-saver='on'][data-theme='nebula'] .lm-call,
+[data-saver='on'][data-theme='nebula'] .lm-call-pill,
+[data-saver='on'][data-theme='nebula'] .lm-callmini {
+  background-color: #1b172dea;
+}
+[data-saver='on'] .lm-call-fog {
+  display: none !important;
+}

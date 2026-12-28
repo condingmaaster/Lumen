@@ -18,6 +18,7 @@ import { useStore } from '../lib/store'
 import { THEMES, useTheme } from '../lib/theme'
 import { setMotion, useMotion } from '../lib/motion'
 import type { MotionPref } from '../lib/motion'
+import { setSaver, useSaver } from '../lib/saver'
 import type { ModePref } from '../lib/theme'
 import { useUi } from '../lib/ui'
 import type { SettingsPage } from '../lib/ui'
@@ -822,7 +823,22 @@ function AppearancePage() {
 
       <SectionTitle className="mt-8">Animationen</SectionTitle>
       <MotionPicker />
+      <SaverRow />
     </>
+  )
+}
+
+function SaverRow() {
+  const saver = useSaver((s) => s.saver)
+  return (
+    <div className="mt-6">
+      <ToggleRow
+        title="Sparmodus"
+        desc="Deckende Flächen statt Glas, kein Nebel, kein Dunst und kein Lichtreflex. Schont Grafikkarte und Akku. Gilt nur auf diesem Gerät."
+        on={saver}
+        onChange={setSaver}
+      />
+    </div>
   )
 }
 

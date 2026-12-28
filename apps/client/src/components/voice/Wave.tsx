@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { useSaverOn } from '../../lib/saver'
 
 /** The design's bar shape: gives every bar its own character on top of the live level. */
 const shapeOf = (bars: number) =>
@@ -9,8 +10,15 @@ const shapeOf = (bars: number) =>
 const barColor = (i: number, bars: number) =>
   i < bars * 0.6 ? 'var(--lm-accent)' : i < bars * 0.76 ? '#dfbaff' : 'var(--lm-accent-2)'
 
-/** Live voice waveform: `read()` (0..1) is sampled every 45 ms and scrolls in from the right. */
-export function VoiceWave({ read, bars = 78, className }: { read: () => number; bars?: number; className?: string }) {
+/**
+ * Live voice waveform: `read()` (0..1) is sampled every 45 ms and scrolls in from the right. The power
+ * saver drops it (and its render loop); the tile's speaking ring still shows who is talking.
+ */
+export function VoiceWave(props: { read: () => number; bars?: number; className?: string }) {
+  return useSaverOn() ? null : <LiveWave {...props} />
+}
+
+function LiveWave({ read, bars = 78, className }: { read: () => number; bars?: number; className?: string }) {
   const ref = useRef<SVGSVGElement>(null)
   const readRef = useRef(read)
   useEffect(() => {

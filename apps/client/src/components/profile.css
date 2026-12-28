@@ -129,3 +129,11 @@
 [data-motion="reduced"][data-theme="nebula"] .pf-av {
   animation: none;
 }
+
+/* Sparmodus: no mist layers, solid card base instead of the blurred glass. */
+[data-saver="on"] .pf-clouds {
+  display: none;
+}
+[data-saver="on"][data-theme="nebula"]:not([data-mode="light"]) .pf-card {
+  background-color: #211c30 !important;
+}

@@ -1,10 +1,21 @@
 // Small one-shot effects from the Nebula design.
 
-import { reducedMotion as reduced } from './motion'
+import { reducedMotion as reduced, useMotion } from './motion'
+
+// Running Web Animations effects: cancelled as soon as motion goes off or the tab is hidden.
+const live = new Set<Animation>()
+const stopAll = () => {
+  for (const a of live) a.cancel()
+  live.clear()
+}
+const sync = () => reduced() && stopAll()
+useMotion.subscribe(sync)
+matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', sync)
+document.addEventListener('visibilitychange', () => document.hidden && stopAll())
 
 /** Sparks flying up out of an element (reaction added): nine flecks, every fourth one the emoji. */
 export function burst(el: Element, emoji: string) {
-  if (reduced() || document.documentElement.dataset.theme !== 'nebula') return
+  if (reduced() || document.hidden || document.documentElement.dataset.theme !== 'nebula') return
   const r = el.getBoundingClientRect()
   for (let n = 0; n < 9; n++) {
     const a = document.createElement('span')
@@ -23,7 +34,11 @@ export function burst(el: Element, emoji: string) {
       ],
       { duration: 480 + n * 24, easing: 'cubic-bezier(.15,.55,.3,1)' },
     )
-    fx.onfinish = fx.oncancel = () => a.remove()
+    live.add(fx)
+    fx.onfinish = fx.oncancel = () => {
+      live.delete(fx)
+      a.remove()
+    }
   }
 }
 

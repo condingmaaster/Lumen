@@ -1327,3 +1327,17 @@ body::after {
     animation: none;
   }
 }
+
+/* ---------- Sparmodus (<html data-saver="on">): no backdrop blur anywhere, opaque floating surfaces ---------- */
+[data-saver="on"] *,
+[data-saver="on"] *::before,
+[data-saver="on"] *::after,
+[data-saver="on"] *::backdrop {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+/* The glass dialogs and menus sit over the chat; without the blur they need a solid base under the gradient. */
+[data-saver="on"][data-theme="nebula"]:not([data-mode="light"]) .lm-modal,
+[data-saver="on"][data-theme="nebula"]:not([data-mode="light"]) .lm-menu {
+  background-color: #211c30;
+}
