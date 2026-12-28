@@ -4,6 +4,7 @@ const { randomUUID } = require('node:crypto')
 const http = require('node:http')
 const net = require('node:net')
 const path = require('node:path')
+const downloads = require('./downloads.cjs')
 const minecraft = require('./minecraft.cjs')
 const rgb = require('./rgb.cjs')
 
@@ -340,6 +341,7 @@ app.whenReady().then(async () => {
     }
   })
 
+  downloads.register()
   const win = createWindow()
   require('./update.cjs').init({ app, ipcMain, BrowserWindow, Notification: require('electron').Notification })
   app.on('second-instance', () => {

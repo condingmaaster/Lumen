@@ -28,6 +28,7 @@
       "update.cjs",
       "rgb.cjs",
       "minecraft.cjs",
+      "downloads.cjs",
       "rgb/*.py",
       "icon.png",
       "renderer/**"

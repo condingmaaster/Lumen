@@ -71,6 +71,16 @@ contextBridge.exposeInMainWorld('lumenDesktop', {
       return () => ipcRenderer.removeListener('mc:status', handler)
     },
   },
+  // Large-file downloads straight to disk with progress (see downloads.cjs).
+  downloads: {
+    start: (url, filename) => ipcRenderer.invoke('download:start', url, filename),
+    cancel: (id) => ipcRenderer.invoke('download:cancel', id),
+    onEvent: (cb) => {
+      const handler = (_event, payload) => cb(payload)
+      ipcRenderer.on('download:event', handler)
+      return () => ipcRenderer.removeListener('download:event', handler)
+    },
+  },
   // Screenshare source picker (see main.cjs). Absent on Wayland, where the system picker is used.
   ...(ipcRenderer.sendSync('screen:picker-supported')
     ? {
