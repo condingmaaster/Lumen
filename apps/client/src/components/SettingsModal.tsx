@@ -18,6 +18,7 @@ import { useStore } from '../lib/store'
 import { THEMES, useTheme } from '../lib/theme'
 import { setMotion, useMotion } from '../lib/motion'
 import type { MotionPref } from '../lib/motion'
+import { COLOR_PRESETS, MAX_CUSTOM, colorGradient, setColorTheme, setCustomAngle, setCustomColors, useColorTheme } from '../lib/colorTheme'
 import { LINE_RANGE, SIZE_RANGE, setContrast, setReadLine, setReadSize, useReading } from '../lib/reading'
 import { setSaver, useSaver } from '../lib/saver'
 import { setFewImages, useFewImages } from '../lib/fewImages'
@@ -810,6 +811,9 @@ function AppearancePage() {
         ))}
       </div>
 
+      <SectionTitle>Farbverlauf</SectionTitle>
+      <ColorThemePicker />
+
       <SectionTitle>Hell / Dunkel</SectionTitle>
       <div className="inline-flex rounded-card border border-line bg-surface p-1">
         {modes.map(([id, label, Icon]) => (
@@ -831,6 +835,64 @@ function AppearancePage() {
       <SectionTitle className="mt-8">Lesbarkeit</SectionTitle>
       <ReadingControls />
     </>
+  )
+}
+
+/** App colour themes: a gradient over the whole app background, preset or own colours (kept on this device). */
+function ColorThemePicker() {
+  const ct = useColorTheme()
+  const swatch = (id: string | null, name: string, bg: string) => (
+    <button
+      key={id ?? 'none'}
+      type="button"
+      onClick={() => setColorTheme(id)}
+      title={name}
+      aria-pressed={ct.id === id}
+      className={`flex flex-col items-center gap-1 rounded-lg p-1 text-[11px] text-muted hover:text-fg ${ct.id === id ? 'text-fg' : ''}`}
+    >
+      <span
+        className={`grid h-11 w-11 place-items-center rounded-full border transition-transform hover:scale-105 ${ct.id === id ? 'border-accent ring-2 ring-accent/50' : 'border-line'}`}
+        style={{ background: bg }}
+      >
+        {ct.id === id && <Check size={16} className="text-white drop-shadow" />}
+      </span>
+      <span className="max-w-16 truncate">{name}</span>
+    </button>
+  )
+  const setColor = (i: number, c: string) => setCustomColors(ct.custom.map((x, j) => (j === i ? c : x)))
+  return (
+    <div className="mb-8">
+      <div className="flex flex-wrap gap-1">
+        {swatch(null, 'Aus', 'var(--lm-surface-2)')}
+        {COLOR_PRESETS.map((p) => swatch(p.id, p.name, colorGradient({ id: p.id, custom: [], angle: 0 }) ?? ''))}
+        {swatch('custom', 'Eigener', colorGradient({ ...ct, id: 'custom' }) ?? '')}
+      </div>
+      {ct.id === 'custom' && (
+        <div className="mt-3 flex flex-wrap items-center gap-3 rounded-card border border-line bg-surface p-3 text-sm">
+          {ct.custom.map((c, i) => (
+            <span key={i} className="flex items-center gap-1">
+              <input type="color" value={c} onChange={(e) => setColor(i, e.target.value)} aria-label={`Farbe ${i + 1}`} className="h-8 w-10 cursor-pointer rounded border border-line bg-transparent" />
+              {ct.custom.length > 2 && (
+                <button type="button" onClick={() => setCustomColors(ct.custom.filter((_, j) => j !== i))} aria-label={`Farbe ${i + 1} entfernen`} className="text-muted hover:text-danger">
+                  <X size={14} />
+                </button>
+              )}
+            </span>
+          ))}
+          {ct.custom.length < MAX_CUSTOM && (
+            <button type="button" onClick={() => setCustomColors([...ct.custom, ct.custom[ct.custom.length - 1]])} className="rounded-lg border border-line px-2 py-1 text-xs text-muted hover:text-fg">
+              + Farbe
+            </button>
+          )}
+          <label className="flex min-w-40 flex-1 items-center gap-2">
+            <span className="text-xs text-muted">Richtung</span>
+            <input type="range" min={0} max={360} step={5} value={ct.angle} onChange={(e) => setCustomAngle(Number(e.target.value))} className="min-w-0 flex-1 accent-[var(--lm-accent)]" />
+            <output className="w-10 text-right text-xs text-muted tabular-nums">{ct.angle}°</output>
+          </label>
+        </div>
+      )}
+      <p className="mt-2 text-xs text-faint">Liegt über dem gewählten Design. Bei Glas-Designs scheint der Verlauf durch die Leisten. Nur auf diesem Gerät.</p>
+    </div>
   )
 }
 

@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
+import './lib/colorTheme'
 import './lib/motion'
 import './lib/saver'
 import App from './App.tsx'
