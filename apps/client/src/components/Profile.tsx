@@ -20,7 +20,7 @@ import type { Anchor } from './Overlay'
 
 const memberSince = (t: number) => new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'short', year: 'numeric' })
 
-function Banner({ user, height }: { user: PublicUser; height: number }) {
+export function Banner({ user, height }: { user: PublicUser; height: number }) {
   const url = mediaUrl(user.banner_url)
   const accent = user.accent_color ?? 'var(--lm-accent)'
   const mist = useMist()
@@ -259,7 +259,7 @@ function StatusLine({ userId }: { userId: string }) {
 }
 
 /** The user's profile effect over the whole card. */
-function CardEffect({ user }: { user: PublicUser }) {
+export function CardEffect({ user }: { user: PublicUser }) {
   const id = effectOf(user)
   return id ? <ProfileEffect id={id} /> : null
 }
