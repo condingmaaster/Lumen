@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lumen – Chat &amp; Voice für CousinSMP</title>
-<meta name="description" content="Lumen: Chat und Voice für die CousinSMP-Community. Download für Windows und Linux oder direkt im Browser.">
+<meta name="description" content="Lumen: Chat und Voice für die CousinSMP-Community. Download für Windows, Mac, Linux und Android oder direkt im Browser.">
 <meta property="og:title" content="Lumen – Chat & Voice für CousinSMP">
-<meta property="og:description" content="Klare Stimme, HD-Bildschirm teilen, privat. Download für Windows und Linux oder direkt im Browser.">
+<meta property="og:description" content="Klare Stimme, HD-Bildschirm teilen, privat. Download für Windows, Mac, Linux und Android oder direkt im Browser.">
 <meta property="og:image" content="https://lumen.cousinsmp.de/lumen-logo-1024.png">
 <meta name="theme-color" content="#8b5cf6">
 <link rel="icon" href="icon.png">
@@ -152,6 +152,9 @@
   html.is-phone .phone-only { display: block; }
   html.is-phone .dl.phone-only, html.is-phone .sub-links.phone-only { display: flex; }
   html.is-phone .pc-only { display: none; }
+  /* Android gets the real app (APK), iPhone the home-screen app. */
+  html.is-android .ios-only, html.is-ios .android-only { display: none !important; }
+  .phone-hint { color: var(--muted); font-size: 13px; margin-top: 2px; }
   button.dl { width: 100%; font: inherit; color: inherit; text-align: left; cursor: pointer; }
   .install { padding: 64px 0 8px; scroll-margin-top: 16px; }
   .install h2 { font-size: clamp(26px, 3.4vw, 36px); letter-spacing: -0.03em; line-height: 1.1; }
@@ -194,7 +197,13 @@
       <p class="lead">Lumen ist unser eigener Discord – mit klarer Stimme, HD-Bildschirm­übertragung und ohne dass jemand fremdes mitliest.</p>
 
       <div class="downloads" id="download">
-        <button type="button" class="dl primary phone-only" id="install-btn">
+        <a class="dl primary phone-only android-only" href="https://github.com/condingmaaster/Lumen/releases/latest/download/Lumen-Android.apk">
+          <svg class="os" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M7.2 9.5h9.6c.4 0 .7.3.7.7v6.6c0 .8-.6 1.4-1.4 1.4h-.6v2.3a1.2 1.2 0 0 1-2.4 0v-2.3h-2.2v2.3a1.2 1.2 0 0 1-2.4 0v-2.3h-.6c-.8 0-1.4-.6-1.4-1.4v-6.6c0-.4.3-.7.7-.7Zm-2.4 0a1.2 1.2 0 0 1 1.2 1.2v4.6a1.2 1.2 0 0 1-2.4 0v-4.6a1.2 1.2 0 0 1 1.2-1.2Zm14.4 0a1.2 1.2 0 0 1 1.2 1.2v4.6a1.2 1.2 0 0 1-2.4 0v-4.6a1.2 1.2 0 0 1 1.2-1.2ZM15.5 3.3l-.9 1.5A5.3 5.3 0 0 1 17.5 8.7h-11a5.3 5.3 0 0 1 2.9-3.9l-.9-1.5a.3.3 0 0 1 .5-.3l.9 1.6a6 6 0 0 1 4.2 0l.9-1.6a.3.3 0 0 1 .5.3ZM9.8 6.3a.6.6 0 1 0 0 1.2.6.6 0 0 0 0-1.2Zm4.4 0a.6.6 0 1 0 0 1.2.6.6 0 0 0 0-1.2Z"/></svg>
+          <span class="t"><b>Lumen für Android laden</b><small>Die App direkt installieren – ohne Play Store</small></span>
+          <svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 19h16"/></svg>
+        </a>
+        <p class="phone-hint phone-only android-only">Android fragt, ob du die App installieren willst – einmal „Unbekannte Apps“ für deinen Browser erlauben. <a href="#handy">So geht’s</a></p>
+        <button type="button" class="dl primary phone-only ios-only" id="install-btn">
           <svg class="os" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M11 18.5h2"/></svg>
           <span class="t"><b>Lumen aufs Handy holen</b><small id="install-sub">Als App auf den Home-Bildschirm – ohne App Store</small></span>
           <svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 19h16"/></svg>
@@ -202,6 +211,11 @@
         <a class="dl pc-only" data-os="windows" href="https://github.com/condingmaaster/Lumen/releases/latest/download/Lumen-Setup.exe">
           <svg class="os" viewBox="0 0 24 24" fill="#38bdf8" aria-hidden="true"><path d="M3 5.5 10.5 4.4v7.1H3V5.5Zm0 13 7.5 1.1v-7H3v5.9Zm8.4 1.2L21 21v-8.4h-9.6v7.1Zm0-15.4v7.2H21V3l-9.6 1.3Z"/></svg>
           <span class="t"><b>Für Windows herunterladen</b><small>Windows 10 und 11 · 64-Bit</small></span>
+          <svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 19h16"/></svg>
+        </a>
+        <a class="dl pc-only" data-os="mac" href="https://github.com/condingmaaster/Lumen/releases/latest/download/Lumen-Mac.dmg">
+          <svg class="os" viewBox="0 0 24 24" fill="#ecebf5" aria-hidden="true"><path d="M16.4 12.6c0-2.4 2-3.6 2.1-3.7-1.1-1.7-2.9-1.9-3.5-1.9-1.5-.2-2.9.9-3.7.9-.8 0-1.9-.9-3.2-.8-1.6 0-3.1 1-4 2.4-1.7 3-.4 7.4 1.2 9.8.8 1.2 1.8 2.5 3 2.4 1.2 0 1.7-.8 3.1-.8 1.5 0 1.9.8 3.2.8 1.3 0 2.2-1.2 3-2.4.9-1.4 1.3-2.7 1.3-2.8 0 0-2.5-1-2.5-3.9ZM14 5.5c.7-.8 1.1-1.9 1-3-1 0-2.1.7-2.8 1.5-.6.7-1.2 1.8-1 2.9 1.1.1 2.1-.6 2.8-1.4Z"/></svg>
+          <span class="t"><b>Für Mac herunterladen</b><small>macOS · Mac mit Apple-Chip (M1 und neuer)</small></span>
           <svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 19h16"/></svg>
         </a>
         <a class="dl pc-only" data-os="linux" href="https://github.com/condingmaaster/Lumen/releases/latest/download/Lumen-Linux.AppImage">
@@ -217,6 +231,7 @@
         <div class="sub-links phone-only">
           <a href="#handy">Anleitung fürs Handy</a>
           <a href="https://github.com/condingmaaster/Lumen/releases/latest/download/Lumen-Setup.exe">Für Windows-PC</a>
+          <a href="https://github.com/condingmaaster/Lumen/releases/latest/download/Lumen-Mac.dmg">Für Mac</a>
         </div>
         <div class="sub-links pc-only">
           <a href="#handy">Aufs Handy (iPhone &amp; Android)</a>
@@ -224,7 +239,7 @@
           <a href="https://github.com/condingmaaster/Lumen/releases">Alle Versionen</a>
         </div>
       </div>
-      <p class="hint pc-only">Windows zeigt „Der Computer wurde geschützt“? <b>Weitere Informationen</b> → <b>Trotzdem ausführen</b>. Linux: vor dem Start <code>chmod +x Lumen-Linux.AppImage</code>.</p>
+      <p class="hint pc-only">Windows zeigt „Der Computer wurde geschützt“? <b>Weitere Informationen</b> → <b>Trotzdem ausführen</b>. Mac: Lumen in „Programme“ ziehen, beim ersten Öffnen <b>Rechtsklick → Öffnen</b> (ab macOS 15: <b>Systemeinstellungen → Datenschutz &amp; Sicherheit → Dennoch öffnen</b>). Linux: vor dem Start <code>chmod +x Lumen-Linux.AppImage</code>.</p>
     </div>
 
     <div class="preview" aria-label="Live-Vorschau der Lumen-Web-Oberfläche">
@@ -258,12 +273,11 @@
 
   <section class="install" id="handy" aria-label="Lumen aufs Handy">
     <h2>Lumen aufs Handy</h2>
-    <p>Kein App Store nötig: Du legst Lumen auf deinen Home-Bildschirm und es startet wie eine richtige App – im Vollbild, mit eigenem Symbol und immer automatisch auf dem neuesten Stand.</p>
+    <p>Kein App Store nötig: Auf <b>Android</b> lädst du die Lumen-App direkt hier herunter und installierst sie. Auf dem <b>iPhone</b> legst du Lumen auf den Home-Bildschirm – dann startet es wie eine richtige App, im Vollbild und mit eigenem Symbol. Beide halten sich selbst auf dem neuesten Stand.</p>
     <div class="tabs" role="tablist">
       <button type="button" role="tab" data-guide="ios" aria-selected="true">iPhone &amp; iPad</button>
-      <button type="button" role="tab" data-guide="android" aria-selected="false">Android (Chrome)</button>
-      <button type="button" role="tab" data-guide="samsung" aria-selected="false">Samsung Internet</button>
-      <button type="button" role="tab" data-guide="firefox" aria-selected="false">Firefox</button>
+      <button type="button" role="tab" data-guide="android" aria-selected="false">Android</button>
+      <button type="button" role="tab" data-guide="android-web" aria-selected="false">Android ohne Installation</button>
     </div>
     <div class="guide" data-guide="ios">
       <ol>
@@ -277,28 +291,22 @@
     </div>
     <div class="guide" data-guide="android" hidden>
       <ol>
-        <li><span>Öffne <b>lumen.cousinsmp.de</b> in <b>Chrome</b>.</span></li>
-        <li><span>Tippe oben auf den Knopf <span class="key">Lumen aufs Handy holen</span> und dann auf <span class="key">Installieren</span>.</span></li>
-        <li><span>Kein Knopf zu sehen? Tippe oben rechts auf <span class="key"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span> und dann auf <span class="key">App installieren</span> (oder „Zum Startbildschirm hinzufügen“).</span></li>
-        <li><span>Fertig: Lumen liegt jetzt bei deinen Apps und auf dem Startbildschirm.</span></li>
+        <li><span>Öffne <b>lumen.cousinsmp.de</b> auf deinem Handy und tippe auf <span class="key">Lumen für Android laden</span>.</span></li>
+        <li><span>Ist der Download fertig, tippe auf <b>Lumen-Android.apk</b> (in der Benachrichtigung oder unter „Downloads“).</span></li>
+        <li><span>Beim ersten Mal fragt Android, ob dein Browser Apps installieren darf: Tippe auf <span class="key">Einstellungen</span>, schalte <span class="key">Dieser Quelle vertrauen</span> bzw. „Unbekannte Apps installieren“ ein und geh zurück.</span></li>
+        <li><span>Bei „Möchtest du diese App installieren?“ tippst du auf <span class="key">Installieren</span>.</span></li>
+        <li><span>Fertig: Lumen liegt jetzt bei deinen Apps. Neue Versionen meldet die App selbst.</span></li>
       </ol>
-      <p class="note">Beim ersten Anruf fragt Android nach dem Mikrofon – einfach erlauben.</p>
+      <p class="note">Warnt Google Play Protect vor einer „unbekannten App“? Das liegt nur daran, dass Lumen nicht im Play Store ist – tippe auf <b>Trotzdem installieren</b>. Beim ersten Anruf fragt Android nach dem Mikrofon – einfach erlauben.</p>
     </div>
-    <div class="guide" data-guide="samsung" hidden>
+    <div class="guide" data-guide="android-web" hidden>
       <ol>
-        <li><span>Öffne <b>lumen.cousinsmp.de</b> in <b>Samsung Internet</b>.</span></li>
-        <li><span>Tippe unten rechts auf <span class="key"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg> Menü</span>.</span></li>
-        <li><span>Tippe auf <span class="key">Seite hinzufügen zu</span> und dann auf <span class="key">Startbildschirm</span>.</span></li>
+        <li><span>Öffne <b>lumen.cousinsmp.de/app</b> in <b>Chrome</b>, <b>Samsung Internet</b> oder <b>Firefox</b>.</span></li>
+        <li><span>Tippe auf das Menü (<span class="key"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span> oder <span class="key"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></span>).</span></li>
+        <li><span>Tippe auf <span class="key">App installieren</span> bzw. <span class="key">Zum Startbildschirm hinzufügen</span> (Samsung: „Seite hinzufügen zu“ → „Startbildschirm“).</span></li>
         <li><span>Bestätige mit <span class="key">Hinzufügen</span> – fertig.</span></li>
       </ol>
-    </div>
-    <div class="guide" data-guide="firefox" hidden>
-      <ol>
-        <li><span>Öffne <b>lumen.cousinsmp.de</b> in <b>Firefox</b>.</span></li>
-        <li><span>Tippe auf <span class="key"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span> (oben oder unten rechts).</span></li>
-        <li><span>Tippe auf <span class="key">Installieren</span> bzw. <span class="key">Zum Startbildschirm hinzufügen</span>.</span></li>
-        <li><span>Bestätige mit <span class="key">Hinzufügen</span> – fertig.</span></li>
-      </ol>
+      <p class="note">So läuft Lumen im Browser weiter – ganz ohne Installation einer App.</p>
     </div>
   </section>
 
@@ -323,42 +331,25 @@
     };
     tabs.forEach(function (t) { t.addEventListener('click', function () { window.lumenShowGuide(t.dataset.guide); }); });
   })();
-  // Phones get the home-screen install flow instead of the PC downloads.
+  // Phones: Android gets the app download (APK), iPhone the home-screen install guide.
   (function () {
     var ua = navigator.userAgent || '';
     var ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
     var android = /Android/i.test(ua);
     if (!ios && !android) return;
-    document.documentElement.classList.add('is-phone');
-    var guide = ios ? 'ios' : /SamsungBrowser/.test(ua) ? 'samsung' : /Firefox/.test(ua) ? 'firefox' : 'android';
-    window.lumenShowGuide(guide);
-    var prompt = null;
-    var btn = document.getElementById('install-btn');
-    var sub = document.getElementById('install-sub');
-    // Chrome/Edge on Android: the browser's own install dialog.
-    addEventListener('beforeinstallprompt', function (e) {
-      e.preventDefault();
-      prompt = e;
-      sub.textContent = 'Tippen und „Installieren“ bestätigen';
-    });
-    addEventListener('appinstalled', function () {
-      prompt = null;
-      sub.textContent = 'Installiert – starte Lumen über das neue Symbol';
-    });
-    btn.addEventListener('click', function () {
-      if (prompt) {
-        prompt.prompt();
-        prompt.userChoice.then(function () { prompt = null; });
-        return;
-      }
-      window.lumenShowGuide(guide);
+    document.documentElement.classList.add('is-phone', ios ? 'is-ios' : 'is-android');
+    window.lumenShowGuide(ios ? 'ios' : 'android');
+    document.getElementById('install-btn').addEventListener('click', function () {
+      window.lumenShowGuide('ios');
       document.getElementById('handy').scrollIntoView({ behavior: 'smooth' });
     });
   })();
   // Highlight the download that matches the visitor's system.
   (function () {
     var ua = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.userAgent || '';
-    var os = /win/i.test(ua) ? 'windows' : /linux|x11/i.test(ua) && !/android/i.test(ua) ? 'linux' : null;
+    var os = /mac/i.test(ua) && !(navigator.maxTouchPoints > 1) ? 'mac'
+      : /win/i.test(ua) ? 'windows'
+      : /linux|x11/i.test(ua) && !/android/i.test(ua) ? 'linux' : null;
     var el = os && document.querySelector('.dl[data-os="' + os + '"]');
     if (el) el.classList.add('primary');
   })();
