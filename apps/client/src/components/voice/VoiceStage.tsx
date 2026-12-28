@@ -48,7 +48,7 @@ import {
 } from '../../lib/voice'
 import { SoundboardButton } from './Soundboard'
 import { RoundButton, clamp, useChannelLabel } from './shared'
-import { VoiceWave } from './Wave'
+import { SpeakHalo, VoiceWave } from './Wave'
 import { MobileBack } from '../MobileBack'
 import { canShareScreen, useIsMobile } from '../../lib/mobile'
 import { useCallWindow } from '../../lib/callWindow'
@@ -335,7 +335,8 @@ function UserTile({ state, isMe, live, compact, focused, onClick, onMenu }: Tile
         // Bottom padding keeps avatar + wave clear of the name label.
         <div className={`absolute inset-0 grid place-items-center ${compact ? '' : 'pb-8 pt-2'}`}>
           <div className="flex flex-col items-center">
-            <div className={`lm-tile-av rounded-full transition-transform duration-150 ${speaking ? 'lm-speaking scale-105' : ''}`}>
+            <div className={`lm-tile-av relative rounded-full transition-transform duration-300 ${speaking ? 'lm-speaking scale-105' : ''}`}>
+              {live && !muted && <SpeakHalo read={() => getUserLevel(state.user_id)} />}
               <Avatar name={name} src={user?.avatar_url} size={avatarSize} decoration={user && decorationOf(user)} />
             </div>
             {live && !compact && !muted && <VoiceWave read={() => getUserLevel(state.user_id)} bars={34} className="lm-tile-wave" />}
