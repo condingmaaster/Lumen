@@ -163,6 +163,46 @@ const hash = (n: number) => {
   return x - Math.floor(x)
 }
 
+/**
+ * Per-canvas state for effects that run their own simulation: built by make(w, h) on first use and
+ * again when that canvas changes size, so a card and an area layer showing the same effect at once
+ * never share or reset each other's state. Immutable caches (sprites) stay module-level.
+ */
+function perCanvas<S>(make: (w: number, h: number) => S) {
+  type E = { w: number; h: number; s: S }
+  const map = new WeakMap<CanvasRenderingContext2D, E>()
+  const bySize = new Map<string, S>()
+  let cur: E | null = null
+  return {
+    /** State of canvas c; it also becomes the current one for this frame's spawn/step calls. */
+    of(c: CanvasRenderingContext2D, w: number, h: number) {
+      let e = map.get(c)
+      if (!e || e.w !== w || e.h !== h) {
+        // adopt the state a prewarm built for this size, if any, instead of building twice
+        const key = `${w}x${h}`
+        const pre = bySize.get(key)
+        bySize.delete(key)
+        e = { w, h, s: pre ?? make(w, h) }
+        map.set(c, e)
+      }
+      cur = e
+      return e.s
+    },
+    /** For spawn(w, h), which gets no canvas: this frame's state, or one kept per size (prewarm). */
+    at(w: number, h: number) {
+      if (cur && cur.w === w && cur.h === h) return cur.s
+      const key = `${w}x${h}`
+      let st = bySize.get(key)
+      if (!st) {
+        if (bySize.size > 8) bySize.clear()
+        st = make(w, h)
+        bySize.set(key, st)
+      }
+      return st
+    },
+  }
+}
+
 // ---- redstone ----
 
 interface Trace {
@@ -172,7 +212,6 @@ interface Trace {
   period: number
   phase: number
 }
-const rs = { traces: [] as Trace[], bg: null as HTMLCanvasElement | null, cx: 0, cy: 0, pt: { x: 0, y: 0 } }
 
 function along(tr: Trace, d: number, out: { x: number; y: number }) {
   const { pts, cum } = tr
@@ -209,6 +248,7 @@ function strokeRange(c: CanvasRenderingContext2D, tr: Trace, a: number, b: numbe
 }
 
 function buildRedstone(w: number, h: number) {
+  const rs = { traces: [] as Trace[], bg: null as HTMLCanvasElement | null, cx: 0, cy: 0, pt: { x: 0, y: 0 } }
   const cell = 12
   const cols = Math.floor(w / cell)
   const rows = Math.floor(h / cell)
@@ -301,13 +341,29 @@ function buildRedstone(w: number, h: number) {
     c.fillRect(ex + 1, ey + 1, 3, 3)
   }
   rs.bg = bg
+  return rs
 }
+const RS = perCanvas(buildRedstone)
 
 // ---- xp orbs ----
 
 const ORB_ART = ['..XXX..', '.XYYYX.', 'XYYWYYX', 'XYWYYYX', 'XYYYYYX', '.XYYYX.', '..XXX..']
 let orbSprites: HTMLCanvasElement[] = []
-const orbs = { w: 0, h: 0, fill: 0, lvl: 0, flash: -1e9, ring: -1e9, rx: 0 }
+interface OrbState {
+  fill: number
+  lvl: number
+  flash: number
+  ring: number
+  rx: number
+}
+const ORBS = perCanvas((): OrbState => ({ fill: 0, lvl: Math.floor(Math.random() * 30) + 1, flash: -1e9, ring: -1e9, rx: 0 }))
+interface Orb {
+  delay: number
+  tx: number
+  w: number
+  h: number
+  st: OrbState
+}
 function orbSprite(i: number) {
   if (!orbSprites.length) {
     const tones = [
@@ -334,18 +390,14 @@ const TNT_ART = [
   'RRrRRrRRr',
   'RRrRRrRRr',
 ]
-const tnt = {
-  n: 0,
-  x0: 0,
-  gap: 0,
-  y: 0,
-  prev: 0,
-  img: null as HTMLCanvasElement | null,
-  debris: new Pool(320),
-  smoke: new Pool(80),
-  booms: [] as { x: number; y: number; t: number }[],
-  clk: clock(),
-}
+let tntImg: HTMLCanvasElement | null = null
+const TNT = perCanvas((w: number) => {
+  const n = Math.max(5, Math.floor((w - 16) / 32))
+  const gap = (w - 16) / n
+  return { n, x0: 8 + gap / 2, gap, y: 30, prev: 0, debris: new Pool(320), smoke: new Pool(80), booms: [] as { x: number; y: number; t: number }[], clk: clock() }
+})
+/** The canvas being drawn (set at the start of each overlay call; the helpers below read it). */
+let tnt = TNT.at(300, 420)
 const TNT_COLORS = ['#e0322b', '#8f1d18', '#f4f1e8', '#d8c48c', '#7d7d7d', '#ffb347']
 const tntExplode = (s: number, i: number) => {
   for (let k = 0; k < 6; k++) {
@@ -405,14 +457,14 @@ interface Brick {
   order: number
   kind: number
 }
-const castle = {
-  bricks: [] as Brick[],
-  bs: 10,
-  imgs: [] as HTMLCanvasElement[],
-  flags: [] as { x: number; y: number }[],
-  windows: [] as { x: number; y: number }[],
-}
 function buildCastle(w: number, h: number) {
+  const castle = {
+    bricks: [] as Brick[],
+    bs: 10,
+    imgs: [] as HTMLCanvasElement[],
+    flags: [] as { x: number; y: number }[],
+    windows: [] as { x: number; y: number }[],
+  }
   const bs = Math.max(8, Math.round(w / 30))
   castle.bs = bs
   const cols = Math.floor(w / bs)
@@ -482,7 +534,9 @@ function buildCastle(w: number, h: number) {
       return v % 0.5 < 0.08 ? '#3a2412' : `rgb(${110 + n},${72 + n},${38})`
     }),
   ]
+  return castle
 }
+const CASTLE = perCanvas(buildCastle)
 /** Position of brick i at time s: returns y offset and alpha (0 = not there). */
 function brickAt(i: number, n: number, s: number, out: { dx: number; dy: number; a: number; hit: number }) {
   const g = 1800
@@ -520,13 +574,16 @@ function brickAt(i: number, n: number, s: number, out: { dx: number; dy: number;
 // ---- ender particles ----
 
 const ENDER_COLS = ['#f0abfc', '#e879f9', '#c026d3', '#a855f7', '#7e22ce', '#3b0764']
-const ender = { cx: 0, cy: 0, w: 0, h: 0 }
+/** Centre of the swirl: mid-card, rising into the banner after the intro. */
+const enderCy = (h: number, t: number) => h * (0.42 - 0.29 * Math.min(1, Math.max(0, (t - 3000) / 1400)))
 interface Spiral {
   r: number
   a: number
   vr: number
   va: number
   pop: boolean
+  w: number
+  h: number
 }
 
 // ---- vaporwave ----
@@ -683,36 +740,47 @@ interface Foe {
   dead: number
   kind: number
 }
-const shoot = {
-  stars: new Float32Array(0),
-  foes: [] as Foe[],
-  ship: 0,
-  shots: new Pool(30),
-  bombs: new Pool(16),
-  boom: new Pool(300),
-  cool: 0,
-  score: 0,
-  img: [] as HTMLCanvasElement[],
-  clk: clock(),
+const SHOOT = perCanvas((w: number, h: number) => {
+  const N = 90
+  const stars = new Float32Array(N * 3)
+  for (let i = 0; i < N; i++) {
+    stars[i * 3] = Math.random() * w
+    stars[i * 3 + 1] = Math.random() * h
+    stars[i * 3 + 2] = 1 + (i % 3)
+  }
+  const foes: Foe[] = []
+  for (let r = 0; r < 2; r++) for (let i = 0; i < 6; i++) foes.push({ bx: (i + 0.5) / 6, by: r, dead: -1, kind: r })
+  return { stars, foes, ship: w / 2, shots: new Pool(30), bombs: new Pool(16), boom: new Pool(300), cool: 0, score: 0, clk: clock() }
+})
+let shootImg: HTMLCanvasElement[] = []
+function shooterSprites() {
+  if (!shootImg.length) {
+    const pa = { X: '#e879f9', O: '#fef08a' }
+    const pb = { X: '#22d3ee', O: '#fb7185' }
+    shootImg = [
+      sprite(ALIEN_A[0], pa, 2),
+      sprite(ALIEN_A[1], pa, 2),
+      sprite(ALIEN_B[0], pb, 2),
+      sprite(ALIEN_B[1], pb, 2),
+      sprite(SHIP, { w: '#ffffff', c: '#94a3b8', B: '#38bdf8', r: '#ef4444' }, 2),
+    ]
+  }
+  return shootImg
 }
 const BOOM_COLS = ['#ffffff', '#fde047', '#fb923c', '#f472b6', '#22d3ee', '#a3e635']
 
 // ---- sakura ----
 
-const sak = {
-  branch: null as HTMLCanvasElement | null,
-  bw: 0,
-  bh: 0,
-  ax: 0,
-  ay: 0,
-  blooms: [] as { x: number; y: number; c: number; s: number }[],
-  w: 0,
-  h: 0,
-}
 const SAK_COLS = ['#ffd1e6', '#ffb3d4', '#ff8fbf', '#f472b6', '#fff0f6']
 function buildSakura(w: number, h: number) {
-  sak.w = w
-  sak.h = h
+  const sak = {
+    branch: null as HTMLCanvasElement | null,
+    bw: 0,
+    bh: 0,
+    ax: 0,
+    ay: 0,
+    blooms: [] as { x: number; y: number; c: number; s: number }[],
+  }
   const px = 3
   const bw = Math.ceil((w * 0.62) / px)
   const bh = Math.ceil((h * 0.19) / px)
@@ -729,10 +797,11 @@ function buildSakura(w: number, h: number) {
       a += rnd(-0.25, 0.25)
       x += Math.cos(a)
       y += Math.sin(a)
-      if (depth > 0 && Math.random() < 0.09 && i > 3) grow(x, y, a + rnd(0.5, 1.1) * (Math.random() < 0.5 ? 1 : -1), len * 0.55, Math.max(1, th - 1), depth - 1)
-      if (Math.random() < (depth < 2 ? 0.35 : 0.12)) sak.blooms.push({ x: x * px + rnd(-4, 4), y: y * px + rnd(-5, 5), c: Math.floor(Math.random() * 4), s: Math.random() })
+      // branching odds fall with length so big areas don't grow exponentially many twigs
+      if (depth > 0 && Math.random() < Math.min(0.09, 5 / len) && i > 3) grow(x, y, a + rnd(0.5, 1.1) * (Math.random() < 0.5 ? 1 : -1), len * 0.55, Math.max(1, th - 1), depth - 1)
+      if (sak.blooms.length < 700 && Math.random() < (depth < 2 ? 0.35 : 0.12)) sak.blooms.push({ x: x * px + rnd(-4, 4), y: y * px + rnd(-5, 5), c: Math.floor(Math.random() * 4), s: Math.random() })
     }
-    for (let k = 0; k < 4; k++) sak.blooms.push({ x: x * px + rnd(-6, 6), y: y * px + rnd(-6, 6), c: Math.floor(Math.random() * 4), s: Math.random() })
+    for (let k = 0; k < 4 && sak.blooms.length < 760; k++) sak.blooms.push({ x: x * px + rnd(-6, 6), y: y * px + rnd(-6, 6), c: Math.floor(Math.random() * 4), s: Math.random() })
   }
   grow(bw - 1, 2, Math.PI * 0.9, bw * 0.95, 3, 3)
   grow(bw - 1, 10, Math.PI * 0.75, bw * 0.4, 2, 2)
@@ -754,7 +823,9 @@ function buildSakura(w: number, h: number) {
   // keep blossoms inside the banner strip
   for (const b of sak.blooms) b.y = Math.min(b.y, bh * px - 4)
   sak.blooms.sort((a, b) => a.s - b.s)
+  return sak
 }
+const SAK = perCanvas(buildSakura)
 const gust = (t: number) => Math.sin(t * 0.0006) * 0.6 + Math.sin(t * 0.0017 + 1) * 0.4
 
 // ---- totem shield ----
@@ -772,14 +843,24 @@ const EMBLEM = [
   '.........YGGGY.........',
   '..........YYY..........',
 ]
-const totem = {
-  img: null as HTMLCanvasElement | null,
-  hexes: [] as number[],
-  per: 1,
-  p: new Pool(420),
-  clk: clock(),
-  emit: 0,
-}
+let totemImg: HTMLCanvasElement | null = null
+const TOTEM = perCanvas((w: number, h: number) => {
+  // hex cells along the rim, stored as x, y, perimeter position
+  const hx: number[] = []
+  const r = 9
+  const per = 2 * (w + h)
+  const step = r * 1.75
+  for (let d = 0; d < per; d += step) {
+    let x = 0
+    let y = 0
+    if (d < w) ((x = d), (y = 0))
+    else if (d < w + h) ((x = w), (y = d - w))
+    else if (d < 2 * w + h) ((x = w - (d - w - h)), (y = h))
+    else ((x = 0), (y = h - (d - 2 * w - h)))
+    hx.push(Math.min(w - 7, Math.max(7, x)), Math.min(h - 7, Math.max(7, y)), d)
+  }
+  return { hexes: hx, per, p: new Pool(420), clk: clock(), emit: 0 }
+})
 const TOTEM_COLS = ['#facc15', '#fde047', '#a3e635', '#4ade80', '#22c55e', '#fef9c3']
 
 // ---- pixel dragon ----
@@ -1871,8 +1952,8 @@ void main() {
     rate: 0,
     spawn: none,
     draw: noDraw,
-    init: buildRedstone,
     backdrop: (c, w, h, t) => {
+      const rs = RS.of(c, w, h)
       if (rs.bg) c.drawImage(rs.bg, 0, 0, w, h)
       const s = t / 1000
       const pt = rs.pt
@@ -1941,27 +2022,27 @@ void main() {
   'xp-orbs': {
     rate: 34,
     max: 170,
-    init: (w, h) => {
-      orbs.w = w
-      orbs.h = h
-      orbs.fill = 0
-      orbs.lvl = Math.floor(Math.random() * 30) + 1
-      orbs.flash = -1e9
-      orbs.ring = -1e9
-    },
+    // makes this canvas's state the current one before particles spawn
+    backdrop: (c, w, h) => void ORBS.of(c, w, h),
     spawn: (w, h, intro) => {
-      if (intro) return base({ x: w / 2 + rnd(-30, 30), y: h - 16, vx: rnd(-170, 170), vy: rnd(-560, -300), life: 7, size: rnd(0.8, 1.25), data: { delay: rnd(1.3, 2.6), tx: rnd(20, w - 20) } })
+      const st = ORBS.at(w, h)
+      if (intro) {
+        const data: Orb = { delay: rnd(1.3, 2.6), tx: rnd(20, w - 20), w, h, st }
+        return base({ x: w / 2 + rnd(-30, 30), y: h - 16, vx: rnd(-170, 170), vy: rnd(-560, -300), life: 7, size: rnd(0.8, 1.25), data })
+      }
       const left = Math.random() < 0.5
       const x = left ? rnd(5, 20) : w - rnd(5, 20)
-      return base({ x, y: rnd(h * 0.3, h * 0.75), vx: left ? rnd(5, 30) : rnd(-30, -5), vy: rnd(-90, -30), life: 6, size: rnd(0.7, 1), data: { delay: rnd(0.4, 0.8), tx: x } })
+      const data: Orb = { delay: rnd(0.4, 0.8), tx: x, w, h, st }
+      return base({ x, y: rnd(h * 0.3, h * 0.75), vx: left ? rnd(5, 30) : rnd(-30, -5), vy: rnd(-90, -30), life: 6, size: rnd(0.7, 1), data })
     },
     step: (p, dt, t) => {
-      const d = p.data as { delay: number; tx: number }
-      const by = orbs.h - 11
+      const d = p.data as Orb
+      const orbs = d.st
+      const by = d.h - 11
       if (p.age < d.delay) {
         p.vy += 420 * dt
-        if (p.x < 6 || p.x > orbs.w - 6) p.vx = -p.vx
-        if (p.y > orbs.h - 20 && p.vy > 0) p.vy *= -0.6
+        if (p.x < 6 || p.x > d.w - 6) p.vx = -p.vx
+        if (p.y > d.h - 20 && p.vy > 0) p.vy *= -0.6
         return
       }
       const dx = d.tx - p.x
@@ -1994,6 +2075,7 @@ void main() {
       c.drawImage(orbSprite(ph > 0.5 ? 2 : ph > 0 ? 1 : ph > -0.5 ? 3 : 0), Math.round(p.x - s / 2), Math.round(p.y - s / 2), s, s)
     },
     overlay: (c, w, h, t) => {
+      const orbs = ORBS.of(c, w, h)
       const by = h - 11
       const x0 = 14
       const bw = w - 28
@@ -2044,18 +2126,9 @@ void main() {
     rate: 0,
     spawn: none,
     draw: noDraw,
-    init: (w) => {
-      tnt.img = sprite(TNT_ART, { R: '#d8312a', r: '#8f1d18', W: '#efe9da', k: '#2b2b2b', g: '#6b6b6b' }, 4)
-      tnt.n = Math.max(5, Math.floor((w - 16) / 32))
-      tnt.gap = (w - 16) / tnt.n
-      tnt.x0 = 8 + tnt.gap / 2
-      tnt.y = 30
-      tnt.prev = 0
-      tnt.debris.n = 0
-      tnt.smoke.n = 0
-      tnt.booms.length = 0
-    },
     overlay: (c, w, h, t) => {
+      tnt = TNT.of(c, w, h)
+      if (!tntImg) tntImg = sprite(TNT_ART, { R: '#d8312a', r: '#8f1d18', W: '#efe9da', k: '#2b2b2b', g: '#6b6b6b' }, 4)
       const s = t / 1000
       const dt = tnt.clk(t)
       if (s < tnt.prev) tnt.prev = 0
@@ -2074,11 +2147,11 @@ void main() {
       const bs = 22
       for (let i = 0; i < tnt.n; i++) {
         const st = tntState(i, s)
-        if (!st.vis || !tnt.img) continue
+        if (!st.vis) continue
         const bx = tnt.x0 + i * tnt.gap - bs / 2
         const by = tnt.y - bs / 2 + st.dy
         c.globalAlpha = 1
-        c.drawImage(tnt.img, bx, by - 4, bs, bs + 0)
+        c.drawImage(tntImg, bx, by - 4, bs, bs)
         if (st.lit) {
           const blink = Math.sin(t * 0.03) > 0
           if (blink) {
@@ -2152,8 +2225,8 @@ void main() {
     rate: 0,
     spawn: none,
     draw: noDraw,
-    init: buildCastle,
     backdrop: (c, w, h, t, k) => {
+      const castle = CASTLE.of(c, w, h)
       const s = t / 1000
       const bs = castle.bs
       const g = c.createLinearGradient(0, h - 240, 0, h)
@@ -2218,20 +2291,13 @@ void main() {
     rate: 120,
     max: 360,
     trail: 0.28,
-    init: (w, h) => {
-      ender.w = w
-      ender.h = h
-      ender.cx = w / 2
-      ender.cy = h * 0.42
-    },
     spawn: (w, h, intro) => {
       const R = intro ? rnd(0.25, 0.62) * h : rnd(40, w * 0.55)
-      const sp: Spiral = { r: R, a: rnd(0, Math.PI * 2), vr: intro ? -rnd(120, 220) : -rnd(14, 30), va: rnd(1.2, 2.2) * (Math.random() < 0.85 ? 1 : -1), pop: false }
+      const sp: Spiral = { r: R, a: rnd(0, Math.PI * 2), vr: intro ? -rnd(120, 220) : -rnd(14, 30), va: rnd(1.2, 2.2) * (Math.random() < 0.85 ? 1 : -1), pop: false, w, h }
       return base({ life: intro ? 5 : rnd(4, 7), size: pick([2, 2, 3, 3, 4]), color: pick(ENDER_COLS), data: sp, x: -100, y: -100 })
     },
     step: (p, dt, t) => {
       const d = p.data as Spiral
-      if (t < 4400) ender.cy = ender.h * (0.42 - 0.29 * Math.min(1, Math.max(0, (t - 3000) / 1400)))
       if (!d.pop && t > 2350 && t < 3600) {
         d.pop = true
         d.vr = rnd(180, 420)
@@ -2239,8 +2305,8 @@ void main() {
       d.a += d.va * dt * (1 + 50 / (d.r + 25))
       d.r += d.vr * dt
       if (d.r < 3) p.age = p.life
-      p.x = ender.cx + Math.cos(d.a) * d.r
-      p.y = ender.cy + Math.sin(d.a) * d.r * 0.6
+      p.x = d.w / 2 + Math.cos(d.a) * d.r
+      p.y = enderCy(d.h, t) + Math.sin(d.a) * d.r * 0.6
     },
     draw: (c, p) => {
       const d = p.data as Spiral
@@ -2255,20 +2321,22 @@ void main() {
         c.globalCompositeOperation = 'source-over'
       }
     },
-    overlay: (c, _w, _h, t) => {
+    overlay: (c, w, h, t) => {
       const s = t / 1000
+      const ecx = w / 2
+      const ecy = enderCy(h, t)
       c.globalCompositeOperation = 'lighter'
       const core = s < 2.35 ? 0.3 + (s / 2.35) * 0.7 : s < 3.6 ? Math.max(0, 1 - (s - 2.35) * 2) : 0.25 + 0.1 * Math.sin(s * 2.5)
       c.globalAlpha = core
-      blit(c, glow('190,70,255'), ender.cx, ender.cy, 26 + core * 30)
+      blit(c, glow('190,70,255'), ecx, ecy, 26 + core * 30)
       if (s > 2.35 && s < 3.4) {
         const a = s - 2.35
         c.globalAlpha = Math.max(0, 1 - a)
-        blit(c, glow('255,200,255'), ender.cx, ender.cy, 40 + a * 300)
+        blit(c, glow('255,200,255'), ecx, ecy, 40 + a * 300)
         c.strokeStyle = '#f0abfc'
         c.lineWidth = 3 * (1 - a)
         c.beginPath()
-        c.ellipse(ender.cx, ender.cy, a * 380, a * 230, 0, 0, Math.PI * 2)
+        c.ellipse(ecx, ecy, a * 380, a * 230, 0, 0, Math.PI * 2)
         c.stroke()
       }
       c.globalCompositeOperation = 'source-over'
@@ -2366,7 +2434,12 @@ void main() {
       c.textAlign = 'left'
       c.fillStyle = '#f5f5f5'
       const sec = Math.floor(s)
-      c.fillText(`▶ PLAY   SP ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`, 12, h - 10)
+      const label = `▶ PLAY   SP ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`
+      // shrink the label to fit narrow areas (it is about 185 px wide at 11 px)
+      const lx = Math.min(12, Math.round(w * 0.04))
+      const tw = c.measureText(label).width
+      if (tw > w - lx * 2) c.font = `bold ${Math.max(5, Math.floor((11 * (w - lx * 2)) / tw))}px ui-monospace, monospace`
+      c.fillText(label, lx, h - Math.min(10, Math.round(h * 0.06)))
       if (k > 0.5 && s < 0.5) {
         c.globalAlpha = 1 - s * 2
         c.fillStyle = '#0ff'
@@ -2480,30 +2553,9 @@ void main() {
     rate: 0,
     spawn: none,
     draw: noDraw,
-    init: (w, h) => {
-      const N = 90
-      shoot.stars = new Float32Array(N * 3)
-      for (let i = 0; i < N; i++) {
-        shoot.stars[i * 3] = Math.random() * w
-        shoot.stars[i * 3 + 1] = Math.random() * h
-        shoot.stars[i * 3 + 2] = 1 + (i % 3)
-      }
-      shoot.foes = []
-      for (let r = 0; r < 2; r++) for (let i = 0; i < 6; i++) shoot.foes.push({ bx: (i + 0.5) / 6, by: r, dead: -1, kind: r })
-      shoot.ship = w / 2
-      shoot.shots.n = shoot.bombs.n = shoot.boom.n = 0
-      shoot.score = 0
-      const pa = { X: '#e879f9', O: '#fef08a' }
-      const pb = { X: '#22d3ee', O: '#fb7185' }
-      shoot.img = [
-        sprite(ALIEN_A[0], pa, 2),
-        sprite(ALIEN_A[1], pa, 2),
-        sprite(ALIEN_B[0], pb, 2),
-        sprite(ALIEN_B[1], pb, 2),
-        sprite(SHIP, { w: '#ffffff', c: '#94a3b8', B: '#38bdf8', r: '#ef4444' }, 2),
-      ]
-    },
     overlay: (c, w, h, t) => {
+      const shoot = SHOOT.of(c, w, h)
+      const img = shooterSprites()
       const s = t / 1000
       const dt = shoot.clk(t)
       const ie = Math.min(1, Math.max(0, (s - 3.3) / 1))
@@ -2537,8 +2589,8 @@ void main() {
         if (f.dead >= 0) continue
         const fx = ax0 + f.bx * spread + Math.sin(s * 1.1) * 18 * (1 - m * 0.5)
         const fy = top + f.by * rowH + Math.sin(s * 2.2 + i) * 3
-        const img = shoot.img[f.kind * 2 + frame]
-        c.drawImage(img, Math.round(fx - 8), Math.round(fy - 7))
+        const fimg = img[f.kind * 2 + frame]
+        c.drawImage(fimg, Math.round(fx - 8), Math.round(fy - 7))
         const d = Math.abs(fx - shoot.ship)
         if (d < best) ((best = d), (target = fx))
         // hits
@@ -2565,7 +2617,7 @@ void main() {
         shoot.cool = s < 3.6 ? 0.14 : 0.45
         shoot.shots.add(shoot.ship, shipY - 6, 0, -380, 2, 2, 0)
       }
-      c.drawImage(shoot.img[4], Math.round(shoot.ship - 9), Math.round(shipY - 7))
+      c.drawImage(img[4], Math.round(shoot.ship - 9), Math.round(shipY - 7))
       c.fillStyle = Math.random() < 0.5 ? '#fb923c' : '#fde047'
       c.fillRect(Math.round(shoot.ship - 1), Math.round(shipY + 7), 2, 2 + Math.random() * 4)
       // shots, bombs, explosions
@@ -2615,9 +2667,9 @@ void main() {
   'pixel-sakura': {
     rate: 46,
     max: 260,
-    init: buildSakura,
     spawn: (w, h, intro) => {
       if (intro) return base({ x: w + 8, y: rnd(-10, h * 0.9), vx: rnd(-280, -150), vy: rnd(-30, 50), life: 5, size: pick([2, 3, 3]), rot: rnd(0, 6), vr: rnd(4, 9), color: pick(SAK_COLS) })
+      const sak = SAK.at(w, h)
       const b = sak.blooms.length ? pick(sak.blooms) : { x: w * 0.8, y: 20 }
       return base({ x: sak.ax + b.x, y: sak.ay + b.y, vx: rnd(-20, 5), vy: rnd(5, 20), life: 12, size: pick([2, 3, 3]), rot: rnd(0, 6), vr: rnd(3, 7), color: pick(SAK_COLS) })
     },
@@ -2638,7 +2690,8 @@ void main() {
         c.fillRect(x, y, 1, 1)
       }
     },
-    backdrop: (c, w, _h, t) => {
+    backdrop: (c, w, h, t) => {
+      const sak = SAK.of(c, w, h)
       if (!sak.branch) return
       const s = t / 1000
       const ang = Math.sin(s * 0.9) * 0.012 + gust(t) * 0.02
@@ -2675,28 +2728,9 @@ void main() {
     rate: 0,
     spawn: none,
     draw: noDraw,
-    init: (w, h) => {
-      totem.img = sprite(EMBLEM, { Y: '#facc15', G: '#16a34a', W: '#fef9c3' }, 4)
-      totem.p.n = 0
-      totem.emit = 0
-      // hex cells along the rim, stored as x, y, perimeter position
-      const hx: number[] = []
-      const r = 9
-      const per = 2 * (w + h)
-      const step = r * 1.75
-      for (let d = 0; d < per; d += step) {
-        let x = 0
-        let y = 0
-        if (d < w) ((x = d), (y = 0))
-        else if (d < w + h) ((x = w), (y = d - w))
-        else if (d < 2 * w + h) ((x = w - (d - w - h)), (y = h))
-        else ((x = 0), (y = h - (d - 2 * w - h)))
-        hx.push(Math.min(w - 7, Math.max(7, x)), Math.min(h - 7, Math.max(7, y)), d)
-      }
-      totem.hexes = hx
-      totem.per = per
-    },
     overlay: (c, w, h, t) => {
+      const totem = TOTEM.of(c, w, h)
+      if (!totemImg) totemImg = sprite(EMBLEM, { Y: '#facc15', G: '#16a34a', W: '#fef9c3' }, 4)
       const s = t / 1000
       const dt = totem.clk(t)
       const cx = w / 2
@@ -2744,12 +2778,12 @@ void main() {
         c.globalAlpha = fade
         blit(c, glow('250,220,90'), cx, cy - rise, 110 * sc)
         c.globalCompositeOperation = 'source-over'
-        if (totem.img) {
-          const iw = totem.img.width * 0.5 * sc * 1.6
-          const ih = totem.img.height * 0.5 * sc * 1.6
+        if (totemImg) {
+          const iw = totemImg.width * 0.5 * sc * 1.6
+          const ih = totemImg.height * 0.5 * sc * 1.6
           c.globalAlpha = fade
           c.imageSmoothingEnabled = false
-          c.drawImage(totem.img, Math.round(cx - iw / 2), Math.round(cy - rise - ih / 2), iw, ih)
+          c.drawImage(totemImg, Math.round(cx - iw / 2), Math.round(cy - rise - ih / 2), iw, ih)
           c.imageSmoothingEnabled = true
         }
         if (s < 0.35) {
