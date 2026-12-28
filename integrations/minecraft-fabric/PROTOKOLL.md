@@ -1,6 +1,6 @@
 # Lumen-Licht-Protokoll (Minecraft → Lumen), Version 1
 
-Der Fabric-Mod **Lumen Licht** (`lumenlicht`) schickt nur den Spielzustand. Was daraus auf der
+Der Mod **Lumen Licht** (`lumenlicht`, fuer Fabric/Quilt, NeoForge und Forge identisch) schickt nur den Spielzustand. Was daraus auf der
 Tastatur wird (Herzen, Hunger, Luftblasen, Regen, Feuer, Dimensionsfarben …), entscheidet allein
 die Lumen-Desktop-App.
 
