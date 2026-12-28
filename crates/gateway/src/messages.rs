@@ -468,19 +468,12 @@ async fn reaction_change(
     };
     message_row(&state.db, &channel_id, &mid).await?;
     let changed = if add {
-        let distinct: i64 = sqlx::query_scalar(
-            "SELECT COUNT(DISTINCT emoji) FROM reactions WHERE message_id = ? AND emoji != ?",
-        )
-        .bind(&mid)
-        .bind(&emoji)
-        .fetch_one(&state.db)
-        .await?;
-        if distinct >= MAX_REACTIONS_PER_MESSAGE {
-            return Err(ApiError::bad_request("too_many_reactions", "Diese Nachricht hat schon zu viele Reaktionen."));
-        }
-        // An existing normal reaction becomes a super one; never the other way round.
-        sqlx::query(
-            "INSERT INTO reactions (message_id, emoji, user_id, created_at, burst) VALUES (?, ?, ?, ?, ?) \
+        // An existing normal reaction becomes a super one; never the other way round. The cap on
+        // distinct emojis is part of the statement, so parallel adds cannot all pass a separate count.
+        let changed = sqlx::query(
+            "INSERT INTO reactions (message_id, emoji, user_id, created_at, burst) \
+             SELECT ?, ?, ?, ?, ? \
+             WHERE (SELECT COUNT(DISTINCT emoji) FROM reactions WHERE message_id = ? AND emoji != ?) < ? \
              ON CONFLICT (message_id, emoji, user_id) DO UPDATE SET burst = excluded.burst WHERE burst < excluded.burst",
         )
         .bind(&mid)
@@ -488,9 +481,25 @@ async fn reaction_change(
         .bind(user_id)
         .bind(now_millis())
         .bind(burst)
+        .bind(&mid)
+        .bind(&emoji)
+        .bind(MAX_REACTIONS_PER_MESSAGE)
         .execute(&state.db)
         .await?
-        .rows_affected()
+        .rows_affected();
+        if changed == 0 {
+            // Nothing written: either the reaction was already there as is, or the cap kept it out.
+            let has: Option<i64> = sqlx::query_scalar("SELECT 1 FROM reactions WHERE message_id = ? AND emoji = ? AND user_id = ?")
+                .bind(&mid)
+                .bind(&emoji)
+                .bind(user_id)
+                .fetch_optional(&state.db)
+                .await?;
+            if has.is_none() {
+                return Err(ApiError::bad_request("too_many_reactions", "Diese Nachricht hat schon zu viele Reaktionen."));
+            }
+        }
+        changed
     } else {
         sqlx::query("DELETE FROM reactions WHERE message_id = ? AND emoji = ? AND user_id = ?")
             .bind(&mid)

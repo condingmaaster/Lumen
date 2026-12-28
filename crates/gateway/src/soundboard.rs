@@ -26,7 +26,7 @@ use crate::{
     error::ApiError,
     extract::{ApiJson, AuthUser},
     now_millis,
-    ratelimit::{SOUNDBOARD_JOIN_PER_USER, SOUNDBOARD_PLAY_PER_USER},
+    ratelimit::{EMOJI_UPLOAD_PER_USER, SOUNDBOARD_JOIN_PER_USER, SOUNDBOARD_PLAY_PER_USER},
     realtime::Audience,
     spaces,
 };
@@ -168,6 +168,7 @@ async fn create_sound(
     body: Bytes,
 ) -> Result<(StatusCode, Json<Vec<Sound>>), ApiError> {
     spaces::require_owner(&state.db, &space_id, &claims.sub).await?;
+    state.limiter.hit(EMOJI_UPLOAD_PER_USER, &claims.sub)?;
     let name = sound_name(&q.name)?;
     let emoji = sound_emoji(q.emoji.as_deref())?;
     let volume = sound_volume(q.volume.unwrap_or(100))?;
@@ -183,13 +184,6 @@ async fn create_sound(
     }
     let ext = sniff_audio(&body)
         .ok_or_else(|| ApiError::bad_request("invalid_audio", "Die Datei ist kein unterstütztes Audio (MP3, OGG oder WAV)."))?;
-    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM soundboard_sounds WHERE space_id = ?")
-        .bind(&space_id)
-        .fetch_one(&state.db)
-        .await?;
-    if count as usize >= MAX_SOUNDS_PER_SPACE {
-        return Err(ApiError::bad_request("too_many_sounds", "Das Soundboard ist voll (höchstens 48 Sounds)."));
-    }
 
     let id = uuid::Uuid::now_v7().to_string();
     let dir = state.config.media_dir.join("sounds");
@@ -197,9 +191,10 @@ async fn create_sound(
     let tmp = dir.join(format!(".{id}.tmp"));
     tokio::fs::write(&tmp, &body).await.map_err(anyhow::Error::from)?;
     tokio::fs::rename(&tmp, dir.join(format!("{id}.{ext}"))).await.map_err(anyhow::Error::from)?;
+    // The cap is part of the INSERT, so parallel uploads cannot all pass a separate count.
     let res = sqlx::query(
         "INSERT INTO soundboard_sounds (id, space_id, name, emoji, volume, ext, duration_ms, created_by, created_at) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM soundboard_sounds WHERE space_id = ?) < ?",
     )
     .bind(&id)
     .bind(&space_id)
@@ -210,11 +205,20 @@ async fn create_sound(
     .bind(i64::from(q.duration_ms))
     .bind(&claims.sub)
     .bind(now_millis())
+    .bind(&space_id)
+    .bind(MAX_SOUNDS_PER_SPACE as i64)
     .execute(&state.db)
     .await;
-    if let Err(e) = res {
-        let _ = tokio::fs::remove_file(dir.join(format!("{id}.{ext}"))).await;
-        return Err(e.into());
+    match res {
+        Ok(r) if r.rows_affected() == 0 => {
+            let _ = tokio::fs::remove_file(dir.join(format!("{id}.{ext}"))).await;
+            return Err(ApiError::bad_request("too_many_sounds", "Das Soundboard ist voll (höchstens 48 Sounds)."));
+        }
+        Ok(_) => {}
+        Err(e) => {
+            let _ = tokio::fs::remove_file(dir.join(format!("{id}.{ext}"))).await;
+            return Err(e.into());
+        }
     }
     Ok((StatusCode::CREATED, Json(publish(&state, &space_id).await?)))
 }

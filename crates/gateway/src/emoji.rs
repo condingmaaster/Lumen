@@ -232,23 +232,28 @@ async fn create_emoji(
     state.limiter.hit(EMOJI_UPLOAD_PER_USER, &claims.sub)?;
     let name = clean_name(&q.name)?;
     let (ext, animated) = image_of(&body, MAX_EMOJI_BYTES, "Ein Emoji darf höchstens 256 KB groß sein.")?;
-    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM emojis WHERE space_id = ?").bind(&space_id).fetch_one(&state.db).await?;
-    if count >= MAX_EMOJIS_PER_SPACE as i64 {
-        return Err(ApiError::bad_request("too_many_emojis", "Ein Space hat höchstens 100 eigene Emojis."));
-    }
     let id = Uuid::now_v7().to_string();
     // The row first: the unique name decides races, and a file without a row is never served.
-    sqlx::query("INSERT INTO emojis (id, space_id, name, ext, animated, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-        .bind(&id)
-        .bind(&space_id)
-        .bind(&name)
-        .bind(ext)
-        .bind(animated)
-        .bind(&claims.sub)
-        .bind(now_millis())
-        .execute(&state.db)
-        .await
-        .map_err(|e| if is_unique_violation(&e) { name_taken() } else { e.into() })?;
+    // The cap is part of the INSERT, so parallel uploads cannot all pass a separate count.
+    let inserted = sqlx::query(
+        "INSERT INTO emojis (id, space_id, name, ext, animated, created_by, created_at) \
+         SELECT ?, ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM emojis WHERE space_id = ?) < ?",
+    )
+    .bind(&id)
+    .bind(&space_id)
+    .bind(&name)
+    .bind(ext)
+    .bind(animated)
+    .bind(&claims.sub)
+    .bind(now_millis())
+    .bind(&space_id)
+    .bind(MAX_EMOJIS_PER_SPACE as i64)
+    .execute(&state.db)
+    .await
+    .map_err(|e| if is_unique_violation(&e) { name_taken() } else { e.into() })?;
+    if inserted.rows_affected() == 0 {
+        return Err(ApiError::bad_request("too_many_emojis", "Ein Space hat höchstens 100 eigene Emojis."));
+    }
     if let Err(e) = write_file(&state, "emojis", &id, ext, &body).await {
         sqlx::query("DELETE FROM emojis WHERE id = ?").bind(&id).execute(&state.db).await?;
         return Err(e);
@@ -332,13 +337,10 @@ async fn create_sticker(
     let name = clean_name(&q.name)?;
     let emoji = clean_sticker_emoji(q.emoji.as_deref().unwrap_or_default())?;
     let (ext, animated) = image_of(&body, MAX_STICKER_BYTES, "Ein Sticker darf höchstens 512 KB groß sein.")?;
-    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM stickers WHERE space_id = ?").bind(&space_id).fetch_one(&state.db).await?;
-    if count >= MAX_STICKERS_PER_SPACE as i64 {
-        return Err(ApiError::bad_request("too_many_stickers", "Ein Space hat höchstens 60 Sticker."));
-    }
     let id = Uuid::now_v7().to_string();
-    sqlx::query(
-        "INSERT INTO stickers (id, space_id, name, emoji, ext, animated, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    let inserted = sqlx::query(
+        "INSERT INTO stickers (id, space_id, name, emoji, ext, animated, created_by, created_at) \
+         SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM stickers WHERE space_id = ?) < ?",
     )
     .bind(&id)
     .bind(&space_id)
@@ -348,9 +350,14 @@ async fn create_sticker(
     .bind(animated)
     .bind(&claims.sub)
     .bind(now_millis())
+    .bind(&space_id)
+    .bind(MAX_STICKERS_PER_SPACE as i64)
     .execute(&state.db)
     .await
     .map_err(|e| if is_unique_violation(&e) { name_taken() } else { e.into() })?;
+    if inserted.rows_affected() == 0 {
+        return Err(ApiError::bad_request("too_many_stickers", "Ein Space hat höchstens 60 Sticker."));
+    }
     if let Err(e) = write_file(&state, "stickers", &id, ext, &body).await {
         sqlx::query("DELETE FROM stickers WHERE id = ?").bind(&id).execute(&state.db).await?;
         return Err(e);

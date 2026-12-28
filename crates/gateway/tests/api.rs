@@ -533,3 +533,22 @@ async fn cors_preflight_allows_dev_and_electron_origins() {
         assert!(headers.contains_key("access-control-allow-headers"));
     }
 }
+
+#[tokio::test]
+async fn distinct_reactions_per_message_are_capped() {
+    let app = TestApp::new().await;
+    let (_, a) = app.user("reactor").await;
+    let path = format!("/channels/{SPACE_TEXT}/messages");
+    let (_, m) = app.call("POST", &path, Some(json!({ "content": "react to me" })), Some(&a)).await;
+    let mid = m["id"].as_str().unwrap();
+    let enc = |i: u32| char::from_u32(0x1F600 + i).unwrap().to_string().bytes().map(|b| format!("%{b:02X}")).collect::<String>();
+    for i in 0..20 {
+        let (s, _) = app.call("PUT", &format!("{path}/{mid}/reactions/{}", enc(i)), None, Some(&a)).await;
+        assert_eq!(s, StatusCode::NO_CONTENT, "reaction {i}");
+    }
+    let (s, err) = app.call("PUT", &format!("{path}/{mid}/reactions/{}", enc(20)), None, Some(&a)).await;
+    assert_eq!((s, err["error"].as_str()), (StatusCode::BAD_REQUEST, Some("too_many_reactions")));
+    // Adding an emoji that is already there is not a new distinct reaction.
+    let (s, _) = app.call("PUT", &format!("{path}/{mid}/reactions/{}", enc(3)), None, Some(&a)).await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+}

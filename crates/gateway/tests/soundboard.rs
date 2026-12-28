@@ -136,3 +136,17 @@ async fn join_sounds_are_rate_limited_but_the_join_still_works() {
     wb.expect_none("soundboard_play", 300).await;
     wa.expect_none("error", 200).await;
 }
+
+#[tokio::test]
+async fn soundboard_is_capped_and_a_rejected_file_does_not_stay_on_disk() {
+    let app = TestApp::new().await;
+    let (_, owner) = app.user("owner").await;
+    for i in 0..48 {
+        let (s, _) = upload(&app, &owner, &format!("name=s{i}&duration_ms=1000"), wav()).await;
+        assert_eq!(s, StatusCode::CREATED, "sound {i}");
+    }
+    let (s, err) = upload(&app, &owner, "name=zu-viel&duration_ms=1000", wav()).await;
+    assert_eq!((s, err["error"].as_str()), (StatusCode::BAD_REQUEST, Some("too_many_sounds")));
+    let files = std::fs::read_dir(app.state.config.media_dir.join("sounds")).unwrap().count();
+    assert_eq!(files, 48);
+}
