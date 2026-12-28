@@ -55,6 +55,8 @@ import { useCallWindow } from '../../lib/callWindow'
 import { Grip } from './CallWindow'
 import { hasOpenLayer } from '../Overlay'
 import { Upscaler, upscaleLayout } from '../../lib/upscale'
+import { moveInScope, sortByOrder, useOrder } from '../../lib/order'
+import { useReorder } from '../../lib/reorder'
 
 /* ------------------------------------------------------------- video */
 
@@ -595,6 +597,18 @@ export function VoiceStage({
 
   const focused = focus ? tiles.find((t) => t.key === focus) : undefined
   const rest = focused ? tiles.filter((t) => t !== focused) : tiles
+  // Own tile order (this device), drag or Alt+Shift+arrows. Applied as CSS order, so a moved tile's video
+  // never re-attaches; new people join where they would anyway.
+  const tileScope = `tiles:${channelId}`
+  const tileOrder = useOrder((s) => s.lists[tileScope])
+  const tileIds = sortByOrder(tiles, (t) => t.key, tileOrder).map((t) => t.key)
+  const rank = (key: string) => tileIds.indexOf(key)
+  const tileSort = useReorder({
+    group: `${tileScope}:${win ? 'window' : embedded ? 'dm' : 'stage'}`,
+    axis: 'grid',
+    ids: focused ? tileIds.filter((k) => k !== focused.key) : tileIds,
+    onMove: (id, target) => moveInScope(tileScope, tileIds, id, target),
+  })
 
   // Escape first returns from the single view to the tiles (before the window minimizes or the stage
   // closes); a window-filling screen handles its own Escape first.
@@ -718,7 +732,7 @@ export function VoiceStage({
             {rest.length > 0 && (
               <div className="flex h-28 shrink-0 justify-center gap-3 overflow-x-auto pb-1">
                 {rest.map((t) => (
-                  <div key={t.key} className="aspect-video h-full shrink-0">
+                  <div key={t.key} {...tileSort.item(t.key)} className="aspect-video h-full shrink-0" style={{ order: rank(t.key) }}>
                     {renderTile(t, { compact: true })}
                   </div>
                 ))}
@@ -732,7 +746,7 @@ export function VoiceStage({
               style={{ gridTemplateColumns: `repeat(${fit.cols}, ${fit.w || 320}px)`, justifyContent: 'center' }}
             >
               {tiles.map((t) => (
-                <div key={t.key} className="animate-in" style={{ aspectRatio: ratio }}>
+                <div key={t.key} {...tileSort.item(t.key)} className="animate-in" style={{ aspectRatio: ratio, order: rank(t.key) }}>
                   {renderTile(t, {})}
                 </div>
               ))}
