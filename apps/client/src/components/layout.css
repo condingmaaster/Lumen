@@ -1,0 +1,175 @@
+/* Movable layout: the desktop columns (Columns.tsx) and drag-and-drop in lists (lib/reorder.ts). */
+
+.lm-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------- Columns ---------- */
+
+/* An own width beats the theme's fixed one (w-60, Nebula's --lm-rooms / --lm-roster). */
+.lm-col[data-sized] > :is(.lm-sidebar, .lm-members, .lm-side-panel) {
+  width: var(--lm-col-w);
+}
+/* The border always faces the chat: a rail or list moved to the right gets it on its left, and so on. */
+.lm-col[data-edge="end"] > :is(.lm-rail, .lm-sidebar) {
+  border-right-width: 0;
+  border-left-style: solid;
+  border-left-width: 1px;
+}
+.lm-col[data-edge="start"] > :is(.lm-members, .lm-side-panel) {
+  border-left-width: 0;
+  border-right-style: solid;
+  border-right-width: 1px;
+}
+
+/* Grip at the top edge: drag to move the column. Quiet until the column is hovered. */
+.lm-col-grip {
+  position: absolute;
+  top: 2px;
+  left: 50%;
+  z-index: 30;
+  width: 36px;
+  height: 5px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: var(--lm-text-faint);
+  opacity: 0;
+  cursor: grab;
+  translate: -50% 0;
+  transition: opacity 0.15s, background-color 0.15s;
+}
+/* A larger hit area than the visible pill. */
+.lm-col-grip::before {
+  content: "";
+  position: absolute;
+  inset: -5px -8px;
+}
+.lm-col:hover > .lm-col-grip {
+  opacity: 0.45;
+}
+.lm-col-grip:hover,
+.lm-col-grip:focus-visible {
+  opacity: 1;
+  background: var(--lm-accent);
+  outline: none;
+}
+
+/* Border to drag for the width; the line shows on hover and while dragging. */
+.lm-col-resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 25;
+  width: 9px;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+.lm-col-resize[data-edge="start"] {
+  right: -5px;
+}
+.lm-col-resize[data-edge="end"] {
+  left: -5px;
+}
+.lm-col-resize::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--lm-accent);
+  opacity: 0;
+  transition: opacity 0.15s 0.1s;
+}
+.lm-col-resize:hover::after,
+.lm-col-resize:focus-visible::after {
+  opacity: 0.8;
+}
+
+/* A hidden rail or channel list: a thin strip with a button that brings it back. */
+.lm-col-stub {
+  display: flex;
+  flex-shrink: 0;
+  justify-content: center;
+  width: 20px;
+  padding-top: 12px;
+  background: var(--lm-rail);
+}
+.lm-col-stub > button {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 28px;
+  border-radius: 6px;
+  color: var(--lm-text-faint);
+  transition: color 0.15s, background-color 0.15s;
+}
+.lm-col-stub > button:hover,
+.lm-col-stub > button:focus-visible {
+  color: var(--lm-text);
+  background: var(--lm-surface-2);
+  outline: none;
+}
+
+@media (min-width: 721px) {
+  /* Reading mode keeps only the chat: the wrappers, stubs and handles go too. */
+  html[data-reading="on"] .lm-col:not([data-col="chat"]),
+  html[data-reading="on"] :is(.lm-col-grip, .lm-col-resize) {
+    display: none;
+  }
+}
+
+/* ---------- Dragging ---------- */
+
+html[data-sorting="on"],
+html[data-sorting="on"] * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+html[data-resizing="on"],
+html[data-resizing="on"] * {
+  cursor: col-resize !important;
+  user-select: none;
+}
+[data-dragging] {
+  opacity: 0.45;
+  transition: opacity 0.12s;
+}
+.lm-col[data-dragging] {
+  opacity: 0.7;
+  outline: 2px dashed var(--lm-accent);
+  outline-offset: -2px;
+}
+.lm-drop-line {
+  position: fixed;
+  z-index: 95;
+  border-radius: 2px;
+  background: var(--lm-accent);
+  box-shadow: 0 0 8px var(--lm-accent);
+  pointer-events: none;
+  transition: top 0.08s, left 0.08s, opacity 0.1s;
+}
+.lm-drop-line[data-axis="y"] {
+  height: 2px;
+  translate: 0 -1px;
+}
+.lm-drop-line[data-axis="x"] {
+  width: 3px;
+  translate: -50% 0;
+}
+html[data-motion="reduced"] :is(.lm-drop-line, [data-dragging], .lm-col-grip),
+html[data-motion="reduced"] .lm-col-resize::after,
+html[data-saver="on"] .lm-drop-line {
+  transition: none;
+}
+html[data-saver="on"] .lm-drop-line {
+  box-shadow: none;
+}

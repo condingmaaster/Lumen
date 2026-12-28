@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ComponentProps, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
+import { sorting } from '../lib/reorder'
 import './stagger.css'
 
 // React bubbles events from portals through the component tree; overlays must not trigger
@@ -33,7 +34,8 @@ export function useLayer(ref: { current: HTMLElement | null }, onClose: () => vo
     if (!el) return
     layers.push(el)
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || layers[layers.length - 1] !== el) return
+      // A running drag (lib/reorder) takes Escape for itself: it cancels the drag, not the layer.
+      if (e.key !== 'Escape' || layers[layers.length - 1] !== el || sorting()) return
       e.stopPropagation()
       e.preventDefault()
       cb.current()

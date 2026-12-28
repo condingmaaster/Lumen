@@ -28,6 +28,7 @@ import type { SettingsPage } from '../lib/ui'
 import { AppIconPicker } from './AppIconPicker'
 import { COSMETIC_KEYS, cosmeticsOf, decorationOf, effectOf, themeProps } from '../lib/cosmetics'
 import type { Cosmetics } from '../lib/cosmetics'
+import { LayoutSettings } from './LayoutSettings'
 import { Avatar } from './Avatar'
 import { ProfileFrame, StyledName } from './Cosmetics'
 import { ProfileDecoPickers } from './ProfileDeco'
@@ -885,6 +886,9 @@ function AppearancePage() {
 
       <SectionTitle className="mt-8">Lesbarkeit</SectionTitle>
       <ReadingControls />
+
+      <SectionTitle className="mt-8">Layout</SectionTitle>
+      <LayoutSettings />
 
       <SectionTitle className="mt-8">App-Symbol</SectionTitle>
       <AppIconPicker />

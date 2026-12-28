@@ -142,6 +142,8 @@ const SHORTCUTS: [string, [string, string[]][]][] = [
       ['Entwürfe', ['Alt', 'J']],
       ['Offene Aufgaben', ['Alt', 'T']],
       ['Lesemodus', ['Alt', 'L']],
+      ['Fokussierten Eintrag in einer Liste verschieben', ['Alt', 'Shift', '↑', '↓']],
+      ['Spalte verschieben (Griff oben fokussiert)', ['Alt', 'Shift', '←', '→']],
       ['Einstellungen schließen / Dialog schließen', ['Esc']],
     ],
   ],

@@ -1,6 +1,7 @@
 import { LoaderCircle, LogOut, RefreshCw, WifiOff } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { ChatView, findChannel } from './components/ChatView'
+import { Column, ColumnStub } from './components/Columns'
 import { HomeSidebar, SpaceSidebar } from './components/ChannelSidebar'
 import { GroupDialogHost } from './components/DmList'
 import { FriendsPage } from './components/FriendsPage'
@@ -25,6 +26,8 @@ import { useNotifications } from './lib/notify'
 import { setReading, useReading } from './lib/reading'
 import { useSession } from './lib/session'
 import { useIsMidWidth, useIsMobile } from './lib/mobile'
+import { useColumnSort, useLayout } from './lib/layout'
+import type { ColumnId } from './lib/layout'
 import { InstallBanner } from './components/InstallBanner'
 import { UpdateNotice } from './components/UpdateNotice'
 import { useStore } from './lib/store'
@@ -71,7 +74,6 @@ function Client() {
   return (
     <>
       <div className={`flex h-full ${mobile ? (mobileMain ? 'lm-m-main' : 'lm-m-list') : ''}`}>
-        {(!mobile || !mobileMain) && <ServerRail />}
         <Shell mobile={mobile} mobileMain={mobileMain} />
       </div>
       <SettingsModal />
@@ -89,7 +91,10 @@ function Client() {
   )
 }
 
-/** Sidebar + main view for the current navigation target; repairs stale targets after READY. */
+/**
+ * Rail, sidebar, main view and side column for the current navigation target; repairs stale targets after
+ * READY. On desktop the columns are siblings in one row, ordered and sized by lib/layout (Columns.tsx).
+ */
 function Shell({ mobile, mobileMain }: { mobile: boolean; mobileMain: boolean }) {
   const view = useUi((s) => s.view)
   const spaces = useStore((s) => s.spaces)
@@ -130,20 +135,53 @@ function Shell({ mobile, mobileMain }: { mobile: boolean; mobileMain: boolean })
   } else main = <FriendsPage />
 
   const showList = !mobile || !mobileMain
+  const showMain = !mobile || mobileMain
+  // Hiding the rail or the list is a desktop choice; the phone layout always has them.
+  const hidden = useLayout((s) => s.hidden)
+  const railOff = !mobile && !!hidden.rail
+  const listOff = !mobile && !!hidden.sidebar
+  const sideColumn = !mobile && !mid && side
+  const shown: ColumnId[] = []
+  if (showList && !railOff) shown.push('rail')
+  if (showList && !listOff) shown.push('sidebar')
+  if (showMain) shown.push('chat')
+  if (sideColumn) shown.push('side')
+  const sort = useColumnSort(shown, mobile)
   return (
     <>
-      {showList && (view.kind === 'space' && space ? <SpaceSidebar space={space} /> : <HomeSidebar />)}
-      {(!mobile || mobileMain) && (
-        <div className="flex min-w-0 flex-1 flex-col">
-          <ConnectionBanner />
-          <div className="flex min-h-0 flex-1">
-            <div data-lm-center className="flex min-h-0 min-w-0 flex-1">
-              {main}
+      {showList &&
+        (railOff ? (
+          <ColumnStub id="rail" mobile={mobile} />
+        ) : (
+          <Column id="rail" sort={sort} mobile={mobile}>
+            <ServerRail />
+          </Column>
+        ))}
+      {showList &&
+        (listOff ? (
+          <ColumnStub id="sidebar" mobile={mobile} />
+        ) : (
+          <Column id="sidebar" sort={sort} mobile={mobile} widthKey="sidebar">
+            {view.kind === 'space' && space ? <SpaceSidebar space={space} /> : <HomeSidebar />}
+          </Column>
+        ))}
+      {showMain && (
+        <Column id="chat" sort={sort} mobile={mobile}>
+          <div className="flex min-w-0 flex-1 flex-col">
+            <ConnectionBanner />
+            <div className="flex min-h-0 flex-1">
+              <div data-lm-center className="flex min-h-0 min-w-0 flex-1">
+                {main}
+              </div>
+              {!mobile && mid && side && <MembersDrawer>{side}</MembersDrawer>}
             </div>
-            {!mobile && !mid && side}
-            {!mobile && mid && side && <MembersDrawer>{side}</MembersDrawer>}
           </div>
-        </div>
+        </Column>
+      )}
+      {sideColumn && (
+        <Column id="side" sort={sort} mobile={mobile} widthKey={dm?.kind === 'dm' ? 'profile' : 'members'}>
+          {side}
+        </Column>
       )}
     </>
   )
