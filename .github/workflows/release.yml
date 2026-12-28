@@ -85,3 +85,28 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           files: Lumen-Android.apk
+
+  # Unsigned iPhone app for sideloading (AltStore, Sideloadly, Xcode, TrollStore). Separate job so it
+  # never blocks the desktop installers or the Android app.
+  ios:
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: xcodegen generate
+        working-directory: apps/ios
+      - name: Build unsigned for device
+        working-directory: apps/ios
+        run: |
+          xcodebuild -project Lumen.xcodeproj -scheme Lumen -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+      - name: Package Lumen-iOS.ipa
+        run: |
+          mkdir Payload
+          cp -R apps/ios/build/Build/Products/Release-iphoneos/Lumen.app Payload/Lumen.app
+          zip -qry Lumen-iOS.ipa Payload
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: Lumen-iOS.ipa
