@@ -485,7 +485,7 @@ function Tour({ me }: { me: Me }) {
   if (step.kind === 'welcome')
     content = (
       <>
-        <div className="pf-card relative -mx-5 -mt-5 mb-4 h-28 overflow-hidden bg-gradient-to-br from-accent/35 via-accent/10 to-transparent">
+        <div className="pf-card relative -mx-5 -mt-5 mb-4 h-28 overflow-hidden bg-gradient-to-br from-accent-soft to-transparent">
           <ProfileEffect id="gluehwuermchen" />
           <div className="absolute inset-0 grid place-items-center">
             <span className="grid h-14 w-14 place-items-center rounded-2xl bg-accent text-on-accent shadow-lg">
@@ -616,7 +616,7 @@ function EffectStep({
       <div className="pf-card relative mt-3 h-32 overflow-hidden rounded-card border border-line bg-surface-2/60">
         {/* A new pick plays its intro again (a new id restarts the canvas). */}
         {fx && <ProfileEffect key={fx} id={fx} />}
-        <div className="absolute inset-x-0 top-0 h-12 bg-gradient-to-r from-accent/30 to-accent/5" />
+        <div className="absolute inset-x-0 top-0 h-12 bg-gradient-to-r from-accent-soft to-transparent" />
         <div className="absolute top-6 left-4 flex items-end gap-2.5">
           <div className="rounded-full border-4 border-elevated bg-elevated">
             <Avatar name={displayName(me)} src={me.avatar_url} size={56} />
@@ -642,7 +642,7 @@ function EffectStep({
             disabled={busy}
             onClick={() => setFx(fx === e.id ? null : e.id)}
             className={`flex flex-col items-center gap-1 rounded-card border px-1 py-2 text-center text-xs transition-colors ${
-              fx === e.id ? 'border-accent bg-accent/15 text-fg' : 'border-line text-muted hover:text-fg'
+              fx === e.id ? 'border-accent bg-accent-soft text-fg' : 'border-line text-muted hover:text-fg'
             }`}
           >
             <span className="text-2xl leading-none" aria-hidden>
