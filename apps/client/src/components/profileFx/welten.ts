@@ -587,7 +587,6 @@ function palm(c: CanvasRenderingContext2D, x: number, y: number, hgt: number, di
 
 // ---- hacker terminal ----
 
-const term = { lines: [] as string[], kinds: new Uint8Array(0) }
 const hex = (n: number) => Math.floor(Math.random() * 16 ** n).toString(16).padStart(n, '0')
 function buildTerminal() {
   const L: string[] = []
@@ -607,10 +606,65 @@ function buildTerminal() {
     } else if (r < 0.88) add(`  ${pick(['creeper-firewall', 'enderguard', 'obsidian-shield', 'piglin-proxy'])}: ${pick(['bypassed', 'patched', 'evaded', 'spoofed'])}`, 2)
     else add(`  seed ${hex(8)}-${hex(4)}  xyz ${chunks()},${Math.floor(rnd(-60, 300))}`, 1)
   }
-  term.lines = L
-  term.kinds = new Uint8Array(K)
+  return { lines: L, kinds: new Uint8Array(K) }
 }
 const TERM_COLS = ['#4ade80', '#22c55e', '#bbf7d0', '#f87171', '#fbbf24']
+const TERM_FONT = '"Hack", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
+
+/** Per-canvas terminal state (a card and an area layer can show it at once). */
+interface TermState {
+  w: number
+  h: number
+  lines: string[]
+  kinds: Uint8Array
+  /** Width of one character per font size (monospace). */
+  cw: Record<number, number>
+  /** Lines cut to a given number of characters (with an ellipsis), built once per length. */
+  cut: Map<number, string[]>
+  /** Idle panel: a corner of the banner on a card, a bottom corner in a big area. */
+  area: boolean
+  px: number
+  py: number
+  pw: number
+  ph: number
+  rows: number
+  fs: number
+  lh: number
+}
+const termStates = new WeakMap<CanvasRenderingContext2D, TermState>()
+function termState(c: CanvasRenderingContext2D, w: number, h: number, t: number) {
+  let st = termStates.get(c)
+  if (st && st.w === w && st.h === h) return st
+  const data = st ?? buildTerminal()
+  // Area layers (ambient) start prewarmed at t ≈ 8 s, cards at 0 with their intro; decided once.
+  const area = st ? st.area : t > 3800
+  const fs = area ? 10 : 9
+  const lh = fs + 3
+  const rows = area ? 6 : 4
+  const ph = 13 + rows * lh + 5
+  // Card: right part of the banner, clear of the avatar (bottom left of the banner) and the name.
+  const pw = area ? Math.min(300, w - 24) : Math.round(w - 8 - Math.max(w * 0.37, 104))
+  const px = area ? Math.round(w - pw - 12) : Math.round(w - 8 - pw)
+  const py = area ? Math.round(h - ph - 12) : 8
+  st = { w, h, lines: data.lines, kinds: data.kinds, cw: st ? st.cw : {}, cut: st ? st.cut : new Map(), area, px, py, pw, ph, rows, fs, lh }
+  termStates.set(c, st)
+  return st
+}
+function termCut(c: CanvasRenderingContext2D, st: TermState, fs: number, width: number) {
+  let cw = st.cw[fs]
+  if (!cw) {
+    c.font = `${fs}px ${TERM_FONT}`
+    cw = st.cw[fs] = c.measureText('0123456789abcdef').width / 16 || fs * 0.6
+  }
+  const n = Math.max(4, Math.floor(width / cw))
+  const key = fs * 1000 + n
+  let cut = st.cut.get(key)
+  if (!cut) {
+    cut = st.lines.map((s) => (s.length > n ? s.slice(0, n - 1) + '…' : s))
+    st.cut.set(key, cut)
+  }
+  return cut
+}
 
 // ---- 8-bit shooter ----
 
@@ -729,42 +783,235 @@ const totem = {
 const TOTEM_COLS = ['#facc15', '#fde047', '#a3e635', '#4ade80', '#22c55e', '#fef9c3']
 
 // ---- pixel dragon ----
+// Side-view sprite parts (facing right), composed once into 8 frames (4 wing beats × jaw shut/open)
+// plus their mirror images. The tail is drawn per frame so it can undulate. Frames are shared and
+// never change after the build; everything that moves lives in per-canvas state (DrgState).
 
-const drg = {
-  low: null as HTMLCanvasElement | null,
-  lc: null as CanvasRenderingContext2D | null,
-  px: 3,
-  w: 0,
-  h: 0,
-  fire: new Pool(260),
-  clk: clock(),
-  pt: { x: 0, y: 0 },
-  seg: new Float32Array(40),
-  head: null as HTMLCanvasElement | null,
-  headL: null as HTMLCanvasElement | null,
+const DRG_PAL: Record<string, string> = {
+  o: '#1c0b33', D: '#4c1d95', B: '#7c3aed', L: '#a78bfa', b: '#fbcfe8', p: '#f472b6', s: '#f0abfc',
+  h: '#fef3c7', H: '#d4b483', e: '#ffffff', k: '#1c0b33', y: '#facc15', m: '#9d174d', t: '#ffffff',
+  n: '#2e1065', c: '#fef3c7', W: '#6d28d9', w: '#8b5cf6', r: '#c4b5fd', R: '#ede9fe', X: '#c4b5fd',
 }
-const DRAGON_HEAD = ['....h.......', '...hh.......', '.DDDDDD.....', 'DDDDDDEDD...', 'DDDDDDDDDDDD', 'DDDDDDLLLLLL', '.DDDD.w.w...', '..DD........']
-const DRAGON_PAL = { h: '#e9d5ff', D: '#4c1d95', E: '#f9a8ff', L: '#7c3aed', w: '#ffffff' }
-const FIRE_COLS = ['#ffffff', '#f5d0fe', '#e879f9', '#c026d3', '#7e22ce', '#4c1d95']
-/** Head position of the dragon at time s (seconds), written to drg.pt; false when it is off stage. */
-function dragonAt(s: number) {
-  const { w, h } = drg
-  const pt = drg.pt
-  if (s < 3.8) {
-    const p = Math.max(0, s) / 3.6
-    pt.x = -0.3 * w + p * 1.6 * w
-    pt.y = h * (0.82 - 0.78 * p) - Math.sin(p * Math.PI) * h * 0.18 + Math.sin(p * 9) * 8
-    return true
+/** Far wing: same art, dimmed. */
+const DRG_PAL_FAR: Record<string, string> = { o: '#1c0b33', W: '#3b1470', w: '#4c1d95', r: '#6d4fb0', R: '#8b74c9', X: '#6d4fb0' }
+const DRG_BODY = [
+  '........................',
+  '...................s....',
+  '.................sooo...',
+  '...........s..s..oBBo...',
+  '.........soo.sooooBBo...',
+  '.......ooooBoooBBBBBBo..',
+  '.....ooBBBBBBBBBBLLBbo..',
+  '....oBBBLLLLLLLBBBBbbo..',
+  '...oBBLLBBBBBBBBBBbbo...',
+  '..oBBBBBBBBBBBBBBbbpo...',
+  '..oDBBBBBBBBBBBBbbbo....',
+  '..oDDBBBBBBBBBBbbpbo....',
+  '...oDDDBBBBBbbbbbbo.....',
+  '....ooDDDDDbpbbbboo.....',
+  '.....oDDDooooooDBBo.....',
+  '...ccoDDo....ccoDBo.....',
+  '.....ooo.......ooo......',
+]
+const DRG_HEAD = [
+  'hh..............',
+  '.hHh............',
+  '..hHhoooo.......',
+  '..ohBBBBBoo.....',
+  '.oBBLLLLLBBooo..',
+  '.oBBByeBBBBBBBo.',
+  'oBBBBykBBBBBBnBo',
+  'oDBBBBBBBBBBBBBo',
+  'oDDBBBBBBBBtBtBo',
+  '.oDDbbbbbbbbbbo.',
+  '..oobbbbbbbbbo..',
+  '....ooooooooo...',
+]
+const DRG_HEAD_OPEN = [
+  'hh..............',
+  '.hHh............',
+  '..hHhoooo.......',
+  '..ohBBBBBoo.....',
+  '.oBBLLLLLBBooo..',
+  '.oBBByeBBBBBBBo.',
+  'oBBBBykBBBBBBnBo',
+  'oDBBBBBBBBBBBBBo',
+  'oDDBBBBBBtototoo',
+  '.oDDBmmmmmmmm...',
+  '..oDbbmmmmmmm...',
+  '...obbbbtototo..',
+  '....oobbbbbbo...',
+  '......oooooo....',
+]
+/** Wing beat: up, half up, level, down. 'X' is the shoulder joint. */
+const DRG_WINGS = [
+  [
+    '.r..............',
+    'or..............',
+    'oRr.............',
+    'oWRr............',
+    'oWwRr...........',
+    '.oWwRr..........',
+    '.oWWwRrr........',
+    '..oWWwWRrr......',
+    '..oWWWwWWRrr....',
+    '...oWWWwWWWRrr..',
+    '....oWWWwWWWWRr.',
+    '.....ooWWwWWWWr.',
+    '.......oooWWWWrX',
+  ],
+  [
+    'rr..............',
+    'oRrrr...........',
+    'oWwRRrrr........',
+    '.oWWwwRRrrr.....',
+    '..oWWWwwWRRrr...',
+    '...ooWWWwWWRRr..',
+    '.....ooWWWwWWRr.',
+    '.......ooWWWWWr.',
+    '.........ooWWWr.',
+    '...........oooRX',
+  ],
+  [
+    '..........rrrr..',
+    '.....rrrrrRRRRr.',
+    'rrrrrRRRRWWWWWWX',
+    'oWWWWwWWWWwWWWo.',
+    '.ooWWwWWWwWWWo..',
+    '...ooWwWWwWWo...',
+    '.....ooWwWWo....',
+    '.......oooo.....',
+  ],
+  [
+    '...........rrrrX',
+    '.........rrRWWo.',
+    '.......rrRWWwo..',
+    '.....rrRWWwWo...',
+    '....rRWWwWWWo...',
+    '...rRWwWWWo.....',
+    '..rRWwWWo.......',
+    '..rWwWo.........',
+    '..rwo...........',
+    '..ro............',
+    '...o............',
+  ],
+]
+const DRG_TIP = ['..oo.', '.osso', 'osssB', '.osso', '..oo.']
+const DRG_FIRE = ['#ffffff', '#fef08a', '#f9a8d4', '#e879f9', '#a855f7', '#6b21a8']
+/** Frame size and the dragon's reference point inside it (middle of the body). */
+const DRG_W = 56
+const DRG_H = 40
+const DRG_AX = 30
+const DRG_AY = 20
+
+function paintArt(c: CanvasRenderingContext2D, rows: string[], pal: Record<string, string>, ox: number, oy: number) {
+  for (let y = 0; y < rows.length; y++)
+    for (let x = 0; x < rows[y].length; x++) {
+      const col = pal[rows[y][x]]
+      if (!col) continue
+      c.fillStyle = col
+      c.fillRect(ox + x, oy + y, 1, 1)
+    }
+}
+const shoulderOf = (rows: string[]) => {
+  for (let y = 0; y < rows.length; y++) {
+    const x = rows[y].indexOf('X')
+    if (x >= 0) return [x, y]
   }
-  const u = (s - 3.8) % 9
-  const cyc = Math.floor((s - 3.8) / 9)
-  if (u > 4.6) return false
-  const p = u / 4.4
-  const dir = cyc % 2 ? -1 : 1
-  pt.x = dir > 0 ? -0.25 * w + p * 1.5 * w : 1.25 * w - p * 1.5 * w
-  pt.y = h * 0.11 + Math.sin(p * Math.PI * 2 + cyc) * h * 0.035 + Math.sin(s * 3) * 3
-  return true
+  return [0, 0]
 }
+const mirror = (src: HTMLCanvasElement) => {
+  const m = mk(src.width, src.height)
+  const c = m.getContext('2d')!
+  c.translate(src.width, 0)
+  c.scale(-1, 1)
+  c.drawImage(src, 0, 0)
+  return m
+}
+
+interface DrgArt {
+  /** [facing right, facing left][jaw * 4 + wing frame] */
+  fr: HTMLCanvasElement[][]
+  tip: HTMLCanvasElement[]
+  /** Eye (top-left of 2×2) per wing frame, right-facing frame coordinates. */
+  eye: number[]
+  /** Vertical body offset per wing frame (the body lifts on the downstroke). */
+  bob: number[]
+}
+let drgArt: DrgArt | null = null
+function dragonArt() {
+  if (drgArt) return drgArt
+  const right: HTMLCanvasElement[] = []
+  const eye: number[] = []
+  const bob = [0, 0, -1, -1]
+  for (let jaw = 0; jaw < 2; jaw++)
+    for (let f = 0; f < 4; f++) {
+      const cv = mk(DRG_W, DRG_H)
+      const c = cv.getContext('2d')!
+      const b = bob[f]
+      const hy = 8 + b + (f === 2 ? 1 : 0)
+      // the far wing beats with the near one, peeking out above and behind it
+      const far = DRG_WINGS[f]
+      const [fx, fy] = shoulderOf(far)
+      paintArt(c, far, DRG_PAL_FAR, 33 - fx, 16 + b - fy)
+      paintArt(c, DRG_BODY, DRG_PAL, 18, 14 + b)
+      paintArt(c, jaw ? DRG_HEAD_OPEN : DRG_HEAD, DRG_PAL, 35, hy)
+      const near = DRG_WINGS[f]
+      const [nx, ny] = shoulderOf(near)
+      paintArt(c, near, DRG_PAL, 29 - nx, 18 + b - ny)
+      right.push(cv)
+      if (!jaw) eye.push(40, hy + 5)
+    }
+  const tip = mk(5, 5)
+  paintArt(tip.getContext('2d')!, DRG_TIP, DRG_PAL, 0, 0)
+  drgArt = { fr: [right, right.map(mirror)], tip: [tip, mirror(tip)], eye, bob }
+  return drgArt
+}
+
+/** Per-canvas dragon state, so a card and an area layer showing it at once don't clash. */
+interface DrgState {
+  w: number
+  h: number
+  q: number
+  low: HTMLCanvasElement
+  lc: CanvasRenderingContext2D
+  fire: Pool
+  clk: (t: number) => number
+  wing: number
+  emit: number
+  puff: number
+  x: number
+  y: number
+}
+const drgStates = new WeakMap<CanvasRenderingContext2D, DrgState>()
+function dragonState(c: CanvasRenderingContext2D, w: number, h: number) {
+  let st = drgStates.get(c)
+  if (st && st.w === w && st.h === h) return st
+  // Art pixel size: 3 on a profile card, growing with big area layers.
+  const q = Math.max(2, Math.min(6, Math.round(Math.min(w, h) / 120)))
+  const low = mk(w / q + 1, h / q + 1)
+  const lc = low.getContext('2d')
+  if (!lc) return null
+  if (!st) st = { w, h, q, low, lc, fire: new Pool(220), clk: clock(), wing: 0, emit: 0, puff: 0, x: -999, y: 0 }
+  else Object.assign(st, { w, h, q, low, lc, x: -999 })
+  st.fire.n = 0
+  drgStates.set(c, st)
+  return st
+}
+/** Loop flight: steady sweeps across the top, turning around with the head at the edge (s ≥ 3.8). */
+const DRG_LOOP = 11
+const DRG_K = Math.asin(0.985)
+/** Loop phase at s = 3.8: heading right at 3/4 of the width, where the intro ends. */
+const DRG_U0 = Math.asin(Math.sin(0.4 * DRG_K) / 0.985)
+function dragonLoop(s: number, L: number, H: number, out: { x: number; y: number; dir: number }) {
+  const R = Math.max(L / 2 - 18, L * 0.2)
+  const u = DRG_U0 + ((s - 3.8) / DRG_LOOP) * Math.PI * 2
+  // rounded triangle wave: constant speed, quick turns
+  out.x = L / 2 + (R * Math.asin(0.985 * Math.sin(u))) / DRG_K
+  out.dir = Math.cos(u) >= 0 ? 1 : -1
+  out.y = Math.max(16, H * 0.15 + Math.sin(u * 2 + 0.7) * H * 0.035 + Math.sin(s * 1.7) * 1.5)
+}
+const drgPos = { x: 0, y: 0, dir: 1 }
 
 export const FX: Record<string, Fx> = {
   // Swirling purple portal behind the card, ignites from the middle, framed by dark pixel blocks.
@@ -2130,21 +2377,24 @@ void main() {
   },
 
   // A hacker terminal takes over the card in a cascade of logs, flashes ACCESS GRANTED, then shrinks
-  // into a live log in the banner.
+  // into a small live log in the banner corner (in a big area: a panel in the bottom corner).
   'hacker-terminal': {
     rate: 0,
     spawn: none,
     draw: noDraw,
-    init: buildTerminal,
     overlay: (c, w, h, t) => {
+      const st = termState(c, w, h, t)
       const s = t / 1000
       const e = Math.min(1, Math.max(0, (s - 3.2) / 0.8))
       const ease = e * e * (3 - 2 * e)
-      const x = 6 + (8 - 6) * ease
-      const y = 6 + (8 - 6) * ease
-      const bw = w - 12 - 4 * ease
-      const bh = h - 12 - (h - 12 - Math.min(80, h * 0.19)) * ease
-      c.globalAlpha = 0.84 - 0.22 * ease
+      // box: whole card in the intro, easing into the idle panel
+      const x = Math.round(6 + (st.px - 6) * ease)
+      const y = Math.round(6 + (st.py - 6) * ease)
+      const bw = Math.round(w - 12 + (st.pw - (w - 12)) * ease)
+      const bh = Math.round(h - 12 + (st.ph - (h - 12)) * ease)
+      const fs = e < 0.5 ? 10 : st.fs
+      const lh = e < 0.5 ? 12 : st.lh
+      c.globalAlpha = 0.86 - (st.area ? 0.18 : 0.08) * ease
       c.fillStyle = '#020c06'
       c.fillRect(x, y, bw, bh)
       c.globalAlpha = 1
@@ -2152,60 +2402,73 @@ void main() {
       c.lineWidth = 1
       c.strokeRect(x + 0.5, y + 0.5, bw - 1, bh - 1)
       c.fillStyle = '#14532d'
-      c.fillRect(x + 1, y + 1, bw - 2, 10)
-      c.fillStyle = '#86efac'
-      c.font = '8px ui-monospace, monospace'
+      c.fillRect(x + 1, y + 1, bw - 2, 11)
       c.textAlign = 'left'
-      c.fillText('breach.sh — tty1', x + 5, y + 8.5)
-      // scrolling log
-      const lh = 10
-      const rate = s < 3.6 ? 24 : 2.2
-      const n = s < 3.6 ? s * rate : 3.6 * 24 + (s - 3.6) * rate
-      const cur = Math.floor(n)
-      const vis = Math.max(1, Math.floor((bh - 16) / lh))
+      c.textBaseline = 'alphabetic'
+      c.font = `9px ${TERM_FONT}`
+      c.fillStyle = '#86efac'
       c.save()
       c.beginPath()
-      c.rect(x + 2, y + 12, bw - 4, bh - 14)
+      c.rect(x + 1, y + 1, bw - 2, bh - 2)
       c.clip()
-      c.font = '9px "Hack", ui-monospace, monospace'
-      const L = term.lines.length
+      c.fillText('breach.sh — tty1', x + 5, y + 10)
+      c.fillStyle = Math.floor(s * 2) % 2 ? '#4ade80' : '#166534'
+      c.fillRect(x + bw - 9, y + 4, 4, 4)
+      // scrolling log: one line per row, each cut to the box width
+      const rate = s < 3.6 ? 24 : 1.6
+      const n = s < 3.6 ? s * rate : 3.6 * 24 + (s - 3.6) * rate
+      const cur = Math.floor(n)
+      const top = y + 13
+      const vis = Math.max(1, Math.floor((bh - 16) / lh))
+      const lines = termCut(c, st, fs, bw - 12)
+      c.font = `${fs}px ${TERM_FONT}`
+      const L = lines.length
+      const cw = st.cw[fs]
       for (let i = 0; i < vis; i++) {
         const li = cur - (vis - 1 - i)
         if (li < 0) continue
         const idx = li % L
-        let str = term.lines[idx]
-        if (li === cur) str = str.slice(0, Math.floor((n - cur) * str.length))
-        c.fillStyle = TERM_COLS[term.kinds[idx]]
-        c.fillText(str, x + 5, y + 22 + i * lh)
-        if (li === cur && Math.floor(s * 3) % 2 === 0) {
-          c.fillStyle = '#4ade80'
-          c.fillRect(x + 5 + c.measureText(str).width + 1, y + 14 + i * lh, 5, 9)
-        }
+        const by = top + 2 + (i + 1) * lh - 3
+        const str = lines[idx]
+        c.fillStyle = TERM_COLS[st.kinds[idx]]
+        if (li === cur) {
+          // the line being typed: reveal it character by character
+          const k = Math.floor((n - cur) * str.length)
+          if (k > 0) c.fillText(k >= str.length ? str : str.slice(0, k), x + 6, by)
+          if (Math.floor(s * 3) % 2 === 0) {
+            c.fillStyle = '#4ade80'
+            c.fillRect(Math.round(x + 6 + k * cw + 1), by - fs + 2, Math.max(4, Math.round(cw)), fs)
+          }
+        } else c.fillText(str, x + 6, by)
       }
       // scanlines
       c.fillStyle = '#000'
-      c.globalAlpha = 0.22
-      for (let yy = y + 12; yy < y + bh; yy += 3) c.fillRect(x, yy, bw, 1)
+      c.globalAlpha = 0.2
+      for (let yy = top; yy < y + bh; yy += 3) c.fillRect(x, yy, bw, 1)
       c.restore()
       c.globalAlpha = 1
       // ACCESS GRANTED
       if (s > 2.4 && s < 3.4) {
         const blink = Math.floor(s * 8) % 2 === 0
+        const cx = Math.round(w / 2)
+        const cy = Math.round(h / 2)
+        const gw = Math.min(184, w - 24)
         c.globalCompositeOperation = 'lighter'
         c.globalAlpha = 0.8
-        blit(c, glow('60,255,120'), w / 2, h / 2, 140)
+        blit(c, glow('60,255,120'), cx, cy, 140)
         c.globalCompositeOperation = 'source-over'
         c.globalAlpha = 1
         c.fillStyle = '#031a0b'
-        c.fillRect(w / 2 - 92, h / 2 - 22, 184, 44)
+        c.fillRect(cx - gw / 2, cy - 22, gw, 44)
         c.strokeStyle = '#4ade80'
         c.lineWidth = 2
-        c.strokeRect(w / 2 - 92, h / 2 - 22, 184, 44)
+        c.strokeRect(cx - gw / 2, cy - 22, gw, 44)
         if (blink) {
-          c.font = 'bold 18px ui-monospace, monospace'
+          c.font = `bold ${gw < 184 ? 15 : 18}px ui-monospace, monospace`
           c.textAlign = 'center'
           c.fillStyle = '#bbf7d0'
-          c.fillText('ACCESS GRANTED', w / 2, h / 2 + 6)
+          c.fillText('ACCESS GRANTED', cx, cy + 6)
+          c.textAlign = 'left'
         }
       }
     },
@@ -2531,161 +2794,141 @@ void main() {
     },
   },
 
-  // An original pixel dragon (rendered at low resolution for real pixels) swoops across the card
-  // breathing violet fire, then keeps patrolling the banner.
+  // An original pixel dragon (sprite frames on a low-resolution canvas for real pixels): swoops up
+  // across the card breathing fire in the intro, then cruises back and forth over the banner,
+  // flapping, blinking, puffing smoke and now and then breathing a burst of fire.
   pixeldrache: {
     rate: 0,
     spawn: none,
     draw: noDraw,
-    init: (w, h) => {
-      drg.w = w
-      drg.h = h
-      drg.low = mk(w / drg.px, h / drg.px)
-      drg.lc = drg.low.getContext('2d')
-      if (drg.lc) drg.lc.imageSmoothingEnabled = false
-      drg.fire.n = 0
-      drg.head = sprite(DRAGON_HEAD, DRAGON_PAL, 1)
-      const l = mk(12, 8)
-      const lx = l.getContext('2d')!
-      lx.translate(12, 0)
-      lx.scale(-1, 1)
-      lx.drawImage(drg.head, 0, 0)
-      drg.headL = l
-    },
-    overlay: (c, w, _h, t) => {
-      const lc = drg.lc
-      if (!lc || !drg.low) return
+    overlay: (c, w, h, t) => {
+      const st = dragonState(c, w, h)
+      if (!st) return
+      const art = dragonArt()
+      const { lc, low, q } = st
       const s = t / 1000
-      const dt = drg.clk(t)
-      const q = drg.px
-      const big = s < 3.8 ? 1.7 : 1.25
-      lc.clearRect(0, 0, drg.low.width, drg.low.height)
-      // body: segments trail the head along its own path
-      const N = 16
-      const seg = drg.seg
-      let any = false
-      for (let j = 0; j < N; j++) {
-        const on = dragonAt(s - j * (s < 3.8 ? 0.055 : 0.07))
-        seg[j * 2] = on ? drg.pt.x / q : -999
-        seg[j * 2 + 1] = on ? drg.pt.y / q : -999
-        if (on && drg.pt.x > -40 && drg.pt.x < w + 40) any = true
+      const dt = st.clk(t)
+      const L = w / q
+      const H = h / q
+      // flight path
+      let breathe = false
+      if (s < 3.8) {
+        const p = Math.max(0, s) / 3.8
+        dragonLoop(3.8, L, H, drgPos)
+        const sm = p * p * (3 - 2 * p)
+        drgPos.x = -40 + (drgPos.x + 40) * (p * 0.8 + sm * 0.2)
+        drgPos.y = H * 0.7 + (drgPos.y - H * 0.7) * sm - Math.sin(p * Math.PI) * H * 0.08
+        drgPos.dir = 1
+        breathe = s > 1.3 && s < 2.5
+      } else {
+        dragonLoop(s, L, H, drgPos)
+        // one pass per half loop; most passes get a fire burst near the middle
+        const v = (DRG_U0 + ((s - 3.8) / DRG_LOOP) * Math.PI * 2 - Math.PI / 2) / Math.PI
+        const k = Math.floor(v)
+        const a = 0.28 + hash(k + 7) * 0.3
+        breathe = hash(k) > 0.25 && v - k > a && v - k < a + 0.14
       }
-      const hx = seg[0]
-      const hy = seg[1]
-      const ddx = seg[0] - seg[2]
-      const ddy = seg[1] - seg[3]
-      const dl = Math.hypot(ddx, ddy) || 1
-      const ux = ddx / dl
-      const uy = ddy / dl
-      // breath: intro sweep and every pass in the middle
-      const u = s < 3.8 ? -1 : (s - 3.8) % 9
-      const breathe = (s > 1.2 && s < 2.6) || (u > 1.6 && u < 2.6)
-      if (any && breathe && seg[0] > -900) {
-        for (let k = 0; k < 4; k++) {
-          const a = Math.atan2(uy, ux) + rnd(-0.25, 0.25)
-          const v = rnd(150, 260) * big
-          drg.fire.add(hx * q + ux * 22 * big, hy * q + uy * 22 * big + 6, Math.cos(a) * v, Math.sin(a) * v, rnd(0.4, 0.9), rnd(3, 7) * big, Math.floor(Math.random() * 3))
+      const x = drgPos.x
+      const y = drgPos.y
+      const dir = drgPos.dir
+      const vx = st.x < -900 || dt <= 0 ? 0 : (x - st.x) / dt
+      const vy = st.x < -900 || dt <= 0 ? 0 : (y - st.y) / dt
+      st.x = x
+      st.y = y
+      st.wing += dt * (breathe ? 5 : 9)
+      const f = Math.floor(st.wing) % 4
+      const bob = art.bob[f]
+      const ox = Math.round(x)
+      const oy = Math.round(y)
+      // fire from the mouth, smoke puffs from the nostrils in between
+      const mx = ox + dir * 21
+      const my = oy - 3 + bob
+      const F = st.fire
+      if (breathe) {
+        st.emit += dt * 110
+        while (st.emit >= 1) {
+          st.emit -= 1
+          F.add(mx, my + rnd(-1, 1), vx * 0.6 + dir * rnd(60, 100), vy * 0.5 + rnd(-6, 20), rnd(0.4, 0.8), rnd(1.4, 3), Math.random() < 0.3 ? 0 : 1)
+        }
+      } else {
+        st.emit = 0
+        st.puff -= dt
+        if (st.puff <= 0) {
+          st.puff = rnd(0.9, 2.2)
+          F.add(ox + dir * 19, oy - 6 + bob, vx * 0.5 + dir * 4, rnd(-14, -8), rnd(0.8, 1.3), 1, 9)
         }
       }
-      drg.fire.step(dt, -40, 1.5)
-      if (any) {
-        const r0 = 4.4 * big
-        const dir = ux >= 0 ? 1 : -1
-        const nx = -uy * dir
-        const ny = ux * dir
-        // wings: membrane between shoulder, elbow, tip and the back, with light bones
-        const wing = (side: number, mem: string, bone: string) => {
-          const sx = seg[6]
-          const sy = seg[7]
-          const fl = 0.6 + 0.4 * Math.sin(s * 8)
-          const span = (side > 0 ? 1.15 : 0.9) * big
-          const ex = sx - ux * 5 * span - nx * (12 * fl + 2) * span
-          const ey = sy - uy * 5 * span - ny * (12 * fl + 2) * span
-          const tx = sx - ux * 15 * span - nx * (20 * fl) * span
-          const ty = sy - uy * 15 * span - ny * (20 * fl) * span
-          lc.fillStyle = mem
-          lc.beginPath()
-          lc.moveTo(sx, sy)
-          lc.lineTo(ex, ey)
-          lc.lineTo(tx, ty)
-          lc.lineTo(seg[16] - nx * 2, seg[17] - ny * 2)
-          lc.lineTo(seg[12], seg[13])
-          lc.closePath()
-          lc.fill()
-          lc.strokeStyle = bone
-          lc.lineWidth = 1
-          lc.beginPath()
-          lc.moveTo(sx, sy)
-          lc.lineTo(ex, ey)
-          lc.lineTo(tx, ty)
-          lc.moveTo(ex, ey)
-          lc.lineTo(seg[12], seg[13])
-          lc.stroke()
+      F.step(dt, -18, 1.4)
+      lc.clearRect(0, 0, low.width, low.height)
+      // tail behind the body, swinging in a travelling wave
+      const ax = ox - dir * 9
+      const ay = oy + 4 + bob
+      const tp = s * 4.5
+      const N = 14
+      let ty = ay
+      for (let i = 0; i < N; i++) {
+        const fr = i / N
+        const cx = ax - dir * i
+        ty = ay + Math.round(Math.sin(tp - i * 0.38) * 3 * fr + fr * 1.5)
+        const th = Math.max(1, Math.round(3.2 * (1 - fr) + 0.6))
+        lc.fillStyle = '#1c0b33'
+        lc.fillRect(cx, ty - 1, 1, th + 2)
+        lc.fillStyle = '#7c3aed'
+        lc.fillRect(cx, ty, 1, th)
+        if (th > 1) {
+          lc.fillStyle = '#fbcfe8'
+          lc.fillRect(cx, ty + th - 1, 1, 1)
         }
-        wing(-1, '#4c1d95', '#7c3aed')
-        // outline pass, then body, belly and dorsal spikes
-        for (let j = N - 1; j >= 1; j--) {
-          const r = Math.max(1, r0 * (1 - j / (N + 1)))
-          lc.fillStyle = '#12051f'
-          lc.fillRect(Math.round(seg[j * 2] - r - 1), Math.round(seg[j * 2 + 1] - r - 1), Math.round(r * 2 + 2), Math.round(r * 2 + 2))
-        }
-        for (let j = N - 1; j >= 1; j--) {
-          const r = Math.max(1, r0 * (1 - j / (N + 1)))
-          const x = Math.round(seg[j * 2] - r)
-          const y = Math.round(seg[j * 2 + 1] - r)
-          const d = Math.round(r * 2)
-          lc.fillStyle = j % 2 ? '#3b0f73' : '#4c1d95'
-          lc.fillRect(x, y, d, d)
-          lc.fillStyle = '#a78bfa'
-          lc.fillRect(x, y + d - 1, d, 1)
-          if (j % 2 === 0) {
-            lc.fillStyle = '#e879f9'
-            lc.fillRect(Math.round(seg[j * 2]), y - 2, 1, 2)
-            lc.fillRect(Math.round(seg[j * 2]) - 1, y - 1, 3, 1)
-          }
-        }
-        // tail blade
-        const tx = Math.round(seg[(N - 1) * 2])
-        const ty = Math.round(seg[(N - 1) * 2 + 1])
-        lc.fillStyle = '#e879f9'
-        lc.fillRect(tx - 2, ty - 1, 4, 2)
-        lc.fillRect(tx - 1, ty - 2, 2, 4)
-        // head sprite, flipped to the flight direction
-        const img = dir > 0 ? drg.head : drg.headL
-        if (img) {
-          const hw = img.width * big
-          const hh = img.height * big
-          lc.drawImage(img, Math.round(hx - hw / 2 + ux * 2), Math.round(hy - hh / 2 - 1), Math.round(hw), Math.round(hh))
-        }
-        wing(1, '#9333ea', '#e9d5ff')
       }
-      // fire
-      const F = drg.fire
+      const tipX = ax - dir * N
+      lc.drawImage(art.tip[dir > 0 ? 0 : 1], dir > 0 ? tipX - 4 : tipX, ty - 1)
+      // body, head and wings
+      const fl = dir > 0 ? 0 : 1
+      const fi = breathe ? 4 + f : f
+      lc.drawImage(art.fr[fl][fi], ox - (dir > 0 ? DRG_AX : DRG_W - DRG_AX), oy - DRG_AY)
+      // blink every few seconds
+      if (s % 3.7 < 0.13) {
+        const ex = art.eye[f * 2]
+        const ey = art.eye[f * 2 + 1]
+        lc.fillStyle = '#7c3aed'
+        lc.fillRect(ox - (dir > 0 ? DRG_AX : DRG_W - DRG_AX) + (dir > 0 ? ex : DRG_W - 2 - ex), oy - DRG_AY + ey, 2, 2)
+      }
+      // flames and smoke as chunky pixels
       for (let i = 0; i < F.n; i++) {
         const l = F.left(i)
-        const ci = Math.min(5, F.c[i] + Math.floor((1 - l) * 4))
-        lc.globalAlpha = Math.min(1, l * 2)
-        lc.fillStyle = FIRE_COLS[ci]
-        const sz = Math.max(1, Math.round((F.size[i] * (0.5 + l)) / q))
-        lc.fillRect(Math.round(F.x[i] / q - sz / 2), Math.round(F.y[i] / q - sz / 2), sz, sz)
+        if (F.c[i] === 9) {
+          lc.globalAlpha = l * 0.6
+          lc.fillStyle = '#c4b5fd'
+          const sz = l > 0.5 ? 1 : 2
+          lc.fillRect(Math.round(F.x[i]), Math.round(F.y[i]), sz, sz)
+          continue
+        }
+        const ci = Math.min(5, F.c[i] + Math.floor((1 - l) * 5))
+        lc.globalAlpha = Math.min(1, l * 2.5)
+        lc.fillStyle = DRG_FIRE[ci]
+        const sz = Math.max(1, Math.round(F.size[i] * (0.6 + (1 - l) * 1.2)))
+        lc.fillRect(Math.round(F.x[i] - sz / 2), Math.round(F.y[i] - sz / 2), sz, sz)
       }
       lc.globalAlpha = 1
       c.imageSmoothingEnabled = false
-      c.drawImage(drg.low, 0, 0, drg.low.width * q, drg.low.height * q)
+      c.drawImage(low, 0, 0, low.width * q, low.height * q)
       c.imageSmoothingEnabled = true
-      // glow on the fire and eye
-      c.globalCompositeOperation = 'lighter'
-      const fg = glow('200,80,255')
-      for (let i = 0; i < F.n; i += 3) {
-        c.globalAlpha = F.left(i) * 0.25
-        blit(c, fg, F.x[i], F.y[i], 14)
+      // soft glow on the flames
+      if (F.n) {
+        c.globalCompositeOperation = 'lighter'
+        const g = glow('236,120,250')
+        for (let i = 0; i < F.n; i += 2) {
+          if (F.c[i] === 9) continue
+          c.globalAlpha = F.left(i) * 0.3
+          blit(c, g, F.x[i] * q, F.y[i] * q, 6 * q)
+        }
+        if (breathe) {
+          c.globalAlpha = 0.5
+          blit(c, g, mx * q, my * q, 9 * q)
+        }
+        c.globalCompositeOperation = 'source-over'
+        c.globalAlpha = 1
       }
-      if (any) {
-        c.globalAlpha = 0.8
-        blit(c, glow('240,170,252'), (hx + ux * 2 + (ux >= 0 ? 2 : -2) * big) * q, (hy - 2 * big) * q, 8 * big)
-      }
-      c.globalCompositeOperation = 'source-over'
-      c.globalAlpha = 1
     },
   },
 }
