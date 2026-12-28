@@ -4,6 +4,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { markRead, markUnread } from '../lib/actions'
 import { useDrafts } from '../lib/drafts'
 import { toggleFavorite, useFavorites } from '../lib/favorites'
+import { toggleMuted, useMuted } from '../lib/muted'
 import type { Category, Channel, Space, VoiceState } from '../lib/protocol'
 import { reducedMotion } from '../lib/motion'
 import { saverOn } from '../lib/saver'
@@ -200,6 +201,7 @@ function ChannelMenu({ channel, manage, close }: { channel: Channel; manage?: Ma
   const unread = useStore((s) => s.unread[channel.id] ?? 0)
   const open = useStore((s) => s.activeChannelId === channel.id)
   const fav = useFavorites((s) => s.ids.includes(channel.id))
+  const muted = useMuted((s) => s.ids.includes(channel.id))
   // Opens the channel, then lands the cursor in the composer or the search field.
   const goAndFocus = (kind: 'composer' | 'search') => {
     close()
@@ -216,6 +218,13 @@ function ChannelMenu({ channel, manage, close }: { channel: Channel; manage?: Ma
         label={fav ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen'}
         onClick={() => (close(), toggleFavorite(channel.id))}
       />
+      {text && (
+        <MenuItem
+          icon={<HeadphoneOff size={16} />}
+          label={muted ? 'Stummschaltung aufheben' : 'Stummschalten'}
+          onClick={() => (close(), toggleMuted(channel.id))}
+        />
+      )}
       {text && unread > 0 && <MenuItem icon={<CheckCheck size={16} />} label="Als gelesen markieren" onClick={() => (close(), markRead(channel.id))} />}
       {text && !unread && !open && <MenuItem icon={<Mail size={16} />} label="Als ungelesen markieren" onClick={() => (close(), markUnread(channel.id))} />}
       {manage && (
@@ -253,7 +262,9 @@ function useBarTravel(ref: React.RefObject<HTMLButtonElement | null>, spaceId: s
 }
 
 function TextChannelRow({ channel, active, hidden, manage }: { channel: Channel; active: boolean; hidden: boolean; manage?: Manage }) {
-  const unread = useStore((s) => s.unread[channel.id] ?? 0)
+  const muted = useMuted((s) => s.ids.includes(channel.id))
+  // A muted channel reads as read: no bold, dot or badge.
+  const unread = useStore((s) => (muted ? 0 : (s.unread[channel.id] ?? 0)))
   const openSpace = useUi((s) => s.openSpace)
   const menu = useContextMenu()
   const fav = useFavorites((s) => s.ids.includes(channel.id))
@@ -278,11 +289,12 @@ function TextChannelRow({ channel, active, hidden, manage }: { channel: Channel;
             : unread
               ? 'font-semibold text-fg hover:bg-surface-2'
               : 'text-muted hover:bg-surface-2 hover:text-fg'
-        } ${menu.isOpen ? 'bg-surface-2' : ''}`}
+        } ${muted && !active ? 'opacity-55 hover:opacity-100' : ''} ${menu.isOpen ? 'bg-surface-2' : ''}`}
       >
         {unread > 0 && !active && <span className="lm-unread-dot absolute top-1/2 -left-2 h-2 w-1 -translate-y-1/2 rounded-r-full bg-fg" />}
         <Hash size={18} className={`shrink-0 ${active ? 'text-accent' : 'text-faint'}`} />
         <span className="min-w-0 flex-1 truncate text-left">{channel.name}</span>
+        {muted && <HeadphoneOff size={12} aria-label="Stummgeschaltet" className="lm-chan-flag shrink-0 text-faint" />}
         {draft && <Pencil size={12} aria-label="Entwurf" className="lm-chan-flag shrink-0 text-faint" />}
         {fav && <Star size={12} aria-label="Favorit" className="lm-chan-flag lm-chan-fav shrink-0 fill-current text-warning" />}
         {unread > 0 && !active && <Badge count={unread} className="opacity-90 group-hover:hidden" />}

@@ -3,6 +3,7 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { mediaUrl } from '../lib/connection'
+import { useMuted } from '../lib/muted'
 import type { Space } from '../lib/protocol'
 import { useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
@@ -82,7 +83,8 @@ const initials = (name: string) =>
 
 function SpaceButton({ space, active }: { space: Space; active: boolean }) {
   const channelIds = space.categories.flatMap((c) => c.channels.filter((ch) => ch.kind === 'text').map((ch) => ch.id))
-  const unread = useStore((s) => channelIds.reduce((n, id) => n + (s.unread[id] ?? 0), 0))
+  const muted = useMuted((s) => s.ids)
+  const unread = useStore((s) => channelIds.reduce((n, id) => n + (muted.includes(id) ? 0 : (s.unread[id] ?? 0)), 0))
   const openSpace = useUi((s) => s.openSpace)
   const icon = mediaUrl(space.icon_url)
   return (
