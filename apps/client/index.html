@@ -12,6 +12,71 @@
     <meta name="apple-mobile-web-app-title" content="Lumen" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>Lumen</title>
+    <script>
+      /* Old-browser guard: plain ES5 on purpose, it has to run even when the module bundle cannot be parsed. */
+      (function () {
+        var shown = false
+        var started = new Date().getTime()
+        var ua = navigator.userAgent || ''
+        function mounted() {
+          var r = document.getElementById('root')
+          return !!(r && r.childNodes.length)
+        }
+        var ios = /iP(hone|ad|od)/.test(ua) || (/Macintosh/.test(ua) && 'ontouchend' in document)
+        var m = /OS (\d+)[_.](\d+)/.exec(ua)
+        var iosOld = !!(ios && m && parseInt(m[1], 10) < 15)
+        function missing() {
+          try {
+            return !(
+              window.Promise && window.fetch && window.Map && window.Set && window.WeakMap && window.Symbol &&
+              Object.assign && Object.entries && Array.from && Array.prototype.includes &&
+              typeof BigInt !== 'undefined' && typeof globalThis !== 'undefined' && Promise.allSettled &&
+              'noModule' in document.createElement('script')
+            )
+          } catch (e) {
+            return true
+          }
+        }
+        function show(old) {
+          if (shown || mounted()) return
+          shown = true
+          var d = document.createElement('div')
+          d.id = 'lm-oldbrowser'
+          d.setAttribute('style', 'position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483647;background:#100f18;color:#eceaf6;font-family:-apple-system,Helvetica,Arial,sans-serif;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;overflow:auto')
+          var h = old ? 'Dein Gerät ist zu alt für Lumen im Browser' : 'Lumen konnte nicht gestartet werden'
+          var p = old
+            ? 'Dieser Browser ist zu alt, um Lumen darzustellen. Aktualisiere wenn möglich dein Betriebssystem (z. B. iOS) oder den Browser, oder nutze Lumen am PC bzw. auf einem anderen Gerät.'
+            : 'Lumen startet auf diesem Gerät gerade nicht. Versuche, die Seite neu zu laden. Hilft das nicht, ist dein Browser eventuell zu alt: Aktualisiere iOS bzw. den Browser oder nutze Lumen am PC oder auf einem anderen Gerät.'
+          d.innerHTML = '<div style="max-width:420px"><div style="font-size:44px;margin-bottom:12px">&#9888;&#65039;</div><h1 style="font-size:20px;margin:0 0 12px"></h1><p style="font-size:15px;line-height:1.5;opacity:.8;margin:0 0 20px"></p><button style="font-size:15px;padding:10px 20px;border-radius:10px;border:0;background:#7c6cf0;color:#fff">Neu laden</button></div>'
+          d.getElementsByTagName('h1')[0].appendChild(document.createTextNode(h))
+          d.getElementsByTagName('p')[0].appendChild(document.createTextNode(p))
+          d.getElementsByTagName('button')[0].onclick = function () { location.reload() }
+          ;(document.body || document.documentElement).appendChild(d)
+        }
+        function hide() {
+          var d = document.getElementById('lm-oldbrowser')
+          if (d && d.parentNode) d.parentNode.removeChild(d)
+          shown = false
+        }
+        var failed = false
+        window.addEventListener('error', function (e) {
+          var t = e.target
+          // Script errors (parse failures included) and a bundle that fails to load; stray image/font errors do not count.
+          if (t && t !== window && t.tagName !== 'SCRIPT') return
+          if (failed || mounted()) return
+          failed = true
+          setTimeout(function () { show(iosOld || missing()) }, 4000)
+        }, true)
+        if (missing() || iosOld) setTimeout(function () { show(true) }, 600)
+        var tick = setInterval(function () {
+          var age = new Date().getTime() - started
+          if (mounted()) {
+            if (shown) hide()
+            if (age > 5000) clearInterval(tick)
+          } else if (age > 45000) show(missing() || iosOld)
+        }, 500)
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>
