@@ -45,6 +45,7 @@ import {
   useVoiceReconnecting,
   useVoiceSettings,
 } from '../../lib/voice'
+import { SoundboardButton } from './Soundboard'
 import { RoundButton, clamp, useChannelLabel } from './shared'
 import { VoiceWave } from './Wave'
 import { MobileBack } from '../MobileBack'
@@ -772,6 +773,7 @@ export function VoiceStage({
             )}
           </>
         )}
+        {here && <SoundboardButton variant="round" />}
         <RoundButton
           onClick={v.toggleDeafen}
           danger={v.deafened}

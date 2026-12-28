@@ -1,5 +1,5 @@
 // Lumen desktop shell: a hardened Electron window around the web client in apps/client.
-const { app, BrowserWindow, desktopCapturer, ipcMain, screen, session, shell } = require('electron')
+const { app, BrowserWindow, desktopCapturer, ipcMain, nativeImage, screen, session, shell } = require('electron')
 const { randomUUID } = require('node:crypto')
 const http = require('node:http')
 const net = require('node:net')
@@ -267,6 +267,15 @@ async function rpcConnect() {
   }
   rpcScheduleRetry()
 }
+
+// Custom app icon chosen in the client: a PNG data URL (bounded in size) or null for the default.
+ipcMain.on('app:set-icon', (event, png) => {
+  const win = BrowserWindow.fromWebContents(event.sender)
+  if (!win) return
+  const valid = typeof png === 'string' && png.startsWith('data:image/png;base64,') && png.length < 2_000_000
+  const image = valid ? nativeImage.createFromDataURL(png) : nativeImage.createFromPath(path.join(__dirname, 'icon.png'))
+  if (!image.isEmpty()) win.setIcon(image)
+})
 
 ipcMain.on('rpc:update', (_event, payload) => {
   rpcEnabled = !!payload?.enabled

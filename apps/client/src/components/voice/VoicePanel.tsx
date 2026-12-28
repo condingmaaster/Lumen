@@ -30,6 +30,7 @@ import {
   useVoiceSettings,
 } from '../../lib/voice'
 import type { ConnectionQualityLevel } from '../../lib/voice'
+import { SoundboardButton } from './Soundboard'
 import { openVoiceChannel, useChannelLabel } from './shared'
 import { canShareScreen } from '../../lib/mobile'
 
@@ -208,6 +209,7 @@ export function VoicePanel({ userControls = true }: { userControls?: boolean }) 
                   <ArrowLeftRight size={15} />
                 </PanelButton>
               )}
+              <SoundboardButton variant="panel" />
             </div>
           )}
         </div>

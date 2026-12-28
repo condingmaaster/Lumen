@@ -138,6 +138,7 @@ export type ClientFrame =
   | { op: 'voice_leave' }
   | { op: 'call_ring'; channel_id: string }
   | { op: 'call_decline'; channel_id: string }
+  | { op: 'soundboard_play'; channel_id: string; sound_id: string }
 
 export type ServerFrame =
   | {
@@ -174,5 +175,26 @@ export type ServerFrame =
   | { op: 'voice_state_remove'; user_id: string; channel_id: string }
   | { op: 'call_update'; call: Call }
   | { op: 'call_end'; channel_id: string }
+  | { op: 'soundboard_update'; space_id: string; sounds: Sound[] }
+  | { op: 'soundboard_play'; channel_id: string; sound_id: string; user_id: string }
 
 export const displayName = (u: Pick<PublicUser, 'username' | 'display_name'>) => u.display_name || u.username
+
+/** A custom soundboard sound of a space; `url` is relative to the gateway. */
+export interface Sound {
+  id: string
+  space_id: string
+  name: string
+  emoji: string | null
+  /** 0–100 */
+  volume: number
+  duration_ms: number
+  url: string
+  created_by: string | null
+  created_at: number
+}
+
+export const MAX_SOUND_BYTES = 512 * 1024
+export const MAX_SOUND_MS = 5200
+export const MAX_SOUND_NAME_LEN = 32
+export const MAX_SOUNDS_PER_SPACE = 48

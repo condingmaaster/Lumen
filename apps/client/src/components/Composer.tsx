@@ -309,7 +309,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
           onClick={() => fileInput.current?.click()}
           disabled={offline || uploads.length >= MAX_ATTACHMENTS}
           className="group/plus p-1 text-faint transition-colors hover:text-fg disabled:opacity-40"
-          title="Datei hochladen (max. 25 MB)"
+          title="Datei hochladen (max. 100 MB)"
         >
           <PlusCircle size={22} className="transition-transform group-hover/plus:rotate-90" />
         </button>
@@ -418,7 +418,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
                 <FileUp size={32} />
               </span>
               <div className="font-display text-xl font-bold text-fg">Loslassen zum Hochladen</div>
-              <div className="text-sm text-muted">Bilder und Dateien bis 25 MB · liegen nur auf dem Server, bis alle sie haben (max. 7 Tage)</div>
+              <div className="text-sm text-muted">Bilder und Dateien bis 100 MB · liegen nur auf dem Server, bis alle sie haben (max. 7 Tage)</div>
             </div>
           </div>
         </Portal>

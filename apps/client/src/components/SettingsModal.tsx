@@ -25,9 +25,11 @@ import { setFewImages, useFewImages } from '../lib/fewImages'
 import type { ModePref } from '../lib/theme'
 import { useUi } from '../lib/ui'
 import type { SettingsPage } from '../lib/ui'
+import { AppIconPicker } from './AppIconPicker'
 import { Avatar } from './Avatar'
 import { ConfirmDialog, Portal, useLayer } from './Overlay'
 import { DataPage, ShortcutsPage } from './SettingsExtra'
+import { SoundboardSettings } from './SoundboardSettings'
 import { VoiceSettings } from './voice/VoiceSettings'
 
 const NAV: { group: string; items: [SettingsPage, string, LucideIcon][] }[] = [
@@ -139,6 +141,7 @@ function Settings({ page }: { page: SettingsPage }) {
               <>
                 <PageTitle>Sprache & Video</PageTitle>
                 <VoiceSettings />
+                <SoundboardSettings />
               </>
             )}
           </div>
@@ -834,6 +837,9 @@ function AppearancePage() {
 
       <SectionTitle className="mt-8">Lesbarkeit</SectionTitle>
       <ReadingControls />
+
+      <SectionTitle className="mt-8">App-Symbol</SectionTitle>
+      <AppIconPicker />
     </>
   )
 }

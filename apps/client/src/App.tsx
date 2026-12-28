@@ -16,6 +16,7 @@ import { CallHost } from './components/voice/CallWindow'
 import { VoiceStage } from './components/voice/VoiceStage'
 import { applyOwnPresence } from './lib/actions'
 import { onFrame, useConnection } from './lib/connection'
+import { useSoundboardSync } from './lib/soundboard'
 import { setPendingDiscord, takeDiscordReturn } from './lib/discord'
 import { useDiscordActivity } from './lib/discord-activity'
 import { startDemo, stopDemo } from './lib/demo'
@@ -39,6 +40,7 @@ export default function App() {
 function Client() {
   const { user, demo } = useSession()
   useConnection()
+  useSoundboardSync()
   useNotifications()
   useDiscordActivity(!demo)
   useNavShortcuts()

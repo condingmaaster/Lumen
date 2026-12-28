@@ -4,7 +4,7 @@ import { GATEWAY_URL } from './config'
 import { accessTokenNow, isDemoMode, mediaUrl, rest } from './connection'
 import type { Attachment } from './protocol'
 
-export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024
+export const MAX_ATTACHMENT_BYTES = 100 * 1024 * 1024
 export const MAX_ATTACHMENTS = 10
 
 export const isImage = (a: Pick<Attachment, 'content_type'>) => a.content_type.startsWith('image/')
@@ -34,7 +34,7 @@ export async function uploadAttachment(
   onProgress: (fraction: number) => void,
   signal: AbortSignal,
 ): Promise<Attachment> {
-  if (file.size > MAX_ATTACHMENT_BYTES) throw new ApiError('file_too_large', 'Dateien dürfen höchstens 25 MB groß sein.', 413)
+  if (file.size > MAX_ATTACHMENT_BYTES) throw new ApiError('file_too_large', 'Dateien dürfen höchstens 100 MB groß sein.', 413)
   if (file.size === 0) throw new ApiError('empty_file', 'Die Datei ist leer.', 400)
   const size = await imageSize(file)
   signal.throwIfAborted()
@@ -81,7 +81,7 @@ export async function uploadAttachment(
         reject(
           new ApiError(
             err?.error ?? `http_${xhr.status}`,
-            err?.message ?? (xhr.status === 413 ? 'Die Datei ist zu groß (max. 25 MB).' : `Hochladen fehlgeschlagen (${xhr.status}).`),
+            err?.message ?? (xhr.status === 413 ? 'Die Datei ist zu groß (max. 100 MB).' : `Hochladen fehlgeschlagen (${xhr.status}).`),
             xhr.status,
           ),
         )
