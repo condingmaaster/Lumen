@@ -36,11 +36,12 @@ function open(channelId: string) {
 function handle(m: Message) {
   const s = useStore.getState()
   const me = s.me
-  // Muted channels stay silent: no sound, notification or mention badge.
-  if (!me || m.author.id === me.id || isMuted(m.channel_id)) return
+  if (!me || m.author.id === me.id) return
   const prefs = usePrefs.getState()
   const info = channelInfo(m.channel_id)
   const mentioned = mentions(m.content, me.username) || m.reply_to?.author.id === me.id
+  // Muted channels stay silent, except when someone means you (as in Discord: an @mention still gets through).
+  if (isMuted(m.channel_id) && !mentioned) return
   if (mentioned && !info.isDm && s.activeChannelId !== m.channel_id) {
     mentionCounts[m.channel_id] = (mentionCounts[m.channel_id] ?? 0) + 1
     updateBadge()
