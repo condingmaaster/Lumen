@@ -152,16 +152,16 @@ pub fn placeholders(n: usize) -> String {
 
 pub async fn me(db: &SqlitePool, id: &str) -> Result<Me, ApiError> {
     let row = profile(db, id).await?.ok_or_else(ApiError::unauthorized)?;
-    let (email, has_password, discord_username): (String, bool, Option<String>) = sqlx::query_as(
+    let (email, has_password, discord_username, read_receipts): (String, bool, Option<String>, bool) = sqlx::query_as(
         "SELECT email, password_hash <> ?, \
-         (SELECT username FROM user_identities WHERE user_id = users.id AND provider = 'discord') \
+         (SELECT username FROM user_identities WHERE user_id = users.id AND provider = 'discord'), read_receipts \
          FROM users WHERE id = ?",
     )
     .bind(crate::auth::discord::NO_PASSWORD)
     .bind(id)
     .fetch_one(db)
     .await?;
-    Ok(Me { user: row.public(), email, has_password, discord_username })
+    Ok(Me { user: row.public(), email, has_password, discord_username, read_receipts })
 }
 
 /// Tells everyone who can see this user about a profile change.
@@ -217,6 +217,9 @@ struct PatchMe {
     theme_primary: Option<Option<String>>,
     #[serde(default, with = "double_option")]
     theme_secondary: Option<Option<String>>,
+    /// "Lesebestätigungen senden" (absent = unchanged).
+    #[serde(default)]
+    read_receipts: Option<bool>,
 }
 
 /// Trims, strips control characters and maps empty to `None`.
@@ -304,7 +307,21 @@ async fn patch_me(
                 .await?;
         }
     }
+    let mut receipts_changed = false;
+    if let Some(on) = req.read_receipts {
+        receipts_changed = sqlx::query("UPDATE users SET read_receipts = ? WHERE id = ? AND read_receipts <> ?")
+            .bind(on)
+            .bind(&claims.sub)
+            .bind(on)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected()
+            > 0;
+    }
     tx.commit().await?;
+    if let Some(on) = req.read_receipts.filter(|_| receipts_changed) {
+        crate::receipts::setting_changed(&state, &claims.sub, on).await?;
+    }
     Ok(Json(broadcast_profile(&state, &claims.sub).await?))
 }
 

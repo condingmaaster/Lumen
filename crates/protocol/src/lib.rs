@@ -121,6 +121,10 @@ pub struct Me {
     /// Name of the linked Discord account, if any.
     #[serde(default)]
     pub discord_username: Option<String>,
+    /// "Lesebestätigungen senden". Reciprocal: when off, the user's reads are not shared and they
+    /// see no one else's either (delivered still works both ways).
+    #[serde(default = "yes")]
+    pub read_receipts: bool,
 }
 
 fn yes() -> bool {
@@ -297,6 +301,20 @@ pub struct Tombstone {
     pub deleted_at: i64,
 }
 
+/// How far one member of a DM or group DM got: the newest message their client received over
+/// the socket (`delivered_*`) and the newest one they saw (`read_*`). Message ids are UUID v7, so
+/// "message X is delivered/read" means `X <= delivered_id / read_id`. `read_*` is `null` when the
+/// member or the receiving user has read receipts turned off.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ReadState {
+    pub channel_id: String,
+    pub user_id: String,
+    pub delivered_id: Option<String>,
+    pub delivered_at: Option<i64>,
+    pub read_id: Option<String>,
+    pub read_at: Option<i64>,
+}
+
 /// Someone deleted all their messages up to `purged_at`: every client drops its local copies.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct AuthorPurge {
@@ -384,6 +402,16 @@ pub enum ClientFrame {
         channel_id: String,
         sound_id: String,
     },
+    /// DMs only: `message_id` (in `channel_id`) arrived on this client.
+    MarkDelivered {
+        channel_id: String,
+        message_id: String,
+    },
+    /// DMs only: `message_id` was in view in a focused window (also counts as delivered).
+    MarkRead {
+        channel_id: String,
+        message_id: String,
+    },
 }
 
 /// Frames sent by the gateway to a client.
@@ -421,6 +449,8 @@ pub enum ServerFrame {
     EmojiUpdate { space_id: String, emojis: Vec<CustomEmoji> },
     /// A space's stickers changed (full list).
     StickerUpdate { space_id: String, stickers: Vec<Sticker> },
+    /// Another member's marker in a DM moved (coalesced: at most about once a second per member and DM).
+    ReadState(ReadState),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -438,6 +468,9 @@ pub struct Ready {
     /// All of them, every time: one small row per user who ever used "delete all my messages".
     #[serde(default)]
     pub author_purges: Vec<AuthorPurge>,
+    /// The other members' markers in all my DMs and group DMs.
+    #[serde(default)]
+    pub read_states: Vec<ReadState>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -567,7 +600,7 @@ mod tests {
         let frame = ServerFrame::Ready(Box::new(Ready {
             protocol: 1,
             session_id: "s".into(),
-            user: Me { user, email: "a@b.de".into(), has_password: true, discord_username: None },
+            user: Me { user, email: "a@b.de".into(), has_password: true, discord_username: None, read_receipts: true },
             spaces: vec![],
             dms: vec![],
             friends: vec![],
@@ -576,6 +609,7 @@ mod tests {
             calls: vec![],
             tombstones: vec![],
             author_purges: vec![],
+            read_states: vec![],
         }));
         let v: serde_json::Value = serde_json::to_value(&frame).unwrap();
         assert_eq!(v["op"], "ready");
@@ -598,5 +632,33 @@ mod tests {
         assert_eq!(f, ClientFrame::SetPresence { status: OwnStatus::Dnd, custom_status: Some(None) });
         let f: ClientFrame = serde_json::from_str(r#"{"op":"voice_leave"}"#).unwrap();
         assert_eq!(f, ClientFrame::VoiceLeave);
+        let f: ClientFrame = serde_json::from_str(r#"{"op":"mark_read","channel_id":"c","message_id":"m"}"#).unwrap();
+        assert_eq!(f, ClientFrame::MarkRead { channel_id: "c".into(), message_id: "m".into() });
+        let f: ClientFrame = serde_json::from_str(r#"{"op":"mark_delivered","channel_id":"c","message_id":"m"}"#).unwrap();
+        assert_eq!(f, ClientFrame::MarkDelivered { channel_id: "c".into(), message_id: "m".into() });
+    }
+
+    #[test]
+    fn read_state_is_flat_and_read_receipts_default_on() {
+        let f = ServerFrame::ReadState(ReadState {
+            channel_id: "c".into(),
+            user_id: "u".into(),
+            delivered_id: Some("m".into()),
+            delivered_at: Some(1),
+            read_id: None,
+            read_at: None,
+        });
+        let v = serde_json::to_value(&f).unwrap();
+        assert_eq!(v["op"], "read_state");
+        assert_eq!((v["channel_id"].as_str(), v["delivered_id"].as_str()), (Some("c"), Some("m")));
+        assert_eq!(v["read_id"], serde_json::Value::Null);
+        assert_eq!(serde_json::from_value::<ServerFrame>(v).unwrap(), f);
+        // A `Me` from an older gateway has no setting: receipts are on.
+        let me: Me = serde_json::from_value(serde_json::json!({
+            "id": "u", "username": "a", "display_name": null, "avatar_url": null, "banner_url": null,
+            "accent_color": null, "bio": null, "created_at": 1, "email": "a@b.de"
+        }))
+        .unwrap();
+        assert!(me.read_receipts);
     }
 }

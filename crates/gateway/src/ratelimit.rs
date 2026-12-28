@@ -51,6 +51,8 @@ pub const SOUNDBOARD_JOIN_PER_USER: Limit =
     Limit { name: "soundboard_join", max: 1, window: Duration::from_secs(5) };
 pub const FRIEND_REQUEST_PER_USER: Limit = Limit { name: "friend_request", max: 30, window: HOUR };
 pub const DM_CREATE_PER_USER: Limit = Limit { name: "dm_create", max: 30, window: HOUR };
+/// `mark_delivered` / `mark_read`: clients send at most about one per DM and second.
+pub const RECEIPT_PER_USER: Limit = Limit { name: "receipt", max: 60, window: Duration::from_secs(10) };
 
 /// Consecutive failed logins (per IP+email) before a lockout.
 const LOCKOUT_AFTER_FAILURES: u32 = 5;

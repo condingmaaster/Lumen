@@ -12,6 +12,7 @@ pub mod mail;
 pub mod messages;
 pub mod ratelimit;
 pub mod realtime;
+pub mod receipts;
 pub mod social;
 pub mod soundboard;
 pub mod spaces;
@@ -42,6 +43,8 @@ pub struct AppState {
     pub mailer: Mailer,
     pub limiter: RateLimiter,
     pub hub: realtime::Hub,
+    /// Coalesces read receipt broadcasts (see `receipts`).
+    pub receipts: receipts::Receipts,
     pub discord: auth::discord::Discord,
     /// Serializes friend/block and group-membership changes (read-check-write).
     pub social_lock: tokio::sync::Mutex<()>,
@@ -61,6 +64,7 @@ impl AppState {
             mailer,
             limiter: RateLimiter::default(),
             hub: realtime::Hub::new(),
+            receipts: Default::default(),
             discord: auth::discord::Discord::new()?,
             social_lock: tokio::sync::Mutex::new(()),
             uploads_in_flight: Default::default(),

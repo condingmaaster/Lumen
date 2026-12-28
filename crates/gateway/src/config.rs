@@ -34,10 +34,13 @@ pub struct Config {
     pub voice_grace: Duration,
     /// How long a DM call rings before the ringing list is cleared.
     pub ring_timeout: Duration,
+    /// Read receipts of one user in one DM are broadcast at most this often (later marks are coalesced).
+    pub receipt_interval: Duration,
 }
 
 pub const VOICE_GRACE: Duration = Duration::from_secs(15);
 pub const RING_TIMEOUT: Duration = Duration::from_secs(45);
+pub const RECEIPT_INTERVAL: Duration = Duration::from_secs(1);
 
 pub struct MailConfig {
     pub url: String,
@@ -151,6 +154,7 @@ impl Config {
             site_dir: std::env::var("LUMEN_SITE_DIR").ok().filter(|s| !s.is_empty()).map(Into::into),
             voice_grace: VOICE_GRACE,
             ring_timeout: RING_TIMEOUT,
+            receipt_interval: RECEIPT_INTERVAL,
         })
     }
 }

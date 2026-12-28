@@ -46,6 +46,7 @@ pub fn test_config() -> Config {
         site_dir: None,
         voice_grace: std::time::Duration::from_millis(300),
         ring_timeout: std::time::Duration::from_millis(300),
+        receipt_interval: std::time::Duration::from_millis(300),
     }
 }
 

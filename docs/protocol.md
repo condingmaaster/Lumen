@@ -30,7 +30,10 @@ interface PublicUser {            // what others see
   theme_secondary: string | null    // "#rrggbb"
   pronouns: string | null           // max 40 chars
 }
-interface Me extends PublicUser { email: string }
+interface Me extends PublicUser {
+  email: string
+  read_receipts: boolean          // "Lesebestätigungen senden", default true (see Read receipts below)
+}
 
 interface Presence { user_id: string; status: UserStatus; custom_status: string | null }  // custom_status max 128
 
@@ -75,6 +78,11 @@ interface Call {                  // a ringing/active call in a DM or group DM
 }
 interface Friend { user: PublicUser; kind: 'friend' | 'incoming' | 'outgoing' | 'blocked'; since: number }
 interface Session { id: string; device_name: string; ip: string; created_at: number; last_used_at: number; current: boolean }
+interface ReadState {             // one DM member's progress in one DM / group DM
+  channel_id: string; user_id: string
+  delivered_id: string | null; delivered_at: number | null   // newest message their client received
+  read_id: string | null; read_at: number | null             // newest message they saw; null if either side has receipts off
+}
 ```
 
 ## REST
@@ -82,7 +90,7 @@ interface Session { id: string; device_name: string; ip: string; created_at: num
 | Method | Path | Body → Response |
 |---|---|---|
 | GET | `/me` | → `Me` |
-| PATCH | `/me` | `{display_name?, bio?, accent_color?, pronouns?, <cosmetics>?}` (null clears) → `Me` |
+| PATCH | `/me` | `{display_name?, bio?, accent_color?, pronouns?, <cosmetics>?, read_receipts?: boolean}` (null clears) → `Me` |
 | PUT | `/me/avatar` / `/me/banner` | raw body, `content-type: image/png|jpeg|gif|webp`, max 8 MB (avatar) / 10 MB (banner) → `Me`. Animated GIF allowed. |
 | DELETE | `/me/avatar` / `/me/banner` | → `Me` |
 | POST | `/me/password` | `{current_password, new_password}` → 204; revokes other sessions; sends `password_changed` mail |
@@ -153,12 +161,15 @@ Client → server:
 {op:'call_ring', channel_id}                           // start ringing the other members (caller must voice_join too)
 {op:'call_decline', channel_id}                        // stop ringing me
 {op:'soundboard_play', channel_id, sound_id}            // play a sound for everyone in my voice channel (1 per 1.5 s)
+{op:'mark_delivered', channel_id, message_id}           // DMs only: this message arrived on my client
+{op:'mark_read', channel_id, message_id}                // DMs only: this message was in view in a focused window
 ```
 
 Server → client:
 ```ts
 {op:'ready', protocol, session_id, user: Me, spaces: Space[], dms: DmChannel[], friends: Friend[],
-  presences: Presence[], voice_states: VoiceState[], calls: Call[], tombstones: Tombstone[]}
+  presences: Presence[], voice_states: VoiceState[], calls: Call[], tombstones: Tombstone[],
+  author_purges: AuthorPurge[], read_states: ReadState[]}   // read_states: the other members' markers in my DMs
 {op:'pong'}
 {op:'error', code, message}
 {op:'message_create', message}
@@ -181,6 +192,7 @@ Server → client:
 {op:'call_end', channel_id}                            // nobody left in the call
 {op:'soundboard_update', space_id, sounds: Sound[]}    // soundboard changed (full list)
 {op:'soundboard_play', channel_id, sound_id, user_id}  // play locally; also a joiner's join sound (not sent to the joiner)
+{op:'read_state', channel_id, user_id, delivered_id, delivered_at, read_id, read_at}   // a ReadState, flat
 ```
 
 Delivery rules: space events go to all space members; DM events only to its members; presence and
@@ -239,6 +251,19 @@ state in that DM leaves; ringing times out after 45 s.
   `metadata` = JSON string `{username, avatar_url, accent_color}`. The unauthenticated dev path
   (`LUMEN_DEV=1` + `LUMEN_INSECURE_DEV_TOKENS=1`, body `{room, identity}`) is unchanged and skips room checks.
 - **Tombstones in READY:** only with `since` (deleted_at > since); without `since` the list is empty.
+- **Read receipts (DMs and group DMs only).** The server keeps one marker per member and DM (`delivered_id`,
+  `read_id` + times), never per message; it goes away when the member leaves. Clients send `mark_delivered`
+  for messages that arrived over the socket (and the newest one after loading history) and `mark_read` for the
+  newest message in view while the window is focused; `mark_read` also moves `delivered`. Markers only move
+  forward (UUID v7 ids compare as strings); a `message_id` that is not a cached message of that channel is
+  ignored. Non-members get `not_found`, space channels `invalid_request`, blocked 1:1 DMs `forbidden`;
+  60 marks per 10 s per user. `read_state` goes to the DM's other members (never back to the marker's owner),
+  at most once per second per member and DM: the first change at once, later ones coalesced into one trailing
+  frame with the newest state. A message of mine is *delivered* when one recipient's `delivered_id >= id`, *read*
+  when every recipient's `read_id >= id`. Reciprocal privacy: with `read_receipts: false` a user's reads are not
+  stored (turning it off clears them, so the others see delivered again) and they get every `ReadState` with
+  `read_id`/`read_at` null; turning it on or off resends all markers of their DMs to their own sockets.
+  Delivered works either way.
 - **WS error codes.** `bad_frame`, `not_identified`, `protocol_mismatch`, `message_too_long`, `unauthorized`,
   `forbidden`, `not_found`, `invalid_request`, `rate_limited`, `internal`. The `message` is German text.
 - **CORS.** Any origin (incl. `null` from Electron `file://`), any method and header, no credentials.

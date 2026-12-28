@@ -26,7 +26,7 @@ use lumen_protocol::{
 use tokio::sync::{Notify, mpsc};
 use uuid::Uuid;
 
-use crate::{AppState, dms, error::ApiError, messages, now_millis, social, soundboard, spaces, users};
+use crate::{AppState, dms, error::ApiError, messages, now_millis, receipts, social, soundboard, spaces, users};
 
 /// Frames queued per socket before it is considered stuck and dropped.
 const OUTBOX_CAPACITY: usize = 1024;
@@ -542,6 +542,7 @@ async fn build_ready(state: &AppState, user_id: &str, since: Option<i64>) -> Res
     let friends = social::list_friends(&state.db, user_id).await?;
     let tombstones = messages::tombstones_since(&state.db, user_id, since).await?;
     let author_purges = messages::author_purges(&state.db).await?;
+    let read_states = receipts::states_for(&state.db, user_id).await?;
     let (voice_states, calls) = state.hub.snapshot(user_id);
     Ok(Ready {
         protocol: PROTOCOL_VERSION,
@@ -555,6 +556,7 @@ async fn build_ready(state: &AppState, user_id: &str, since: Option<i64>) -> Res
         calls,
         tombstones,
         author_purges,
+        read_states,
     })
 }
 
@@ -769,6 +771,8 @@ async fn handle(
         }
         ClientFrame::CallDecline { channel_id } => state.hub.call_decline(user, &channel_id),
         ClientFrame::SoundboardPlay { channel_id, sound_id } => soundboard::play(state, user, &channel_id, &sound_id).await?,
+        ClientFrame::MarkDelivered { channel_id, message_id } => receipts::mark(state, user, &channel_id, &message_id, false).await?,
+        ClientFrame::MarkRead { channel_id, message_id } => receipts::mark(state, user, &channel_id, &message_id, true).await?,
     }
     Ok(())
 }
