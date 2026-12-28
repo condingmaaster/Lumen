@@ -56,7 +56,7 @@ import { Grip } from './CallWindow'
 import { hasOpenLayer } from '../Overlay'
 import { Upscaler, upscaleLayout } from '../../lib/upscale'
 import { moveInScope, sortByOrder, useOrder } from '../../lib/order'
-import { useReorder } from '../../lib/reorder'
+import { sorting, useReorder } from '../../lib/reorder'
 
 /* ------------------------------------------------------------- video */
 
@@ -615,7 +615,7 @@ export function VoiceStage({
   useEffect(() => {
     if (!focused) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented || hasOpenLayer() || document.querySelector('.lm-winfs')) return
+      if (e.key !== 'Escape' || e.defaultPrevented || hasOpenLayer() || sorting() || document.querySelector('.lm-winfs')) return
       const t = e.target as HTMLElement | null
       if (t?.closest('input, textarea, [contenteditable="true"]')) return
       e.preventDefault()
@@ -732,7 +732,7 @@ export function VoiceStage({
             {rest.length > 0 && (
               <div className="flex h-28 shrink-0 justify-center gap-3 overflow-x-auto pb-1">
                 {rest.map((t) => (
-                  <div key={t.key} {...tileSort.item(t.key)} className="aspect-video h-full shrink-0" style={{ order: rank(t.key) }}>
+                  <div key={t.key} {...tileSort.item(t.key)} tabIndex={0} className="aspect-video h-full shrink-0 rounded-card outline-none focus-visible:ring-2 focus-visible:ring-accent" style={{ order: rank(t.key) }}>
                     {renderTile(t, { compact: true })}
                   </div>
                 ))}
@@ -746,7 +746,7 @@ export function VoiceStage({
               style={{ gridTemplateColumns: `repeat(${fit.cols}, ${fit.w || 320}px)`, justifyContent: 'center' }}
             >
               {tiles.map((t) => (
-                <div key={t.key} {...tileSort.item(t.key)} className="animate-in" style={{ aspectRatio: ratio, order: rank(t.key) }}>
+                <div key={t.key} {...tileSort.item(t.key)} tabIndex={0} className="animate-in rounded-card outline-none focus-visible:ring-2 focus-visible:ring-accent" style={{ aspectRatio: ratio, order: rank(t.key) }}>
                   {renderTile(t, {})}
                 </div>
               ))}

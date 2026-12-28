@@ -33,6 +33,7 @@ import { displayName } from '../../lib/protocol'
 import { useStore, voiceIn } from '../../lib/store'
 import { useUi } from '../../lib/ui'
 import { useVoice } from '../../lib/voice'
+import { useLayout } from '../../lib/layout'
 import { CallTimer, VoiceStage } from './VoiceStage'
 import './call.css'
 
@@ -148,7 +149,12 @@ export function FloatFrame({
     if (!col || typeof ResizeObserver === 'undefined') return
     const ro = new ResizeObserver(rerender)
     ro.observe(col)
-    return () => ro.disconnect()
+    // A moved or hidden column shifts the chat without resizing it (lib/layout): measure again after the commit.
+    const off = useLayout.subscribe(() => requestAnimationFrame(rerender))
+    return () => {
+      ro.disconnect()
+      off()
+    }
   }, [fit])
 
   const toggleFit = () => {
