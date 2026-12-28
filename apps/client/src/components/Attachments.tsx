@@ -11,10 +11,14 @@ import {
   ImageOff,
   Loader2,
   Maximize2,
+  Minus,
+  Plus,
   X,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import type { KeyboardEvent } from 'react'
 import { downloadAttachment, formatSize, isImage, useAttachmentSrc } from '../lib/attachments'
+import { reducedMotion } from '../lib/motion'
 import type { Attachment } from '../lib/protocol'
 import { Portal, useLayer } from './Overlay'
 import './attachments.css'
@@ -123,6 +127,17 @@ function FileCard({ a }: { a: Attachment }) {
   )
 }
 
+// Lightbox zoom: 100–400 % in quarter steps, panned by pointer drag or arrow keys (40 px).
+const ZOOM_MIN = 1
+const ZOOM_MAX = 4
+const ZOOM_STEP = 0.25
+const PAN_STEP = 40
+const FIT = { z: 1, x: 0, y: 0 }
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
+
+// Portal events still bubble through the React tree into the message; keep them inside the lightbox.
+const stop = (e: { stopPropagation: () => void }) => e.stopPropagation()
+
 function Lightbox({
   images,
   index,
@@ -135,21 +150,101 @@ function Lightbox({
   onClose: () => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
+  const stage = useRef<HTMLDivElement>(null)
+  const frame = useRef<HTMLDivElement>(null)
+  const img = useRef<HTMLImageElement>(null)
+  const drag = useRef<{ id: number; dx: number; dy: number } | null>(null)
   useLayer(ref, onClose, false)
   const a = images[index]
   const src = useAttachmentSrc(a)
+  const ready = src.state === 'ready'
   const many = images.length > 1
   const step = (d: number) => onIndex((index + d + images.length) % images.length)
 
+  const [view, setView] = useState(FIT)
+  const [panning, setPanning] = useState(false)
+  // Every image starts fitted.
+  const [shown, setShown] = useState(index)
+  if (shown !== index) {
+    setShown(index)
+    setView(FIT)
+  }
+
+  // The image edge limits the offset: a zoomed picture never uncovers its own fitted box.
+  const bound = (z: number, x: number, y: number) => {
+    const w = img.current?.offsetWidth ?? 0
+    const h = img.current?.offsetHeight ?? 0
+    const mx = ((z - 1) * w) / 2
+    const my = ((z - 1) * h) / 2
+    return { z, x: clamp(x, -mx, mx), y: clamp(y, -my, my) }
+  }
+
+  /** Zooms to `next(z)`; with a pointer position the spot under it stays put. */
+  const zoom = (next: (z: number) => number, at?: { clientX: number; clientY: number }) =>
+    setView((v) => {
+      const z = clamp(Math.round(next(v.z) / ZOOM_STEP) * ZOOM_STEP, ZOOM_MIN, ZOOM_MAX)
+      if (z === 1) return FIT
+      let rx = 0
+      let ry = 0
+      const s = stage.current
+      const f = frame.current
+      if (at && s && f) {
+        // Untransformed center of the frame (getBoundingClientRect on it would include the zoom).
+        const r = s.getBoundingClientRect()
+        rx = at.clientX - (r.left + f.offsetLeft + f.offsetWidth / 2)
+        ry = at.clientY - (r.top + f.offsetTop + f.offsetHeight / 2)
+      }
+      return bound(z, rx - ((rx - v.x) * z) / v.z, ry - ((ry - v.y) * z) / v.z)
+    })
+
+  // Focus the picture right away, so keys work without a click, and open it with a growing mask.
   useEffect(() => {
-    if (!many) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowLeft') step(-1)
-      else if (e.key === 'ArrowRight') step(1)
-    }
-    addEventListener('keydown', onKey)
-    return () => removeEventListener('keydown', onKey)
+    const s = stage.current
+    if (!s) return
+    s.focus({ preventScroll: true })
+    if (!reducedMotion())
+      s.animate([{ clipPath: 'inset(12% 9% round 24px)' }, { clipPath: 'inset(0% 0% round 0px)' }], {
+        duration: 420,
+        easing: 'cubic-bezier(0.2, 0.82, 0.22, 1)',
+      })
+  }, [])
+
+  // Wheel zoom around the pointer. Native listener: React's onWheel is passive and can't stop page zoom.
+  const zoomRef = useRef(zoom)
+  useEffect(() => {
+    zoomRef.current = zoom
   })
+  useEffect(() => {
+    const s = stage.current
+    if (!s || !ready) return
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault()
+      zoomRef.current((z) => z + (e.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP), e)
+    }
+    s.addEventListener('wheel', onWheel, { passive: false })
+    return () => s.removeEventListener('wheel', onWheel)
+  }, [ready])
+
+  const onKey = (e: KeyboardEvent) => {
+    e.stopPropagation()
+    // Leave Strg/Cmd combinations (app zoom, copy) and Alt alone; Escape belongs to useLayer.
+    if (e.ctrlKey || e.metaKey || e.altKey) return
+    const arrow = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]
+    if (ready && (e.key === '+' || e.key === '=')) zoom((z) => z + ZOOM_STEP)
+    else if (ready && e.key === '-') zoom((z) => z - ZOOM_STEP)
+    else if (ready && e.key === '0') setView(FIT)
+    // Zoomed in, the arrows move the picture; fitted, left and right switch images.
+    else if (arrow && view.z > 1) setView((v) => bound(v.z, v.x + arrow[0] * PAN_STEP, v.y + arrow[1] * PAN_STEP))
+    else if (many && e.key === 'ArrowLeft') step(-1)
+    else if (many && e.key === 'ArrowRight') step(1)
+    else return
+    e.preventDefault()
+  }
+
+  const endPan = () => {
+    drag.current = null
+    setPanning(false)
+  }
 
   return (
     <Portal>
@@ -157,10 +252,14 @@ function Lightbox({
         ref={ref}
         role="dialog"
         aria-label={a.filename}
-        className="fixed inset-0 z-[70] flex flex-col bg-black/90 animate-in"
+        tabIndex={-1}
+        className="fixed inset-0 z-[70] flex flex-col bg-black/90 outline-none animate-in"
         onMouseDown={(e) => e.target === e.currentTarget && onClose()}
-        onClick={(e) => e.stopPropagation()}
-        onContextMenu={(e) => e.stopPropagation()}
+        onClick={stop}
+        onContextMenu={stop}
+        onDoubleClick={stop}
+        onPointerDown={stop}
+        onKeyDown={onKey}
       >
         <div className="flex items-center gap-3 px-4 py-3 text-white">
           <div className="min-w-0 flex-1">
@@ -178,9 +277,43 @@ function Lightbox({
             <X size={22} />
           </button>
         </div>
-        <div className="relative flex min-h-0 flex-1 items-center justify-center px-4 pb-6" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-          {src.state === 'ready' ? (
-            <img key={a.id} src={src.url} alt={a.filename} className="lm-picture max-h-full max-w-full rounded-lg object-contain shadow-2xl animate-pop" />
+        <div
+          ref={stage}
+          tabIndex={0}
+          aria-label="Bild vergrößern und verschieben"
+          className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden px-4 pb-6 outline-none"
+          onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+        >
+          {ready ? (
+            <div
+              ref={frame}
+              className={`lm-att-zoom flex h-full w-full items-center justify-center ${view.z > 1 ? 'is-zoomed' : ''} ${panning ? 'is-pan' : ''}`}
+              style={{ transform: view.z > 1 ? `translate(${view.x}px, ${view.y}px) scale(${view.z})` : undefined }}
+              onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+              onPointerDown={(e) => {
+                if (view.z <= 1 || drag.current || e.button !== 0 || e.target !== img.current) return
+                drag.current = { id: e.pointerId, dx: e.clientX - view.x, dy: e.clientY - view.y }
+                e.currentTarget.setPointerCapture(e.pointerId)
+                setPanning(true)
+              }}
+              onPointerMove={(e) => {
+                const d = drag.current
+                if (d?.id === e.pointerId) setView((v) => bound(v.z, e.clientX - d.dx, e.clientY - d.dy))
+              }}
+              onPointerUp={endPan}
+              onPointerCancel={endPan}
+              onLostPointerCapture={endPan}
+            >
+              <img
+                ref={img}
+                key={a.id}
+                src={src.url}
+                alt={a.filename}
+                draggable={false}
+                onDoubleClick={(e) => zoom((z) => (z === 1 ? 2 : 1), e)}
+                className="lm-picture max-h-full max-w-full rounded-lg object-contain shadow-2xl animate-pop select-none"
+              />
+            </div>
           ) : src.state === 'expired' ? (
             <span className="flex flex-col items-center gap-2 text-white/70">
               <ImageOff size={36} />
@@ -198,6 +331,29 @@ function Lightbox({
                 <ChevronRight size={24} />
               </button>
             </>
+          )}
+          {ready && (
+            <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center rounded-full border border-white/20 bg-black/70 p-0.5 text-white shadow-lg">
+              <button
+                onClick={() => zoom((z) => z - ZOOM_STEP)}
+                disabled={view.z <= ZOOM_MIN}
+                className="grid h-8 w-9 place-items-center rounded-full hover:bg-white/15 disabled:opacity-35 disabled:hover:bg-transparent"
+                title="Verkleinern (−)"
+              >
+                <Minus size={16} />
+              </button>
+              <button onClick={() => setView(FIT)} className="h-8 min-w-16 rounded-full px-2 font-mono text-xs tabular-nums hover:bg-white/15" title="Einpassen (0)">
+                {Math.round(view.z * 100)} %
+              </button>
+              <button
+                onClick={() => zoom((z) => z + ZOOM_STEP)}
+                disabled={view.z >= ZOOM_MAX}
+                className="grid h-8 w-9 place-items-center rounded-full hover:bg-white/15 disabled:opacity-35 disabled:hover:bg-transparent"
+                title="Vergrößern (+)"
+              >
+                <Plus size={16} />
+              </button>
+            </div>
           )}
         </div>
       </div>
