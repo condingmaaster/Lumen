@@ -1,4 +1,4 @@
-# Builds the desktop app for Windows and Linux when a version tag (v*) is pushed and attaches the
+# Builds the desktop app for Windows, macOS and Linux when a version tag (v*) is pushed and attaches the
 # installers to that GitHub release under fixed names, so the website's
 # /releases/latest/download/<name> links always point at the newest version.
 name: Release
@@ -23,6 +23,9 @@ jobs:
           - os: windows-latest
             script: dist:win
             files: apps/desktop/release/Lumen-Setup.exe
+          - os: macos-latest
+            script: dist:mac
+            files: apps/desktop/release/Lumen-Mac.dmg
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -38,6 +41,7 @@ jobs:
         shell: bash
         env:
           VITE_GATEWAY_URL: ${{ vars.LUMEN_GATEWAY_URL }}
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - uses: softprops/action-gh-release@v2
         with:
           files: ${{ matrix.files }}

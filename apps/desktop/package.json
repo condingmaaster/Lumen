@@ -10,7 +10,8 @@
     "build:client": "npm --prefix ../client run build && rm -rf renderer && cp -r ../client/dist renderer",
     "dist:linux": "npm run build:client && electron-builder --linux --publish never",
     "dist:win": "npm run build:client && electron-builder --win --publish never",
-    "dist:win-zip": "npm run build:client && electron-builder --win zip --x64 --publish never -c.win.signAndEditExecutable=false -c.win.artifactName=Lumen-Windows.zip"
+    "dist:win-zip": "npm run build:client && electron-builder --win zip --x64 --publish never -c.win.signAndEditExecutable=false -c.win.artifactName=Lumen-Windows.zip",
+    "dist:mac": "npm run build:client && electron-builder --mac --universal --publish never"
   },
   "devDependencies": {
     "electron": "^45.8.2",
@@ -61,6 +62,15 @@
       "oneClick": true,
       "perMachine": false,
       "artifactName": "Lumen-Setup.exe"
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "icon": "icon-512.png",
+      "category": "public.app-category.social-networking",
+      "identity": null,
+      "artifactName": "Lumen-Mac.${ext}"
     }
   }
 }

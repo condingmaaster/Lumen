@@ -1,0 +1,52 @@
+# Builds the desktop app for Windows, macOS and Linux on demand (Actions → "Desktop build" →
+# Run workflow) without creating a release, so the installers can be tested before a version is
+# published. The files are kept as workflow artifacts for 7 days.
+name: Desktop build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            script: dist:linux
+            name: Lumen-Linux
+            files: |
+              apps/desktop/release/Lumen-Linux.AppImage
+              apps/desktop/release/Lumen-Linux.deb
+          - os: windows-latest
+            script: dist:win
+            name: Lumen-Windows
+            files: apps/desktop/release/Lumen-Setup.exe
+          - os: macos-latest
+            script: dist:mac
+            name: Lumen-Mac
+            files: apps/desktop/release/Lumen-Mac.dmg
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+        working-directory: apps/client
+      - run: npm ci
+        working-directory: apps/desktop
+      - run: npm run ${{ matrix.script }}
+        working-directory: apps/desktop
+        shell: bash
+        env:
+          VITE_GATEWAY_URL: ${{ vars.LUMEN_GATEWAY_URL }}
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: ${{ matrix.files }}
+          retention-days: 7
