@@ -1,6 +1,7 @@
 import { FileUp, Paperclip, PlusCircle, SendHorizontal, Smile, Sparkles, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { MAX_ATTACHMENTS, formatSize, uploadAttachment } from '../lib/attachments'
+import { LargeUploadError, MAX_ATTACHMENTS, formatSize, uploadAttachment } from '../lib/attachments'
+import { ApiError } from '../lib/api'
 import { notifyTyping, resetTyping } from '../lib/actions'
 import { sendMessage } from '../lib/connection'
 import { getDraft, setDraft } from '../lib/drafts'
@@ -15,10 +16,18 @@ import { UserAvatar } from './Avatar'
 import { EmojiImage } from './CustomEmoji'
 import { ExpressionPicker } from './StickerPicker'
 import { TextFxMenu } from './TextFxMenu'
+import { LargeFilesDialog } from './LargeFilesDialog'
 import { Floating, Portal, anchorOf } from './Overlay'
 import type { Anchor } from './Overlay'
 
 const MAX = 4000
+
+/** "um 14:30 Uhr" / "morgen um 9:05 Uhr" (for the daily large-file limit). */
+function clockText(at: number) {
+  const d = new Date(at)
+  const time = d.toLocaleTimeString('de-DE', { hour: 'numeric', minute: '2-digit' })
+  return `${d.toDateString() === new Date().toDateString() ? '' : 'morgen '}um ${time} Uhr`
+}
 
 interface Upload {
   key: string
@@ -67,6 +76,23 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
   const ready = uploads.filter((u) => u.att).map((u) => u.att!)
 
   const patch = (key: string, p: Partial<Upload>) => setUploads((list) => list.map((u) => (u.key === key ? { ...u, ...p } : u)))
+  // A large upload hit the "files stored at once" limit: offer to delete some, then continue.
+  const [limited, setLimited] = useState<{ upload: Upload; message: string } | null>(null)
+  const runUpload = (u: Upload) => {
+    uploadAttachment(u.channelId, u.file, (progress) => patch(u.key, { progress }), u.abort.signal)
+      .then((att) => patch(u.key, { att, progress: 1 }))
+      .catch((e) => {
+        if (u.abort.signal.aborted) return
+        if (e instanceof ApiError && e.code === 'large_count_limit') {
+          patch(u.key, { error: 'Wartet auf Platz auf dem Server' })
+          setLimited({ upload: u, message: e.message })
+          return
+        }
+        let error = e instanceof Error ? e.message : 'Hochladen fehlgeschlagen'
+        if (e instanceof LargeUploadError && e.retryAt) error += ` Wieder möglich ${clockText(e.retryAt)}.`
+        patch(u.key, { error })
+      })
+  }
   const addFiles = (files: File[]) => {
     const room = MAX_ATTACHMENTS - uploads.length
     for (const file of files.slice(0, Math.max(room, 0))) {
@@ -79,11 +105,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
         abort: new AbortController(),
       }
       setUploads((list) => [...list, u])
-      uploadAttachment(channelId, file, (progress) => patch(u.key, { progress }), u.abort.signal)
-        .then((att) => patch(u.key, { att, progress: 1 }))
-        .catch((e) => {
-          if (!u.abort.signal.aborted) patch(u.key, { error: e instanceof Error ? e.message : 'Hochladen fehlgeschlagen' })
-        })
+      runUpload(u)
     }
     ref.current?.focus()
   }
@@ -319,6 +341,21 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
         <span className="lm-focusline" aria-hidden />
         {uploads.length > 0 && (
           <div className="flex gap-2 overflow-x-auto border-b border-line px-3 pt-3 pb-2.5">
+            {limited && (
+              <LargeFilesDialog
+                message={limited.message}
+                onFreed={() => {
+                  const u = limited.upload
+                  setLimited(null)
+                  patch(u.key, { error: undefined, progress: 0 })
+                  runUpload(u)
+                }}
+                onClose={() => {
+                  patch(limited.upload.key, { error: 'Zu viele große Dateien auf dem Server' })
+                  setLimited(null)
+                }}
+              />
+            )}
             {uploads.map((u) => (
               <UploadCard key={u.key} u={u} onRemove={() => removeUpload(u)} />
             ))}
