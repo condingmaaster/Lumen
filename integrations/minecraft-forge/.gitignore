@@ -1,0 +1,9 @@
+build/
+.gradle/
+run/
+out/
+*.iml
+.idea/
+__pycache__/
+run-data/
+src/generated/

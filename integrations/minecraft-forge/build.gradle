@@ -1,0 +1,49 @@
+plugins {
+    id "java"
+    id "net.minecraftforge.gradle" version "${forgegradle_version}"
+}
+
+version = project.mod_version
+group = project.maven_group
+base { archivesName = project.archives_base_name }
+
+repositories {
+    minecraft.mavenizer(it)          // lokal erzeugtes Minecraft-Artefakt
+    maven fg.forgeMaven              // maven.minecraftforge.net
+    maven fg.minecraftLibsMaven      // libraries.minecraft.net (Mojang)
+    mavenCentral()
+}
+
+dependencies {
+    implementation minecraft.dependency("net.minecraftforge:forge:${project.forge_version}")
+    annotationProcessor "net.minecraftforge:eventbus-validator:${project.eventbus_validator_version}"
+}
+
+// Loader-unabhaengiger Code (Zustand, JSON, Sender, Konfiguration) und Uebersetzungen liegen in
+// ../minecraft-common und werden von Fabric, NeoForge und Forge gleichermassen eingebunden.
+sourceSets {
+    main {
+        java { srcDir "../minecraft-common/src/main/java" }
+        resources { srcDir "../minecraft-common/src/main/resources" }
+    }
+}
+
+processResources {
+    inputs.property "version", project.version
+    filesMatching("META-INF/mods.toml") { expand "version": project.version }
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
+}
+
+// Forge laedt Mixin-Konfigurationen ueber das Manifest (kein Refmap noetig: 26.3 laeuft mit Mojang-Namen).
+jar {
+    manifest { attributes("MixinConfigs": "lumenlicht.mixins.json") }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.release = 25
+    it.options.encoding = "UTF-8"
+}

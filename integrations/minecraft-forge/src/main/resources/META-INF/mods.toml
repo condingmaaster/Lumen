@@ -1,0 +1,26 @@
+modLoader = "javafml"
+loaderVersion = "[66,)"
+license = "AGPL-3.0-or-later"
+clientSideOnly = true
+
+[[mods]]
+modId = "lumenlicht"
+version = "${version}"
+displayName = "Lumen Licht"
+authors = "Jona"
+description = '''
+Sendet den Spielzustand (Herzen, Hunger, Luft, Wetter, Dimension, ...) lokal an die Lumen-Desktop-App, die daraus RGB-Tastatur-Effekte macht. Nur Client, nur 127.0.0.1.'''
+
+[[dependencies.lumenlicht]]
+modId = "forge"
+mandatory = true
+versionRange = "[66,67)"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.lumenlicht]]
+modId = "minecraft"
+mandatory = true
+versionRange = "[26.3,26.4)"
+ordering = "NONE"
+side = "CLIENT"
