@@ -28,6 +28,8 @@ export function stampOf(t: number) {
   return `${d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })} ${timeOf(t)}`
 }
 
+const findUser = (name: string) => Object.values(useStore.getState().users).find((x) => x.username.toLowerCase() === name.toLowerCase())
+
 const fullStamp = (t: number) => new Date(t).toLocaleString('de-DE', { dateStyle: 'full', timeStyle: 'short' })
 
 interface Props {
@@ -77,8 +79,14 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
         if (!actionable || getSelection()?.toString() || (e.target as HTMLElement).closest('a')) return
         menu.open(e)
       }}
+      onDoubleClick={(e) => {
+        // Double-click on free message area starts a reply; text, links and controls keep their own behaviour.
+        if (!actionable || getSelection()?.toString()) return
+        if ((e.target as HTMLElement).closest('button, a, input, textarea, img, video, audio, [role="button"], .lm-spoiler')) return
+        onReply(m.id)
+      }}
       className={`lm-msg group relative -mx-4 px-4 transition-colors ${menu.isOpen ? 'bg-surface-2/70' : ''} ${grouped ? 'py-0.5' : 'mt-[17px] pt-0.5 pb-0.5'} ${
-        mentioned ? 'border-l-2 border-warning bg-warning/[0.07] pl-[14px] hover:bg-warning/[0.11]' : 'hover:bg-surface-2/70'
+        mentioned ? 'border-l-2 border-accent/70 bg-accent/[0.07] pl-[14px] hover:bg-accent/[0.11]' : 'hover:bg-surface-2/70'
       } ${editing ? 'bg-surface-2/70' : ''}`}
     >
       {m.reply_to && <ReplyQuote reply={m.reply_to} onJump={onJump} />}
@@ -113,8 +121,9 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
                 text={m.content}
                 self={me?.username.toLowerCase()}
                 jumbo={jumbo}
+                known={(name) => !!findUser(name)}
                 onMention={(name, el) => {
-                  const u = Object.values(useStore.getState().users).find((x) => x.username.toLowerCase() === name.toLowerCase())
+                  const u = findUser(name)
                   if (u) openPopout(u.id, el)
                 }}
               />
@@ -174,7 +183,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
             <SmilePlus size={18} />
           </BarButton>
           <BarButton label="Antworten" onClick={() => onReply(m.id)}>
-            <CornerUpLeft size={18} />
+            <CornerUpLeft size={18} className="lm-ico lm-ico-reply" />
           </BarButton>
           {mine && (
             <BarButton label="Bearbeiten" onClick={() => onEdit(m.id)}>
@@ -267,7 +276,7 @@ function BarButton({
 function ReplyQuote({ reply, onJump }: { reply: NonNullable<Message['reply_to']>; onJump: (id: string) => void }) {
   const openPopout = useUi((s) => s.openPopout)
   return (
-    <div className="relative mb-0.5 ml-[18px] flex items-center gap-1.5 pl-9 text-[13px] leading-5 text-muted">
+    <div className="lm-quote relative mb-0.5 ml-[18px] flex items-center gap-1.5 pl-9 text-[13px] leading-5 text-muted">
       <span className="absolute top-[9px] left-0 h-3 w-8 rounded-tl-md border-t-2 border-l-2 border-line" />
       <UserAvatar user={reply.author} size={16} />
       <button onClick={(e) => openPopout(reply.author.id, e.currentTarget)} className="shrink-0 font-semibold text-fg/90 hover:underline">

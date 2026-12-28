@@ -18,7 +18,7 @@ import {
   X,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { useStore, voiceIn } from '../../lib/store'
 import {
   dismissVoiceNotice,
@@ -93,18 +93,18 @@ export function VoiceUserControls({ size = 18 }: { size?: number }) {
         onClick={v.toggleMute}
         title={v.muted ? 'Stummschaltung aufheben' : 'Stummschalten'}
         aria-pressed={v.muted}
-        className={`${btn} ${v.muted ? 'text-danger' : 'text-muted hover:text-fg'}`}
+        className={`${btn} ${v.muted ? 'bg-danger/10 text-danger' : 'text-muted hover:text-fg'}`}
       >
-        {v.muted ? <MicOff size={size} /> : <Mic size={size} />}
+        {v.muted ? <MicOff key="off" size={size} className="lm-turnin" /> : <Mic key="on" size={size} className="lm-turnin" style={{ '--lm-turn': '35deg' } as CSSProperties} />}
       </button>
       <button
         type="button"
         onClick={v.toggleDeafen}
         title={v.deafened ? 'Ton wieder einschalten' : 'Ton ausschalten'}
         aria-pressed={v.deafened}
-        className={`${btn} ${v.deafened ? 'text-danger' : 'text-muted hover:text-fg'}`}
+        className={`${btn} ${v.deafened ? 'bg-danger/10 text-danger' : 'text-muted hover:text-fg'}`}
       >
-        {v.deafened ? <HeadphoneOff size={size} /> : <Headphones size={size} />}
+        {v.deafened ? <HeadphoneOff key="off" size={size} className="lm-turnin" /> : <Headphones key="on" size={size} className="lm-turnin" style={{ '--lm-turn': '35deg' } as CSSProperties} />}
       </button>
     </div>
   )

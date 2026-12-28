@@ -91,11 +91,11 @@ function MemberRow({ user, owner, dim, dm }: { user: PublicUser; owner: boolean;
             </span>
             {owner && (
               <span title={dm ? 'Gruppenbesitzer' : 'Space-Besitzer'}>
-                <Crown size={13} className="shrink-0 text-warning" />
+                <Crown size={13} className="lm-crown shrink-0 text-warning" />
               </span>
             )}
           </div>
-          {custom && !dim && <div className="truncate text-xs text-faint">{custom}</div>}
+          {custom && !dim && <div className="lm-act truncate text-xs text-faint">{custom}</div>}
         </div>
       </button>
       {canKick && (

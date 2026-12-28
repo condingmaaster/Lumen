@@ -10,11 +10,13 @@ interface Props {
   /** My username (lowercase), mentions of it are highlighted stronger. */
   self?: string
   onMention?: (username: string, el: HTMLElement) => void
+  /** Whether an @name belongs to a known user; unknown names stay plain text. Default: all known. */
+  known?: (username: string) => boolean
   /** Bigger glyphs for emoji-only messages. */
   jumbo?: boolean
 }
 
-export function Markdown({ text, self, onMention, jumbo }: Props) {
+export function Markdown({ text, self, onMention, known, jumbo }: Props) {
   if (jumbo) return <span className="text-[44px] leading-[1.2]">{text}</span>
   const parts = text.split(/```(?:[a-z0-9]+\n)?([\s\S]*?)```/g)
   return (
@@ -25,14 +27,35 @@ export function Markdown({ text, self, onMention, jumbo }: Props) {
             {p.replace(/^\n|\n$/g, '')}
           </pre>
         ) : (
-          <Inline key={i} text={p} self={self} onMention={onMention} />
+          quoteBlocks(p).map((b, j) =>
+            b.quote ? (
+              <blockquote key={`${i}.${j}`} className="lm-blockquote">
+                <Inline text={b.text} self={self} onMention={onMention} known={known} />
+              </blockquote>
+            ) : (
+              <Inline key={`${i}.${j}`} text={b.text} self={self} onMention={onMention} known={known} />
+            ),
+          )
         ),
       )}
     </>
   )
 }
 
-function Inline({ text, self, onMention }: Omit<Props, 'jumbo'>) {
+/** Splits text into plain runs and "> quote" blocks (consecutive quoted lines). Block boundaries swallow their newline. */
+function quoteBlocks(text: string): { quote: boolean; text: string }[] {
+  if (!text.includes('>')) return [{ quote: false, text }]
+  const out: { quote: boolean; text: string }[] = []
+  for (const line of text.split('\n')) {
+    const q = /^> ?(.*)$/.exec(line)
+    const prev = out[out.length - 1]
+    if (prev && prev.quote === !!q) prev.text += `\n${q ? q[1] : line}`
+    else out.push({ quote: !!q, text: q ? q[1] : line })
+  }
+  return out
+}
+
+function Inline({ text, self, onMention, known }: Omit<Props, 'jumbo'>) {
   const out: ReactNode[] = []
   let last = 0
   for (const m of text.matchAll(TOKEN)) {
@@ -62,20 +85,23 @@ function Inline({ text, self, onMention }: Omit<Props, 'jumbo'>) {
       else {
         const name = t.slice(1).replace(/[.]+$/, '')
         const isSelf = !!self && name.toLowerCase() === self
-        out.push(
-          <span
-            key={i}
-            role="button"
-            tabIndex={0}
-            onClick={(e) => onMention?.(name, e.currentTarget)}
-            className={`cursor-pointer rounded px-0.5 font-medium transition-colors ${
-              isSelf ? 'bg-warning/25 text-warning hover:bg-warning/35' : 'bg-accent-soft text-accent hover:bg-accent hover:text-on-accent'
-            }`}
-          >
-            @{name}
-          </span>,
-        )
-        if (name.length + 1 < t.length) out.push(t.slice(name.length + 1))
+        if (!isSelf && known && !known(name)) out.push(t)
+        else {
+          out.push(
+            <span
+              key={i}
+              role="button"
+              tabIndex={0}
+              onClick={(e) => onMention?.(name, e.currentTarget)}
+              className={`cursor-pointer rounded px-0.5 font-medium transition-colors ${
+                isSelf ? 'bg-warning/25 text-warning hover:bg-warning/35' : 'bg-accent-soft text-accent hover:bg-accent hover:text-on-accent'
+              }`}
+            >
+              @{name}
+            </span>,
+          )
+          if (name.length + 1 < t.length) out.push(t.slice(name.length + 1))
+        }
       }
     } else out.push(<em key={i}>{t.slice(1, -1)}</em>)
     last = i + t.length
