@@ -6,15 +6,15 @@ on:
   workflow_dispatch:
     inputs:
       runner:
-        description: 'GitHub Mac (macos-latest = Apple chip; macos-15-intel / macos-13 = Intel)'
-        default: macos-latest
+        description: 'GitHub Mac (macos-15-intel = Intel, usually free at once; macos-latest = Apple chip, often a long queue)'
+        default: macos-15-intel
 
 permissions:
   contents: read
 
 jobs:
   smoke:
-    runs-on: ${{ inputs.runner || 'macos-latest' }}
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
