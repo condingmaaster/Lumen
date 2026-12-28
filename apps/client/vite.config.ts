@@ -19,6 +19,8 @@ export default defineConfig({
   },
   // Relative asset paths so the Electron app can load dist/index.html from disk. The hosted web
   // client lives under /app/ and is built with LUMEN_WEB_BASE=/app/.
+  // iPhone 7 / iOS 15 Safari is the floor: no lookbehind, no media-query range syntax, etc.
+  build: { target: ['es2020', 'safari15', 'chrome87', 'firefox78'], cssTarget: ['safari15', 'chrome87', 'firefox78'] },
   base: process.env.LUMEN_WEB_BASE ?? './',
   // The desktop app's dev mode expects this exact port.
   server: { port: 5173, strictPort: true },

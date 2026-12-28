@@ -2,7 +2,7 @@ import { Check, Copy } from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { checkBurst } from '../lib/fx'
-import { XYZ } from '../lib/search'
+import { XYZ, startsWord } from '../lib/search'
 import { fenceParts, taskDone, taskKey, taskOf, toggleTask, useTasks } from '../lib/tasks'
 import { copyText } from './Overlay'
 import { CustomEmojiImg, JumboText } from './CustomEmoji'
@@ -13,7 +13,7 @@ import { FX_TOKEN, parseFx } from '../lib/textfx'
 // links, @mentions, <:name:id> custom emoji, {effect:text} text effects (lib/textfx.ts), "XYZ 80 64 -30" coordinates and "[ ] task" lines. Builds React nodes, never HTML strings.
 // The coordinate alternative has to stay in step with XYZ in lib/search.ts.
 const BASE_TOKEN =
-  /((?<![^\s])[xX][yY][zZ](?:\s*:)?\s+-?\d{1,8}[,\s]+-?\d{1,4}[,\s]+-?\d{1,8}(?=\s|$)|<a?:[a-z0-9_]{2,32}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}>|\*\*[^*]+\*\*|__[^_]+__|~~[^~]+~~|\*[^*\s][^*]*\*|`[^`]+`|\|\|[^|]+\|\||https?:\/\/[^\s<]+|@[a-zA-Z0-9_.-]{2,32})/
+  /([xX][yY][zZ](?:\s*:)?\s+-?\d{1,8}[,\s]+-?\d{1,4}[,\s]+-?\d{1,8}(?=\s|$)|<a?:[a-z0-9_]{2,32}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}>|\*\*[^*]+\*\*|__[^_]+__|~~[^~]+~~|\*[^*\s][^*]*\*|`[^`]+`|\|\|[^|]+\|\||https?:\/\/[^\s<]+|@[a-zA-Z0-9_.-]{2,32})/
 const TOKEN = new RegExp(`(${FX_TOKEN}|${BASE_TOKEN.source.slice(1)}`, 'g')
 
 interface Props {
@@ -125,6 +125,8 @@ function Inline({ text, self, onMention, known }: Omit<Props, 'jumbo' | 'taskId'
   for (const m of text.matchAll(TOKEN)) {
     const t = m[0]
     const i = m.index ?? 0
+    // "xyz 1 2 3" glued to a word (no lookbehind in the pattern, see search.ts) stays plain text.
+    if ((t[0] === 'x' || t[0] === 'X') && !startsWord(text, i)) continue
     if (i > last) out.push(text.slice(last, i))
     const xyz = XYZ.exec(t)
     const fx = t.startsWith('{') ? parseFx(t) : null

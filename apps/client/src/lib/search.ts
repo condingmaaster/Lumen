@@ -8,8 +8,21 @@ import { hasTask } from './tasks'
 /** `hat:` filters that the data on this device can answer. */
 export const HAS_FILTERS = ['bild', 'datei', 'reaktion', 'antwort', 'ort', 'stern', 'aufgabe'] as const
 
-/** Same pattern the chat uses to turn "XYZ 80 64 -30" into a coordinate card. */
-export const XYZ = /(?<![^\s])xyz(?:\s*:)?\s+(-?\d{1,8})[,\s]+(-?\d{1,4})[,\s]+(-?\d{1,8})(?=\s|$)/i
+const XYZ_BODY = String.raw`xyz(?:\s*:)?\s+(-?\d{1,8})[,\s]+(-?\d{1,4})[,\s]+(-?\d{1,8})(?=\s|$)`
+
+/** Same pattern the chat uses to turn "XYZ 80 64 -30" into a coordinate card; anchored, so it parses one token. */
+export const XYZ = new RegExp(`^${XYZ_BODY}`, 'i')
+
+const XYZ_ANYWHERE = new RegExp(XYZ_BODY, 'gi')
+
+/** The coordinate has to start the text or follow whitespace. (A lookbehind would be shorter, but it is a syntax error on Safari < 16.4 and kills the whole bundle.) */
+export const startsWord = (text: string, i: number) => i === 0 || /\s/.test(text[i - 1])
+
+/** Whether the text contains a shared coordinate. */
+export function hasCoords(text: string): boolean {
+  for (const m of text.matchAll(XYZ_ANYWHERE)) if (startsWord(text, m.index ?? 0)) return true
+  return false
+}
 
 /** Folds text for comparison; `map[i]` is the index in `text` of the character that folded character `i` came from. */
 export function fold(text: string): { s: string; map: number[] } {
@@ -57,7 +70,7 @@ const HAS_TEST: Record<string, (m: Message) => boolean> = {
   datei: (m) => !!m.attachments?.length,
   reaktion: (m) => m.reactions.some((r) => r.user_ids.length > 0),
   antwort: (m) => m.reply_to != null,
-  ort: (m) => XYZ.test(m.content),
+  ort: (m) => hasCoords(m.content),
   stern: (m) => isBookmarked(m.id),
   aufgabe: (m) => hasTask(m.content),
 }
