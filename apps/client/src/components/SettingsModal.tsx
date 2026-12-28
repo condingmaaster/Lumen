@@ -655,6 +655,8 @@ function ProfilePage() {
       if (Object.keys(patch).length) await updateProfile(patch)
       if (avatar) await uploadImage('avatar', avatar === 'remove' ? null : avatar.file)
       if (banner) await uploadImage('banner', banner === 'remove' ? null : banner.file)
+      // Back to what the server stored (trimmed pronouns), so the unsaved-changes bar goes away.
+      setDeco(cosmeticsOf(useStore.getState().me ?? me))
       setAvatar(null)
       setBanner(null)
       setMsg({ ok: true, text: 'Profil gespeichert.' })

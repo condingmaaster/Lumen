@@ -112,7 +112,6 @@ function DmRow({ dm, active }: { dm: DmChannel; active: boolean }) {
         active ? 'bg-accent-soft text-fg' : unread ? 'text-fg hover:bg-surface-2' : 'text-muted hover:bg-surface-2 hover:text-fg'
       } ${plated ? 'cz-plated' : ''}`}
     >
-      {plated && other && <Nameplate user={other} />}
       {other ? <UserAvatar user={other} size={32} showStatus ring="border-app" /> : <GroupIcon dm={dm} size={32} />}
       <div className="min-w-0 flex-1 leading-tight">
         <div className={`truncate text-[15px] ${unread ? 'font-semibold' : 'font-medium'}`}>{dmTitle(dm, me)}</div>
@@ -123,6 +122,7 @@ function DmRow({ dm, active }: { dm: DmChannel; active: boolean }) {
         )}
       </div>
       {unread > 0 && !active && <Badge count={unread} />}
+      {plated && other && <Nameplate user={other} />}
       {dm.kind === 'group_dm' && (
         <button
           title="Gruppe verlassen"

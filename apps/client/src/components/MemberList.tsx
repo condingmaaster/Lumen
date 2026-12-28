@@ -86,7 +86,6 @@ function MemberRow({ user, owner, dim, dm }: { user: PublicUser; owner: boolean;
         data-dim={dim || undefined}
         className={`lm-member flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left transition-[background,opacity] hover:bg-surface-2 hover:opacity-100 ${dim ? 'opacity-45' : ''} ${plated ? 'cz-plated' : ''}`}
       >
-        {plated && <Nameplate user={user} />}
         <UserAvatar user={user} size={32} showStatus={!dim} ring="border-app" />
         <div className="min-w-0 flex-1 leading-tight">
           <div className="flex items-center gap-1">
@@ -99,6 +98,8 @@ function MemberRow({ user, owner, dim, dm }: { user: PublicUser; owner: boolean;
           </div>
           {custom && !dim && <div className="lm-act truncate text-xs text-faint">{custom}</div>}
         </div>
+        {/* Last child: the theme styles the avatar as the row's first child; the plate paints behind anyway. */}
+        {plated && <Nameplate user={user} />}
       </button>
       {canKick && (
         <button
