@@ -5,6 +5,7 @@ import { deleteMessage, editMessage, toggleReaction } from '../lib/actions'
 import { sendMessage } from '../lib/connection'
 import type { ReceiptStatus } from '../lib/receipts'
 import { AttachmentList } from './Attachments'
+import { EventCardView } from './EventCard'
 import { ReceiptMark } from './Receipts'
 import { ReactionGlyph } from './CustomEmoji'
 import { StickerView } from './StickerPicker'
@@ -136,7 +137,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
             <EditBox message={m} onDone={() => onEdit(null)} />
           ) : sticker ? (
             <StickerView id={sticker} />
-          ) : !m.content && m.attachments?.length ? (
+          ) : !m.content && (m.attachments?.length || m.event) ? (
             null
           ) : (
             <div className={`lm-body break-words whitespace-pre-wrap leading-relaxed ${m.pending ? 'text-faint' : m.failed ? 'text-danger/80' : 'text-fg/95'}`}>
@@ -158,6 +159,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
               )}
             </div>
           )}
+          {!editing && m.event && <EventCardView message={m} event={m.event} meId={me?.id} />}
           {!editing && m.attachments && <AttachmentList attachments={m.attachments} pending={m.pending} mine={mine} />}
           {m.failed && (
             <div className="text-xs text-danger">
@@ -166,7 +168,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
                 className="underline hover:text-fg"
                 onClick={() => {
                   useStore.getState().dropLocal(m.channel_id, m.id)
-                  sendMessage(m.channel_id, m.content, m.reply_to?.id, m.attachments)
+                  sendMessage(m.channel_id, m.content, m.reply_to?.id, m.attachments, m.event && { title: m.event.title, starts_at: m.event.starts_at, place: m.event.place })
                 }}
               >
                 Erneut senden

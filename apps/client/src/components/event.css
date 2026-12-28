@@ -1,0 +1,30 @@
+/* Event cards (Aura 068, 069): a mint border once I said yes, concentric arcs in the top right corner. */
+.lm-event {
+  position: relative;
+  overflow: hidden;
+  transition: border-color 0.2s;
+}
+.lm-event::after {
+  content: '';
+  position: absolute;
+  width: 136px;
+  height: 136px;
+  right: -52px;
+  top: -56px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--lm-accent) 15%, transparent);
+  box-shadow:
+    0 0 0 12px color-mix(in srgb, var(--lm-accent) 4%, transparent),
+    0 0 0 28px color-mix(in srgb, var(--lm-accent) 2%, transparent);
+  pointer-events: none;
+}
+.lm-event > * {
+  position: relative;
+}
+.lm-event[data-yes] {
+  border-color: color-mix(in srgb, var(--lm-success) 38%, transparent);
+}
+[data-motion="reduced"] .lm-event,
+[data-saver="on"] .lm-event {
+  transition: none;
+}

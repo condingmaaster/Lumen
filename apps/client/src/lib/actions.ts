@@ -65,6 +65,30 @@ export async function toggleReaction(m: Message, emoji: string, burst = false) {
   }
 }
 
+/**
+ * Toggles my "Zusagen" on an event card; resolves to whether I said yes now. Optimistic: the
+ * gateway's rsvp_update frame is authoritative.
+ */
+export async function toggleRsvp(m: Message): Promise<boolean> {
+  const me = useStore.getState().me
+  const current = useStore.getState().messages[m.channel_id]?.find((x) => x.id === m.id) ?? m
+  if (!me || !current.event) return false
+  const had = current.event.rsvp_user_ids.includes(me.id)
+  const apply = (ids: string[]) => useStore.getState().apply({ op: 'rsvp_update', channel_id: m.channel_id, message_id: m.id, rsvp_user_ids: ids })
+  const without = (ids: string[]) => ids.filter((u) => u !== me.id)
+  apply(had ? without(current.event.rsvp_user_ids) : [...current.event.rsvp_user_ids, me.id])
+  if (isDemoMode()) return !had
+  try {
+    await rest<void>(had ? 'DELETE' : 'PUT', `/channels/${m.channel_id}/messages/${m.id}/rsvp`)
+  } catch (e) {
+    // Undo only our own toggle on the latest state, so concurrent updates survive.
+    const latest = useStore.getState().messages[m.channel_id]?.find((x) => x.id === m.id)?.event
+    if (latest) apply(had ? [...without(latest.rsvp_user_ids), me.id] : without(latest.rsvp_user_ids))
+    throw e
+  }
+  return !had
+}
+
 const lastTyping: Record<string, number> = {}
 /** Sends a typing frame at most every 5 s per channel. */
 export function notifyTyping(channelId: string) {

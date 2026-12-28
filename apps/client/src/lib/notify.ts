@@ -58,7 +58,7 @@ function handle(m: Message) {
   playMessageSound(mentioned)
 
   if (focused || !prefs.desktopNotifications || typeof Notification === 'undefined' || Notification.permission !== 'granted') return
-  const text = plainFx(plainText(m.content))
+  const text = plainFx(plainText(m.content)) || (m.event ? `Termin: ${m.event.title}` : '')
   const body = text.length > 180 ? `${text.slice(0, 180)}…` : text
   try {
     const n = new Notification(info.isDm ? displayName(m.author) : `${displayName(m.author)} in ${info.title}`, {

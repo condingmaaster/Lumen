@@ -103,6 +103,17 @@ export interface Attachment {
   recipients?: number
 }
 
+/** An event on a message: when, where and who said yes (count = length). */
+export interface EventCard {
+  title: string
+  /** Unix ms. */
+  starts_at: number
+  place: string | null
+  rsvp_user_ids: string[]
+}
+/** What the composer sends to attach an event to a new message. */
+export type NewEvent = Pick<EventCard, 'title' | 'starts_at'> & { place?: string | null }
+
 export interface Message {
   id: string
   channel_id: string
@@ -113,6 +124,8 @@ export interface Message {
   reactions: Reaction[]
   /** Missing from older gateways. */
   attachments?: Attachment[]
+  /** An event card ("Zusagen"); absent on ordinary messages. */
+  event?: EventCard
   created_at: number
   edited_at: number | null
   /** Client-only: optimistic message not yet confirmed by the gateway. */
@@ -175,7 +188,7 @@ export interface AuthorPurge {
 export type ClientFrame =
   | { op: 'hello'; protocol: number; token: string; since?: number }
   | { op: 'ping' }
-  | { op: 'send_message'; channel_id: string; nonce: string; content: string; reply_to?: string; attachments?: string[] }
+  | { op: 'send_message'; channel_id: string; nonce: string; content: string; reply_to?: string; attachments?: string[]; event?: NewEvent }
   | { op: 'typing'; channel_id: string }
   | { op: 'set_presence'; status: OwnStatus; custom_status?: string | null }
   | { op: 'voice_join'; channel_id: string; self_mute: boolean; self_deaf: boolean }
@@ -211,6 +224,7 @@ export type ServerFrame =
   | { op: 'message_delete'; channel_id: string; message_id: string }
   | { op: 'messages_purged'; user_id: string; purged_at: number }
   | { op: 'reaction_update'; channel_id: string; message_id: string; reactions: Reaction[] }
+  | { op: 'rsvp_update'; channel_id: string; message_id: string; rsvp_user_ids: string[] }
   | { op: 'typing'; channel_id: string; user_id: string }
   | { op: 'presence_update'; presence: Presence }
   | { op: 'user_update'; user: PublicUser }

@@ -215,6 +215,16 @@ export const useStore = create<LumenState>((set, get) => ({
       case 'messages_purged':
         set({ messages: purgeAuthor(s.messages, f.user_id, f.purged_at) })
         break
+      case 'rsvp_update':
+        set({
+          messages: {
+            ...s.messages,
+            [f.channel_id]: (s.messages[f.channel_id] ?? []).map((m) =>
+              m.id === f.message_id && m.event ? { ...m, event: { ...m.event, rsvp_user_ids: f.rsvp_user_ids } } : m,
+            ),
+          },
+        })
+        break
       case 'reaction_update':
         set({
           messages: {
@@ -322,8 +332,8 @@ export const useStore = create<LumenState>((set, get) => ({
       if (deletedIds.has(m.id)) continue
       const have = list.find((x) => x.id === m.id)
       const keepLocal = have && !have.pending && (m.edited_at ?? 0) <= (have.edited_at ?? 0)
-      // Reactions don't touch edited_at, so always take them from the snapshot.
-      list = upsertMessage(list, keepLocal ? { ...have, reactions: m.reactions } : m)
+      // Reactions and RSVPs don't touch edited_at, so always take them from the snapshot.
+      list = upsertMessage(list, keepLocal ? { ...have, reactions: m.reactions, event: m.event } : m)
     }
     set({
       messages: { ...s.messages, [channelId]: list },

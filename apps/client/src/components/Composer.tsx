@@ -1,4 +1,4 @@
-import { FileUp, Paperclip, PlusCircle, SendHorizontal, Smile, Sparkles, X } from 'lucide-react'
+import { CalendarPlus, FileUp, Paperclip, PlusCircle, SendHorizontal, Smile, Sparkles, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { LargeUploadError, MAX_ATTACHMENTS, formatSize, uploadAttachment } from '../lib/attachments'
 import { ApiError } from '../lib/api'
@@ -14,6 +14,7 @@ import { useStore } from '../lib/store'
 import { staleFocus, useUi } from '../lib/ui'
 import { UserAvatar } from './Avatar'
 import { EmojiImage } from './CustomEmoji'
+import { EventDialog } from './EventDialog'
 import { ExpressionPicker } from './StickerPicker'
 import { TextFxMenu } from './TextFxMenu'
 import { LargeFilesDialog } from './LargeFilesDialog'
@@ -59,6 +60,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
   const [sent, setSent] = useState(0)
   const [picker, setPicker] = useState<Anchor | null>(null)
   const [fxMenu, setFxMenu] = useState<Anchor | null>(null)
+  const [eventOpen, setEventOpen] = useState(false)
   const ref = useRef<HTMLTextAreaElement>(null)
   const pickerClosedAt = useRef(0)
   const conn = useStore((s) => s.conn)
@@ -446,6 +448,14 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
           <span className={`self-center text-xs tabular-nums ${text.length > MAX ? 'font-semibold text-danger' : 'text-faint'}`}>{MAX - text.length}</span>
         )}
         <button
+          onClick={() => setEventOpen(true)}
+          disabled={offline}
+          className="group/event p-1 text-faint transition-colors hover:text-fg disabled:opacity-40"
+          title="Termin mit Zusagen erstellen"
+        >
+          <CalendarPlus size={20} className="transition-transform group-hover/event:scale-110" />
+        </button>
+        <button
           onClick={(e) => setFxMenu(fxMenu ? null : anchorOf(e.currentTarget))}
           className={`group/fx p-1 transition-colors ${fxMenu ? 'text-accent' : 'text-faint hover:text-fg'}`}
           title="Texteffekt (markierten Text umschließen)"
@@ -487,6 +497,8 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
           </div>
         </Portal>
       )}
+
+      {eventOpen && <EventDialog channelId={channelId} onClose={() => setEventOpen(false)} />}
 
       {fxMenu && (
         <Floating anchor={fxMenu} side="top" align="end" onClose={() => setFxMenu(null)}>
