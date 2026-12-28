@@ -81,6 +81,8 @@ final class StateCollector {
     private boolean wasDead;
     private boolean respawnPending;
     private float lastHealth = -1;
+    private float lastAbsorption;
+    private int lastHurtTime;
     private int lastXpLevel = -1;
     private boolean lastSleeping;
     private float lastPortalIntensity;
@@ -310,6 +312,8 @@ final class StateCollector {
 
     private void resetBaselines() {
         lastHealth = -1;
+        lastAbsorption = 0;
+        lastHurtTime = 0;
         lastXpLevel = -1;
         lastSleeping = false;
         lastPortalIntensity = 0;
@@ -326,12 +330,17 @@ final class StateCollector {
         try {
             boolean grace = graceTicks > 0;
 
-            // hurt / heal
+            // hurt / heal. Treffer auf Absorptionsherzen senken health nicht, daher zusaetzlich:
+            // Absorption sinkt UND die Treffer-Animation (hurtTime) wurde gerade neu gestartet.
+            float absorption = p.getAbsorptionAmount();
+            int hurtTime = p.hurtTime;
             if (lastHealth >= 0 && !dead && !grace) {
                 float d = health - lastHealth;
-                if (d < -0.01f) {
+                float absDrop = lastAbsorption - absorption;
+                boolean newHit = hurtTime > lastHurtTime;
+                if (d < -0.01f || (absDrop > 0.01f && newHit)) {
                     Map<String, Object> e = event("hurt");
-                    e.put("amount", -d);
+                    e.put("amount", Math.max(0f, -d) + Math.max(0f, absDrop));
                     addEvent(e);
                 } else if (d > 0.01f) {
                     Map<String, Object> e = event("heal");
@@ -340,6 +349,8 @@ final class StateCollector {
                 }
             }
             lastHealth = health;
+            lastAbsorption = absorption;
+            lastHurtTime = hurtTime;
 
             // levelup
             int lvl = p.experienceLevel;

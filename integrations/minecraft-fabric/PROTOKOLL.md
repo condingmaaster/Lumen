@@ -163,7 +163,7 @@ keine Delta-Events erzeugt, damit das Nachladen von Inventar und Leben nicht als
 
 | `event` | Zusatzfelder | Ausloeser |
 |---|---|---|
-| `hurt` | `amount` (Lebenspunkte) | Leben sinkt |
+| `hurt` | `amount` (Lebens- plus Absorptionspunkte) | Leben sinkt, oder Absorption sinkt bei einem neuen Treffer (Treffer auf gelbe Herzen) |
 | `heal` | `amount` | Leben steigt (nicht beim Respawn) |
 | `death` | – | Spieler stirbt |
 | `respawn` | – | Spieler lebt nach dem Tod wieder |
@@ -193,7 +193,8 @@ keine Delta-Events erzeugt, damit das Nachladen von Inventar und Leben nicht als
   also bis zu 1 s verspaetet kommen. Rezept-Freischaltungen zaehlen nicht. Springen mehr als 3
   Fortschritte auf einmal um (Resync), wird nichts gemeldet.
 - **hurt/heal** stammen aus der Differenz der Lebenspunkte pro Tick. Gleichzeitiger Schaden und
-  gleichzeitige Heilung im selben Tick verrechnen sich.
+  gleichzeitige Heilung im selben Tick verrechnen sich. Treffer, die nur Absorptionsherzen kosten,
+  erkennt der Mod an der Treffer-Animation des Clients. Laeuft Absorption einfach ab, ist das kein `hurt`.
 - **itempickup** kann auch bei anderen Inventarzuwaechsen ohne offenen Bildschirm ausloesen, etwa bei
   `/give` oder beim Fuellen eines Eimers, wenn der Eimer-Stapel sich aufteilt.
 - **bossBar** wird per Reflection aus der Bossleisten-Anzeige gelesen. Klappt das in einer spaeteren
