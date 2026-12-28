@@ -32,7 +32,7 @@ import { useColumnSort, useLayout } from './lib/layout'
 import type { ColumnId } from './lib/layout'
 import { InstallBanner } from './components/InstallBanner'
 import { UpdateNotice } from './components/UpdateNotice'
-import { EASE, play } from './lib/anim'
+import { EASE, motionOk, play, settled } from './lib/anim'
 import { playIntro, takeIntro } from './lib/navFx'
 import { useStore } from './lib/store'
 import { useUi } from './lib/ui'
@@ -203,21 +203,20 @@ function useShellMotion(kind: 'home' | 'space', mobile: boolean) {
     if (takeIntro()) playIntro(document)
   }, [])
 
-  // DMs come in from the left, a server from the right; clipped to the column so nothing spills over.
+  // DMs come in from the left, a server from the right. The column's content moves inside the column,
+  // which clips while it runs: nothing reaches past its edge (no sideways scroll on phones).
   const lastKind = useRef(kind)
   useLayoutEffect(() => {
     if (lastKind.current === kind) return
     lastKind.current = kind
-    const list = document.querySelector('[data-col="sidebar"] .lm-sidebar')
+    const list = document.querySelector<HTMLElement>('[data-col="sidebar"] .lm-sidebar')
+    if (!list || !motionOk()) return
     const dx = kind === 'home' ? -24 : 24
-    play(
-      list,
-      [
-        { opacity: 0.2, transform: `translateX(${dx}px)`, clipPath: dx < 0 ? `inset(0 0 0 ${-dx}px)` : `inset(0 ${dx}px 0 0)` },
-        { opacity: 1, transform: 'none', clipPath: 'inset(0 0 0 0)' },
-      ],
-      { duration: 320, easing: EASE.out, key: 'side' },
+    list.style.overflow = 'hidden'
+    const runs = [...list.children].map((part) =>
+      play(part, [{ opacity: 0.2, transform: `translateX(${dx}px)` }, { opacity: 1, transform: 'none' }], { duration: 320, easing: EASE.out, key: 'side' }),
     )
+    void Promise.all(runs.map(settled)).then(() => list.style.removeProperty('overflow'))
   }, [kind])
 
   // Reading mode: lib/reading has already set <html data-reading>, which hides the columns in CSS. A

@@ -27,9 +27,10 @@ const clipW = (w: number) => ({ width: `${w}px`, minWidth: '0px', overflow: 'hid
 export function widthIn(col: HTMLElement, from = 0) {
   const w = col.getBoundingClientRect().width
   if (!w) return
-  play(col, [clipW(from), clipW(w)], { duration: 360, easing: EASE.out, key: 'width', heavy: true })
-  play(col.firstElementChild, [{ opacity: 0, transform: `translateX(${shift(col)}px)` }, { opacity: 1, transform: 'none' }], {
-    duration: 300,
+  const wide = play(col, [clipW(from), clipW(w)], { duration: 360, easing: EASE.out, key: 'width', heavy: true })
+  // The offset only while the width runs (the column clips it then); otherwise just the fade.
+  play(col.firstElementChild, [{ opacity: 0, transform: wide ? `translateX(${shift(col)}px)` : 'none' }, { opacity: 1, transform: 'none' }], {
+    duration: 260,
     delay: from ? 0 : 90,
     fill: 'backwards',
     key: 'content',
@@ -42,8 +43,9 @@ export function widthIn(col: HTMLElement, from = 0) {
  */
 export function widthOut(col: HTMLElement) {
   const w = col.getBoundingClientRect().width
-  play(col.firstElementChild, [{ opacity: 1 }, { opacity: 0, transform: `translateX(${shift(col)}px)` }], { duration: 180, easing: EASE.in, fill: 'forwards', key: 'content' })
-  return play(col, [clipW(w), clipW(0)], { duration: 300, easing: EASE.out, fill: 'forwards', key: 'width', heavy: true })
+  const shut = play(col, [clipW(w), clipW(0)], { duration: 300, easing: EASE.out, fill: 'forwards', key: 'width', heavy: true })
+  play(col.firstElementChild, [{ opacity: 1 }, { opacity: 0, transform: shut ? `translateX(${shift(col)}px)` : 'none' }], { duration: 180, easing: EASE.in, fill: 'forwards', key: 'content' })
+  return shut
 }
 
 /**

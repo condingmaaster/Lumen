@@ -3,7 +3,7 @@
 // once-per-session app start and FLIP for lists whose rows reorder or move between groups.
 
 import { useLayoutEffect, useRef } from 'react'
-import { EASE, cancelEffect, motionOk, play } from './anim'
+import { EASE, cancelEffect, motionOk, play, settled } from './anim'
 
 /**
  * The element's current computed values for the given properties (running animations included), as a
@@ -84,7 +84,16 @@ export function playIntro(root: ParentNode) {
     return { box, from, delay }
   })
   for (const { box, from, delay } of plan) {
-    play(box, [{ opacity: 0, transform: from }, { opacity: 1, transform: 'none' }], { duration: 520, delay, easing: EASE.out, fill: 'backwards', key: 'intro' })
+    // Coming from the right edge: the content moves inside its clipped column, so it never reaches past
+    // the window (no sideways scroll). The column fades as a whole.
+    const inside = from.includes('X(18') && box?.firstElementChild ? (box.firstElementChild as HTMLElement) : null
+    if (inside && box) {
+      box.style.overflow = 'hidden'
+      play(box, [{ opacity: 0 }, { opacity: 1 }], { duration: 520, delay, easing: EASE.out, fill: 'backwards', key: 'intro' })
+      void settled(play(inside, [{ transform: from }, { transform: 'none' }], { duration: 520, delay, easing: EASE.out, fill: 'backwards', key: 'intro' })).then(() =>
+        box.style.removeProperty('overflow'),
+      )
+    } else play(box, [{ opacity: 0, transform: from }, { opacity: 1, transform: 'none' }], { duration: 520, delay, easing: EASE.out, fill: 'backwards', key: 'intro' })
   }
   // The rows of the channel column follow, 28 ms apart (ten steps at most).
   const rows = root.querySelectorAll('[data-col="sidebar"] :is([data-channel-row], [data-dm-row], .lm-cat)')
