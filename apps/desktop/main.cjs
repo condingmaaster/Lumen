@@ -14,6 +14,8 @@ const CLIENT_DIST = app.isPackaged
 // Permissions the client may use; everything else is denied.
 const ALLOWED_PERMISSIONS = new Set(['media', 'display-capture', 'notifications', 'clipboard-sanitized-write', 'fullscreen'])
 
+// After a self-update the old process may still hold the lock for a moment (see update.cjs).
+require('./update.cjs').waitForPrevious()
 if (!app.requestSingleInstanceLock()) app.quit()
 
 // Linux (seen on AMD/VA-API): hardware video encode/decode turns screen-share frames green-yellow and
@@ -323,6 +325,7 @@ app.whenReady().then(() => {
   })
 
   const win = createWindow()
+  require('./update.cjs').init({ app, ipcMain, BrowserWindow, Notification: require('electron').Notification })
   app.on('second-instance', () => {
     if (win.isMinimized()) win.restore()
     win.focus()
