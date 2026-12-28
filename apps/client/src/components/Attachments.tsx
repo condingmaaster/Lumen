@@ -10,12 +10,14 @@ import {
   FileVideo,
   ImageOff,
   Loader2,
+  Maximize2,
   X,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { downloadAttachment, formatSize, isImage, useAttachmentSrc } from '../lib/attachments'
 import type { Attachment } from '../lib/protocol'
 import { Portal, useLayer } from './Overlay'
+import './attachments.css'
 
 /** Images as a grid (click = lightbox), other files as download cards. */
 export function AttachmentList({ attachments, pending }: { attachments: Attachment[]; pending?: boolean }) {
@@ -61,7 +63,7 @@ function ImageTile({ a, single, onOpen }: { a: Attachment; single: boolean; onOp
     <button
       onClick={onOpen}
       style={style}
-      className="group/img relative block w-full overflow-hidden rounded-xl border border-line bg-surface-2/60 transition-[transform,box-shadow] hover:shadow-card active:scale-[0.99]"
+      className="lm-att-tile group/img relative block w-full overflow-hidden rounded-xl border border-line bg-surface-2/60 transition-[transform,box-shadow] hover:shadow-card active:scale-[0.99]"
       title={a.filename}
     >
       {src.state === 'ready' ? (
@@ -69,6 +71,9 @@ function ImageTile({ a, single, onOpen }: { a: Attachment; single: boolean; onOp
       ) : (
         <span className="absolute inset-0 animate-pulse bg-surface-2" />
       )}
+      <span className="lm-att-expand pointer-events-none absolute top-2 right-2 grid h-7 w-7 place-items-center rounded-lg bg-black/55 text-white shadow">
+        <Maximize2 size={15} />
+      </span>
     </button>
   )
 }
@@ -109,7 +114,7 @@ function FileCard({ a }: { a: Attachment }) {
       <button
         onClick={download}
         disabled={state === 'busy'}
-        className="rounded-lg p-2 text-muted transition-colors hover:bg-surface hover:text-fg disabled:opacity-50"
+        className="lm-att-dl rounded-lg p-2 text-muted transition-colors hover:bg-surface hover:text-fg disabled:opacity-50"
         title="Herunterladen"
       >
         {state === 'busy' ? <Loader2 size={20} className="animate-spin" /> : <Download size={20} />}
@@ -166,7 +171,7 @@ function Lightbox({
               {many && ` · ${index + 1} von ${images.length}`}
             </div>
           </div>
-          <button onClick={() => void downloadAttachment(a)} className="rounded-full p-2 text-white/80 hover:bg-white/10 hover:text-white" title="Herunterladen">
+          <button onClick={() => void downloadAttachment(a)} className="lm-att-dl rounded-full p-2 text-white/80 hover:bg-white/10 hover:text-white" title="Herunterladen">
             <Download size={20} />
           </button>
           <button onClick={onClose} className="rounded-full p-2 text-white/80 hover:bg-white/10 hover:text-white" title="Schließen (Esc)">

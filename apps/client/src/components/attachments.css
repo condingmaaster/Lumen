@@ -1,0 +1,47 @@
+/* Image tiles, file cards and the lightbox (Aura details). The global [data-motion="reduced"] rule in
+   index.css already stops every transition here; WAAPI motion is guarded in Attachments.tsx. */
+
+/* Tile: a slow 2.5 % zoom on hover. `scale` instead of `transform`, which the fade-in animation owns. */
+.lm-att-tile img {
+  transition: scale 0.48s cubic-bezier(0.2, 0.82, 0.22, 1);
+}
+.lm-att-tile:hover img {
+  scale: 1.025;
+}
+
+/* Magnifier in the top right corner; it slides a little toward the image center on hover. */
+.lm-att-expand {
+  opacity: 0;
+  transition: opacity 0.17s, transform 0.26s cubic-bezier(0.2, 0.82, 0.22, 1);
+}
+.lm-att-tile:hover .lm-att-expand,
+.lm-att-tile:focus-visible .lm-att-expand {
+  opacity: 1;
+  transform: translate(-2px, 2px);
+}
+
+/* Download arrow dips on hover. */
+.lm-att-dl svg {
+  transition: transform 0.28s cubic-bezier(0.2, 0.82, 0.22, 1);
+}
+.lm-att-dl:hover:not(:disabled) svg {
+  transform: translateY(2px);
+}
+
+/* Lightbox: zoom and pan live on a wrapper, the picture keeps its own open animation. */
+.lm-att-zoom {
+  transition: transform 0.19s cubic-bezier(0.2, 0.82, 0.22, 1);
+  touch-action: none;
+}
+.lm-att-zoom.is-pan {
+  transition: none;
+}
+.lm-att-zoom img {
+  cursor: zoom-in;
+}
+.lm-att-zoom.is-zoomed img {
+  cursor: grab;
+}
+.lm-att-zoom.is-pan img {
+  cursor: grabbing;
+}
