@@ -59,7 +59,11 @@ export function launchSend(channelId: string, nonce: string, field: HTMLTextArea
   outer.append(inner)
   document.body.append(outer)
   const timer = window.setTimeout(() => dropFlight(nonce), 1600)
-  flights.get(nonce)?.outer.remove()
+  const old = flights.get(nonce)
+  if (old) {
+    clearTimeout(old.timer)
+    old.outer.remove()
+  }
   flights.set(nonce, { channelId, outer, inner, timer })
 }
 
@@ -224,6 +228,8 @@ export function usePresence<T>(value: T | null | undefined | false, exit: (el: H
     void settled(a).then(() => !stale && setKept(null))
     return () => {
       stale = true
+      // Came back right after the exit finished: its end state (filled forwards) must not stay underneath.
+      if (a?.playState === 'finished') a.cancel()
     }
   }, [leaving])
   const bind = useCallback((el: HTMLElement | null) => {

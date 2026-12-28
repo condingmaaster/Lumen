@@ -396,11 +396,13 @@ function Reactions({
     burstBefore.current = supers
     if (!before || !chipsOld) return
     for (const [emoji, old] of chipsOld) if (emoji !== '+' && !chips.has(emoji)) leaveChip(old, base)
+    const moved = new Set<string>()
     for (const [emoji, cur] of chips) {
       const old = chipsOld.get(emoji)
       if (!old) {
         if (emoji !== '+') popChip(cur.el)
       } else if (Math.abs(old.left - cur.left) > 0.5 || Math.abs(old.top - cur.top) > 0.5) {
+        moved.add(emoji)
         flip(cur.el, { left: base.left + old.left, top: base.top + old.top, width: cur.width, height: cur.height }, { duration: 320, easing: EASE.out })
       }
     }
@@ -408,7 +410,8 @@ function Reactions({
       if (before.has(emoji)) continue
       const chip = chips.get(emoji)?.el
       if (!chip) continue
-      if (chipsOld.has(emoji)) bumpChip(chip)
+      // A chip that also slides keeps its slide (both would fight over the transform).
+      if (chipsOld.has(emoji) && !moved.has(emoji)) bumpChip(chip)
       if (!supers.get(emoji)) burst(chip, emoji)
     }
     for (const [emoji, n] of supers) {

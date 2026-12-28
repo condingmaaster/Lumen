@@ -22,7 +22,7 @@ import { ActivityBell } from './QuickLists'
 import { useBookmarks } from '../lib/bookmarks'
 import { reducedMotion } from '../lib/motion'
 import { EASE, motionOk, play, springFrames, stagger } from '../lib/anim'
-import { animating, arrive, collapseRow, dropFlights, glowTarget, landSend, nowFrame, rememberSlot, trackFlights, usePresence } from './chatFx'
+import { animating, arrive, awaitsLanding, collapseRow, dropFlights, glowTarget, landSend, nowFrame, rememberSlot, trackFlights, usePresence } from './chatFx'
 import './chatfx.css'
 import { HAS_FILTERS, foldText, highlightRanges, matches, parseQuery } from '../lib/search'
 
@@ -155,11 +155,13 @@ export function ChatView({ channelId }: { channelId: string }) {
     if (!messages.length) return
     if (!entered.current) {
       entered.current = true
-      enterRows()
+      // The very first message of an empty chat is my own send: it flies in instead.
+      const only = messages[messages.length - 1]
+      if (!awaitsLanding(only.nonce) || !landSend(only.nonce!, document.getElementById(`msg-${only.id}`))) enterRows()
       return
     }
     // B2/B3: only a few rows appended at the end are news (a resync after reconnect is not).
-    if (first || added <= 0 || added > 4) return
+    if (added <= 0 || added > 4) return
     for (let i = messages.length - added; i < messages.length; i++) {
       const m = messages[i]
       const row = document.getElementById(`msg-${m.id}`)
@@ -198,7 +200,9 @@ export function ChatView({ channelId }: { channelId: string }) {
   if (seen !== messages) {
     setSeen(messages)
     const removed = removedRows(seen, messages, limit)
-    if (removed.length) setGone((list) => [...list.filter((g) => !removed.some((r) => r.key === g.key)), ...removed])
+    // A row that comes back (resync) must not show twice.
+    const back = gone.length ? new Set(messages.map(keyOf)) : null
+    if (removed.length || back?.size) setGone((list) => [...list.filter((g) => !back?.has(g.key) && !removed.some((r) => r.key === g.key)), ...removed])
   }
   const dropGone = useCallback((key: string) => setGone((list) => list.filter((g) => g.key !== key)), [])
 
@@ -367,9 +371,11 @@ export function ChatView({ channelId }: { channelId: string }) {
   // ---------- B1: channel switch ----------
   const feed = useRef<HTMLDivElement>(null)
   const mainRef = useRef<HTMLElement>(null)
-  // The title of the chat open before this one (read once: dev runs effects twice).
-  const [prevTitle] = useState(() => lastTitle)
+  // The title of the chat open before this one. Read in the effect (the old chat stores it while it
+  // unmounts, which is after this render) and only once (dev runs effects twice).
+  const prevTitle = useRef<typeof lastTitle | undefined>(undefined)
   useLayoutEffect(() => {
+    if (prevTitle.current === undefined) prevTitle.current = lastTitle
     const rows = [...document.querySelectorAll('.lm-chan')]
     const row = rows.findIndex((r) => r.hasAttribute('data-active'))
     // Effects run twice in dev; only a real switch changes the direction.
@@ -379,12 +385,12 @@ export function ChatView({ channelId }: { channelId: string }) {
     }
     feed.current?.style.setProperty('--lm-dir', lastDir)
     const h1 = mainRef.current?.querySelector('header h1') ?? null
-    morphTitle(h1, prevTitle, lastDir.startsWith('-') ? -1 : 1)
+    morphTitle(h1, prevTitle.current, lastDir.startsWith('-') ? -1 : 1)
     play(feed.current, [{ opacity: 0.2 }, { opacity: 1 }], { duration: 320, easing: EASE.out, key: 'enter' })
     return () => {
       if (h1?.isConnected) lastTitle = { text: h1.textContent ?? '', rect: h1.getBoundingClientRect() }
     }
-  }, [prevTitle])
+  }, [])
   // Newest rows rise in one after another, the one next to the composer first (Y ±14, 22 ms, max. 8).
   function enterRows() {
     const f = feed.current
@@ -428,7 +434,7 @@ export function ChatView({ channelId }: { channelId: string }) {
             </button>
           </div>
         )}
-        <div ref={scroller} onScroll={onScroll} onWheel={() => (jumping.current = false)} onTouchStart={() => (jumping.current = false)} data-scroller className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+        <div ref={scroller} onScroll={onScroll} onWheel={() => (jumping.current = false)} onTouchStart={() => (jumping.current = false)} onMouseDown={() => (jumping.current = false)} onKeyDown={() => (jumping.current = false)} data-scroller className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
           <div ref={feed} className="lm-feed flex min-h-full flex-col justify-end px-4 pt-6 pb-4">
             {start > 0 || older === 'busy' ? (
               <div className="py-4 text-center text-xs text-faint">Ältere Nachrichten werden geladen …</div>
