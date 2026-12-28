@@ -88,7 +88,7 @@ function Spoiler({ children }: { children: ReactNode }) {
   return (
     <span
       tabIndex={0}
-      className="cursor-pointer rounded bg-fg/80 px-1 text-transparent transition-colors hover:bg-surface-2 hover:text-fg focus:bg-surface-2 focus:text-fg"
+      className="lm-spoiler cursor-pointer rounded bg-fg/80 px-1 text-transparent transition-colors hover:bg-surface-2 hover:text-fg focus:bg-surface-2 focus:text-fg"
     >
       {children}
     </span>

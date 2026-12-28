@@ -1328,6 +1328,19 @@ body::after {
   }
 }
 
+/* Forced colours (Windows high contrast) would repaint a spoiler's text and background and reveal it. */
+@media (forced-colors: active) {
+  .lm-spoiler:not(:hover):not(:focus) {
+    forced-color-adjust: none;
+    background: CanvasText;
+    color: CanvasText;
+  }
+  .lm-spoiler:not(:hover):not(:focus)::selection {
+    background: transparent;
+    color: transparent;
+  }
+}
+
 /* ---------- Sparmodus (<html data-saver="on">): no backdrop blur anywhere, opaque floating surfaces ---------- */
 [data-saver="on"] *,
 [data-saver="on"] *::before,
