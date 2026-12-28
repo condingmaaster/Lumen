@@ -115,8 +115,11 @@ function toPng(icon: AppIcon): Promise<string | null> {
   })
 }
 
+let applySeq = 0
+
 /** Applies the chosen icon: favicon everywhere, window/taskbar icon in the desktop app. */
 export async function applyAppIcon() {
+  const seq = ++applySeq
   const icon = APP_ICONS.find((i) => i.id === useAppIcon.getState().id) ?? APP_ICONS[0]
   let link = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
   if (!link) {
@@ -127,7 +130,10 @@ export async function applyAppIcon() {
   link.type = 'image/svg+xml'
   link.href = iconDataUrl(icon)
   const set = bridge()?.setIcon
-  if (set) set(icon.id === DEFAULT_ID ? null : await toPng(icon))
+  if (!set) return
+  const png = icon.id === DEFAULT_ID ? null : await toPng(icon)
+  // Rendering is async: a newer choice made meanwhile wins.
+  if (seq === applySeq) set(png)
 }
 
 export function setAppIcon(id: string) {
