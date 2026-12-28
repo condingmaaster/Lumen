@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { AUDIO_SOURCES, DEFAULT_GAIN, audioApps, useAudioInput } from '../lib/rgb/audio'
 import type { AudioApp, AudioSource } from '../lib/rgb/audio'
-import { rgbBridge } from '../lib/rgb/bridge'
+import { mcBridge, rgbBridge } from '../lib/rgb/bridge'
 import type { HardwareEffect, RgbDevice } from '../lib/rgb/bridge'
 import { DEFAULT_EFFECT, effectInfo, hexToRgb, hsv, paintKey, rgbToHex } from '../lib/rgb/effects'
 import type { Direction, EffectSettings, ScreenMode } from '../lib/rgb/effects'
@@ -31,6 +31,8 @@ import {
   useLightStats,
 } from '../lib/rgb/engine'
 import { layoutOf } from '../lib/rgb/layout'
+import { DEFAULT_MC_LAYERS, DEMO_S, MC_LAYERS, STALE_S, playDemo, useMinecraft } from '../lib/rgb/minecraft'
+import type { McState } from '../lib/rgb/minecraft'
 import type { Layout } from '../lib/rgb/layout'
 import { useCapture } from '../lib/rgb/screen'
 import { screenBridge } from '../lib/screenshare'
@@ -467,6 +469,107 @@ function AudioOptions() {
   )
 }
 
+/* --------------------------------------------------------------- minecraft */
+
+const DIMENSIONS: Record<string, string> = { overworld: 'Oberwelt', the_nether: 'Nether', the_end: 'End' }
+
+const mcTokenHint = () => (navigator.userAgent.includes('Windows') ? '%APPDATA%\\Lumen\\minecraft-token' : '~/.config/Lumen/minecraft-token')
+
+function mcSummary(st: McState) {
+  if (st.paused) return 'Spiel pausiert'
+  const parts = [DIMENSIONS[st.dimension] ?? st.dimension]
+  if (st.gameMode !== 'creative' && st.gameMode !== 'spectator') parts.push(`${Math.round(st.health) / 2} ♥`, `Hunger ${st.food / 2}`)
+  parts.push(`Level ${st.xpLevel}`)
+  if (st.weather !== 'clear') parts.push(st.weather === 'rain' ? 'Regen' : st.weather === 'snow' ? 'Schnee' : 'Gewitter')
+  return parts.join(' · ')
+}
+
+/** "Minecraft live": connection status, demo, which layers are shown and how to install the mod. */
+function MinecraftLive() {
+  const on = useLight((x) => x.on)
+  const stored = useLight((x) => x.settings.mc)
+  const layers = { ...DEFAULT_MC_LAYERS, ...stored }
+  const mc = useMinecraft()
+  const desktop = !!mcBridge()
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(id)
+  }, [])
+  const demo = mc.demoStart != null
+  const fresh = mc.lastAt > 0 && now - mc.lastAt < STALE_S * 1000
+  const silent = mc.lastAt === 0 || now - mc.lastAt > 10_000
+  let tone = 'text-muted'
+  let status: string
+  if (!desktop) status = 'Nur in der Lumen-Desktop-App'
+  else if (!on) status = 'Aus – schalte Lumen-Licht oben ein, dann wartet Lumen auf Minecraft.'
+  else if (mc.error) {
+    status = mc.error
+    tone = 'text-danger'
+  } else if (!mc.listening) status = 'Wird gestartet …'
+  else if (fresh) {
+    status = mc.state?.inWorld ? `Verbunden · ${mcSummary(mc.state)}` : 'Verbunden · im Menü'
+    tone = 'text-success'
+  } else if (now - mc.badTokenAt < 10_000) {
+    status = 'Minecraft meldet sich mit einem alten Schlüssel – der Mod liest ihn gleich neu ein …'
+    tone = 'text-warning'
+  } else if (mc.minecraft && silent) {
+    status = 'Minecraft läuft, aber der Mod meldet sich nicht – Mod fehlt?'
+    tone = 'text-warning'
+  } else status = 'Warte auf Minecraft …'
+  return (
+    <>
+      <div className="mt-1 rounded-lg border border-line bg-surface-2/50 p-3 text-sm">
+        <div className="flex flex-wrap items-center gap-3">
+          <Gamepad2 size={18} className={fresh ? 'text-success' : 'text-accent'} />
+          <span className={`min-w-0 flex-1 font-medium ${tone}`} aria-live="polite">
+            {status}
+          </span>
+          <button onClick={() => playDemo(!demo)} className={demo ? smallButton : primaryButton} title={`Spielt ${DEMO_S} Sekunden Regen, Schaden, Tauchen, Nether und Level-up ab – ganz ohne Minecraft.`}>
+            {demo ? <Square size={13} /> : <Play size={15} />} {demo ? 'Vorschau stoppen' : 'Vorschau'}
+          </button>
+        </div>
+        {demo && <p className="mt-1 text-xs text-muted">Vorschau läuft {on ? 'auf der Tastatur und ' : ''}in der Vorschau oben: Regen, Gewitter, Gift, Tauchen, Nether, Totem, Level-up, End.</p>}
+      </div>
+      <div className="mt-2 grid gap-x-4 sm:grid-cols-2">
+        {MC_LAYERS.map(([key, label, hint]) => (
+          <label key={key} className="flex cursor-pointer items-center gap-3 py-1.5 text-sm">
+            <input
+              type="checkbox"
+              checked={layers[key]}
+              onChange={(e) => updateSettings({ mc: { ...layers, [key]: e.target.checked } })}
+              className="h-4 w-4 accent-[var(--lm-accent)]"
+            />
+            <span>
+              <span className="font-medium">{label}</span>
+              <span className="block text-xs text-muted">{hint}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+      <p className="mt-2 text-xs text-faint">
+        Tasten: Herzen auf 1–0 (Gold = Absorption auf ß ´ ⌫), Hunger auf Q–P, Luft auf A–Ö, Rüstung auf Y–-, XP auf F1–F12, gewählter Hotbar-Slot hell auf 1–9, Item in der Hand auf der Leertaste,
+        Bossleiste über den Pfeiltasten.
+      </p>
+      <details className="group/m mt-3 rounded-lg border border-line bg-surface-2/40">
+        <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm font-medium hover:text-fg">
+          <ChevronRight size={14} className="text-muted transition-transform group-open/m:rotate-90" />
+          So richtest du Minecraft ein
+        </summary>
+        <ol className="list-decimal space-y-1 border-t border-line px-3 pb-3 pl-8 pt-2 text-xs text-muted">
+          <li>Fabric-Instanz für Minecraft 26.3 anlegen (Fabric Loader, Java 25) – z. B. im Launcher deiner Wahl.</li>
+          <li>
+            <b>Fabric API</b> (für 26.3) und <code>lumenlicht-….jar</code> in den <code>mods</code>-Ordner der Instanz legen.
+          </li>
+          <li>Hier „Minecraft live“ wählen und Lumen-Licht einschalten. Lumen legt dabei einen geheimen Schlüssel für den Mod an ({mcTokenHint()}).</li>
+          <li>Minecraft starten und eine Welt betreten – die Tastatur macht sofort mit. Der Mod spricht nur mit Lumen auf diesem PC.</li>
+        </ol>
+        <p className="px-3 pb-3 text-xs text-faint">Ein- und ausschalten im Spiel: Optionen → Steuerung → „Lumen Licht an/aus“.</p>
+      </details>
+    </>
+  )
+}
+
 /* --------------------------------------------------------------- pomodoro */
 
 function PomodoroOptions() {
@@ -570,6 +673,7 @@ function EffectOptions({ devices, layout, brush, setBrush }: { devices: RgbDevic
       <p className="mb-2 text-xs text-muted">{info.hint}</p>
       {s.effect === 'screen' && <ScreenSync devices={devices} />}
       {info.needs === 'audio' && <AudioOptions />}
+      {info.needs === 'minecraft' && <MinecraftLive />}
       {s.effect === 'pomodoro' && <PomodoroOptions />}
       {s.effect === 'paint' && <PaintTools layout={layout} brush={brush} setBrush={setBrush} />}
       {info.needs === 'keys' && <p className="py-1 text-xs text-faint">Reagiert auf jede Taste – auch wenn Lumen im Hintergrund ist (die Tastatur meldet Lumen nur, dass gedrückt wurde, nicht was du schreibst).</p>}

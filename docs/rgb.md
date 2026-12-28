@@ -44,6 +44,32 @@ LampArray liegt auf Interface 4. Der Herstellerkanal liegt auf Interface 2 (Repo
 Aura-Befehle (`51 2C …`) mit vorangestelltem `02` werden weitergeleitet; der Empfänger
 bestätigt mit einem Echo, `02 FF AA` heißt Fehler.
 
+## Minecraft live
+
+Der Effekt **„Minecraft live“** (Gruppe Minecraft) zeigt den Spielzustand aus dem Fabric-Mod
+**Lumen Licht** (`integrations/minecraft-fabric`, Protokoll in `PROTOKOLL.md`).
+
+| Teil | Datei | Aufgabe |
+|---|---|---|
+| Empfang | `apps/desktop/minecraft.cjs` | HTTP auf `127.0.0.1:47823`, Token, Weiterleitung per IPC `mc:*` (höchstens 20/s, Events werden gesammelt) |
+| Effekt | `apps/client/src/lib/rgb/minecraft.ts` | Zustand, Demo-Szene, Renderer (Szene, Wetter, Overlays, Leisten, Ereignisse) |
+| Test | `integrations/minecraft-fabric/tools/mc_fake.py` | spielt eine Szene ohne Minecraft ab; `--check` prüft die Abwehr |
+
+Tasten (nach HID-Code, also auf jedem Layout): Herzen 1–0 (Absorption gold auf ß ´ ⌫), Hunger Q–P,
+Luft A–Ö (nur wenn nicht voll), Rüstung Y–-, XP F1–F12, gewählter Hotbar-Slot hell auf 1–9, Item in
+der Hand auf der Leertaste, Bossleiste auf Einfg/Pos1/Bild↑/Entf/Ende/Bild↓.
+
+- Der Empfänger läuft nur, solange „Minecraft live“ gewählt und Lumen-Licht an ist.
+- Token: `minecraft-token` im Lumen-Ordner (`$XDG_CONFIG_HOME/Lumen` bzw. `~/.config/Lumen`,
+  `%APPDATA%\Lumen`, `~/Library/Application Support/Lumen`), 32 Zufallsbytes hex, Datei `0600`.
+  Ein vorhandenes gültiges Token wird weiterverwendet.
+- Nur `POST /minecraft/state`, höchstens 64 KB, falsches Token → `401`, Anfragen mit `Origin`
+  (Browser) → `403`, keine CORS-Header.
+- Nach 3 s ohne Nachricht, im Menü oder pausiert: ruhige Grasblock-Szene, Status „Warte auf Minecraft …“.
+  „Mod fehlt?“ erscheint, wenn ein Minecraft-Java-Prozess läuft (nur Linux, `/proc`), aber 10 s
+  lang nichts kommt.
+- „Vorschau“ spielt eine 36-s-Demo durch denselben Renderer (Tastatur und Vorschau).
+
 ## Sicherheit: dein eigenes Setup
 
 - Lumen schaltet die Lampen per LampArray-„Autonomous Mode“ zurück an die Tastatur, sobald es

@@ -6,12 +6,14 @@
 import { DEFAULT_GAIN } from './audio'
 import type { AudioSource } from './audio'
 import type { Layout } from './layout'
+import { DEFAULT_MC_LAYERS, newMcScene, renderMinecraft } from './minecraft'
+import type { McFeed, McLayers, McScene } from './minecraft'
 
 export type EffectId =
   | 'screen'
   | 'typewave' | 'reactive' | 'heatmap'
   | 'spectrum' | 'vu'
-  | 'nether' | 'end' | 'creeper' | 'diamond' | 'redstone' | 'xp' | 'mcocean'
+  | 'mclive' | 'nether' | 'end' | 'creeper' | 'diamond' | 'redstone' | 'xp' | 'mcocean'
   | 'aurora' | 'fire' | 'lava' | 'storm' | 'stars' | 'waves' | 'daynight'
   | 'plasma' | 'matrix' | 'comet' | 'scanner' | 'confetti' | 'heartbeat'
   | 'cpu' | 'clock' | 'pomodoro' | 'status'
@@ -51,10 +53,12 @@ export interface EffectSettings {
   audioApp: string
   /** sensitivity per source in percent */
   audioGains: Record<AudioSource, number>
+  /** which parts "Minecraft live" shows */
+  mc: McLayers
 }
 
 export type Group = 'spiel' | 'tippen' | 'audio' | 'minecraft' | 'natur' | 'party' | 'info' | 'eigen' | 'klassisch'
-export type Need = 'screen' | 'keys' | 'audio' | 'sys'
+export type Need = 'screen' | 'keys' | 'audio' | 'sys' | 'minecraft'
 
 export interface EffectInfo {
   id: EffectId
@@ -84,6 +88,7 @@ export const EFFECTS: EffectInfo[] = [
   { id: 'heatmap', label: 'Tipp-Heatmap', hint: 'Zeigt, welche Tasten du am meisten benutzt.', group: 'tippen', options: ['speed'], needs: 'keys' },
   { id: 'spectrum', label: 'Audio-Spektrum', hint: 'Frequenzbalken quer über die Tastatur.', group: 'audio', options: ['rainbow', 'colors', 'background'], needs: 'audio' },
   { id: 'vu', label: 'Lautstärke-Pegel', hint: 'Ein Pegel, der mit der Lautstärke wächst.', group: 'audio', options: ['background'], needs: 'audio' },
+  { id: 'mclive', label: 'Minecraft live', hint: 'Herzen, Hunger, Luft, XP, Wetter, Feuer und Ereignisse live aus dem Spiel (Mod „Lumen Licht“).', group: 'minecraft', options: [], needs: 'minecraft' },
   { id: 'nether', label: 'Nether', hint: 'Fließende Lava und glühende Asche.', group: 'minecraft', options: ['speed'] },
   { id: 'end', label: 'End', hint: 'Lila Leere, End-Steine und funkelnde Sterne.', group: 'minecraft', options: ['speed', 'density'] },
   { id: 'creeper', label: 'Creeper', hint: 'Ssss … das Creeper-Gesicht – mit Explosion.', group: 'minecraft', options: ['speed'] },
@@ -138,6 +143,7 @@ export const DEFAULT_EFFECT: EffectSettings = {
   audioSource: 'pc',
   audioApp: '',
   audioGains: { ...DEFAULT_GAIN },
+  mc: { ...DEFAULT_MC_LAYERS },
 }
 
 /** Live inputs for effects that react to the outside world. */
@@ -154,6 +160,8 @@ export interface EffectInputs {
   speaking: boolean
   /** time of day (for Tag & Nacht / Uhrzeit) */
   now: Date
+  /** Minecraft live: game state from the mod (or the demo) */
+  mc?: McFeed | null
 }
 
 export const NO_INPUTS: EffectInputs = { audio: null, level: 0, cpu: null, temp: null, timerStart: null, speaking: false, now: new Date() }
@@ -283,9 +291,11 @@ export interface EffectState {
   heat: Float32Array | null
   next: number
   flash: number
+  /** Minecraft live */
+  mc: McScene | null
 }
 
-export const newEffectState = (): EffectState => ({ particles: [], rings: [], presses: new Map(), heat: null, next: 0, flash: -9 })
+export const newEffectState = (): EffectState => ({ particles: [], rings: [], presses: new Map(), heat: null, next: 0, flash: -9, mc: null })
 
 /** Records a key press (HID usage) for the typing effects. */
 export function press(state: EffectState, layout: Layout, key: number, t: number, s: EffectSettings) {
@@ -450,6 +460,9 @@ export function render(s: EffectSettings, layout: Layout, state: EffectState, t:
     }
 
     /* ---- Minecraft */
+    case 'mclive':
+      renderMinecraft(layout, (state.mc ??= newMcScene()), inp.mc ?? null, t, out, s.mc)
+      break
     case 'nether':
       each((x, y) => {
         const f = fbm(x * 0.35 + t * 0.25 * m, y * 0.5 - t * 0.15 * m)

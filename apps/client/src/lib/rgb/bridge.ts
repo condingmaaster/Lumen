@@ -69,3 +69,23 @@ export interface RgbBridge {
 }
 
 export const rgbBridge = (): RgbBridge | null => (window as unknown as { lumenDesktop?: { rgb?: RgbBridge } }).lumenDesktop?.rgb ?? null
+
+/** The desktop app's receiver for the Minecraft mod (apps/desktop/minecraft.cjs). */
+export interface McListenerStatus {
+  listening: boolean
+  error: string | null
+  lastAt: number
+  badTokenAt: number
+  minecraft: boolean | null
+}
+
+export interface McBridge {
+  /** starts/stops the listener on 127.0.0.1:47823 (creates the token file on start) */
+  enable: (on: boolean) => Promise<McListenerStatus>
+  status: () => Promise<McListenerStatus>
+  /** messages from the mod (`{v, seq, time, state, events}`), events of a throttle window merged */
+  onState: (cb: (msg: unknown) => void) => () => void
+  onStatus: (cb: (s: McListenerStatus) => void) => () => void
+}
+
+export const mcBridge = (): McBridge | null => (window as unknown as { lumenDesktop?: { minecraft?: McBridge } }).lumenDesktop?.minecraft ?? null

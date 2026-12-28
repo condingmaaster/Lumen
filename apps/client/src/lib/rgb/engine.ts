@@ -11,11 +11,12 @@ import { screenBridge } from '../screenshare'
 import { useStore } from '../store'
 import { someoneSpeaking } from '../voice'
 import { audioError, feedAudio, readAudio, startAudio, stopAudio, useAudioInput } from './audio'
-import { rgbBridge } from './bridge'
+import { mcBridge, rgbBridge } from './bridge'
 import type { HardwareEffect, RgbDevice, RgbEvent } from './bridge'
 import { DEFAULT_EFFECT, effectInfo, hexToRgb, newEffectState, press, render } from './effects'
 import type { EffectInputs, EffectSettings, EffectState } from './effects'
 import { hidUsage, layoutOf } from './layout'
+import { currentFeed, feedMinecraft, useMinecraft } from './minecraft'
 import type { Layout } from './layout'
 import { capturing, sampleScreen, startCapture, stopCapture } from './screen'
 
@@ -60,7 +61,7 @@ export const useLight = create<LightPrefs>(() => ({
   ledGamma: true,
   timerStart: null,
   ...stored,
-  settings: { ...DEFAULT_EFFECT, ...stored.settings, audioGains: { ...DEFAULT_EFFECT.audioGains, ...stored.settings?.audioGains } },
+  settings: { ...DEFAULT_EFFECT, ...stored.settings, audioGains: { ...DEFAULT_EFFECT.audioGains, ...stored.settings?.audioGains }, mc: { ...DEFAULT_EFFECT.mc, ...stored.settings?.mc } },
 }))
 // Effects that no longer exist (older versions) fall back to the default.
 if (effectInfo(useLight.getState().settings.effect).id !== useLight.getState().settings.effect) useLight.setState({ settings: { ...useLight.getState().settings, effect: DEFAULT_EFFECT.effect } })
@@ -97,6 +98,8 @@ let watching = ''
 let audioKey: string | null = null
 let audioRetry = 0
 let helperKeys = false
+// null: unknown after a reload, so the first frame tells the desktop app either way.
+let mcListening: boolean | null = null
 
 const HEX = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, '0'))
 // LEDs are linear: without correction everything above black looks too bright and washed out.
@@ -123,6 +126,15 @@ function syncInputs(active: boolean) {
       ?.watch({ keys: need === 'keys', sys: need === 'sys' })
       .catch(() => {})
   }
+  // Minecraft live: the receiver for the mod only runs while the effect really drives the keyboard.
+  const mc = need === 'minecraft' && useLight.getState().on
+  if (mc !== mcListening) {
+    mcListening = mc
+    void mcBridge()
+      ?.enable(mc)
+      .then((st) => useMinecraft.setState(st))
+      .catch(() => {})
+  }
   const key = need === 'audio' ? `${settings.audioSource}|${settings.audioApp}` : null
   // A music app that stopped playing (its stream is gone) is retried every few seconds.
   const retry = key !== null && settings.audioSource === 'app' && useAudioInput.getState().state === 'error' && performance.now() - audioRetry > 5000
@@ -146,6 +158,7 @@ function inputs(settings: EffectSettings): EffectInputs {
     timerStart: useLight.getState().timerStart,
     speaking: someoneSpeaking(useStore.getState().me?.id),
     now: new Date(),
+    mc: settings.effect === 'mclive' ? currentFeed(performance.now() / 1000) : null,
   }
 }
 
@@ -358,6 +371,19 @@ export function bootLight() {
   booted = true
   b.onDevices((list) => useLightDevices.setState({ ...list, loaded: true }))
   b.onEvent(onEvent)
+  const mc = mcBridge()
+  if (mc) {
+    mc.onState(feedMinecraft)
+    mc.onStatus((st) => useMinecraft.setState(st))
+    // After a reload with Lumen-Licht off the loop does not run: stop a receiver left running.
+    if (!useLight.getState().on) {
+      mcListening = false
+      void mc
+        .enable(false)
+        .then((st) => useMinecraft.setState(st))
+        .catch(() => {})
+    }
+  }
   const prefs = useLight.getState()
   // Without Lumen-Licht on there is no reason to start the helper at all.
   if (prefs.on) {
