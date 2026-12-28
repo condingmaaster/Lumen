@@ -90,7 +90,8 @@ function purgeAuthor(messages: Record<string, Message[]>, userId: string, upTo: 
   const files: string[] = []
   for (const [channelId, list] of Object.entries(messages)) {
     const gone = list.filter((m) => m.author.id === userId && m.created_at <= upTo && !m.pending)
-    const quoting = list.some((m) => m.reply_to?.author.id === userId)
+    const quotes = (m: Message) => m.reply_to?.author.id === userId && m.created_at <= upTo
+    const quoting = list.some(quotes)
     if (!gone.length && !quoting) continue
     for (const m of gone) {
       deletedIds.add(m.id)
@@ -99,7 +100,7 @@ function purgeAuthor(messages: Record<string, Message[]>, userId: string, upTo: 
     // Replies stay, but without the quote of the deleted text (like the server sends them).
     next[channelId] = list
       .filter((m) => !gone.includes(m))
-      .map((m) => (m.reply_to && deletedIds.has(m.reply_to.id) ? { ...m, reply_to: null } : m))
+      .map((m) => (quotes(m) ? { ...m, reply_to: null } : m))
   }
   if (files.length) void forgetAttachments(files)
   return next

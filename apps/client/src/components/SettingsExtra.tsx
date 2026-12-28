@@ -53,7 +53,7 @@ export function DataPage() {
           Nachrichten max. 7 Tage. Anhänge nur bis alle sie haben, max. 7 Tage. Ungesendete Uploads 1 Stunde. Anrufe werden nie aufgezeichnet.
         </Fact>
         <Fact icon={<HardDrive size={20} />} title="Auf diesem Gerät">
-          {count.toLocaleString('de-DE')} Nachrichten geladen
+          {count.toLocaleString('de-DE')} {count === 1 ? 'Nachricht' : 'Nachrichten'} geladen
           {usage !== null && <> · {formatSize(usage)} belegt</>}
         </Fact>
       </div>

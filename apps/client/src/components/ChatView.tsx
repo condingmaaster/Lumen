@@ -656,7 +656,7 @@ function ChannelWelcome({ channel }: { channel: Channel }) {
             <Chip tone="success">
               <span className="h-1.5 w-1.5 rounded-full bg-success" /> 7 Tage auf dem Server
             </Chip>
-            {count > 0 && <Chip>{count} Nachrichten</Chip>}
+            {count > 0 && <Chip>{count} {count === 1 ? 'Nachricht' : 'Nachrichten'}</Chip>}
           </div>
           <h2 className="font-display text-3xl leading-tight font-bold">Willkommen in #{channel.name}!</h2>
           <p className="mt-1.5 max-w-xl text-muted">
