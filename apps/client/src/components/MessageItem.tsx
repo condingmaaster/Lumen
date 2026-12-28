@@ -452,7 +452,7 @@ function Reactions({
         onClick={(e) => onAdd(anchorOf(e.currentTarget))}
         data-react-add
         title="Reaktion hinzufügen"
-        className="lm-react grid h-7 w-8 place-items-center rounded-lg bg-surface-2 text-faint opacity-0 transition-opacity group-hover:opacity-100 hover:text-fg"
+        className="lm-react grid h-7 w-8 place-items-center rounded-lg bg-surface-2 text-faint opacity-50 transition-opacity group-hover:opacity-100 hover:text-fg"
       >
         <SmilePlus size={16} />
       </button>

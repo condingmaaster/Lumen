@@ -140,7 +140,11 @@ export function ChatView({ channelId }: { channelId: string }) {
 
   const lastId = useRef<string | undefined>(undefined)
   const entered = useRef(false)
+  const wasLoaded = useRef(loaded)
   useLayoutEffect(() => {
+    // The gateway history just arrived: rows it appends (sent while this device was offline) aren't live news.
+    const justLoaded = loaded && !wasLoaded.current
+    wasLoaded.current = loaded
     // Only messages after the previous last one count as new (older history gets prepended).
     const prevLast = lastId.current ? messages.findIndex((m) => keyOf(m) === lastId.current) : -1
     const added = prevLast < 0 ? messages.length - lastCount.current : messages.length - 1 - prevLast
@@ -167,10 +171,10 @@ export function ChatView({ channelId }: { channelId: string }) {
       const row = document.getElementById(`msg-${m.id}`)
       if (m.author.id === me?.id && m.nonce && landSend(m.nonce, row)) continue
       // Scrolled far up: it's counted in the jump button instead.
-      if (wasBottom || m.author.id === me?.id) arrive(row?.parentElement ?? null, isGrouped(messages[i - 1], m))
+      if (!justLoaded && (wasBottom || m.author.id === me?.id)) arrive(row?.parentElement ?? null, isGrouped(messages[i - 1], m))
     }
     trackFlights()
-  }, [messages, me?.id, scrollToBottom])
+  }, [messages, loaded, me?.id, scrollToBottom])
   // Ghosts still in the air when this chat closes fade out where they are.
   useEffect(() => () => dropFlights(channelId), [channelId])
 
@@ -958,7 +962,7 @@ function DmHeader({ dm, search, onSearch }: { dm: DmChannel } & SearchProps) {
               className="group/name flex min-w-0 items-center gap-1.5 rounded-md px-1 py-0.5 hover:bg-surface-2"
             >
               <h1 className="truncate font-display font-semibold">{title}</h1>
-              <Pencil size={13} className="shrink-0 text-faint opacity-0 group-hover/name:opacity-100" />
+              <Pencil size={13} className="shrink-0 text-faint opacity-50 group-hover/name:opacity-100" />
             </button>
           )}
         </>
