@@ -4,13 +4,17 @@ name: Mac test
 
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: 'GitHub Mac (macos-latest = Apple chip; macos-15-intel / macos-13 = Intel)'
+        default: macos-latest
 
 permissions:
   contents: read
 
 jobs:
   smoke:
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
