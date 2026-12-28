@@ -47,7 +47,7 @@ function quoteBlocks(text: string): { quote: boolean; text: string }[] {
   if (!text.includes('>')) return [{ quote: false, text }]
   const out: { quote: boolean; text: string }[] = []
   for (const line of text.split('\n')) {
-    const q = /^> ?(.*)$/.exec(line)
+    const q = /^> (.*)$/.exec(line)
     const prev = out[out.length - 1]
     if (prev && prev.quote === !!q) prev.text += `\n${q ? q[1] : line}`
     else out.push({ quote: !!q, text: q ? q[1] : line })
