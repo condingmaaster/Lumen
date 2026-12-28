@@ -110,4 +110,3 @@ export function useColumnSort(shown: ColumnId[], disabled: boolean): ReturnType<
     onMove: (id, target) => setColumnOrder(moveId(useLayout.getState().order, id, target) as ColumnId[]),
   })
 }
-
