@@ -32,7 +32,9 @@ export function StatusDot({ status, size = 12, ring = 'border-app', className = 
   return (
     <span
       title={STATUS_LABEL[status]}
-      className={`grid shrink-0 place-items-center rounded-full border-[3px] ${ring} ${STATUS_COLOR[status]} ${className}`}
+      className={`grid shrink-0 place-items-center rounded-full border-[3px] ${ring} ${STATUS_COLOR[status]} ${
+        status === 'online' ? 'shadow-[0_0_0_3px_color-mix(in_srgb,var(--lm-success)_14%,transparent)]' : ''
+      } ${className}`}
       style={{ width: size + 6, height: size + 6, boxSizing: 'border-box' }}
     >
       {status === 'dnd' && <span className="block h-[2px] w-[55%] rounded bg-black/45" />}

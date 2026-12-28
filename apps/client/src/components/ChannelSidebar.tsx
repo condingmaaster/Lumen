@@ -93,7 +93,7 @@ export function SpaceSidebar({ space }: { space: Space }) {
         <header className="shrink-0 border-b border-line">
           <button
             onClick={(e) => menu.toggle(e.currentTarget)}
-            className="lm-world lm-hero relative m-2 flex w-[calc(100%-16px)] items-center gap-3 overflow-hidden rounded-xl px-3 py-2.5 text-left transition-[filter] hover:brightness-110"
+            className="group/hdr lm-world lm-hero relative m-2 flex w-[calc(100%-16px)] items-center gap-3 overflow-hidden rounded-xl px-3 py-2.5 text-left transition-[filter] hover:brightness-110"
           >
             <span className="lm-world-mark grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-accent font-display text-sm font-bold text-on-accent shadow-glow">
               {space.name.slice(0, 1).toUpperCase()}
@@ -102,7 +102,7 @@ export function SpaceSidebar({ space }: { space: Space }) {
               <span className="lm-world-name block truncate font-display text-[15px] leading-tight font-bold">{space.name}</span>
               <OnlineChip />
             </span>
-            <ChevronDown size={18} className={`shrink-0 text-muted transition-transform ${menu.anchor ? 'rotate-180' : ''}`} />
+            <ChevronDown size={18} className={`shrink-0 text-muted transition-transform ${menu.anchor ? 'rotate-180' : 'group-hover/hdr:translate-y-0.5'}`} />
           </button>
           {menu.anchor && (
             <Floating anchor={menu.anchor} side="bottom" align="start" gap={4} onClose={menu.close}>
@@ -134,6 +134,7 @@ export function SpaceSidebar({ space }: { space: Space }) {
               <div className="group/cat mb-1 flex items-center pr-1">
                 <button
                   onClick={() => toggle(cat.id)}
+                  aria-expanded={!collapsed[cat.id]}
                   className="lm-cat flex min-w-0 flex-1 items-center gap-1 px-1 text-[11px] font-bold tracking-wider text-faint uppercase hover:text-muted"
                 >
                   <ChevronDown size={12} className={`shrink-0 transition-transform ${collapsed[cat.id] ? '-rotate-90' : ''}`} />
@@ -218,6 +219,7 @@ function TextChannelRow({ channel, active, hidden, manage }: { channel: Channel;
         onClick={() => openSpace(channel.space_id, channel.id)}
         onContextMenu={menu.open}
         data-active={active || undefined}
+        aria-current={active ? 'page' : undefined}
         className={`lm-chan relative flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-[15px] transition-colors ${
           active
             ? 'bg-accent-soft text-fg shadow-[inset_2px_0_0_var(--lm-accent)]'
@@ -271,6 +273,7 @@ function VoiceChannelRow({ channel, active, collapsed, manage }: { channel: Chan
         onClick={onClick}
         onContextMenu={menu.open}
         data-active={active || undefined}
+        aria-current={active ? 'page' : undefined}
         className={`lm-chan flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-[15px] transition-colors ${
           active ? 'bg-accent-soft text-fg' : connected ? 'text-fg hover:bg-surface-2' : 'text-muted hover:bg-surface-2 hover:text-fg'
         }`}
