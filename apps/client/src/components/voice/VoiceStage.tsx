@@ -48,6 +48,7 @@ import {
 } from '../../lib/voice'
 import { SoundboardButton } from './Soundboard'
 import { RoundButton, clamp, useChannelLabel } from './shared'
+import { useTileFlight } from './tileFlight'
 import { SpeakHalo, VoiceWave } from './Wave'
 import { MobileBack } from '../MobileBack'
 import { canShareScreen, useIsMobile } from '../../lib/mobile'
@@ -628,6 +629,8 @@ export function VoiceStage({
   // DM calls sit in a short strip: taller tiles leave room for avatar, voice wave and name.
   const ratio = compact ? 4 / 3 : 16 / 9
   const fit = useFitGrid(gridRef, focused ? 0 : tiles.length, 12, ratio)
+  const stageRef = useRef<HTMLDivElement>(null)
+  useTileFlight(stageRef, `${focused?.key ?? ''}|${tileIds.join(',')}|${fit.cols}x${Math.round(fit.w)}`)
 
   const openMenu = (e: ReactMouseEvent, userId: string) => {
     e.preventDefault()
@@ -702,7 +705,7 @@ export function VoiceStage({
       )}
 
       {/* stage */}
-      <div className="flex min-h-0 flex-1 flex-col px-4 pb-2">
+      <div ref={stageRef} className="flex min-h-0 flex-1 flex-col px-4 pb-2">
         {tiles.length === 0 ? (
           <div className="grid flex-1 place-items-center">
             <div className="flex flex-col items-center text-center animate-in">
@@ -727,13 +730,13 @@ export function VoiceStage({
           </div>
         ) : focused ? (
           <div className="flex min-h-0 flex-1 flex-col gap-3">
-            <div key={focused.key} className="lm-focus-in relative min-h-0 flex-1">
+            <div key={focused.key} data-tile={focused.key} className="lm-focus-in relative min-h-0 flex-1">
               {renderTile(focused, { focused: true })}
             </div>
             {rest.length > 0 && (
               <div className="flex h-28 shrink-0 justify-center gap-3 overflow-x-auto pb-1">
                 {rest.map((t) => (
-                  <div key={t.key} {...tileSort.item(t.key)} tabIndex={0} className="aspect-video h-full shrink-0 rounded-card outline-none focus-visible:ring-2 focus-visible:ring-accent" style={{ order: rank(t.key) }}>
+                  <div key={t.key} data-tile={t.key} {...tileSort.item(t.key)} tabIndex={0} className="aspect-video h-full shrink-0 rounded-card outline-none focus-visible:ring-2 focus-visible:ring-accent" style={{ order: rank(t.key) }}>
                     {renderTile(t, { compact: true })}
                   </div>
                 ))}
@@ -747,7 +750,7 @@ export function VoiceStage({
               style={{ gridTemplateColumns: `repeat(${fit.cols}, ${fit.w || 320}px)`, justifyContent: 'center' }}
             >
               {tiles.map((t) => (
-                <div key={t.key} {...tileSort.item(t.key)} tabIndex={0} className="animate-in rounded-card outline-none focus-visible:ring-2 focus-visible:ring-accent" style={{ aspectRatio: ratio, order: rank(t.key) }}>
+                <div key={t.key} data-tile={t.key} {...tileSort.item(t.key)} tabIndex={0} className="animate-in rounded-card outline-none focus-visible:ring-2 focus-visible:ring-accent" style={{ aspectRatio: ratio, order: rank(t.key) }}>
                   {renderTile(t, {})}
                 </div>
               ))}
