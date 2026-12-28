@@ -2,6 +2,7 @@ package de.jona.lumenlicht;
 
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.fml.loading.FMLEnvironment;
 
 /**
@@ -10,7 +11,8 @@ import net.minecraftforge.fml.loading.FMLEnvironment;
  */
 @Mod(LumenCore.MOD_ID)
 public final class LumenLichtForge {
-    public LumenLichtForge() {
+    /** Signatur wie im Forge-26.3-MDK; der Kontext wird nicht gebraucht (alle Events haben eigene Busse). */
+    public LumenLichtForge(FMLJavaModLoadingContext context) {
         if (FMLEnvironment.dist == Dist.CLIENT) LumenLichtForgeClient.init();
     }
 }

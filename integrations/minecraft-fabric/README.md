@@ -26,7 +26,7 @@ Läuft auch unter Quilt (über die Fabric-Kompatibilität): Quilt Loader laedt F
 ein eigenes Quilt-Jar gibt es nicht. Nimm eine Quilt-Instanz fuer 26.3 (Quilt Loader 0.31.0-beta.x;
 der Quilt-Installer bietet 26.3 an), lege **Fabric API** fuer 26.3 und das Fabric-Jar in den
 `mods`-Ordner. Quilt meldet sich als `fabricloader` 0.19.5, die Abhaengigkeit `>=0.19.3` ist damit
-erfuellt. Unter Quilt noch nicht im Spiel getestet.
+erfuellt. Unter Quilt noch nicht im Spiel getestet; mit dem stabilen Quilt Loader 0.30.x ist 26.3 nicht geprueft.
 
 Ohne Token oder wenn Lumen nicht laeuft, macht der Mod nichts und kostet praktisch keine Leistung.
 
