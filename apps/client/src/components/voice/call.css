@@ -620,6 +620,22 @@ body.lm-moving * {
 .lm-win-sizer:hover {
   opacity: 0.9;
 }
+.lm-win-sizer:focus-visible,
+.lm-callmini-grip:focus-visible {
+  outline: 2px solid var(--lm-accent);
+  outline-offset: 2px;
+  border-radius: 8px;
+  opacity: 1;
+}
+/* While dragging: the grip mark takes the accent (gold in Nebula), the shadow tightens. */
+[data-drag='yes'] .lm-win-grip {
+  color: var(--lm-accent);
+  opacity: 1;
+}
+.lm-win[data-drag='yes'],
+.lm-callmini[data-drag='yes'] {
+  box-shadow: 0 10px 26px rgb(0 0 0 / 0.38);
+}
 
 .lm-callmini {
   position: fixed;

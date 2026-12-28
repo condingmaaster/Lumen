@@ -14,6 +14,7 @@ import { FloatFrame, Grip } from './CallWindow'
 import type { WindowHandle } from './CallWindow'
 import { type Slot, closeRing, endCallSession, openRing, startCallSession } from '../../lib/callWindow'
 import { useIsMobile } from '../../lib/mobile'
+import { useUi } from '../../lib/ui'
 import { useReducedMotion } from '../../lib/motion'
 import { useTheme } from '../../lib/theme'
 import './call.css'
@@ -253,6 +254,13 @@ function OutgoingCall({ call }: { call: Call }) {
   const label = useChannelLabel(call.channel_id)
 
   useEffect(() => startLoop('ringOutgoing'), [call.channel_id])
+
+  // "Klingelt …" and hang up show once: the call window (or the mini bar, or the stage in the open DM)
+  // already carries them, so the pill is only the fallback. It stays mounted so the ring tone runs on.
+  const mobile = useIsMobile()
+  const viewing = useUi((s) => s.view.kind === 'home' && s.view.dmId === call.channel_id)
+  const mine = v.channelId === call.channel_id && (v.state === 'connected' || v.state === 'connecting')
+  if (mine && (!mobile || viewing)) return null
 
   const first = call.ringing[0]
   const names = call.ringing.map((id) => (users[id] ? displayName(users[id]) : '…'))

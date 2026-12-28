@@ -176,6 +176,7 @@ export function FloatFrame({
       d.moved = true
       setMotion(false)
       el.dataset.motion = 'no'
+      el.dataset.drag = 'yes'
       document.body.classList.add('lm-moving')
       if (geo().fit && !d.resize) {
         // Pull loose: free size, same grip point under the pointer.
@@ -203,6 +204,7 @@ export function FloatFrame({
     drag.current = null
     document.body.classList.remove('lm-moving')
     const el = ref.current
+    if (el) delete el.dataset.drag
     if (!d.moved || !el) return
     const r = el.getBoundingClientRect()
     if (d.resize) setSize(r.width, r.height)
@@ -383,6 +385,8 @@ function MiniBar({ channelId }: { channelId: string }) {
   const me = useStore((s) => s.me?.id)
   const dm = useStore((s) => s.dms[channelId])
   const joined = useStore((s) => voiceIn(s, channelId).find((x) => x.user_id === me)?.joined_at)
+  // Still ringing the other side with nobody else in: the bar says so (the top pill stays hidden).
+  const ringing = useStore((s) => (s.calls[channelId]?.ringing.length ?? 0) > 0 && voiceIn(s, channelId).length <= 1)
   const pos = useCallWindow((s) => s.miniPos)
   const ref = useRef<HTMLDivElement>(null)
   const drag = useRef<Drag | null>(null)
@@ -423,7 +427,10 @@ function MiniBar({ channelId }: { channelId: string }) {
     const dx = e.clientX - d.x
     const dy = e.clientY - d.y
     if (!d.moved && Math.hypot(dx, dy) < 3) return
-    if (!d.moved) document.body.classList.add('lm-moving')
+    if (!d.moved) {
+      document.body.classList.add('lm-moving')
+      el.dataset.drag = 'yes'
+    }
     d.moved = true
     const p = clampBox(d.left + dx, d.top + dy, d.w, d.h, viewport())
     Object.assign(el.style, { left: `${p.left}px`, top: `${p.top}px`, right: 'auto', bottom: 'auto' })
@@ -433,8 +440,29 @@ function MiniBar({ channelId }: { channelId: string }) {
     if (!d || d.id !== e.pointerId) return
     drag.current = null
     document.body.classList.remove('lm-moving')
+    if (ref.current) delete ref.current.dataset.drag
     const r = ref.current?.getBoundingClientRect()
     if (d.moved && r) useCallWindow.setState({ miniPos: { left: r.left, top: r.top } })
+  }
+
+  // Grip by keyboard: arrows move (Shift: further), Home back to the corner, Enter opens the call.
+  const onGripKey = (e: ReactKeyboardEvent<HTMLSpanElement>) => {
+    const el = ref.current
+    if (!el) return
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      open()
+    } else if (e.key === 'Home') {
+      e.preventDefault()
+      useCallWindow.setState({ miniPos: null })
+    } else if (e.key.startsWith('Arrow')) {
+      e.preventDefault()
+      const step = e.shiftKey ? 40 : 10
+      const r = el.getBoundingClientRect()
+      const dx = step * (Number(e.key === 'ArrowRight') - Number(e.key === 'ArrowLeft'))
+      const dy = step * (Number(e.key === 'ArrowDown') - Number(e.key === 'ArrowUp'))
+      useCallWindow.setState({ miniPos: clampBox(r.left + dx, r.top + dy, r.width, r.height, viewport()) })
+    }
   }
 
   return (
@@ -447,6 +475,10 @@ function MiniBar({ channelId }: { channelId: string }) {
     >
       <span
         className="lm-win-grip lm-callmini-grip"
+        role="button"
+        tabIndex={0}
+        aria-label="Leiste verschieben, Pfeiltasten bewegen, Pos1 zurück in die Ecke, Eingabe öffnet den Anruf"
+        onKeyDown={onGripKey}
         title="Leiste verschieben"
         onPointerDown={start}
         onPointerMove={move}
@@ -460,7 +492,13 @@ function MiniBar({ channelId }: { channelId: string }) {
         <Avatar name={name} src={dm?.kind === 'dm' ? other?.avatar_url : null} size={34} />
         <span className="min-w-0">
           <span className="block max-w-[160px] truncate text-[13px] font-semibold">{name}</span>
-          {v.state === 'connecting' ? <small className="lm-callmini-sub">Verbinde …</small> : <CallTimer since={joined} plain />}
+          {v.state === 'connecting' ? (
+            <small className="lm-callmini-sub">Verbinde …</small>
+          ) : ringing ? (
+            <small className="lm-callmini-sub">Klingelt …</small>
+          ) : (
+            <CallTimer since={joined} plain />
+          )}
         </span>
       </button>
       <button
