@@ -5,11 +5,18 @@ import type { Call } from '../../lib/protocol'
 import { displayName } from '../../lib/protocol'
 import { playSound, startLoop } from '../../lib/sounds'
 import { useStore } from '../../lib/store'
-import { sendVoice, useVoice, voiceActions } from '../../lib/voice'
+import { getVoiceState, sendVoice, useVoice, voiceActions } from '../../lib/voice'
 import { ScreenPicker } from './ScreenPicker'
 import { useChannelLabel } from './shared'
 import { prefersReducedMotion, runFog } from './fog'
 import './call.css'
+
+/**
+ * Bumped by every accept or decline: an accept whose join finishes after the user declined, accepted
+ * again or another ring came in must not switch the camera on.
+ */
+let answerSeq = 0
+let answering = false
 
 function IncomingCall({ call }: { call: Call }) {
   const caller = useStore((s) => s.users[call.started_by])
@@ -18,7 +25,14 @@ function IncomingCall({ call }: { call: Call }) {
   const v = useVoice()
   const fog = useRef<HTMLCanvasElement>(null)
 
-  useEffect(() => startLoop('ringIncoming'), [call.channel_id])
+  const stopRing = useRef<() => void>(() => {})
+  useEffect(() => {
+    // A new ring invalidates any accept still waiting on its join.
+    answerSeq++
+    const stop = startLoop('ringIncoming')
+    stopRing.current = stop
+    return stop
+  }, [call.channel_id])
   // The fog is part of the Nebula look only; other themes keep the plain card.
   useEffect(() => {
     if (!fog.current || document.documentElement.dataset.theme !== 'nebula') return
@@ -26,10 +40,24 @@ function IncomingCall({ call }: { call: Call }) {
   }, [call.channel_id])
 
   const accept = async (withVideo: boolean) => {
-    await v.join(call.channel_id)
-    if (withVideo) await voiceActions.toggleVideo()
+    if (answering) return
+    answering = true
+    stopRing.current()
+    const seq = ++answerSeq
+    const id = call.channel_id
+    try {
+      await v.join(id)
+    } finally {
+      answering = false
+    }
+    const now = getVoiceState()
+    if (seq !== answerSeq || now.channelId !== id || now.state !== 'connected') return
+    if (withVideo && !now.video) await voiceActions.toggleVideo()
   }
-  const decline = () => sendVoice({ op: 'call_decline', channel_id: call.channel_id })
+  const decline = () => {
+    answerSeq++
+    sendVoice({ op: 'call_decline', channel_id: call.channel_id })
+  }
 
   // Glint follows the mouse across the glass, like the design.
   const shine = (e: React.PointerEvent<HTMLDivElement>) => {

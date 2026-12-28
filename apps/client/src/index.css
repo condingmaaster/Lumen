@@ -1308,3 +1308,22 @@ body::after {
     -webkit-tap-highlight-color: transparent;
   }
 }
+
+/* Member list / DM profile as a drawer at medium widths (App.tsx MembersDrawer). */
+.lm-drawer > aside,
+[data-theme="nebula"] .lm-drawer > .lm-members {
+  display: block;
+  height: 100%;
+  animation: lm-drawer-in 0.18s ease-out;
+}
+@keyframes lm-drawer-in {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lm-drawer > aside {
+    animation: none;
+  }
+}

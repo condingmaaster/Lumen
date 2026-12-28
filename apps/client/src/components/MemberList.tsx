@@ -42,7 +42,7 @@ function Grouped({ users, ownerId, dm }: { users: PublicUser[]; ownerId: string 
   }, [users, presences])
 
   return (
-    <aside className="lm-members glass hidden w-60 shrink-0 overflow-y-auto border-l border-line bg-sidebar px-2 pt-4 pb-6 lg:block">
+    <aside className="lm-members glass hidden w-60 shrink-0 overflow-y-auto border-l border-line bg-sidebar px-2 pt-4 pb-6 min-[1061px]:block">
       {dm && <Heading count={users.length} className="mb-3">Mitglieder</Heading>}
       {online.length > 0 && <Heading count={online.length}>Online</Heading>}
       {online.map((u) => (

@@ -356,7 +356,7 @@ export function DmProfilePanel({ userId }: { userId: string }) {
   const sharedGroups = useStore(useShallow((s) => Object.values(s.dms).filter((d) => d.kind === 'group_dm' && d.recipients.some((r) => r.id === userId))))
   if (!user) return null
   return (
-    <aside className="glass hidden w-[300px] shrink-0 overflow-y-auto border-l border-line bg-sidebar lg:block" style={themeStyle(user)}>
+    <aside className="glass hidden w-[300px] shrink-0 overflow-y-auto border-l border-line bg-sidebar min-[1061px]:block" style={themeStyle(user)}>
       <Banner user={user} height={120} />
       <Identity user={user} size="sm" />
       <div className="space-y-4 px-4 pt-2 pb-6">

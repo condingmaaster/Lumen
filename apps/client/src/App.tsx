@@ -1,10 +1,11 @@
 import { LoaderCircle, LogOut, RefreshCw, WifiOff } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ChatView, findChannel } from './components/ChatView'
 import { HomeSidebar, SpaceSidebar } from './components/ChannelSidebar'
 import { GroupDialogHost } from './components/DmList'
 import { FriendsPage } from './components/FriendsPage'
 import { GroupMemberList, SpaceMemberList } from './components/MemberList'
+import { useLayer } from './components/Overlay'
 import { DmProfilePanel, ProfileModalHost, UserPopoutHost } from './components/Profile'
 import { QuickSwitcherHost } from './components/QuickSwitcher'
 import { ServerRail } from './components/ServerRail'
@@ -18,7 +19,7 @@ import { useDiscordActivity } from './lib/discord-activity'
 import { startDemo, stopDemo } from './lib/demo'
 import { useNotifications } from './lib/notify'
 import { useSession } from './lib/session'
-import { useIsMobile } from './lib/mobile'
+import { useIsMidWidth, useIsMobile } from './lib/mobile'
 import { InstallBanner } from './components/InstallBanner'
 import { useStore } from './lib/store'
 import { useUi } from './lib/ui'
@@ -81,7 +82,8 @@ function Shell({ mobile, mobileMain }: { mobile: boolean; mobileMain: boolean })
   const view = useUi((s) => s.view)
   const spaces = useStore((s) => s.spaces)
   const dms = useStore((s) => s.dms)
-  const showMembers = useUi((s) => s.showMembers)
+  const mid = useIsMidWidth()
+  const showMembers = useUi((s) => (mid ? s.membersDrawer : s.showMembers))
   const space = view.kind === 'space' ? spaces.find((s) => s.id === view.spaceId) : undefined
   const channel = view.kind === 'space' && view.channelId ? findChannel(spaces, view.channelId) : undefined
   const dm = view.kind === 'home' && view.dmId ? dms[view.dmId] : undefined
@@ -124,10 +126,31 @@ function Shell({ mobile, mobileMain }: { mobile: boolean; mobileMain: boolean })
           <ConnectionBanner />
           <div className="flex min-h-0 flex-1">
             {main}
-            {!mobile && side}
+            {!mobile && !mid && side}
+            {!mobile && mid && side && <MembersDrawer>{side}</MembersDrawer>}
           </div>
         </div>
       )}
+    </>
+  )
+}
+
+/** Member list or DM profile over the chat at medium widths (768–1060px). */
+function MembersDrawer({ children }: { children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const close = useUi((s) => s.closeMembersDrawer)
+  useLayer(ref, close)
+  useEffect(() => {
+    const back = document.activeElement as HTMLElement | null
+    ref.current?.focus()
+    return () => back?.focus?.()
+  }, [])
+  return (
+    <>
+      <div className="fixed inset-0 z-40 bg-black/30 animate-in" aria-hidden="true" />
+      <div ref={ref} tabIndex={-1} role="dialog" aria-label="Mitglieder" className="lm-drawer fixed inset-y-0 right-0 z-40 flex shadow-2xl outline-none">
+        {children}
+      </div>
     </>
   )
 }

@@ -17,6 +17,21 @@ export function useIsMobile() {
   )
 }
 
+// Between the phone layout and the desktop member column (1061px+) the list opens as a drawer.
+const mid = window.matchMedia('(min-width: 768px) and (max-width: 1060px)')
+
+export const isMidWidth = () => mid.matches
+
+export function useIsMidWidth() {
+  return useSyncExternalStore(
+    (cb) => {
+      mid.addEventListener('change', cb)
+      return () => mid.removeEventListener('change', cb)
+    },
+    isMidWidth,
+  )
+}
+
 /** Started from the home screen ("Zum Home-Bildschirm") instead of a browser tab. */
 export const isStandalone = () =>
   (navigator as Navigator & { standalone?: boolean }).standalone === true ||

@@ -5,7 +5,7 @@ import { isDemoMode, loadHistory, loadOlder } from '../lib/connection'
 import type { Channel, DmChannel, Message, PublicUser } from '../lib/protocol'
 import { displayName } from '../lib/protocol'
 import { typingIn, useStore } from '../lib/store'
-import { useUi } from '../lib/ui'
+import { useMembersShown, useUi } from '../lib/ui'
 import { useShallow } from 'zustand/react/shallow'
 import { UserAvatar } from './Avatar'
 import { MessageItem, stampOf } from './MessageItem'
@@ -499,7 +499,7 @@ interface SearchProps {
 }
 
 function ChannelHeader({ channel, search, onSearch }: { channel: Channel } & SearchProps) {
-  const showMembers = useUi((s) => s.showMembers)
+  const showMembers = useMembersShown()
   const toggle = useUi((s) => s.toggleMembers)
   return (
     <header className="lm-head glass flex h-12 shrink-0 items-center gap-3 border-b border-line px-4 shadow-sm">
@@ -526,7 +526,7 @@ function ChannelHeader({ channel, search, onSearch }: { channel: Channel } & Sea
 
 function DmHeader({ dm, search, onSearch }: { dm: DmChannel } & SearchProps) {
   const me = useStore((s) => s.me)
-  const showMembers = useUi((s) => s.showMembers)
+  const showMembers = useMembersShown()
   const toggle = useUi((s) => s.toggleMembers)
   const openPopout = useUi((s) => s.openPopout)
   const presence = useStore((s) => (dm.kind === 'dm' && dm.recipients[0] ? s.presences[dm.recipients[0].id] : undefined))

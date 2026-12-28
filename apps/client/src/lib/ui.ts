@@ -1,6 +1,7 @@
 // Client-only UI state (navigation, modals, popouts). Kept separate from the gateway store.
 
 import { create } from 'zustand'
+import { isMidWidth, useIsMidWidth } from './mobile'
 import { load, save } from './storage'
 
 export type View =
@@ -33,6 +34,8 @@ interface UiState {
   popout: Popout | null
   groupDialog: GroupDialog | null
   showMembers: boolean
+  /** Member list / profile as a drawer at medium widths; never persisted, so it never opens by itself. */
+  membersDrawer: boolean
   /** Reply target per channel. */
   replyTo: Record<string, string | undefined>
   /** Phone layout: main view (chat, stage, friends) instead of the channel list. */
@@ -47,6 +50,7 @@ interface UiState {
   closePopout: () => void
   setGroupDialog: (d: GroupDialog | null) => void
   toggleMembers: () => void
+  closeMembersDrawer: () => void
   setReply: (channelId: string, messageId: string | undefined) => void
   setMobileMain: (main: boolean) => void
 }
@@ -60,6 +64,7 @@ export const useUi = create<UiState>((set, get) => ({
   popout: null,
   groupDialog: null,
   showMembers: load('lumen.showMembers', true),
+  membersDrawer: false,
   replyTo: {},
   mobileMain: false,
 
@@ -82,7 +87,8 @@ export const useUi = create<UiState>((set, get) => ({
   },
   closePopout: () => set({ popout: null }),
   setGroupDialog: (groupDialog) => set({ groupDialog }),
-  toggleMembers: () => set((s) => ({ showMembers: !s.showMembers })),
+  toggleMembers: () => set((s) => (isMidWidth() ? { membersDrawer: !s.membersDrawer } : { showMembers: !s.showMembers })),
+  closeMembersDrawer: () => set({ membersDrawer: false }),
   setReply: (channelId, messageId) => set((s) => ({ replyTo: { ...s.replyTo, [channelId]: messageId } })),
   setMobileMain: (mobileMain) => set({ mobileMain }),
 }))
@@ -92,3 +98,9 @@ useUi.subscribe((s) => {
   save('lumen.lastChannel', s.lastChannel)
   save('lumen.showMembers', s.showMembers)
 })
+
+/** Whether the member list / profile is open in the current layout (column or drawer). */
+export function useMembersShown() {
+  const mid = useIsMidWidth()
+  return useUi((s) => (mid ? s.membersDrawer : s.showMembers))
+}
