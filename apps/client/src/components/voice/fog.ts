@@ -99,7 +99,37 @@ function fogField(W: number, H: number) {
     }
     return rgba
   }
-  return { advance }
+
+  /** Current state, to carry the running fog over into a field of another size. */
+  const snapshot = (): FogState => ({ W, H, t, d, vx, vy })
+
+  /** Takes over a running field: time kept, density and velocity resampled bilinearly. */
+  function restore(prev: FogState) {
+    const sx = (prev.W - 1) / Math.max(1, W - 1), sy = (prev.H - 1) / Math.max(1, H - 1)
+    const kx = W / prev.W, ky = H / prev.H
+    const at = (src: Float32Array, x: number, y: number) => {
+      const ix = Math.min(prev.W - 2, x | 0), iy = Math.min(prev.H - 2, y | 0), fx = x - ix, fy = y - iy, o = ix + iy * prev.W
+      return ((1 - fx) * src[o] + fx * src[o + 1]) * (1 - fy) + ((1 - fx) * src[o + prev.W] + fx * src[o + prev.W + 1]) * fy
+    }
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        const i = x + y * W, px = x * sx, py = y * sy
+        d[i] = at(prev.d, px, py)
+        vx[i] = at(prev.vx, px, py) * kx
+        vy[i] = at(prev.vy, px, py) * ky
+      }
+    t = prev.t
+  }
+  return { advance, snapshot, restore }
+}
+
+interface FogState {
+  W: number
+  H: number
+  t: number
+  d: Float32Array
+  vx: Float32Array
+  vy: Float32Array
 }
 
 export const prefersReducedMotion = reducedMotion
@@ -112,7 +142,7 @@ export const fogSize = (card: { width: number; height: number }): [number, numbe
 
 /**
  * Animates the fog into `canvas`, sized to `card`, until the returned stop function runs.
- * Pauses in hidden tabs; a resized card is stretched by CSS first and sampled anew once it settles.
+ * Pauses in hidden tabs; a resized card is stretched by CSS first and resampled once it settles.
  */
 export function runFog(canvas: HTMLCanvasElement, card: HTMLElement): () => void {
   // Reset first: a previous run with motion off left it hidden.
@@ -125,9 +155,12 @@ export function runFog(canvas: HTMLCanvasElement, card: HTMLElement): () => void
   const build = () => {
     const [W, H] = fogSize({ width: card.clientWidth || 418, height: card.clientHeight || 484 })
     if (canvas.width === W && canvas.height === H && model) return
+    const prev = model?.snapshot()
     canvas.width = W
     canvas.height = H
     model = fogField(W, H)
+    // A resize keeps the running fog (no second inrush); only a new ring starts empty.
+    if (prev) model.restore(prev)
     pix = ctx.createImageData(W, H)
   }
   build()
