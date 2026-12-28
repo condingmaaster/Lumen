@@ -25,6 +25,26 @@ contextBridge.exposeInMainWorld('lumenDesktop', {
       return () => ipcRenderer.removeListener('update:event', h)
     },
   },
+  // RGB lighting (Linux, HID LampArray keyboards; see rgb.cjs and docs/rgb.md).
+  ...(process.platform === 'linux'
+    ? {
+        rgb: {
+          list: (rescan) => ipcRenderer.invoke('rgb:list', !!rescan),
+          // { [deviceId]: hex RGB per lamp }, fire and forget; the helper rate-limits per device.
+          sendFrames: (frames) => ipcRenderer.send('rgb:frames', frames),
+          restore: (id) => ipcRenderer.invoke('rgb:restore', id ?? null),
+          status: () => ipcRenderer.invoke('rgb:status'),
+          hardwareEffect: (opts) => ipcRenderer.invoke('rgb:hw-effect', opts),
+          saveToFlash: (id) => ipcRenderer.invoke('rgb:save-flash', id, true),
+          confirmReplugged: (id) => ipcRenderer.invoke('rgb:hw-seen', id),
+          onDevices: (cb) => {
+            const handler = (_event, payload) => cb(payload)
+            ipcRenderer.on('rgb:devices', handler)
+            return () => ipcRenderer.removeListener('rgb:devices', handler)
+          },
+        },
+      }
+    : {}),
   // Screenshare source picker (see main.cjs). Absent on Wayland, where the system picker is used.
   ...(ipcRenderer.sendSync('screen:picker-supported')
     ? {

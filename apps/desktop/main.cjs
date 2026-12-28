@@ -4,6 +4,7 @@ const { randomUUID } = require('node:crypto')
 const http = require('node:http')
 const net = require('node:net')
 const path = require('node:path')
+const rgb = require('./rgb.cjs')
 
 const DEV_URL = process.env.LUMEN_DEV_URL
 // Packaged builds ship the client in ./renderer (copied by `npm run dist`); a source checkout uses apps/client/dist.
@@ -57,6 +58,7 @@ function createWindow() {
     }
   })
 
+  rgb.attach(win)
   if (DEV_URL) win.loadURL(DEV_URL)
   else win.loadFile(CLIENT_DIST)
   return win
@@ -274,6 +276,8 @@ ipcMain.on('app:set-icon', (event, png) => {
   const image = valid ? nativeImage.createFromDataURL(png) : nativeImage.createFromPath(path.join(__dirname, 'icon.png'))
   if (!image.isEmpty()) win.setIcon(image)
 })
+
+rgb.register()
 
 ipcMain.on('rpc:update', (_event, payload) => {
   rpcEnabled = !!payload?.enabled

@@ -24,8 +24,13 @@
       "main.cjs",
       "preload.cjs",
       "update.cjs",
+      "rgb.cjs",
+      "rgb/*.py",
       "icon.png",
       "renderer/**"
+    ],
+    "asarUnpack": [
+      "rgb/*.py"
     ],
     "directories": {
       "output": "release"
