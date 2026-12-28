@@ -309,23 +309,32 @@ app.whenReady().then(async () => {
   // `screen:select` right before calling getDisplayMedia(), and this handler hands that source over.
   ses.setDisplayMediaRequestHandler(async (request, callback) => {
     const pick = takeScreenSelection()
+    // Refusing: callback({}) throws in Electron ≥ 30 ("no video stream was provided") and leaves
+    // getDisplayMedia() hanging forever; called without arguments it rejects the request.
+    const deny = () => {
+      try {
+        callback()
+      } catch (e) {
+        console.error('[screenshare] deny', e)
+      }
+    }
     try {
       const sources = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 0, height: 0 } })
       let video
       if (pick) {
         video = sources.find((s) => s.id === pick.id)
         // The picked window/screen is gone: never silently share something else instead.
-        if (!video) return callback({})
+        if (!video) return deny()
       } else {
-        video = sources[0]
+        video = sources.find((s) => s.id.startsWith('screen:')) ?? sources[0]
       }
-      if (!video) return callback({})
+      if (!video) return deny()
       // System audio loopback only exists on Windows; the audio key must be omitted elsewhere.
       const wantAudio = process.platform === 'win32' && request.audioRequested && (pick ? pick.audio : true)
       callback(wantAudio ? { video, audio: 'loopback' } : { video })
     } catch (e) {
       console.error('[screenshare]', e)
-      callback({})
+      deny()
     }
   })
 
