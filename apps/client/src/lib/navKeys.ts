@@ -4,6 +4,7 @@
 import { useEffect } from 'react'
 import { hasOpenLayer } from '../components/Overlay'
 import type { Space } from './protocol'
+import { isMuted } from './muted'
 import { setReading, toggleReading, useReading } from './reading'
 import { useStore } from './store'
 import { useUi } from './ui'
@@ -53,7 +54,7 @@ export function useNavShortcuts() {
         const channels = textChannels(space)
         const from = channels.findIndex((c) => c.id === view.channelId)
         // Walk once around the list, starting after the open channel.
-        const next = channels.map((_, k) => channels[(from + 1 + k) % channels.length]).find((c) => c.id !== view.channelId && unread[c.id] > 0)
+        const next = channels.map((_, k) => channels[(from + 1 + k) % channels.length]).find((c) => c.id !== view.channelId && unread[c.id] > 0 && !isMuted(c.id))
         if (next) ui.openSpace(space.id, next.id)
         else flash('Keine ungelesenen Kanäle mehr in diesem Server.')
       } else if (e.key === 'ArrowLeft') ui.goBack()

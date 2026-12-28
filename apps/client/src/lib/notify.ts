@@ -3,6 +3,7 @@
 import { useEffect } from 'react'
 import { mentions } from '../components/Markdown'
 import { mediaUrl, onFrame } from './connection'
+import { isMuted } from './muted'
 import { usePrefs } from './prefs'
 import { displayName } from './protocol'
 import type { Message } from './protocol'
@@ -35,7 +36,8 @@ function open(channelId: string) {
 function handle(m: Message) {
   const s = useStore.getState()
   const me = s.me
-  if (!me || m.author.id === me.id) return
+  // Muted channels stay silent: no sound, notification or mention badge.
+  if (!me || m.author.id === me.id || isMuted(m.channel_id)) return
   const prefs = usePrefs.getState()
   const info = channelInfo(m.channel_id)
   const mentioned = mentions(m.content, me.username) || m.reply_to?.author.id === me.id
