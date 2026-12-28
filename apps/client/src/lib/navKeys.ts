@@ -15,7 +15,7 @@ export function useNavShortcuts() {
       if (ui.settings || hasOpenLayer()) return
       // Alt/Option+arrows move the caret by word or paragraph while typing (macOS): leave them alone there.
       const t = e.target as HTMLElement | null
-      if (t?.closest('input, textarea, select, [contenteditable="true"]')) return
+      if (t?.closest?.('input, textarea, select, [contenteditable="true"]')) return
       // e.code, not e.key: with Alt held, macOS reports other characters for the letter keys.
       if (e.code === 'KeyL') {
         if (!e.repeat) toggleReading()
