@@ -3,6 +3,7 @@ import type { LucideIcon } from 'lucide-react'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { CATEGORIES, findEmoji, getRecent, pushRecent, searchEmojis, shortName } from '../lib/emoji'
 import type { Emoji } from '../lib/emoji'
+import './stagger.css'
 
 const ICONS: Record<string, LucideIcon> = {
   recent: Clock,
@@ -186,12 +187,14 @@ const Section = memo(function Section({
           ...(lazy ? { contentVisibility: 'auto', containIntrinsicSize: `auto ${rows * 38}px` } : {}),
         }}
       >
-        {emojis.map((e) => (
+        {emojis.map((e, i) => (
           <button
             key={e.char}
             onClick={(ev) => onPick(e, ev.shiftKey)}
             onMouseEnter={() => onHover(e)}
-            className="grid aspect-square place-items-center rounded-lg text-[26px] leading-none transition-transform hover:scale-110 hover:bg-surface-2"
+            // The rows on screen at opening unfold diagonally; later ones just appear.
+            style={!lazy && i < COLS * 6 ? ({ '--lm-d': Math.floor(i / COLS) + (i % COLS) } as React.CSSProperties) : undefined}
+            className={`${!lazy && i < COLS * 6 ? 'lm-emoji-in ' : ''}grid aspect-square place-items-center rounded-lg text-[26px] leading-none transition-transform hover:scale-110 hover:bg-surface-2`}
             title={`:${shortName(e)}:`}
           >
             {e.char}

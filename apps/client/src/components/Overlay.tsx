@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
+import './stagger.css'
 
 // React bubbles events from portals through the component tree; overlays must not trigger
 // click/key handlers of the element they were opened from.
