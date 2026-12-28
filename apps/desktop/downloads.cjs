@@ -3,12 +3,18 @@
 // renderer's memory). Progress goes back as `download:event` { id, state, received, total }, with
 // state 'progressing' | 'completed' | 'cancelled' | 'interrupted'. Network hiccups are resumed (the
 // gateway supports Range requests).
-const { BrowserWindow, app, dialog, ipcMain, session } = require('electron')
+//
+// The server forgets a large file once everyone has it, but the chat keeps showing it: this device
+// remembers where each one lives (saved here, or sent from here) in large-files.json, so the card
+// can still open the file or show it in its folder.
+const { BrowserWindow, app, dialog, ipcMain, session, shell } = require('electron')
 const { randomUUID } = require('node:crypto')
+const fs = require('node:fs')
 const path = require('node:path')
 
 // Only gateway attachment links (`/attachments/<uuid>/<name>?d=<token>`) over http(s).
 const ATTACHMENT_URL = /^https?:\/\/[^/]+(\/[^?#]*)?\/attachments\/[0-9a-f-]{36}\/[^/?#]+\?d=[\w-]+$/i
+const ATTACHMENT_ID = /^[0-9a-f-]{36}$/i
 const MAX_RESUMES = 20
 const PROGRESS_INTERVAL_MS = 250
 
@@ -16,6 +22,33 @@ const PROGRESS_INTERVAL_MS = 250
 const pending = new Map()
 /** Running downloads by id. */
 const active = new Map()
+
+/** Attachment id → absolute path of this device's copy. */
+let local = null
+const localFile = () => path.join(app.getPath('userData'), 'large-files.json')
+function localCopies() {
+  if (!local) {
+    try {
+      local = JSON.parse(fs.readFileSync(localFile(), 'utf8'))
+    } catch {
+      local = {}
+    }
+  }
+  return local
+}
+function rememberCopy(id, filePath) {
+  localCopies()[id] = filePath
+  try {
+    fs.writeFileSync(localFile(), JSON.stringify(local))
+  } catch {
+    /* read-only profile: remembered until the app quits */
+  }
+}
+/** The remembered copy, if it still exists. */
+function copyOf(id) {
+  const p = typeof id === 'string' && ATTACHMENT_ID.test(id) ? localCopies()[id] : undefined
+  return typeof p === 'string' && fs.existsSync(p) ? p : null
+}
 
 const safeName = (name) => {
   const clean = String(name || 'datei')
@@ -50,6 +83,7 @@ function onWillDownload(_event, item) {
   })
   item.once('done', (_e, state) => {
     active.delete(job.id)
+    if (state === 'completed' && job.attachmentId) rememberCopy(job.attachmentId, job.filePath)
     send(state)
   })
 }
@@ -57,22 +91,43 @@ function onWillDownload(_event, item) {
 function register() {
   session.defaultSession.on('will-download', onWillDownload)
 
-  ipcMain.handle('download:start', async (event, url, filename) => {
+  ipcMain.handle('download:start', async (event, url, filename, attachmentId) => {
     if (typeof url !== 'string' || !ATTACHMENT_URL.test(url)) return { ok: false }
+    const id = randomUUID()
     const win = BrowserWindow.fromWebContents(event.sender)
     const defaultPath = path.join(app.getPath('downloads'), safeName(filename))
     const { canceled, filePath } = win
       ? await dialog.showSaveDialog(win, { defaultPath })
       : await dialog.showSaveDialog({ defaultPath })
     if (canceled || !filePath) return { ok: false }
-    const id = randomUUID()
-    pending.set(url, { id, filePath, sender: event.sender })
+    const key = typeof attachmentId === 'string' && ATTACHMENT_ID.test(attachmentId) ? attachmentId : null
+    pending.set(url, { id, filePath, attachmentId: key, sender: event.sender })
     event.sender.downloadURL(url)
     return { ok: true, id }
   })
 
   ipcMain.handle('download:cancel', (_event, id) => {
     active.get(id)?.cancel()
+  })
+
+  // The sender's own file (path taken from the picked/dropped File in the preload).
+  ipcMain.handle('download:remember', (_event, attachmentId, filePath) => {
+    if (typeof attachmentId !== 'string' || !ATTACHMENT_ID.test(attachmentId)) return
+    if (typeof filePath !== 'string' || !path.isAbsolute(filePath) || !fs.existsSync(filePath)) return
+    rememberCopy(attachmentId, filePath)
+  })
+  ipcMain.handle('download:local', (_event, attachmentId) => {
+    const p = copyOf(attachmentId)
+    return p ? { name: path.basename(p) } : null
+  })
+  ipcMain.handle('download:open', async (_event, attachmentId) => {
+    const p = copyOf(attachmentId)
+    return p ? (await shell.openPath(p)) === '' : false
+  })
+  ipcMain.handle('download:reveal', (_event, attachmentId) => {
+    const p = copyOf(attachmentId)
+    if (p) shell.showItemInFolder(p)
+    return !!p
   })
 }
 

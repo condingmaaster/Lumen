@@ -3,6 +3,7 @@ import { ApiError } from './api'
 import { GATEWAY_URL } from './config'
 import { accessTokenNow, isDemoMode, mediaUrl, rest } from './connection'
 import type { Attachment } from './protocol'
+import { load, save } from './storage'
 
 export const MAX_ATTACHMENT_BYTES = 100 * 1024 * 1024
 /** Files above MAX_ATTACHMENT_BYTES are "large": chunked upload, 24 h on the server (see uploadLarge). */
@@ -471,6 +472,7 @@ async function uploadLarge(channelId: string, file: File, onProgress: (fraction:
       try {
         const att = await call<Attachment>('POST', `/uploads/${session.id}/finish`, { signal })
         signal.removeEventListener('abort', cancel)
+        rememberLocalCopy(att.id, file)
         return att
       } catch (e) {
         signal.throwIfAborted()
@@ -514,13 +516,51 @@ interface DownloadEvent {
 }
 
 interface DesktopDownloads {
-  start: (url: string, filename: string) => Promise<{ ok: boolean; id?: string }>
+  start: (url: string, filename: string, attachmentId: string) => Promise<{ ok: boolean; id?: string }>
   onEvent: (cb: (e: DownloadEvent) => void) => () => void
+  rememberSent?: (attachmentId: string, file: File) => Promise<void>
+  local?: (attachmentId: string) => Promise<{ name: string } | null>
+  open?: (attachmentId: string) => Promise<boolean>
+  reveal?: (attachmentId: string) => Promise<boolean>
 }
 
 const desktopDownloads = () => (window as unknown as { lumenDesktop?: { downloads?: DesktopDownloads } }).lumenDesktop?.downloads
 
 export type LargeDownloadResult = 'ok' | 'expired' | 'offline' | 'canceled'
+
+// Large files this device has (sent from here, or downloaded here), so the chat keeps showing them
+// as files after the server dropped them. The desktop app also knows where they are on disk.
+const LOCAL_KEY = 'lumen.largeLocal'
+type LocalHow = 'sent' | 'saved'
+const localCopies: Record<string, LocalHow> = (() => {
+  const v = load<unknown>(LOCAL_KEY, {})
+  return v && typeof v === 'object' ? (v as Record<string, LocalHow>) : {}
+})()
+function markLocal(id: string, how: LocalHow) {
+  localCopies[id] = how
+  save(LOCAL_KEY, localCopies)
+}
+
+function rememberLocalCopy(id: string, file: File) {
+  markLocal(id, 'sent')
+  void desktopDownloads()?.rememberSent?.(id, file).catch(() => {})
+}
+
+/** Where this device's copy of a large file is: on disk (desktop, still there), or just "sent/saved here". */
+export type LocalCopy = { how: LocalHow; desktop: boolean } | null
+
+export async function localCopy(a: Attachment): Promise<LocalCopy> {
+  const bridge = desktopDownloads()
+  if (bridge?.local) {
+    const found = await bridge.local(a.id).catch(() => null)
+    return found ? { how: localCopies[a.id] ?? 'saved', desktop: true } : null
+  }
+  const how = localCopies[a.id]
+  return how ? { how, desktop: false } : null
+}
+
+export const openLocalCopy = (a: Attachment) => desktopDownloads()?.open?.(a.id) ?? Promise.resolve(false)
+export const revealLocalCopy = (a: Attachment) => desktopDownloads()?.reveal?.(a.id) ?? Promise.resolve(false)
 
 /**
  * Downloads a large file. Desktop app: straight into the chosen file, with progress. Browser: a
@@ -543,7 +583,10 @@ export async function downloadLarge(a: Attachment, onProgress?: (fraction: numbe
       const early: DownloadEvent[] = []
       const handle = (e: DownloadEvent) => {
         if (e.state === 'progressing') onProgress?.(e.total > 0 ? e.received / e.total : 0)
-        else if (e.state === 'completed') finish('ok')
+        else if (e.state === 'completed') {
+          markLocal(a.id, 'saved')
+          finish('ok')
+        }
         else if (e.state === 'cancelled') finish('canceled')
         else if (e.state === 'interrupted') finish('offline')
       }
@@ -555,7 +598,7 @@ export async function downloadLarge(a: Attachment, onProgress?: (fraction: numbe
         off()
         resolve(r)
       }
-      bridge.start(abs, a.filename).then(
+      bridge.start(abs, a.filename, a.id).then(
         (r) => {
           if (!r.ok || !r.id) return finish('canceled')
           id = r.id
@@ -572,5 +615,6 @@ export async function downloadLarge(a: Attachment, onProgress?: (fraction: numbe
   document.body.append(link)
   link.click()
   link.remove()
+  markLocal(a.id, 'saved')
   return 'ok'
 }

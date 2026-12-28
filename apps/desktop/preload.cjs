@@ -1,5 +1,5 @@
 // Minimal, read-only bridge. The client detects the desktop app via window.lumenDesktop.
-const { contextBridge, ipcRenderer } = require('electron')
+const { contextBridge, ipcRenderer, webUtils } = require('electron')
 
 contextBridge.exposeInMainWorld('lumenDesktop', {
   platform: process.platform,
@@ -73,8 +73,21 @@ contextBridge.exposeInMainWorld('lumenDesktop', {
   },
   // Large-file downloads straight to disk with progress (see downloads.cjs).
   downloads: {
-    start: (url, filename) => ipcRenderer.invoke('download:start', url, filename),
+    start: (url, filename, attachmentId) => ipcRenderer.invoke('download:start', url, filename, attachmentId),
     cancel: (id) => ipcRenderer.invoke('download:cancel', id),
+    // This device's copy of a large file (saved here or sent from here), kept after the server drops it.
+    rememberSent: (attachmentId, file) => {
+      let filePath = ''
+      try {
+        filePath = webUtils.getPathForFile(file)
+      } catch {
+        return Promise.resolve()
+      }
+      return filePath ? ipcRenderer.invoke('download:remember', attachmentId, filePath) : Promise.resolve()
+    },
+    local: (attachmentId) => ipcRenderer.invoke('download:local', attachmentId),
+    open: (attachmentId) => ipcRenderer.invoke('download:open', attachmentId),
+    reveal: (attachmentId) => ipcRenderer.invoke('download:reveal', attachmentId),
     onEvent: (cb) => {
       const handler = (_event, payload) => cb(payload)
       ipcRenderer.on('download:event', handler)

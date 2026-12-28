@@ -9,6 +9,7 @@ import {
   FileCode,
   FileText,
   FileVideo,
+  FolderOpen,
   Hourglass,
   ImageOff,
   Loader2,
@@ -18,7 +19,20 @@ import {
   X,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { deliveryText, downloadAttachment, downloadLarge, formatRemaining, formatSize, isImage, largeGone, useAttachmentSrc } from '../lib/attachments'
+import {
+  deliveryText,
+  downloadAttachment,
+  downloadLarge,
+  formatRemaining,
+  formatSize,
+  isImage,
+  largeGone,
+  localCopy,
+  openLocalCopy,
+  revealLocalCopy,
+  useAttachmentSrc,
+  type LocalCopy,
+} from '../lib/attachments'
 import { useFewImages } from '../lib/fewImages'
 import { reducedMotion } from '../lib/motion'
 import type { Attachment } from '../lib/protocol'
@@ -153,15 +167,26 @@ function useNow(ms = 60_000) {
 
 /**
  * A large file (> 100 MB): never stored on this device automatically. Shows how long it stays on
- * the server, and to the sender who already has it; "Abgelaufen" once it's gone.
+ * the server, and to the sender who already has it. Once the server dropped it, it still looks like
+ * a file if this device has it (sent or saved here; the desktop app can open it), else "Abgelaufen".
  */
 function LargeFileCard({ a, mine }: { a: Attachment; mine: boolean }) {
   const now = useNow()
   const [state, setState] = useState<'idle' | 'busy' | 'started' | 'done' | 'expired' | 'offline'>('idle')
   const [progress, setProgress] = useState<number | null>(null)
+  const [copy, setCopy] = useState<LocalCopy>(null)
   const Icon = fileIcon(a.filename)
   const gone = largeGone(a, now) || state === 'expired'
   const everyone = a.recipients !== undefined && a.recipients > 0 && (a.delivered ?? 0) >= a.recipients
+  useEffect(() => {
+    if (!gone) return
+    let live = true
+    void localCopy(a).then((c) => live && setCopy(c))
+    return () => {
+      live = false
+    }
+  }, [a, gone])
+  const kept = gone && copy !== null
   const download = async () => {
     if (gone || state === 'busy') return
     setState('busy')
@@ -172,7 +197,9 @@ function LargeFileCard({ a, mine }: { a: Attachment; mine: boolean }) {
   }
   const remaining = a.expires_at !== undefined ? formatRemaining(a.expires_at, now) : null
   let status: string
-  if (gone) {
+  if (kept) {
+    status = [formatSize(a.size), copy.how === 'sent' ? 'Von diesem Gerät gesendet' : 'Auf diesem Gerät gespeichert'].join(' · ')
+  } else if (gone) {
     status = everyone
       ? 'Bei allen angekommen – nicht mehr auf dem Server'
       : a.expires_at !== undefined && a.expires_at <= now
@@ -187,34 +214,51 @@ function LargeFileCard({ a, mine }: { a: Attachment; mine: boolean }) {
       .filter(Boolean)
       .join(' · ')
   }
+  // Hourglass and faded only for files that expired before everyone had them.
+  const dim = gone && !kept && !everyone
+  const canOpen = kept && copy.desktop
   return (
-    <div className={`lm-card flex w-full max-w-[420px] flex-col gap-1.5 rounded-xl border border-line bg-surface-2/70 px-3 py-2.5 ${gone ? 'opacity-75' : ''}`}>
+    <div className={`lm-card flex w-full max-w-[420px] flex-col gap-1.5 rounded-xl border border-line bg-surface-2/70 px-3 py-2.5 ${dim ? 'opacity-75' : ''}`}>
       <div className="flex items-center gap-3">
-        <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-lg ${gone ? 'bg-surface text-faint' : 'bg-accent-soft text-accent'}`}>
-          {gone ? <Hourglass size={20} /> : <Icon size={22} />}
+        <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-lg ${dim ? 'bg-surface text-faint' : 'bg-accent-soft text-accent'}`}>
+          {dim ? <Hourglass size={20} /> : <Icon size={22} />}
         </span>
         <span className="min-w-0 flex-1">
-          {gone ? (
-            <span className="block max-w-full truncate font-medium text-muted" title={a.filename}>
+          {gone && !canOpen ? (
+            <span className={`block max-w-full truncate font-medium ${dim ? 'text-muted' : 'text-fg'}`} title={a.filename}>
               {a.filename}
             </span>
           ) : (
-            <button onClick={download} className="block max-w-full truncate text-left font-medium text-accent hover:underline" title={a.filename}>
+            <button
+              onClick={canOpen ? () => void openLocalCopy(a) : download}
+              className="block max-w-full truncate text-left font-medium text-accent hover:underline"
+              title={canOpen ? `${a.filename} öffnen` : a.filename}
+            >
               {a.filename}
             </button>
           )}
           <span className="block text-xs text-faint">{status}</span>
-          {mine && <span className="block text-xs text-muted">{deliveryText(a)}</span>}
+          {mine && <span className="block text-xs text-muted">{everyone && gone ? 'Bei allen angekommen' : deliveryText(a)}</span>}
         </span>
-        {!gone && (
+        {canOpen ? (
           <button
-            onClick={download}
-            disabled={state === 'busy'}
-            className="lm-att-dl rounded-lg p-2 text-muted transition-colors hover:bg-surface hover:text-fg disabled:opacity-50"
-            title="Herunterladen"
+            onClick={() => void revealLocalCopy(a)}
+            className="lm-att-dl rounded-lg p-2 text-muted transition-colors hover:bg-surface hover:text-fg"
+            title="Im Ordner zeigen"
           >
-            {state === 'busy' ? <Loader2 size={20} className="animate-spin" /> : <Download size={20} />}
+            <FolderOpen size={20} />
           </button>
+        ) : (
+          !gone && (
+            <button
+              onClick={download}
+              disabled={state === 'busy'}
+              className="lm-att-dl rounded-lg p-2 text-muted transition-colors hover:bg-surface hover:text-fg disabled:opacity-50"
+              title="Herunterladen"
+            >
+              {state === 'busy' ? <Loader2 size={20} className="animate-spin" /> : <Download size={20} />}
+            </button>
+          )
         )}
       </div>
       {state === 'busy' && progress !== null && (
