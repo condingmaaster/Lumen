@@ -3,7 +3,7 @@
 
 import { dispatchLocal, isDemoMode, rest, send } from './connection'
 import { usePrefs } from './prefs'
-import type { Channel, DmChannel, Friend, Me, Message, OwnStatus, PublicUser, Space } from './protocol'
+import type { Channel, CustomEmoji, DmChannel, Friend, Me, Message, OwnStatus, PublicUser, Reaction, Space, Sticker } from './protocol'
 import { useStore } from './store'
 
 const enc = encodeURIComponent
@@ -22,30 +22,44 @@ export async function deleteMessage(m: Message) {
   dispatchLocal({ op: 'message_delete', channel_id: m.channel_id, message_id: m.id })
 }
 
-export async function toggleReaction(m: Message, emoji: string) {
+/** Sets my own membership (and super flag) on one emoji of a reaction list, leaving everyone else's as is. */
+function setMine(reactions: Reaction[], emoji: string, meId: string, has: boolean, burst: boolean): Reaction[] {
+  const list = reactions
+    .map((r) => {
+      if (r.emoji !== emoji) return r
+      const others = r.user_ids.filter((u) => u !== meId)
+      const othersBurst = (r.burst_user_ids ?? []).filter((u) => u !== meId)
+      return { ...r, user_ids: has ? [...others, meId] : others, burst_user_ids: has && burst ? [...othersBurst, meId] : othersBurst }
+    })
+    .filter((r) => r.user_ids.length > 0)
+  if (has && !list.some((r) => r.emoji === emoji)) list.push({ emoji, user_ids: [meId], burst_user_ids: burst ? [meId] : [] })
+  return list
+}
+
+/**
+ * Toggles my reaction. With `burst` (super reaction): a plain reaction of mine becomes a super one,
+ * a super one is removed again. A plain press always removes my reaction, super or not.
+ */
+export async function toggleReaction(m: Message, emoji: string, burst = false) {
   const me = useStore.getState().me
   if (!me) return
   const current = useStore.getState().messages[m.channel_id]?.find((x) => x.id === m.id) ?? m
-  const has = current.reactions.some((r) => r.emoji === emoji && r.user_ids.includes(me.id))
+  const mineNow = current.reactions.find((r) => r.emoji === emoji)
+  const had = !!mineNow?.user_ids.includes(me.id)
+  const wasBurst = !!mineNow?.burst_user_ids?.includes(me.id)
+  const upgrade = burst && had && !wasBurst
+  const has = !had || upgrade
   // Optimistic update; the gateway's reaction_update frame is authoritative.
-  const reactions = current.reactions
-    .map((r) => (r.emoji === emoji ? { ...r, user_ids: has ? r.user_ids.filter((u) => u !== me.id) : [...r.user_ids, me.id] } : r))
-    .filter((r) => r.user_ids.length > 0)
-  if (!has && !reactions.some((r) => r.emoji === emoji)) reactions.push({ emoji, user_ids: [me.id] })
-  useStore.getState().apply({ op: 'reaction_update', channel_id: m.channel_id, message_id: m.id, reactions })
+  const apply = (reactions: Reaction[]) =>
+    useStore.getState().apply({ op: 'reaction_update', channel_id: m.channel_id, message_id: m.id, reactions })
+  apply(setMine(current.reactions, emoji, me.id, has, has && burst))
   if (isDemoMode()) return
   try {
-    await rest<void>(has ? 'DELETE' : 'PUT', `/channels/${m.channel_id}/messages/${m.id}/reactions/${enc(emoji)}`)
+    await rest<void>(has ? 'PUT' : 'DELETE', `/channels/${m.channel_id}/messages/${m.id}/reactions/${enc(emoji)}${has && burst ? '?burst=true' : ''}`)
   } catch (e) {
     // Undo only our own toggle on the latest state, so concurrent reaction updates survive.
     const latest = useStore.getState().messages[m.channel_id]?.find((x) => x.id === m.id)
-    if (latest) {
-      const undone = latest.reactions
-        .map((r) => (r.emoji === emoji ? { ...r, user_ids: has ? [...new Set([...r.user_ids, me.id])] : r.user_ids.filter((u) => u !== me.id) } : r))
-        .filter((r) => r.user_ids.length > 0)
-      if (has && !undone.some((r) => r.emoji === emoji)) undone.push({ emoji, user_ids: [me.id] })
-      useStore.getState().apply({ op: 'reaction_update', channel_id: m.channel_id, message_id: m.id, reactions: undone })
-    }
+    if (latest) apply(setMine(latest.reactions, emoji, me.id, had, wasBurst))
     throw e
   }
 }
@@ -273,3 +287,50 @@ export const markRead = (channelId: string) => useStore.setState((s) => ({ unrea
 /** Gives a channel an unread badge again (local only). The open channel can't be unread: it is read the moment it is shown. */
 export const markUnread = (channelId: string) =>
   useStore.setState((s) => (s.activeChannelId === channelId || s.unread[channelId] ? {} : { unread: { ...s.unread, [channelId]: 1 } }))
+
+// ---------- custom emoji and stickers (space owner) ----------
+
+const noDemo = () => {
+  if (isDemoMode()) throw new Error('Im Vorschau-Modus nicht verfügbar.')
+}
+
+const byName = <T extends { name: string }>(list: T[]) => [...list].sort((a, b) => a.name.localeCompare(b.name))
+
+export async function uploadEmoji(spaceId: string, name: string, file: File) {
+  noDemo()
+  const created = await rest<CustomEmoji>('POST', `/spaces/${spaceId}/emojis?name=${enc(name)}`, file, file.type || 'image/png')
+  const have = useStore.getState().spaces.find((x) => x.id === spaceId)?.emojis ?? []
+  useStore.getState().apply({ op: 'emoji_update', space_id: spaceId, emojis: byName([...have.filter((e) => e.id !== created.id), created]) })
+}
+
+export async function renameEmoji(e: CustomEmoji, name: string) {
+  noDemo()
+  const emojis = await rest<CustomEmoji[]>('PATCH', `/spaces/${e.space_id}/emojis/${e.id}`, { name })
+  useStore.getState().apply({ op: 'emoji_update', space_id: e.space_id, emojis })
+}
+
+export async function deleteEmoji(e: CustomEmoji) {
+  noDemo()
+  const emojis = await rest<CustomEmoji[]>('DELETE', `/spaces/${e.space_id}/emojis/${e.id}`)
+  useStore.getState().apply({ op: 'emoji_update', space_id: e.space_id, emojis })
+}
+
+export async function uploadSticker(spaceId: string, name: string, emoji: string, file: File) {
+  noDemo()
+  const q = `name=${enc(name)}${emoji ? `&emoji=${enc(emoji)}` : ''}`
+  const created = await rest<Sticker>('POST', `/spaces/${spaceId}/stickers?${q}`, file, file.type || 'image/png')
+  const have = useStore.getState().spaces.find((x) => x.id === spaceId)?.stickers ?? []
+  useStore.getState().apply({ op: 'sticker_update', space_id: spaceId, stickers: byName([...have.filter((x) => x.id !== created.id), created]) })
+}
+
+export async function updateSticker(s: Sticker, patch: { name?: string; emoji?: string }) {
+  noDemo()
+  const stickers = await rest<Sticker[]>('PATCH', `/spaces/${s.space_id}/stickers/${s.id}`, patch)
+  useStore.getState().apply({ op: 'sticker_update', space_id: s.space_id, stickers })
+}
+
+export async function deleteSticker(s: Sticker) {
+  noDemo()
+  const stickers = await rest<Sticker[]>('DELETE', `/spaces/${s.space_id}/stickers/${s.id}`)
+  useStore.getState().apply({ op: 'sticker_update', space_id: s.space_id, stickers })
+}

@@ -1322,6 +1322,63 @@ body::before {
 .lm-fleck:nth-child(odd) {
   color: var(--lm-accent-2);
 }
+/* Custom emoji (inline images), stickers and super reactions. */
+.lm-cemoji {
+  display: inline-block;
+  height: 1.375em;
+  width: auto;
+  min-width: 1em;
+  object-fit: contain;
+  vertical-align: -0.3em;
+}
+.lm-cemoji-big {
+  height: 48px;
+  vertical-align: middle;
+}
+.lm-react .lm-cemoji {
+  height: 18px;
+  vertical-align: middle;
+}
+.lm-sticker {
+  display: block;
+  width: 160px;
+  height: 160px;
+  max-width: 100%;
+  margin-top: 4px;
+  object-fit: contain;
+}
+:root .lm-react[data-super][data-super] {
+  border-color: #ffc861;
+  background: linear-gradient(135deg, rgb(255 200 97 / 0.22), rgb(255 111 181 / 0.18));
+  box-shadow: 0 0 10px rgb(255 170 60 / 0.5);
+}
+@keyframes lm-superglow {
+  50% {
+    box-shadow: 0 0 16px rgb(255 111 181 / 0.65);
+  }
+}
+[data-motion="full"]:not([data-saver="on"]) .lm-react[data-super] {
+  animation: lm-superglow 2.4s ease-in-out infinite;
+}
+.lm-spark,
+.lm-spark-ring {
+  position: fixed;
+  z-index: 90;
+  pointer-events: none;
+}
+.lm-spark {
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 6px currentColor;
+}
+.lm-spark-ring {
+  border: 2px solid #ffc861;
+  border-radius: 10px;
+  box-shadow: 0 0 12px #ff6fb5;
+}
 @keyframes lm-newchat {
   from {
     opacity: 0.2;

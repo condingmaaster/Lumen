@@ -1,4 +1,4 @@
-import { Bell, Check, ChevronLeft, ImagePlus, Keyboard, Laptop, LockKeyhole, LogOut, Monitor, Moon, Palette, Shield, Sun, Trash2, User, UserCircle, Volume2, X } from 'lucide-react'
+import { Bell, Check, ChevronLeft, ImagePlus, Keyboard, Laptop, LockKeyhole, LogOut, Monitor, Moon, Palette, Shield, Smile, Sticker, Sun, Trash2, User, UserCircle, Volume2, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -30,6 +30,7 @@ import { Avatar } from './Avatar'
 import { ConfirmDialog, Portal, useLayer } from './Overlay'
 import { DataPage, ShortcutsPage } from './SettingsExtra'
 import { SoundboardSettings } from './SoundboardSettings'
+import { EmojisPage, StickersPage } from './SpaceSettings'
 import { VoiceSettings } from './voice/VoiceSettings'
 
 const NAV: { group: string; items: [SettingsPage, string, LucideIcon][] }[] = [
@@ -48,6 +49,13 @@ const NAV: { group: string; items: [SettingsPage, string, LucideIcon][] }[] = [
       ['voice', 'Sprache & Video', Volume2],
       ['data', 'Daten & Privatsphäre', LockKeyhole],
       ['shortcuts', 'Tastenkürzel', Keyboard],
+    ],
+  },
+  {
+    group: 'Space-Einstellungen',
+    items: [
+      ['emojis', 'Emojis', Smile],
+      ['stickers', 'Sticker', Sticker],
     ],
   },
 ]
@@ -137,6 +145,8 @@ function Settings({ page }: { page: SettingsPage }) {
             {page === 'notifications' && <NotificationsPage />}
             {page === 'data' && <DataPage />}
             {page === 'shortcuts' && <ShortcutsPage />}
+            {page === 'emojis' && <EmojisPage />}
+            {page === 'stickers' && <StickersPage />}
             {page === 'voice' && (
               <>
                 <PageTitle>Sprache & Video</PageTitle>

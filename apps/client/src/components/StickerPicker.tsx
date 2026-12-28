@@ -1,0 +1,94 @@
+import { Search, Smile, Sticker as StickerIcon } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { useEmojiIndex } from '../lib/customEmoji'
+import { mediaUrl } from '../lib/connection'
+import type { Sticker } from '../lib/protocol'
+import { useStore } from '../lib/store'
+import { EmojiPicker } from './EmojiPicker'
+
+/** Emoji and sticker tabs in one panel (composer). */
+export function ExpressionPicker({ onPickEmoji, onPickSticker, onClose }: { onPickEmoji: (e: string) => void; onPickSticker: (s: Sticker) => void; onClose: () => void }) {
+  const [tab, setTab] = useState<'emoji' | 'sticker'>('emoji')
+  const tabClass = (on: boolean) =>
+    `flex flex-1 items-center justify-center gap-1.5 rounded-lg py-1.5 text-sm font-medium transition-colors ${on ? 'bg-accent-soft text-fg' : 'text-muted hover:bg-surface-2 hover:text-fg'}`
+  return (
+    <div className="glass flex h-[440px] w-[384px] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-card border border-line bg-elevated shadow-2xl">
+      <div className="flex gap-1 border-b border-line p-1.5">
+        <button onClick={() => setTab('emoji')} className={tabClass(tab === 'emoji')}>
+          <Smile size={16} /> Emojis
+        </button>
+        <button onClick={() => setTab('sticker')} className={tabClass(tab === 'sticker')}>
+          <StickerIcon size={16} /> Sticker
+        </button>
+      </div>
+      {tab === 'emoji' ? (
+        <EmojiPicker bare onPick={onPickEmoji} onClose={onClose} />
+      ) : (
+        <StickerPanel
+          onPick={(s) => {
+            onPickSticker(s)
+            onClose()
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+function StickerPanel({ onPick }: { onPick: (s: Sticker) => void }) {
+  const spaces = useStore((s) => s.spaces)
+  const { stickers } = useEmojiIndex()
+  const [query, setQuery] = useState('')
+  const q = query.trim().toLowerCase()
+  const groups = useMemo(
+    () =>
+      spaces
+        .map((sp) => ({
+          space: sp,
+          list: (sp.stickers ?? []).filter((s) => !q || s.name.includes(q) || (s.emoji ?? '').includes(q)),
+        }))
+        .filter((g) => g.list.length),
+    [spaces, q],
+  )
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="p-2.5">
+        <div className="flex items-center gap-2 rounded-lg bg-surface-2 px-2.5 py-1.5 focus-within:ring-2 focus-within:ring-accent/50">
+          <Search size={15} className="shrink-0 text-faint" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Sticker suchen"
+            className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-faint"
+          />
+        </div>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+        {groups.length === 0 && (
+          <div className="grid h-full place-items-center px-6 text-center text-sm text-muted">
+            {stickers.length ? 'Kein Sticker gefunden.' : 'Noch keine Sticker. Der Space-Besitzer kann sie in den Einstellungen hochladen.'}
+          </div>
+        )}
+        {groups.map((g) => (
+          <section key={g.space.id}>
+            <h4 className="sticky top-0 z-10 -mx-2 bg-elevated px-3 pt-1.5 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-faint">{g.space.name}</h4>
+            <div className="grid grid-cols-3 gap-1.5">
+              {g.list.map((s) => (
+                <button key={s.id} onClick={() => onPick(s)} title={s.name} className="grid aspect-square place-items-center rounded-lg p-1.5 transition-transform hover:scale-105 hover:bg-surface-2">
+                  <img src={mediaUrl(s.url) ?? ''} alt={s.name} loading="lazy" draggable={false} className="max-h-full max-w-full object-contain" />
+                </button>
+              ))}
+            </div>
+          </section>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** A sticker inside a message. */
+export function StickerView({ id }: { id: string }) {
+  const sticker = useEmojiIndex().stickerById.get(id)
+  if (!sticker) return <span className="text-sm text-faint italic">Sticker nicht mehr verfügbar</span>
+  return <img src={mediaUrl(sticker.url) ?? ''} alt={sticker.name} title={sticker.name} draggable={false} className="lm-sticker" />
+}

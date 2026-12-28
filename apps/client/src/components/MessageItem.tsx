@@ -1,14 +1,17 @@
-import { Bookmark, Copy, CornerUpLeft, Hash, Pencil, Plus, SmilePlus, Trash2 } from 'lucide-react'
+import { Bookmark, Copy, CornerUpLeft, Hash, Pencil, Plus, SmilePlus, Trash2, Zap } from 'lucide-react'
 import { memo, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { deleteMessage, editMessage, toggleReaction } from '../lib/actions'
 import { sendMessage } from '../lib/connection'
 import { AttachmentList } from './Attachments'
-import { emojiOnlyCount, quickReactions, pushRecent, replaceShortcodes, findEmoji, shortName } from '../lib/emoji'
+import { ReactionGlyph } from './CustomEmoji'
+import { StickerView } from './StickerPicker'
+import { customIdOf, jumboCount, plainText, resolveShortcodes, stickerIdOf, useEmojiIndex } from '../lib/customEmoji'
+import { quickReactions, pushRecent, findEmoji, shortName } from '../lib/emoji'
 import type { Message, PublicUser } from '../lib/protocol'
 import { displayName } from '../lib/protocol'
 import { toggleBookmark, useBookmarks } from '../lib/bookmarks'
-import { burst, replay } from '../lib/fx'
+import { burst, replay, superBurst } from '../lib/fx'
 import { useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { UserAvatar } from './Avatar'
@@ -50,7 +53,8 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
   const [error, setError] = useState<string | null>(null)
   const mine = m.author.id === me?.id
   const mentioned = !mine && (mentions(m.content, me?.username) || m.reply_to?.author.id === me?.id)
-  const jumbo = emojiOnlyCount(m.content) > 0
+  const jumbo = jumboCount(m.content) > 0
+  const sticker = stickerIdOf(m.content)
   const openPopout = useUi((s) => s.openPopout)
   const menu = useContextMenu()
   const authorMenu = useContextMenu()
@@ -66,9 +70,9 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
     el.addEventListener('animationend', () => el.classList.remove('lm-saved-glow'), { once: true })
   }
 
-  const react = (emoji: string) => {
-    pushRecent(emoji)
-    toggleReaction(m, emoji).catch((e) => setError(e instanceof Error ? e.message : 'Reaktion fehlgeschlagen'))
+  const react = (emoji: string, burst = false) => {
+    if (!customIdOf(emoji)) pushRecent(emoji)
+    toggleReaction(m, emoji, burst).catch((e) => setError(e instanceof Error ? e.message : 'Reaktion fehlgeschlagen'))
   }
 
   const remove = (skipConfirm: boolean) => {
@@ -125,6 +129,8 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
           )}
           {editing ? (
             <EditBox message={m} onDone={() => onEdit(null)} />
+          ) : sticker ? (
+            <StickerView id={sticker} />
           ) : !m.content && m.attachments?.length ? (
             null
           ) : (
@@ -300,7 +306,7 @@ function ReplyQuote({ reply, onJump }: { reply: NonNullable<Message['reply_to']>
         @{displayName(reply.author)}
       </button>
       <button onClick={() => onJump(reply.id)} className="min-w-0 truncate text-left hover:text-fg">
-        {reply.content || <em>Originalnachricht gelöscht</em>}
+        {plainText(reply.content) || <em>Originalnachricht gelöscht</em>}
       </button>
     </div>
   )
@@ -314,44 +320,61 @@ function Reactions({
 }: {
   message: Message
   meId?: string
-  onToggle: (emoji: string) => void
+  onToggle: (emoji: string, burst?: boolean) => void
   onAdd: (a: Anchor) => void
 }) {
   const users = useStore((s) => s.users)
-  // Pop + sparks when one of my reactions appears (chip click, quick bar or picker).
+  const { emojiById } = useEmojiIndex()
+  // Pop + sparks when one of my reactions appears (chip click, quick bar or picker); a super reaction bursts for everyone.
   const row = useRef<HTMLDivElement>(null)
   const mineBefore = useRef<Set<string> | null>(null)
+  const burstBefore = useRef<Map<string, number>>(new Map())
   useEffect(() => {
     const now = new Set(message.reactions.filter((r) => !!meId && r.user_ids.includes(meId)).map((r) => r.emoji))
     const before = mineBefore.current
     mineBefore.current = now
+    const supers = new Map(message.reactions.map((r) => [r.emoji, r.burst_user_ids?.length ?? 0]))
+    const supersBefore = burstBefore.current
+    burstBefore.current = supers
     if (!before) return
+    const chipOf = (emoji: string) => row.current?.querySelector(`[data-emoji="${CSS.escape(emoji)}"]`)
     for (const emoji of now) {
       if (before.has(emoji)) continue
-      const chip = row.current?.querySelector(`[data-emoji="${CSS.escape(emoji)}"]`)
+      const chip = chipOf(emoji)
       if (!chip) continue
       replay(chip, 'lm-pop')
-      burst(chip, emoji)
+      if (!supers.get(emoji)) burst(chip, emoji)
+    }
+    for (const [emoji, n] of supers) {
+      if (n <= (supersBefore.get(emoji) ?? 0)) continue
+      const chip = chipOf(emoji)
+      if (chip) superBurst(chip)
     }
   }, [message.reactions, meId])
   return (
     <div ref={row} className="mt-1 flex flex-wrap items-center gap-1">
       {message.reactions.map((r) => {
+        const custom = customIdOf(r.emoji)
+        // A deleted custom emoji has nothing left to show.
+        if (custom && !emojiById.has(custom)) return null
         const mine = !!meId && r.user_ids.includes(meId)
+        const supers = r.burst_user_ids?.length ?? 0
         const names = r.user_ids.map((id) => (id === meId ? 'Du' : users[id] ? displayName(users[id]) : 'Jemand'))
         const e = findEmoji(r.emoji)
+        const label = custom ? `:${emojiById.get(custom)?.name}:` : e ? `:${shortName(e)}:` : r.emoji
         return (
           <button
             key={r.emoji}
-            onClick={() => onToggle(r.emoji)}
-            title={`${names.slice(0, 6).join(', ')}${names.length > 6 ? ` und ${names.length - 6} weitere` : ''} ${names.length === 1 && names[0] !== 'Du' ? 'hat' : 'haben'} mit ${e ? `:${shortName(e)}:` : r.emoji} reagiert`}
+            onClick={(ev) => onToggle(r.emoji, ev.shiftKey)}
+            title={`${names.slice(0, 6).join(', ')}${names.length > 6 ? ` und ${names.length - 6} weitere` : ''} ${names.length === 1 && names[0] !== 'Du' ? 'hat' : 'haben'} mit ${label} reagiert${supers ? ` (${supers} Super)` : ''} · Shift+Klick: Super-Reaktion`}
             data-mine={mine || undefined}
+            data-super={supers > 0 || undefined}
             data-emoji={r.emoji}
             className={`lm-react flex h-7 items-center gap-1.5 rounded-lg border px-2 text-sm transition-colors animate-in ${
               mine ? 'border-accent/70 bg-accent-soft text-fg' : 'border-transparent bg-surface-2 text-muted hover:border-line'
             }`}
           >
-            <span className="text-[16px] leading-none">{r.emoji}</span>
+            <ReactionGlyph emoji={r.emoji} />
             <span className={`text-xs font-semibold tabular-nums ${mine ? 'text-accent' : ''}`}>{r.user_ids.length}</span>
           </button>
         )
@@ -367,21 +390,38 @@ function Reactions({
   )
 }
 
-/** Quick-react row with 6 favourites; "more" swaps to the full picker. */
-export function ReactionPopover({ anchor, onPick, onClose }: { anchor: Anchor; onPick: (e: string) => void; onClose: () => void }) {
+/** Quick-react row with 6 favourites; "more" swaps to the full picker. The bolt makes the next pick a super reaction. */
+export function ReactionPopover({ anchor, onPick, onClose }: { anchor: Anchor; onPick: (e: string, burst?: boolean) => void; onClose: () => void }) {
   const [full, setFull] = useState(false)
   const [quick] = useState(() => quickReactions())
+  const [burst, setBurst] = useState(false)
+  const toggle = (
+    <button
+      onClick={() => setBurst((v) => !v)}
+      aria-pressed={burst}
+      title="Super-Reaktion: leuchtet und sprüht Funken"
+      className={`grid h-9 shrink-0 place-items-center rounded-full px-2 transition-colors ${burst ? 'bg-[#ffc861] text-black' : 'text-muted hover:bg-surface-2 hover:text-fg'}`}
+    >
+      <Zap size={18} />
+    </button>
+  )
   return (
     <Floating anchor={anchor} side={full ? 'left' : 'top'} align={full ? 'start' : 'end'} onClose={onClose}>
       {full ? (
-        <EmojiPicker onPick={onPick} onClose={onClose} />
+        <div className="flex flex-col items-end gap-1.5">
+          <div className="glass flex items-center gap-1 rounded-full border border-line bg-elevated p-1 pr-2 text-xs text-muted shadow-2xl">
+            {toggle}
+            <span>{burst ? 'Super-Reaktion an' : 'Super-Reaktion'}</span>
+          </div>
+          <EmojiPicker mode="reaction" onPick={(e) => onPick(e, burst)} onClose={onClose} />
+        </div>
       ) : (
         <div className="glass flex items-center gap-0.5 rounded-full border border-line bg-elevated p-1 shadow-2xl">
           {quick.map((e) => (
             <button
               key={e}
               onClick={() => {
-                onPick(e)
+                onPick(e, burst)
                 onClose()
               }}
               className="grid h-9 w-9 place-items-center rounded-full text-[22px] transition-transform hover:scale-125 hover:bg-surface-2"
@@ -390,6 +430,7 @@ export function ReactionPopover({ anchor, onPick, onClose }: { anchor: Anchor; o
             </button>
           ))}
           <div className="mx-0.5 h-6 w-px bg-line" />
+          {toggle}
           <button onClick={() => setFull(true)} title="Mehr Emojis" className="grid h-9 w-9 place-items-center rounded-full text-muted hover:bg-surface-2 hover:text-fg">
             <Plus size={20} />
           </button>
@@ -419,7 +460,7 @@ function EditBox({ message, onDone }: { message: Message; onDone: () => void }) 
   }, [text])
 
   const save = async () => {
-    const content = replaceShortcodes(text.trim())
+    const content = resolveShortcodes(text.trim())
     if (!content) return setError('Leere Nachrichten kannst du löschen statt speichern.')
     if (content === message.content) return onDone()
     setBusy(true)

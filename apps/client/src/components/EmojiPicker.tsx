@@ -1,8 +1,12 @@
 import { Apple, Car, Clock, Flag, Gamepad2, Heart, Lightbulb, PawPrint, Search, Smile, User, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { reactionKey, useEmojiIndex } from '../lib/customEmoji'
 import { CATEGORIES, findEmoji, getRecent, pushRecent, searchEmojis, shortName } from '../lib/emoji'
 import type { Emoji } from '../lib/emoji'
+import type { CustomEmoji } from '../lib/protocol'
+import { useStore } from '../lib/store'
+import { EmojiImage } from './CustomEmoji'
 import './stagger.css'
 
 const ICONS: Record<string, LucideIcon> = {
@@ -21,13 +25,19 @@ const ICONS: Record<string, LucideIcon> = {
 const COLS = 9
 
 interface Props {
+  /** A unicode emoji; a custom one as `:name:` (text, resolved when sending) or as the reaction key `c:<id>` (mode "reaction"). */
   onPick: (emoji: string) => void
   onClose?: () => void
-  /** Keep the picker open after a pick (e.g. composer with shift-click). */
+  mode?: 'text' | 'reaction'
+  /** Without its own frame and size, for use inside another panel. */
+  bare?: boolean
   className?: string
 }
 
-export function EmojiPicker({ onPick, onClose, className = '' }: Props) {
+export function EmojiPicker({ onPick, onClose, mode = 'text', bare, className = '' }: Props) {
+  const spaces = useStore((s) => s.spaces)
+  const { emojis: customAll } = useEmojiIndex()
+  const [hoverCustom, setHoverCustom] = useState<CustomEmoji | null>(null)
   const [query, setQuery] = useState('')
   const [hover, setHover] = useState<Emoji | null>(null)
   const [activeCat, setActiveCat] = useState('recent')
@@ -41,15 +51,30 @@ export function EmojiPicker({ onPick, onClose, className = '' }: Props) {
   }, [])
 
   const results = useMemo(() => (query.trim() ? searchEmojis(query, 200) : null), [query])
+  const q = query.trim().toLowerCase().replace(/^:|:$/g, '')
+  const customResults = useMemo(() => (q ? customAll.filter((e) => e.name.includes(q)) : null), [q, customAll])
 
   const sections = useMemo(() => {
     const recentEmojis = recent.map((c) => findEmoji(c)).filter((e): e is Emoji => !!e)
     return [{ id: 'recent', label: 'Zuletzt verwendet', emojis: recentEmojis }, ...CATEGORIES]
   }, [recent])
+  const spaceSections = useMemo(
+    () => spaces.filter((sp) => sp.emojis?.length).map((sp) => ({ id: `space:${sp.id}`, label: sp.name, emojis: sp.emojis ?? [] })),
+    [spaces],
+  )
+  const navSections = [sections[0], ...spaceSections, ...sections.slice(1)]
 
   const pick = (e: Emoji, keepOpen: boolean) => {
     pushRecent(e.char)
     onPick(e.char)
+    if (!keepOpen) onClose?.()
+  }
+  const hoverUnicode = (e: Emoji | null) => {
+    setHoverCustom(null)
+    setHover(e)
+  }
+  const pickCustom = (e: CustomEmoji, keepOpen: boolean) => {
+    onPick(mode === 'reaction' ? reactionKey(e) : `:${e.name}:`)
     if (!keepOpen) onClose?.()
   }
 
@@ -66,18 +91,22 @@ export function EmojiPicker({ onPick, onClose, className = '' }: Props) {
     if (results || !scroller.current) return
     const top = scroller.current.scrollTop + 24
     let current = sections[0].id
-    for (const s of sections) {
+    for (const s of navSections) {
       const el = sectionRefs.current[s.id]
       if (el && el.offsetTop <= top) current = s.id
     }
     if (current !== activeCat) setActiveCat(current)
   }
 
-  const preview = hover ?? (results?.[0] || null)
+  const preview = hoverCustom ? null : (hover ?? (results?.[0] || null))
 
   return (
     <div
-      className={`glass flex h-[440px] w-[384px] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-card border border-line bg-elevated shadow-2xl ${className}`}
+      className={
+        bare
+          ? `flex min-h-0 flex-1 flex-col overflow-hidden ${className}`
+          : `glass flex h-[440px] w-[384px] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-card border border-line bg-elevated shadow-2xl ${className}`
+      }
     >
       <div className="flex items-center gap-2 border-b border-line p-2.5">
         <div className="flex flex-1 items-center gap-2 rounded-lg bg-surface-2 px-2.5 py-1.5 focus-within:ring-2 focus-within:ring-accent/50">
@@ -105,9 +134,10 @@ export function EmojiPicker({ onPick, onClose, className = '' }: Props) {
 
       <div className="flex min-h-0 flex-1">
         <nav className="flex w-11 shrink-0 flex-col items-center gap-0.5 overflow-y-auto border-r border-line py-2">
-          {sections.map((s) => {
+          {navSections.map((s) => {
             const Icon = ICONS[s.id] ?? Smile
             const active = !results && activeCat === s.id
+            const custom = s.id.startsWith('space:')
             return (
               <button
                 key={s.id}
@@ -117,7 +147,7 @@ export function EmojiPicker({ onPick, onClose, className = '' }: Props) {
                   active ? 'bg-accent-soft text-accent' : 'text-faint hover:bg-surface-2 hover:text-fg'
                 }`}
               >
-                <Icon size={17} />
+                {custom ? <span className="text-sm font-bold">{s.label.slice(0, 1).toUpperCase()}</span> : <Icon size={17} />}
               </button>
             )
           })}
@@ -125,8 +155,11 @@ export function EmojiPicker({ onPick, onClose, className = '' }: Props) {
 
         <div ref={scroller} onScroll={onScroll} className="relative min-h-0 flex-1 overflow-y-auto px-2 pb-2">
           {results ? (
-            results.length ? (
-              <Section label={`Suchergebnisse – ${results.length}`} emojis={results} onPick={pick} onHover={setHover} />
+            results.length || customResults?.length ? (
+              <>
+                {!!customResults?.length && <CustomSection label="Eigene Emojis" emojis={customResults} onPick={pickCustom} onHover={setHoverCustom} />}
+                {!!results.length && <Section label={`Suchergebnisse – ${results.length}`} emojis={results} onPick={pick} onHover={hoverUnicode} />}
+              </>
             ) : (
               <div className="grid h-full place-items-center text-center text-sm text-muted">
                 <div>
@@ -136,17 +169,35 @@ export function EmojiPicker({ onPick, onClose, className = '' }: Props) {
               </div>
             )
           ) : (
-            sections.map((s) => (
-              <div key={s.id} ref={(el) => void (sectionRefs.current[s.id] = el)}>
-                <Section label={s.label} emojis={s.emojis} onPick={pick} onHover={setHover} lazy={s.id !== 'recent' && s.id !== 'smileys'} />
+            <>
+              <div ref={(el) => void (sectionRefs.current.recent = el)}>
+                <Section label={sections[0].label} emojis={sections[0].emojis} onPick={pick} onHover={hoverUnicode} />
               </div>
-            ))
+              {spaceSections.map((s) => (
+                <div key={s.id} ref={(el) => void (sectionRefs.current[s.id] = el)}>
+                  <CustomSection label={s.label} emojis={s.emojis} onPick={pickCustom} onHover={setHoverCustom} />
+                </div>
+              ))}
+              {sections.slice(1).map((s) => (
+                <div key={s.id} ref={(el) => void (sectionRefs.current[s.id] = el)}>
+                  <Section label={s.label} emojis={s.emojis} onPick={pick} onHover={hoverUnicode} lazy={s.id !== 'smileys'} />
+                </div>
+              ))}
+            </>
           )}
         </div>
       </div>
 
       <div className="flex h-12 shrink-0 items-center gap-3 border-t border-line bg-surface px-3">
-        {preview ? (
+        {hoverCustom ? (
+          <>
+            <EmojiImage emoji={hoverCustom} big />
+            <div className="min-w-0 leading-tight">
+              <div className="truncate text-sm font-semibold">:{hoverCustom.name}:</div>
+              <div className="truncate text-xs text-muted">{spaces.find((sp) => sp.id === hoverCustom.space_id)?.name}</div>
+            </div>
+          </>
+        ) : preview ? (
           <>
             <span className="text-[28px] leading-none">{preview.char}</span>
             <div className="min-w-0 leading-tight">
@@ -161,6 +212,38 @@ export function EmojiPicker({ onPick, onClose, className = '' }: Props) {
     </div>
   )
 }
+
+const CustomSection = memo(function CustomSection({
+  label,
+  emojis,
+  onPick,
+  onHover,
+}: {
+  label: string
+  emojis: CustomEmoji[]
+  onPick: (e: CustomEmoji, keepOpen: boolean) => void
+  onHover: (e: CustomEmoji | null) => void
+}) {
+  return (
+    <section>
+      <h4 className="sticky top-0 z-10 -mx-2 bg-elevated px-3 pt-2.5 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-faint">{label}</h4>
+      <div className="grid gap-0.5" style={{ gridTemplateColumns: `repeat(${COLS}, minmax(0, 1fr))` }}>
+        {emojis.map((e) => (
+          <button
+            key={e.id}
+            onClick={(ev) => onPick(e, ev.shiftKey)}
+            onMouseEnter={() => onHover(e)}
+            onMouseLeave={() => onHover(null)}
+            className="grid aspect-square place-items-center rounded-lg p-1 transition-transform hover:scale-110 hover:bg-surface-2"
+            title={`:${e.name}:`}
+          >
+            <EmojiImage emoji={e} big className="!h-full !w-full" />
+          </button>
+        ))}
+      </div>
+    </section>
+  )
+})
 
 const Section = memo(function Section({
   label,

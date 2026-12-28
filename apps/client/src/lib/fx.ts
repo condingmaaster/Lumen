@@ -20,6 +20,51 @@ export function burst(el: Element, emoji: string) {
   spray(el, emoji, 9)
 }
 
+/**
+ * Super reaction: a ring of coloured sparks bursting out around an element, in every theme.
+ * Nothing with motion off, the saver on or the tab hidden (the chip's glow stays).
+ */
+export function superBurst(el: Element) {
+  if (reduced() || saverOn() || document.hidden) return
+  const r = el.getBoundingClientRect()
+  const cx = r.x + r.width / 2
+  const cy = r.y + r.height / 2
+  const colors = ['#ffd166', '#ff6fb5', '#6ee7ff', '#b794ff', '#8affc1']
+  const run = (node: HTMLElement, frames: Keyframe[], options: KeyframeAnimationOptions) => {
+    node.style.left = `${cx}px`
+    node.style.top = `${cy}px`
+    document.body.append(node)
+    const fx = node.animate(frames, options)
+    live.add(fx)
+    fx.onfinish = fx.oncancel = () => {
+      live.delete(fx)
+      node.remove()
+    }
+  }
+  const ring = document.createElement('span')
+  ring.className = 'lm-spark-ring'
+  ring.style.width = `${r.width}px`
+  ring.style.height = `${r.height}px`
+  run(ring, [{ transform: 'translate(-50%,-50%) scale(1)', opacity: 0.9 }, { transform: 'translate(-50%,-50%) scale(1.9, 2.4)', opacity: 0 }], { duration: 520, easing: 'ease-out' })
+  const count = 20
+  for (let n = 0; n < count; n++) {
+    const spark = document.createElement('span')
+    spark.className = 'lm-spark'
+    spark.style.color = colors[n % colors.length]
+    const angle = (n / count) * Math.PI * 2 + (n % 2) * 0.12
+    const dist = 30 + (n % 3) * 15 + r.width / 4
+    run(
+      spark,
+      [
+        { transform: 'translate(0,0) scale(.3)', opacity: 1 },
+        { opacity: 1, offset: 0.35 },
+        { transform: `translate(${Math.cos(angle) * dist}px,${Math.sin(angle) * dist * 0.8}px) scale(${n % 2 ? 0.5 : 1})`, opacity: 0 },
+      ],
+      { duration: 560 + (n % 4) * 70, easing: 'cubic-bezier(.12,.6,.3,1)' },
+    )
+  }
+}
+
 /** A few check marks flying up out of an element (task done); in every theme, but not with motion off or the saver on. */
 export function checkBurst(el: Element) {
   if (reduced() || saverOn() || document.hidden) return

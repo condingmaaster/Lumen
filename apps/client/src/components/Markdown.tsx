@@ -5,12 +5,13 @@ import { checkBurst } from '../lib/fx'
 import { XYZ } from '../lib/search'
 import { fenceParts, taskDone, taskKey, taskOf, toggleTask, useTasks } from '../lib/tasks'
 import { copyText } from './Overlay'
+import { CustomEmojiImg, JumboText } from './CustomEmoji'
 
 // Small, safe subset: ```code blocks```, **bold**, *italic*, __underline__, ~~strike~~, `code`, ||spoiler||,
-// links, @mentions, "XYZ 80 64 -30" coordinates and "[ ] task" lines. Builds React nodes, never HTML strings.
+// links, @mentions, <:name:id> custom emoji, "XYZ 80 64 -30" coordinates and "[ ] task" lines. Builds React nodes, never HTML strings.
 // The first alternative has to stay in step with XYZ in lib/search.ts.
 const TOKEN =
-  /((?<![^\s])[xX][yY][zZ]\s*:?\s+-?\d{1,8}[,\s]+-?\d{1,4}[,\s]+-?\d{1,8}(?=\s|$)|\*\*[^*]+\*\*|__[^_]+__|~~[^~]+~~|\*[^*\s][^*]*\*|`[^`]+`|\|\|[^|]+\|\||https?:\/\/[^\s<]+|@[a-zA-Z0-9_.-]{2,32})/g
+  /((?<![^\s])[xX][yY][zZ]\s*:?\s+-?\d{1,8}[,\s]+-?\d{1,4}[,\s]+-?\d{1,8}(?=\s|$)|<a?:[a-z0-9_]{2,32}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}>|\*\*[^*]+\*\*|__[^_]+__|~~[^~]+~~|\*[^*\s][^*]*\*|`[^`]+`|\|\|[^|]+\|\||https?:\/\/[^\s<]+|@[a-zA-Z0-9_.-]{2,32})/g
 
 interface Props {
   text: string
@@ -26,7 +27,7 @@ interface Props {
 }
 
 export function Markdown({ text, self, onMention, known, jumbo, taskId }: Props) {
-  if (jumbo) return <span className="text-[44px] leading-[1.2]">{text}</span>
+  if (jumbo) return <JumboText text={text} />
   return (
     <>
       {fenceParts(text).map((part, i) =>
@@ -123,7 +124,10 @@ function Inline({ text, self, onMention, known }: Omit<Props, 'jumbo' | 'taskId'
     const i = m.index ?? 0
     if (i > last) out.push(text.slice(last, i))
     const xyz = XYZ.exec(t)
-    if (xyz) out.push(<Coords key={i} x={Number(xyz[1])} y={Number(xyz[2])} z={Number(xyz[3])} />)
+    if (t.startsWith('<')) {
+      const [, name, id] = t.slice(1, -1).split(':')
+      out.push(<CustomEmojiImg key={i} id={id} name={name} />)
+    } else if (xyz) out.push(<Coords key={i} x={Number(xyz[1])} y={Number(xyz[2])} z={Number(xyz[3])} />)
     else if (t.startsWith('**')) out.push(<strong key={i}>{t.slice(2, -2)}</strong>)
     else if (t.startsWith('__')) out.push(<u key={i}>{t.slice(2, -2)}</u>)
     else if (t.startsWith('~~')) out.push(<s key={i}>{t.slice(2, -2)}</s>)

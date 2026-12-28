@@ -47,6 +47,9 @@ export interface Space {
   categories: Category[]
   /** All members (every verified user). */
   members?: PublicUser[]
+  /** Missing from older gateways. */
+  emojis?: CustomEmoji[]
+  stickers?: Sticker[]
 }
 export interface DmChannel {
   id: string
@@ -57,8 +60,11 @@ export interface DmChannel {
   last_message_at: number | null
 }
 export interface Reaction {
+  /** A unicode emoji, or `c:<emoji id>` for a custom emoji. */
   emoji: string
   user_ids: string[]
+  /** The subset of `user_ids` that are super reactions (burst). */
+  burst_user_ids?: string[]
 }
 /** A file sent with a message; `url` is gateway-relative (or a blob: url in demo mode). */
 export interface Attachment {
@@ -177,8 +183,33 @@ export type ServerFrame =
   | { op: 'call_end'; channel_id: string }
   | { op: 'soundboard_update'; space_id: string; sounds: Sound[] }
   | { op: 'soundboard_play'; channel_id: string; sound_id: string; user_id: string }
+  | { op: 'emoji_update'; space_id: string; emojis: CustomEmoji[] }
+  | { op: 'sticker_update'; space_id: string; stickers: Sticker[] }
 
 export const displayName = (u: Pick<PublicUser, 'username' | 'display_name'>) => u.display_name || u.username
+
+/** Custom emoji: `<:name:id>` / `<a:name:id>` in message text, `c:<id>` as a reaction. `url` is gateway-relative. */
+export interface CustomEmoji {
+  id: string
+  space_id: string
+  name: string
+  animated: boolean
+  url: string
+}
+/** Sent as a message whose whole content is `<sticker:id>`. */
+export interface Sticker {
+  id: string
+  space_id: string
+  name: string
+  emoji: string | null
+  animated: boolean
+  url: string
+}
+
+export const MAX_EMOJI_BYTES = 256 * 1024
+export const MAX_EMOJIS_PER_SPACE = 100
+export const MAX_STICKER_BYTES = 512 * 1024
+export const MAX_STICKERS_PER_SPACE = 60
 
 /** A custom soundboard sound of a space; `url` is relative to the gateway. */
 export interface Sound {

@@ -4,14 +4,16 @@ import { MAX_ATTACHMENTS, formatSize, uploadAttachment } from '../lib/attachment
 import { notifyTyping, resetTyping } from '../lib/actions'
 import { sendMessage } from '../lib/connection'
 import { getDraft, setDraft } from '../lib/drafts'
-import { pushRecent, replaceShortcodes, searchEmojis, shortName, shortcodeQuery } from '../lib/emoji'
+import { plainText, resolveShortcodes, stickerMarker, useEmojiIndex } from '../lib/customEmoji'
+import { pushRecent, searchEmojis, shortName, shortcodeQuery } from '../lib/emoji'
 import type { Emoji } from '../lib/emoji'
-import type { Attachment, PublicUser } from '../lib/protocol'
+import type { Attachment, CustomEmoji, PublicUser } from '../lib/protocol'
 import { displayName } from '../lib/protocol'
 import { useStore } from '../lib/store'
 import { staleFocus, useUi } from '../lib/ui'
 import { UserAvatar } from './Avatar'
-import { EmojiPicker } from './EmojiPicker'
+import { EmojiImage } from './CustomEmoji'
+import { ExpressionPicker } from './StickerPicker'
 import { Floating, Portal, anchorOf } from './Overlay'
 import type { Anchor } from './Overlay'
 
@@ -29,7 +31,7 @@ interface Upload {
   abort: AbortController
 }
 
-type Suggestion = { kind: 'emoji'; emoji: Emoji } | { kind: 'user'; user: PublicUser }
+type Suggestion = { kind: 'emoji'; emoji: Emoji } | { kind: 'custom'; emoji: CustomEmoji } | { kind: 'user'; user: PublicUser }
 
 interface Props {
   channelId: string
@@ -54,6 +56,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
   const reply = useStore((s) => (replyId ? s.messages[channelId]?.find((m) => m.id === replyId) : undefined))
   const meId = useStore((s) => s.me?.id)
   const offline = conn !== 'online'
+  const customEmojis = useEmojiIndex().emojis
   const [allUploads, setUploads] = useState<Upload[]>([])
   const uploads = allUploads.filter((u) => u.channelId === channelId)
   const fileInput = useRef<HTMLInputElement>(null)
@@ -177,13 +180,21 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
   const token = emojiQ !== null ? `:${emojiQ}` : mentionQ !== null ? `@${mentionQ}` : null
   const suggestions = useMemo<Suggestion[]>(() => {
     if (token === null || token === dismissed) return []
-    if (emojiQ !== null) return searchEmojis(emojiQ, 8).map((emoji) => ({ kind: 'emoji' as const, emoji }))
+    if (emojiQ !== null) {
+      const q = emojiQ.toLowerCase()
+      const custom = customEmojis
+        .filter((e) => e.name.includes(q))
+        .sort((a, b) => Number(b.name.startsWith(q)) - Number(a.name.startsWith(q)))
+        .slice(0, 4)
+        .map((emoji) => ({ kind: 'custom' as const, emoji }))
+      return [...custom, ...searchEmojis(emojiQ, 8 - custom.length).map((emoji) => ({ kind: 'emoji' as const, emoji }))]
+    }
     const q = (mentionQ ?? '').toLowerCase()
     return mentionable
       .filter((u) => u.id !== meId && (u.username.toLowerCase().startsWith(q) || (u.display_name ?? '').toLowerCase().startsWith(q)))
       .slice(0, 8)
       .map((user) => ({ kind: 'user' as const, user }))
-  }, [token, dismissed, emojiQ, mentionQ, mentionable, meId])
+  }, [token, dismissed, emojiQ, mentionQ, mentionable, meId, customEmojis])
 
   useEffect(() => setSel(0), [token])
 
@@ -206,11 +217,12 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
     if (s.kind === 'emoji') {
       pushRecent(s.emoji.char)
       insertAt(start, caret, s.emoji.char + ' ')
-    } else insertAt(start, caret, `@${s.user.username} `)
+    } else if (s.kind === 'custom') insertAt(start, caret, `:${s.emoji.name}: `)
+    else insertAt(start, caret, `@${s.user.username} `)
   }
 
   const submit = () => {
-    const content = replaceShortcodes(text.trim())
+    const content = resolveShortcodes(text.trim())
     if ((!content && !ready.length) || uploading || offline || content.length > MAX) return
     sendMessage(channelId, content, reply ? replyId : undefined, ready)
     setUploads((list) =>
@@ -249,11 +261,11 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
       {suggestions.length > 0 && (
         <div className="glass absolute right-4 bottom-full left-4 z-20 mb-2 overflow-hidden rounded-card border border-line bg-elevated p-1.5 shadow-2xl animate-in">
           <div className="px-2 pt-1 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-faint">
-            {suggestions[0].kind === 'emoji' ? <>Emojis passend zu <span className="text-fg normal-case">{token}</span></> : 'Mitglieder'}
+            {suggestions[0].kind !== 'user' ? <>Emojis passend zu <span className="text-fg normal-case">{token}</span></> : 'Mitglieder'}
           </div>
           {suggestions.map((s, i) => (
             <button
-              key={s.kind === 'emoji' ? s.emoji.char : s.user.id}
+              key={s.kind === 'emoji' ? s.emoji.char : s.kind === 'custom' ? s.emoji.id : s.user.id}
               onMouseDown={(e) => {
                 e.preventDefault()
                 accept(s)
@@ -261,7 +273,13 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
               onMouseEnter={() => setSel(i)}
               className={`flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left text-sm ${i === sel ? 'bg-accent-soft text-fg' : 'text-muted'}`}
             >
-              {s.kind === 'emoji' ? (
+              {s.kind === 'custom' ? (
+                <>
+                  <EmojiImage emoji={s.emoji} big className="!h-6 !w-6" />
+                  <span className="font-medium">:{s.emoji.name}:</span>
+                  <span className="ml-auto truncate text-xs text-faint">Eigenes Emoji</span>
+                </>
+              ) : s.kind === 'emoji' ? (
                 <>
                   <span className="w-6 text-center text-xl leading-none">{s.emoji.char}</span>
                   <span className="font-medium">:{shortName(s.emoji)}:</span>
@@ -283,7 +301,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
         <div className="flex items-center gap-2 rounded-t-card border border-b-0 border-line bg-surface px-3 py-2 text-sm text-muted animate-in">
           <span className="min-w-0 flex-1 truncate">
             Antwort an <strong className="text-fg">{displayName(reply.author)}</strong>
-            <span className="ml-2 text-faint">{reply.content.slice(0, 120)}</span>
+            <span className="ml-2 text-faint">{plainText(reply.content).slice(0, 120)}</span>
           </span>
           <button onClick={() => setReply(channelId, undefined)} className="rounded-full p-0.5 text-faint hover:bg-surface-2 hover:text-fg" title="Antwort abbrechen (Esc)">
             <X size={16} />
@@ -360,7 +378,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
                 return
               }
               // Tab only completes a clear pick; with several @matches it keeps its normal focus move.
-              const clear = suggestions.length === 1 || suggestions[0].kind === 'emoji'
+              const clear = suggestions.length === 1 || suggestions[0].kind !== 'user'
               if ((e.key === 'Tab' && clear) || (e.key === 'Enter' && !e.shiftKey)) {
                 e.preventDefault()
                 accept(suggestions[sel])
@@ -394,7 +412,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
             setPicker(picker ? null : anchorOf(e.currentTarget))
           }}
           className={`group/emoji p-1 transition-colors ${picker ? 'text-accent' : 'text-faint hover:text-fg'}`}
-          title="Emoji auswählen"
+          title="Emoji und Sticker"
         >
           <Smile size={22} className="transition-transform group-hover/emoji:scale-110 group-hover/emoji:rotate-6" />
         </button>
@@ -434,12 +452,18 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
             setPicker(null)
           }}
         >
-          <EmojiPicker
-            onPick={(e) => {
+          <ExpressionPicker
+            onPickEmoji={(e) => {
               const el = ref.current
               const start = el?.selectionStart ?? text.length
               const end = el?.selectionEnd ?? text.length
               insertAt(start, end, e)
+            }}
+            onPickSticker={(st) => {
+              if (offline) return
+              sendMessage(channelId, stickerMarker(st.id), reply ? replyId : undefined)
+              setReply(channelId, undefined)
+              resetTyping(channelId)
             }}
             onClose={() => {
               pickerClosedAt.current = Date.now()

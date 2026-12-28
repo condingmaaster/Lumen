@@ -1,5 +1,6 @@
 // Desktop notifications, message sounds, window title and desktop badge for new messages.
 
+import { plainText } from './customEmoji'
 import { useEffect } from 'react'
 import { mentions } from '../components/Markdown'
 import { mediaUrl, onFrame } from './connection'
@@ -56,7 +57,8 @@ function handle(m: Message) {
   playMessageSound(mentioned)
 
   if (focused || !prefs.desktopNotifications || typeof Notification === 'undefined' || Notification.permission !== 'granted') return
-  const body = m.content.length > 180 ? `${m.content.slice(0, 180)}…` : m.content
+  const text = plainText(m.content)
+  const body = text.length > 180 ? `${text.slice(0, 180)}…` : text
   try {
     const n = new Notification(info.isDm ? displayName(m.author) : `${displayName(m.author)} in ${info.title}`, {
       body,
