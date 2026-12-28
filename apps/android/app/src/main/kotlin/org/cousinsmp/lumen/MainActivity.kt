@@ -367,6 +367,16 @@ class MainActivity : ComponentActivity() {
         val missing = wanted.map(::androidPermissionFor).filter {
             ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
         }
+        // Asked along with the microphone, but optional: refusing it only means no Bluetooth headset.
+        val bluetooth = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            PermissionRequest.RESOURCE_AUDIO_CAPTURE in wanted &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
+        if (missing.isNotEmpty() && bluetooth) {
+            pendingPermission?.deny()
+            pendingPermission = request
+            mediaPermissions.launch((missing + Manifest.permission.BLUETOOTH_CONNECT).toTypedArray())
+            return
+        }
         if (missing.isEmpty()) {
             request.grant(wanted.toTypedArray())
             return
