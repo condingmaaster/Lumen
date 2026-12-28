@@ -11,7 +11,7 @@ Das Protokoll steht in [PROTOKOLL.md](PROTOKOLL.md).
    gegen 0.20.1) und Java 25.
 2. Lege **Fabric API** (fuer 26.3) in den `mods`-Ordner der Instanz.
 3. Lege `lumenlicht-<version>.jar` aus `build/libs/` in denselben `mods`-Ordner.
-4. Starte die Lumen-Desktop-App und schalte **„Minecraft-Licht"** ein. Lumen legt dabei das Token in
+4. Starte die Lumen-Desktop-App und wähle unter Einstellungen → Licht den Effekt **„Minecraft live“** (Lumen-Licht an). Lumen legt dabei das Token in
    `~/.config/Lumen/minecraft-token` an (Windows: `%APPDATA%\Lumen\minecraft-token`).
 5. Starte Minecraft. Der Mod findet das Token selbst, auch wenn Lumen erst spaeter gestartet wird
    (er sucht alle ~10 s danach).

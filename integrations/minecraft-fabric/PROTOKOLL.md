@@ -22,7 +22,7 @@ die Lumen-Desktop-App.
 
 Inhalt: eine Zeile druckbares ASCII ohne Leerzeichen. Leerraum am Anfang und Ende wird abgeschnitten,
 die Datei darf hoechstens 4 KiB gross sein. Lumen erzeugt das Token und schreibt die Datei, wenn
-„Minecraft-Licht" eingeschaltet wird. Lumen muss Anfragen mit falschem oder fehlendem Token mit
+der Effekt „Minecraft live“ läuft. Lumen muss Anfragen mit falschem oder fehlendem Token mit
 `401` ablehnen.
 
 **Verhalten des Mods:**
