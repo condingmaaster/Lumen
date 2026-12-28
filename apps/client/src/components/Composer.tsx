@@ -19,6 +19,8 @@ import { TextFxMenu } from './TextFxMenu'
 import { LargeFilesDialog } from './LargeFilesDialog'
 import { Floating, Portal, anchorOf } from './Overlay'
 import type { Anchor } from './Overlay'
+import { EASE, motionOk, play, springFrames } from '../lib/anim'
+import { animating, launchSend, nowFrame, usePresence } from './chatFx'
 
 const MAX = 4000
 
@@ -65,6 +67,25 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
   const replyId = useUi((s) => s.replyTo[channelId])
   const setReply = useUi((s) => s.setReply)
   const reply = useStore((s) => (replyId ? s.messages[channelId]?.find((m) => m.id === replyId) : undefined))
+  // B7: the reply bar slides up from behind the field and back down; it stays while it leaves.
+  const replyBar = usePresence(reply, (el) =>
+    play(el, [{ ...nowFrame(el, ['height', 'opacity', 'transform']), overflow: 'hidden' }, { height: '0px', opacity: 0, transform: 'translateY(12px)', overflow: 'hidden' }], {
+      duration: 220,
+      easing: EASE.in,
+      fill: 'forwards',
+      key: 'presence',
+    }),
+  )
+  const shownReply = replyBar.shown
+  const replyVisible = !!shownReply
+  useLayoutEffect(() => {
+    const el = replyBar.ref.current
+    if (!replyVisible || replyBar.leaving || !el) return
+    // Natural height including the top border (scrollHeight leaves borders out).
+    const h = el.scrollHeight + el.offsetHeight - el.clientHeight
+    const from = animating(el) ? nowFrame(el, ['height', 'opacity', 'transform']) : { height: '0px', opacity: 0, transform: 'translateY(100%)' }
+    play(el, [{ ...from, overflow: 'hidden' }, { height: `${h}px`, opacity: 1, transform: 'none', overflow: 'hidden' }], { duration: 300, easing: EASE.out, key: 'presence' })
+  }, [replyVisible, replyBar.leaving, replyBar.ref])
   const meId = useStore((s) => s.me?.id)
   const offline = conn !== 'online'
   const customEmojis = useEmojiIndex().emojis
@@ -249,6 +270,10 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
     const content = resolveShortcodes(text.trim())
     if ((!content && !ready.length) || uploading || offline || content.length > MAX) return
     sendMessage(channelId, content, reply ? replyId : undefined, ready)
+    // B2: the text lifts off as a ghost (measured before the field clears) and lands in its new row.
+    const list = useStore.getState().messages[channelId]
+    const sentMsg = list?.[list.length - 1]
+    if (sentMsg?.author.id === meId && sentMsg.content === content && sentMsg.nonce) launchSend(channelId, sentMsg.nonce, ref.current, text.trim())
     setUploads((list) =>
       list.filter((u) => {
         const sent = u.channelId === channelId && !!u.att
@@ -321,13 +346,21 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
         </div>
       )}
 
-      {reply && (
-        <div className="flex items-center gap-2 rounded-t-card border border-b-0 border-line bg-surface px-3 py-2 text-sm text-muted animate-in">
+      {shownReply && (
+        <div
+          ref={replyBar.bind}
+          className="flex items-center gap-2 rounded-t-card border border-b-0 border-line bg-surface px-3 py-2 text-sm text-muted"
+        >
           <span className="min-w-0 flex-1 truncate">
-            Antwort an <strong className="text-fg">{displayName(reply.author)}</strong>
-            <span className="ml-2 text-faint">{plainText(reply.content).slice(0, 120)}</span>
+            Antwort an <strong className="text-fg">{displayName(shownReply.author)}</strong>
+            <span className="ml-2 text-faint">{plainText(shownReply.content).slice(0, 120)}</span>
           </span>
-          <button onClick={() => setReply(channelId, undefined)} className="rounded-full p-0.5 text-faint hover:bg-surface-2 hover:text-fg" title="Antwort abbrechen (Esc)">
+          <button
+            onClick={() => setReply(channelId, undefined)}
+            tabIndex={replyBar.leaving ? -1 : undefined}
+            className="rounded-full p-0.5 text-faint hover:bg-surface-2 hover:text-fg"
+            title="Antwort abbrechen (Esc)"
+          >
             <X size={16} />
           </button>
         </div>
@@ -335,7 +368,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
 
       <div
         className={`lm-write glass relative border border-line bg-surface-2 transition-[border-color,box-shadow] focus-within:border-accent/60 focus-within:shadow-glow ${
-          reply ? 'rounded-b-card' : 'rounded-card'
+          shownReply ? 'rounded-b-card' : 'rounded-card'
         }`}
       >
         <span className="lm-focusline" aria-hidden />
@@ -533,9 +566,34 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
   )
 }
 
+/** B11: the card springs in, fills with its progress and gets a shine once it's up. */
 function UploadCard({ u, onRemove }: { u: Upload; onRemove: () => void }) {
+  const card = useRef<HTMLDivElement>(null)
+  const shine = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    const { frames, duration } = springFrames((t) => ({ opacity: Math.min(1, t * 1.7), transform: `translateY(${10 * (1 - t)}px) scale(${0.84 + 0.16 * t})` }), { stiffness: 320, damping: 22 })
+    play(card.current, frames, { duration, easing: 'linear', key: 'enter' })
+  }, [])
+  const done = !!u.att
+  const wasDone = useRef(done)
+  useLayoutEffect(() => {
+    if (done === wasDone.current) return
+    wasDone.current = done
+    if (!done || !motionOk()) return
+    play(shine.current, [{ transform: 'translateX(-130%)', opacity: 1 }, { transform: 'translateX(130%)', opacity: 1 }], { duration: 720, easing: EASE.release, key: 'shine' })
+    // A fast upload finishes while the card still springs in: the shine is enough then.
+    if (card.current && !animating(card.current)) {
+      play(card.current, [{ transform: 'none' }, { transform: 'scale(1.03)', offset: 0.35 }, { transform: 'none' }], { duration: 380, easing: EASE.out, key: 'done' })
+    }
+  }, [done])
   return (
-    <div className={`group/up relative flex w-44 shrink-0 flex-col overflow-hidden rounded-xl border bg-surface animate-pop ${u.error ? 'border-danger/60' : 'border-line'}`}>
+    <div ref={card} className={`group/up relative flex w-44 shrink-0 flex-col overflow-hidden rounded-xl border bg-surface ${u.error ? 'border-danger/60' : 'border-line'}`}>
+      <span
+        aria-hidden
+        className="lm-up-fill pointer-events-none absolute inset-0 z-[1] bg-accent/15"
+        style={{ transform: `scaleX(${done ? 1 : Math.max(u.progress, 0.04)})`, opacity: done || u.error ? 0 : 1 }}
+      />
+      <span ref={shine} aria-hidden className="lm-up-shine pointer-events-none absolute inset-0 z-[2]" />
       <div className="grid h-24 place-items-center bg-app/50">
         {u.preview ? (
           <img src={u.preview} alt="" className="h-full w-full object-cover" />
@@ -552,13 +610,13 @@ function UploadCard({ u, onRemove }: { u: Upload; onRemove: () => void }) {
         </div>
       </div>
       {!u.att && !u.error && (
-        <div className="absolute inset-x-0 bottom-0 h-1 bg-line">
+        <div className="absolute inset-x-0 bottom-0 z-[3] h-1 bg-line">
           <div className="h-full bg-accent transition-[width] duration-200" style={{ width: `${Math.max(u.progress * 100, 4)}%` }} />
         </div>
       )}
       <button
         onClick={onRemove}
-        className="absolute top-1.5 right-1.5 rounded-full bg-black/60 p-1 text-white opacity-90 transition-opacity hover:bg-danger group-hover/up:opacity-100"
+        className="absolute top-1.5 right-1.5 z-[3] rounded-full bg-black/60 p-1 text-white opacity-90 transition-opacity hover:bg-danger group-hover/up:opacity-100"
         title="Entfernen"
       >
         <X size={14} />

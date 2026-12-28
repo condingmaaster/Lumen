@@ -21,17 +21,44 @@ import { MobileBack } from './MobileBack'
 import { ActivityBell } from './QuickLists'
 import { useBookmarks } from '../lib/bookmarks'
 import { reducedMotion } from '../lib/motion'
+import { EASE, motionOk, play, springFrames, stagger } from '../lib/anim'
+import { animating, arrive, awaitsLanding, collapseRow, dropFlights, glowTarget, landSend, nowFrame, rememberSlot, trackFlights, usePresence } from './chatFx'
+import './chatfx.css'
 import { HAS_FILTERS, foldText, highlightRanges, matches, parseQuery } from '../lib/search'
 
 const EMPTY: Message[] = []
 const GROUP_GAP_MS = 7 * 60_000
 const RENDER_STEP = 150
 
+/**
+ * Rows keep their identity from the pending copy to the confirmed message (same nonce), also when a
+ * later update (edit, reaction) arrives without the nonce: otherwise the row would remount mid-effect.
+ */
+const nonceKeys = new Map<string, string>()
+const keyOf = (m: Message) => {
+  if (!m.nonce) return nonceKeys.get(m.id) ?? m.id
+  if (m.id !== m.nonce) nonceKeys.set(m.id, m.nonce)
+  return m.nonce
+}
+const isGrouped = (prev: Message | undefined, m: Message) =>
+  !!prev && new Date(prev.created_at).toDateString() === new Date(m.created_at).toDateString() && !m.reply_to && prev.author.id === m.author.id && m.created_at - prev.created_at < GROUP_GAP_MS
+
+/** A deleted row that stays for its exit animation, re-inserted after the row it followed. */
+interface Gone {
+  key: string
+  m: Message
+  grouped: boolean
+  after: string | null
+}
+
 const dayLabel = (t: number) => new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' })
 
 // Sidebar row of the previously open chat, so switching can slide in from the right side.
 let lastRow = -1
 let lastDir = '15px'
+// Title of the chat that was open before, for the header morph (B1).
+let lastTitle: { text: string; rect: DOMRect } | null = null
+let titleGhost: HTMLElement | null = null
 
 export function ChatView({ channelId }: { channelId: string }) {
   const channel = useStore((s) => findChannel(s.spaces, channelId))
@@ -54,8 +81,6 @@ export function ChatView({ channelId }: { channelId: string }) {
     return n > 0 ? (list[Math.max(0, list.length - n)]?.id ?? null) : null
   })
 
-  // Messages newer than this slide in; history and local copies don't.
-  const [openedAt] = useState(() => Date.now())
   const [unreadBar, setUnreadBar] = useState(() => !!firstUnread)
   const unreadInfo = useMemo(() => {
     if (!firstUnread) return null
@@ -96,9 +121,12 @@ export function ChatView({ channelId }: { channelId: string }) {
   const [unseen, setUnseen] = useState(0)
   const lastCount = useRef(0)
 
+  // A click on the jump button scrolls smoothly; until it arrives the button stays away.
+  const jumping = useRef(false)
   const scrollToBottom = useCallback((smooth = false) => {
     const el = scroller.current
     if (!el) return
+    jumping.current = smooth && !reducedMotion()
     el.scrollTo({ top: el.scrollHeight, behavior: smooth && !reducedMotion() ? 'smooth' : 'auto' })
     atBottom.current = true
     setShowJump(false)
@@ -111,16 +139,44 @@ export function ChatView({ channelId }: { channelId: string }) {
   }, [channelId, scrollToBottom])
 
   const lastId = useRef<string | undefined>(undefined)
+  const entered = useRef(false)
+  const wasLoaded = useRef(loaded)
   useLayoutEffect(() => {
+    // The gateway history just arrived: rows it appends (sent while this device was offline) aren't live news.
+    const justLoaded = loaded && !wasLoaded.current
+    wasLoaded.current = loaded
     // Only messages after the previous last one count as new (older history gets prepended).
-    const prevLast = lastId.current ? messages.findIndex((m) => m.id === lastId.current) : -1
+    const prevLast = lastId.current ? messages.findIndex((m) => keyOf(m) === lastId.current) : -1
     const added = prevLast < 0 ? messages.length - lastCount.current : messages.length - 1 - prevLast
     const lastMine = messages[messages.length - 1]?.author.id === me?.id
+    const wasBottom = atBottom.current
+    const first = lastCount.current === 0
     if (atBottom.current || (added > 0 && lastMine)) scrollToBottom()
-    else if (added > 0 && lastCount.current > 0) setUnseen((n) => n + added)
+    else if (added > 0 && !first) setUnseen((n) => n + added)
     lastCount.current = messages.length
-    lastId.current = messages[messages.length - 1]?.id
-  }, [messages, me?.id, scrollToBottom])
+    lastId.current = messages.length ? keyOf(messages[messages.length - 1]) : undefined
+    // After the scroll, so every measurement below sees the final place of the rows.
+    if (!messages.length) return
+    if (!entered.current) {
+      entered.current = true
+      // The very first message of an empty chat is my own send: it flies in instead.
+      const only = messages[messages.length - 1]
+      if (!awaitsLanding(only.nonce) || !landSend(only.nonce!, document.getElementById(`msg-${only.id}`))) enterRows()
+      return
+    }
+    // B2/B3: only a few rows appended at the end are news (a resync after reconnect is not).
+    if (added <= 0 || added > 4) return
+    for (let i = messages.length - added; i < messages.length; i++) {
+      const m = messages[i]
+      const row = document.getElementById(`msg-${m.id}`)
+      if (m.author.id === me?.id && m.nonce && landSend(m.nonce, row)) continue
+      // Scrolled far up: it's counted in the jump button instead.
+      if (!justLoaded && (wasBottom || m.author.id === me?.id)) arrive(row?.parentElement ?? null, isGrouped(messages[i - 1], m))
+    }
+    trackFlights()
+  }, [messages, loaded, me?.id, scrollToBottom])
+  // Ghosts still in the air when this chat closes fade out where they are.
+  useEffect(() => () => dropFlights(channelId), [channelId])
 
   // Keep pinned to the bottom when content grows (images, reactions, edits).
   useEffect(() => {
@@ -140,6 +196,19 @@ export function ChatView({ channelId }: { channelId: string }) {
     if (el && grow.current !== null) el.scrollTop += el.scrollHeight - grow.current
     grow.current = null
   }, [limit])
+
+  // ---------- B4: deleted rows leave with an animation ----------
+  // Derived while rendering (not in an effect): the store already dropped the message, the row must not blink.
+  const [seen, setSeen] = useState(messages)
+  const [gone, setGone] = useState<Gone[]>([])
+  if (seen !== messages) {
+    setSeen(messages)
+    const removed = removedRows(seen, messages, limit)
+    // A row that comes back (resync) must not show twice.
+    const back = gone.length ? new Set(messages.map(keyOf)) : null
+    if (removed.length || back?.size) setGone((list) => [...list.filter((g) => !back?.has(g.key) && !removed.some((r) => r.key === g.key)), ...removed])
+  }
+  const dropGone = useCallback((key: string) => setGone((list) => list.filter((g) => g.key !== key)), [])
 
   // Once everything here is rendered, older messages come page by page from the server.
   const [older, setOlder] = useState<'idle' | 'busy' | 'done' | 'failed'>('idle')
@@ -211,6 +280,7 @@ export function ChatView({ channelId }: { channelId: string }) {
 
   const onScroll = () => {
     checkRead()
+    trackFlights()
     const el = scroller.current
     if (!el) return
     if (el.scrollTop < 300 && start > 0 && grow.current === null) {
@@ -220,8 +290,9 @@ export function ChatView({ channelId }: { channelId: string }) {
     const distance = el.scrollHeight - el.scrollTop - el.clientHeight
     const bottom = distance < 60
     atBottom.current = bottom
-    // The jump button only appears once the newest messages are clearly out of reach.
-    setShowJump(distance >= 140)
+    // The jump button only appears once the newest messages are clearly out of reach (not while it scrolls there).
+    if (bottom) jumping.current = false
+    setShowJump(!jumping.current && distance >= 140)
     if (bottom) setUnseen(0)
   }
 
@@ -229,7 +300,7 @@ export function ChatView({ channelId }: { channelId: string }) {
   useEffect(() => {
     const el = scroller.current
     if (!el) return
-    const ro = new ResizeObserver(() => setShowJump(el.scrollHeight - el.scrollTop - el.clientHeight >= 140))
+    const ro = new ResizeObserver(() => setShowJump(!jumping.current && el.scrollHeight - el.scrollTop - el.clientHeight >= 140))
     ro.observe(el)
     return () => ro.disconnect()
   }, [channelId])
@@ -245,9 +316,8 @@ export function ChatView({ channelId }: { channelId: string }) {
       requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById(`msg-${id}`) && jumpToRef.current(id)))
       return
     }
-    el.scrollIntoView({ block: 'center', behavior: 'smooth' })
-    el.classList.add('lm-flash')
-    setTimeout(() => el.classList.remove('lm-flash'), 1600)
+    el.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' })
+    glowTarget(el)
   }, [channelId])
 
   const jumpToRef = useRef(jumpTo)
@@ -277,13 +347,21 @@ export function ChatView({ channelId }: { channelId: string }) {
   }, [channelId, pending])
 
   const onReply = useCallback((id: string) => setReply(channelId, id), [channelId, setReply])
-  const onEdit = useCallback((id: string | null) => setEditing(id), [])
+  // The rows animate between text and edit box from the height they had before the switch (B5).
+  const editingRef = useRef(editing)
+  editingRef.current = editing
+  const edit = useCallback((id: string | null) => {
+    rememberSlot(editingRef.current)
+    rememberSlot(id)
+    setEditing(id)
+  }, [])
+  const onEdit = edit
   const editLast = useCallback(() => {
     // An active reply wins: ArrowUp must not yank the user into editing by accident.
     if (useUi.getState().replyTo[channelId]) return
     const own = [...messages].reverse().find((m) => m.author.id === me?.id && !m.pending)
-    if (own) setEditing(own.id)
-  }, [messages, me?.id, channelId])
+    if (own) edit(own.id)
+  }, [messages, me?.id, channelId, edit])
 
   const canModerate = !!space && !!me && space.owner_id === me.id
 
@@ -294,8 +372,14 @@ export function ChatView({ channelId }: { channelId: string }) {
     return Object.values(users)
   }, [dm, users])
 
+  // ---------- B1: channel switch ----------
   const feed = useRef<HTMLDivElement>(null)
+  const mainRef = useRef<HTMLElement>(null)
+  // The title of the chat open before this one. Read in the effect (the old chat stores it while it
+  // unmounts, which is after this render) and only once (dev runs effects twice).
+  const prevTitle = useRef<typeof lastTitle | undefined>(undefined)
   useLayoutEffect(() => {
+    if (prevTitle.current === undefined) prevTitle.current = lastTitle
     const rows = [...document.querySelectorAll('.lm-chan')]
     const row = rows.findIndex((r) => r.hasAttribute('data-active'))
     // Effects run twice in dev; only a real switch changes the direction.
@@ -304,7 +388,21 @@ export function ChatView({ channelId }: { channelId: string }) {
       lastRow = row
     }
     feed.current?.style.setProperty('--lm-dir', lastDir)
+    const h1 = mainRef.current?.querySelector('header h1') ?? null
+    morphTitle(h1, prevTitle.current, lastDir.startsWith('-') ? -1 : 1)
+    play(feed.current, [{ opacity: 0.2 }, { opacity: 1 }], { duration: 320, easing: EASE.out, key: 'enter' })
+    return () => {
+      if (h1?.isConnected) lastTitle = { text: h1.textContent ?? '', rect: h1.getBoundingClientRect() }
+    }
   }, [])
+  // Newest rows rise in one after another, the one next to the composer first (Y ±14, 22 ms, max. 8).
+  function enterRows() {
+    const f = feed.current
+    if (!f || !motionOk()) return
+    const dy = lastDir.startsWith('-') ? -14 : 14
+    const rows = [...f.querySelectorAll<HTMLElement>(':scope > [data-row]')].slice(-8).reverse()
+    stagger(rows, [{ opacity: 0, transform: `translateY(${dy}px)` }, { opacity: 1, transform: 'none' }], { step: 22, max: 8, duration: 340, easing: EASE.out })
+  }
 
   if (!channel && !dm) {
     return (
@@ -314,11 +412,18 @@ export function ChatView({ channelId }: { channelId: string }) {
     )
   }
 
+  const shownKeys = new Set(messages.slice(start).map(keyOf))
+  const leavingRow = (g: Gone) => (
+    <Leaving key={`gone:${g.key}`} id={g.key} onDone={dropGone}>
+      <MessageItem message={g.m} grouped={g.grouped} me={me} canModerate={false} editing={false} onEdit={onEdit} onReply={onReply} onJump={jumpTo} />
+    </Leaving>
+  )
+
   const title = channel ? `#${channel.name}` : dmTitle(dm!, me)
   const placeholder = channel ? `Nachricht an #${channel.name}` : dm!.kind === 'dm' ? `Nachricht an @${displayName(dm!.recipients[0] ?? { username: '?', display_name: null })}` : `Nachricht an ${title}`
 
   return (
-    <main className="lm-main flex min-w-0 flex-1 flex-col bg-surface">
+    <main ref={mainRef} className="lm-main flex min-w-0 flex-1 flex-col bg-surface">
       {channel ? <ChannelHeader channel={channel} search={search} onSearch={setSearch} /> : <DmHeader dm={dm!} search={search} onSearch={setSearch} />}
       {dm && <DmCall channelId={dm.id} />}
 
@@ -333,7 +438,7 @@ export function ChatView({ channelId }: { channelId: string }) {
             </button>
           </div>
         )}
-        <div ref={scroller} onScroll={onScroll} className="lm-msgs min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+        <div ref={scroller} onScroll={onScroll} onWheel={() => (jumping.current = false)} onTouchStart={() => (jumping.current = false)} onMouseDown={() => (jumping.current = false)} onKeyDown={() => (jumping.current = false)} data-scroller className="lm-msgs min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
           <div ref={feed} className="lm-feed flex min-h-full flex-col justify-end px-4 pt-6 pb-4">
             {start > 0 || older === 'busy' ? (
               <div className="py-4 text-center text-xs text-faint">Ältere Nachrichten werden geladen …</div>
@@ -348,20 +453,17 @@ export function ChatView({ channelId }: { channelId: string }) {
             )}
             {!loaded && conn === 'online' && !isDemoMode() && !historyError && messages.length === 0 && <Skeleton />}
             {historyError && <div className="my-3 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">{historyError}</div>}
-            {messages.slice(start).map((m, j) => {
+            {gone.filter((g) => !g.after || !shownKeys.has(g.after)).map((g) => leavingRow(g))}
+            {/* One flat keyed list: nested arrays would key rows by position and remount them all. */}
+            {messages.slice(start).flatMap((m, j) => {
               const i = start + j
               const prev = messages[i - 1]
               const newDay = !prev || new Date(prev.created_at).toDateString() !== new Date(m.created_at).toDateString()
-              const grouped =
-                !!prev && !newDay && !m.reply_to && prev.author.id === m.author.id && m.created_at - prev.created_at < GROUP_GAP_MS
-              return (
-                <div key={m.id} className={m.created_at > openedAt ? 'lm-arrive animate-in' : undefined}>
-                  {m.id === firstUnread && (
-                    <div className="relative mt-4 -mb-2 flex items-center" aria-label="Neue Nachrichten">
-                      <div className="h-px flex-1 bg-danger/70" />
-                      <span className="rounded-sm bg-danger px-1.5 text-[10px] leading-4 font-bold tracking-wide text-white uppercase">Neu</span>
-                    </div>
-                  )}
+              const grouped = isGrouped(prev, m)
+              const key = keyOf(m)
+              return [
+                <div key={key} data-row>
+                  {m.id === firstUnread && <NewDivider />}
                   {newDay && (
                     <div className="mt-6 mb-2 flex items-center gap-3 text-[11px] font-semibold text-faint">
                       <div className="h-px flex-1 bg-line" />
@@ -380,8 +482,9 @@ export function ChatView({ channelId }: { channelId: string }) {
                     onJump={jumpTo}
                     status={statuses[m.id]}
                   />
-                </div>
-              )
+                </div>,
+                ...gone.filter((g) => g.after === key).map((g) => leavingRow(g)),
+              ]
             })}
           </div>
         </div>
@@ -390,15 +493,7 @@ export function ChatView({ channelId }: { channelId: string }) {
           <SearchResults channelId={channelId} query={search} onJump={jumpFromSearch} onQuery={setSearch} onClose={() => setSearch('')} />
         )}
 
-        {(showJump || unseen > 0) && (
-          <button
-            onClick={() => scrollToBottom(true)}
-            className="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2 rounded-full whitespace-nowrap bg-accent px-4 py-1.5 text-sm font-semibold text-on-accent shadow-glow animate-in hover:bg-accent-hover"
-          >
-            {unseen > 0 ? `${unseen} neue ${unseen === 1 ? 'Nachricht' : 'Nachrichten'}` : 'Zu den neuesten Nachrichten'}
-            <ArrowDown size={15} />
-          </button>
-        )}
+        <JumpButton show={showJump || unseen > 0} unseen={unseen} onJump={() => scrollToBottom(true)} />
       </div>
 
       <Composer channelId={channelId} placeholder={placeholder} mentionable={mentionable} onEditLast={editLast} />
@@ -410,6 +505,138 @@ export function ChatView({ channelId }: { channelId: string }) {
 export function findChannel(spaces: { categories: { channels: Channel[] }[] }[], id: string): Channel | undefined {
   for (const s of spaces) for (const c of s.categories) for (const ch of c.channels) if (ch.id === id) return ch
   return undefined
+}
+
+/** Rows of `before` (within the rendered window) that are gone from `now`; nothing for bulk changes. */
+function removedRows(before: Message[], now: Message[], limit: number): Gone[] {
+  if (!before.length || !motionOk()) return []
+  const have = new Set<string>()
+  for (const m of now) {
+    have.add(m.id)
+    if (m.nonce) have.add(m.nonce)
+  }
+  const kept = (m: Message) => have.has(m.id) || (!!m.nonce && have.has(m.nonce))
+  const out: Gone[] = []
+  for (let i = Math.max(0, before.length - limit); i < before.length; i++) {
+    const m = before[i]
+    if (kept(m)) continue
+    let j = i - 1
+    while (j >= 0 && !kept(before[j])) j--
+    out.push({ key: keyOf(m), m, grouped: isGrouped(before[i - 1], m), after: j >= 0 ? keyOf(before[j]) : null })
+    // A resync or a purge: just let them go.
+    if (out.length > 3) return []
+  }
+  return out
+}
+
+/** A deleted row on its way out (B4): not focusable, not read out, gone after the collapse. */
+function Leaving({ id, onDone, children }: { id: string; onDone: (id: string) => void; children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    let stale = false
+    const view = el?.closest('[data-scroller]')?.getBoundingClientRect()
+    void (el ? collapseRow(el, view) : Promise.resolve()).then(() => !stale && onDone(id))
+    return () => {
+      stale = true
+    }
+  }, [id, onDone])
+  return (
+    <div ref={ref} inert aria-hidden className="pointer-events-none">
+      {children}
+    </div>
+  )
+}
+
+/** Header title of the previous chat rolls out, the new one rolls in (B1). */
+function morphTitle(h1: Element | null, prev: typeof lastTitle, dir: number) {
+  titleGhost?.remove()
+  titleGhost = null
+  if (!h1 || !prev || prev.text === h1.textContent || !motionOk()) return
+  const cs = getComputedStyle(h1)
+  const ghost = document.createElement('div')
+  ghost.setAttribute('aria-hidden', 'true')
+  ghost.textContent = prev.text
+  Object.assign(ghost.style, {
+    position: 'fixed',
+    left: `${prev.rect.left}px`,
+    top: `${prev.rect.top}px`,
+    width: `${prev.rect.width}px`,
+    height: `${prev.rect.height}px`,
+    font: cs.font,
+    lineHeight: `${prev.rect.height}px`,
+    color: cs.color,
+    whiteSpace: 'nowrap',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    pointerEvents: 'none',
+    zIndex: '30',
+  })
+  document.body.append(ghost)
+  titleGhost = ghost
+  const out = play(ghost, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateY(${-12 * dir}px)` }], { duration: 220, easing: EASE.in, fill: 'forwards' })
+  if (!out) return ghost.remove()
+  out.addEventListener('finish', () => ghost.remove())
+  out.addEventListener('cancel', () => ghost.remove())
+  play(
+    h1,
+    [
+      { opacity: 0, transform: `translateY(${12 * dir}px)` },
+      { opacity: 0, transform: `translateY(${9 * dir}px)`, offset: 0.25 },
+      { opacity: 1, transform: 'none' },
+    ],
+    { duration: 360, easing: EASE.out },
+  )
+}
+
+/** "Neu" divider (B9): the line grows from its middle, then the label drops in. */
+function NewDivider() {
+  const line = useRef<HTMLDivElement>(null)
+  const label = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    play(line.current, [{ transform: 'scaleX(0)', opacity: 0.4 }, { transform: 'none', opacity: 1 }], { duration: 520, delay: 160, easing: EASE.out, fill: 'backwards' })
+    const { frames, duration } = springFrames((t) => ({ opacity: Math.min(1, t * 1.6), transform: `translateY(${(1 - t) * -9}px) scale(${0.8 + 0.2 * t})` }), { stiffness: 340, damping: 20 })
+    play(label.current, frames, { duration, delay: 380, easing: 'linear', fill: 'backwards' })
+  }, [])
+  return (
+    <div className="relative mt-4 -mb-2 flex items-center" role="separator" aria-label="Neue Nachrichten">
+      <div ref={line} className="lm-new-line h-px flex-1 bg-danger/70" />
+      <span ref={label} className="rounded-sm bg-danger px-1.5 text-[10px] leading-4 font-bold tracking-wide text-white uppercase">
+        Neu
+      </span>
+    </div>
+  )
+}
+
+/** "Zu den neuesten Nachrichten" (B10): glides in on a spring, shrinks away once clicked. */
+function JumpButton({ show, unseen, onJump }: { show: boolean; unseen: number; onJump: () => void }) {
+  const { shown, leaving, ref, bind } = usePresence(show, (el) =>
+    play(el, [nowFrame(el, ['opacity', 'transform']), { opacity: 0, transform: 'translateY(6px) scale(.6)' }], { duration: 220, easing: EASE.in, fill: 'forwards', key: 'presence' }),
+  )
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!shown || leaving || !el) return
+    // Interrupted on its way out: continue from there instead of starting over.
+    const from = animating(el) ? nowFrame(el, ['opacity', 'transform']) : { opacity: 0, transform: 'translateY(22px) scale(.86)' }
+    const { frames, duration } = springFrames(
+      (t) => ({ opacity: Math.min(1, t * 1.8), transform: `translateY(${22 * (1 - t)}px) scale(${0.86 + 0.14 * t})` }),
+      { stiffness: 300, damping: 21 },
+    )
+    frames[0] = { ...from, offset: 0 }
+    play(el, frames, { duration, easing: 'linear', key: 'presence' })
+  }, [shown, leaving, ref])
+  if (!shown) return null
+  return (
+    <button
+      ref={bind}
+      onClick={onJump}
+      tabIndex={leaving ? -1 : undefined}
+      className={`absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2 rounded-full whitespace-nowrap bg-accent px-4 py-1.5 text-sm font-semibold text-on-accent shadow-glow hover:bg-accent-hover ${leaving ? 'pointer-events-none' : ''}`}
+    >
+      {unseen > 0 ? `${unseen} neue ${unseen === 1 ? 'Nachricht' : 'Nachrichten'}` : 'Zu den neuesten Nachrichten'}
+      <ArrowDown size={15} />
+    </button>
+  )
 }
 
 function Skeleton() {
@@ -437,14 +664,30 @@ function TypingLine({ channelId }: { channelId: string }) {
     const t = setInterval(() => tick((n) => n + 1), 1000)
     return () => clearInterval(t)
   }, [raw])
-  const names = typers.map((u) => displayName(u))
+  // A string, so the presence below sees a stable value (the last names stay while the line slides out).
+  const live = typers.map((u) => displayName(u)).join('\n')
+  const { shown, leaving, ref, bind } = usePresence(live, (el) =>
+    play(el, [nowFrame(el, ['opacity', 'transform']), { opacity: 0, transform: 'translateY(7px)' }], { duration: 200, easing: EASE.in, fill: 'forwards', key: 'presence' }),
+  )
+  const visible = !!shown
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!visible || leaving || !el) return
+    const from = animating(el) ? nowFrame(el, ['opacity', 'transform']) : { opacity: 0, transform: 'translateY(9px)' }
+    play(el, [from, { opacity: 1, transform: 'none' }], { duration: 280, easing: EASE.out, key: 'presence' })
+    // Only on (re)appearing, not for every change of names.
+  }, [visible, leaving, ref])
+  const names = shown ? shown.split('\n') : []
   return (
     <div className="h-6 truncate px-5 pt-0.5 text-xs text-muted">
       {names.length > 0 && (
-        <span className="inline-flex items-center gap-1.5 animate-in">
-          <span className="inline-flex gap-0.5">
+        <span
+          ref={bind}
+          className="inline-flex items-center gap-1.5"
+        >
+          <span className="inline-flex gap-[3px]" aria-hidden>
             {[0, 1, 2].map((i) => (
-              <span key={i} className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted" style={{ animationDelay: `${i * 0.15}s` }} />
+              <span key={i} className="lm-typing-dot h-1.5 w-1.5 rounded-full bg-muted" />
             ))}
           </span>
           {names.length > 3 ? (
@@ -719,7 +962,7 @@ function DmHeader({ dm, search, onSearch }: { dm: DmChannel } & SearchProps) {
               className="group/name flex min-w-0 items-center gap-1.5 rounded-md px-1 py-0.5 hover:bg-surface-2"
             >
               <h1 className="truncate font-display font-semibold">{title}</h1>
-              <Pencil size={13} className="shrink-0 text-faint opacity-0 group-hover/name:opacity-100" />
+              <Pencil size={13} className="shrink-0 text-faint opacity-50 group-hover/name:opacity-100" />
             </button>
           )}
         </>
