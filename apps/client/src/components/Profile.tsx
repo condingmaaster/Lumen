@@ -1,5 +1,5 @@
 import { Ban, Check, Clock, Crown, Link2, MessageCircle, MoreHorizontal, Pencil, UserMinus, UserPlus, UserX, Volume2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import type { CSSProperties, ReactNode } from 'react'
 import { acceptFriend, addFriend, blockUser, ensureUser, openDm, removeFriend, unblockUser } from '../lib/actions'
@@ -12,7 +12,7 @@ import { useUi } from '../lib/ui'
 import { Avatar, STATUS_LABEL } from './Avatar'
 import { useMist } from './mist'
 import './profile.css'
-import { ConfirmDialog, Floating, MenuItem, Modal, menuClass, anchorOf } from './Overlay'
+import { ConfirmDialog, Floating, MenuItem, MenuPanel, Modal, anchorOf } from './Overlay'
 import type { Anchor } from './Overlay'
 
 const memberSince = (t: number) => new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'short', year: 'numeric' })
@@ -96,21 +96,40 @@ function Badges({ user }: { user: PublicUser }) {
   )
 }
 
+const NOTE_MAX = 240
+// Notes of this session, for devices that block storage: the note then lives until the app closes.
+const sessionNotes = new Map<string, string>()
+
 /** Private note about someone, stored only on this device. */
 function Note({ userId }: { userId: string }) {
   const key = `lumen.note.${userId}`
-  const [text, setText] = useState(() => load(key, ''))
+  const [text, setText] = useState(() => load(key, '') || sessionNotes.get(key) || '')
+  const [kept, setKept] = useState(true)
+  const [focused, setFocused] = useState(false)
   return (
     <Section title="Notiz (nur für dich)">
       <textarea
         value={text}
         onChange={(e) => setText(e.target.value)}
-        onBlur={() => save(key, text.trim() ? text : null)}
+        onFocus={() => setFocused(true)}
+        onBlur={() => {
+          setFocused(false)
+          sessionNotes.set(key, text)
+          setKept(save(key, text.trim() ? text : null))
+        }}
         rows={1}
-        maxLength={256}
+        maxLength={NOTE_MAX}
         placeholder="Klicke, um eine Notiz hinzuzufügen"
         className="field-sizing-content w-full resize-none rounded-md bg-transparent px-1 py-0.5 text-xs text-muted outline-none placeholder:text-faint hover:bg-surface-2/60 focus:bg-app/50"
       />
+      {(focused || text.length > 0) && (
+        <div className="flex items-center justify-between gap-2 px-1 text-[10px] text-faint tabular-nums">
+          <span>{!kept && 'Speicher blockiert: die Notiz gilt nur, bis Lumen geschlossen wird.'}</span>
+          <span className={text.length >= NOTE_MAX ? 'text-warning' : undefined}>
+            {text.length}/{NOTE_MAX}
+          </span>
+        </div>
+      )}
     </Section>
   )
 }
@@ -207,7 +226,7 @@ function ProfileActions({ user, compact, onDone }: { user: PublicUser; compact?:
       {error && <p className="mt-2 text-xs text-danger">{error}</p>}
       {menu && (
         <Floating anchor={menu} side="bottom" align="end" onClose={() => setMenu(null)}>
-          <div className={menuClass}>
+          <MenuPanel>
             {friend?.kind === 'friend' && (
               <MenuItem icon={<UserMinus size={15} />} label="Freund entfernen" danger onClick={() => (setMenu(null), setConfirm('remove'))} />
             )}
@@ -215,7 +234,7 @@ function ProfileActions({ user, compact, onDone }: { user: PublicUser; compact?:
               <MenuItem icon={<UserX size={15} />} label={friend.kind === 'incoming' ? 'Anfrage ablehnen' : 'Anfrage zurückziehen'} onClick={() => (setMenu(null), void run(() => removeFriend(user.id)))} />
             )}
             <MenuItem icon={<Ban size={15} />} label="Blockieren" danger onClick={() => (setMenu(null), setConfirm('block'))} />
-          </div>
+          </MenuPanel>
         </Floating>
       )}
       {confirm === 'remove' && (
@@ -247,11 +266,31 @@ function StatusLine({ userId }: { userId: string }) {
   return <div className="mt-2 rounded-lg bg-surface-2 px-2.5 py-1.5 text-sm text-muted">💬 {p.custom_status}</div>
 }
 
-function Identity({ user, size }: { user: PublicUser; size: 'sm' | 'lg' }) {
+const clamp = (v: number, max: number) => Math.max(-max, Math.min(max, v))
+
+/** `from`: centre of the face that was clicked; the portrait then rises in from that direction (capped at 112 x 96 px). */
+function Identity({ user, size, from }: { user: PublicUser; size: 'sm' | 'lg'; from?: { x: number; y: number } }) {
   const status = useStore((s) => s.presences[user.id]?.status ?? 'offline')
+  const av = useRef<HTMLDivElement>(null)
+  // The card is placed next to its anchor one frame after mounting, so the direction is measured then; the animation waits for it.
+  useLayoutEffect(() => {
+    const el = av.current
+    if (!el) return
+    if (!from) {
+      el.dataset.aimed = ''
+      return
+    }
+    const id = requestAnimationFrame(() => {
+      const r = el.getBoundingClientRect()
+      el.style.setProperty('--pf-dx', `${clamp(from.x - (r.left + r.width / 2), 112)}px`)
+      el.style.setProperty('--pf-dy', `${clamp(from.y - (r.top + r.height / 2), 96)}px`)
+      el.dataset.aimed = ''
+    })
+    return () => cancelAnimationFrame(id)
+  }, [])
   return (
     <div className={`relative ${size === 'lg' ? '-mt-14 px-5' : '-mt-10 px-4'}`}>
-      <div className="pf-av inline-block rounded-full border-[6px] border-[color:var(--pf-top,var(--lm-elevated))] bg-[var(--pf-top,var(--lm-elevated))]">
+      <div ref={av} className="pf-av inline-block rounded-full border-[6px] border-[color:var(--pf-top,var(--lm-elevated))] bg-[var(--pf-top,var(--lm-elevated))]">
         <Avatar name={displayName(user)} src={user.avatar_url} size={size === 'lg' ? 104 : 76} status={status} ring="border-[color:var(--pf-top,var(--lm-elevated))]" />
       </div>
       <div className="mt-2">
@@ -276,12 +315,12 @@ export function UserPopoutHost() {
         {user ? (
           <>
             <Banner user={user} height={96} />
-            <Identity user={user} size="sm" />
+            <Identity user={user} size="sm" from={{ x: popout.x + popout.w / 2, y: popout.y + popout.h / 2 }} />
             <div className="space-y-3 px-4 pt-1 pb-4">
               <Badges user={user} />
               <StatusLine userId={user.id} />
               <div className="h-px bg-line" />
-              {user.bio && <Section title="Über mich">{<p className="whitespace-pre-wrap break-words">{user.bio}</p>}</Section>}
+              {user.bio && <Section title="Über mich">{<p className="pf-bio whitespace-pre-wrap break-words">{user.bio}</p>}</Section>}
               <Section title="Mitglied seit">{memberSince(user.created_at)}</Section>
               {user.id !== useStore.getState().me?.id && <Note userId={user.id} />}
               <ProfileActions user={user} compact onDone={close} />
@@ -322,7 +361,7 @@ export function ProfileModalHost() {
               <Badges user={user} />
               <StatusLine userId={user.id} />
               <Section title="Über mich">
-                {user.bio ? <p className="whitespace-pre-wrap break-words">{user.bio}</p> : <p className="text-muted">Noch keine Beschreibung.</p>}
+                {user.bio ? <p className="pf-bio whitespace-pre-wrap break-words">{user.bio}</p> : <p className="text-muted">Noch keine Beschreibung.</p>}
               </Section>
               <Section title="Mitglied seit">{memberSince(user.created_at)}</Section>
               {friend?.kind === 'friend' && <Section title="Befreundet seit">{memberSince(friend.since)}</Section>}
@@ -356,14 +395,14 @@ export function DmProfilePanel({ userId }: { userId: string }) {
   const sharedGroups = useStore(useShallow((s) => Object.values(s.dms).filter((d) => d.kind === 'group_dm' && d.recipients.some((r) => r.id === userId))))
   if (!user) return null
   return (
-    <aside className="glass hidden w-[300px] shrink-0 overflow-y-auto border-l border-line bg-sidebar min-[1061px]:block" style={themeStyle(user)}>
+    <aside className="lm-side-panel glass hidden w-[300px] shrink-0 overflow-y-auto border-l border-line bg-sidebar min-[1061px]:block" style={themeStyle(user)}>
       <Banner user={user} height={120} />
       <Identity user={user} size="sm" />
       <div className="space-y-4 px-4 pt-2 pb-6">
         <Badges user={user} />
         <StatusLine userId={user.id} />
         <div className="space-y-3 rounded-card bg-surface-2/70 p-3">
-          {user.bio && <Section title="Über mich">{<p className="whitespace-pre-wrap break-words">{user.bio}</p>}</Section>}
+          {user.bio && <Section title="Über mich">{<p className="pf-bio whitespace-pre-wrap break-words">{user.bio}</p>}</Section>}
           <Section title="Mitglied seit">{memberSince(user.created_at)}</Section>
           <Note userId={user.id} />
         </div>

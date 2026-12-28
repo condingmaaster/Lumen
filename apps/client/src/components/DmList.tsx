@@ -4,6 +4,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { addGroupMember, openDm, removeGroupMember } from '../lib/actions'
 import type { DmChannel, Me, PublicUser } from '../lib/protocol'
 import { displayName } from '../lib/protocol'
+import { load } from '../lib/storage'
 import { useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { Avatar, UserAvatar } from './Avatar'
@@ -37,7 +38,16 @@ export function GroupIcon({ dm, size = 32 }: { dm: DmChannel; size?: number }) {
 /** DM list for the home sidebar, sorted by last activity. */
 export function DmList() {
   const dms = useStore(useShallow((s) => Object.values(s.dms)))
+  const [onlyHistory, setOnlyHistory] = useState(false)
+  const [onlyNote, setOnlyNote] = useState(false)
   const sorted = useMemo(() => [...dms].sort((a, b) => (b.last_message_at ?? 0) - (a.last_message_at ?? 0)), [dms])
+  // "Mit Verlauf": conversations that have a message. "Mit Notiz": people I wrote a private note about (kept on this device).
+  const shown = sorted.filter(
+    (dm) =>
+      (!onlyHistory || dm.last_message_at != null) &&
+      (!onlyNote || (dm.kind === 'dm' && !!dm.recipients[0] && !!load<string>(`lumen.note.${dm.recipients[0].id}`, '').trim())),
+  )
+  const filtering = onlyHistory || onlyNote
   const view = useUi((s) => s.view)
   const activeId = view.kind === 'home' ? view.dmId : null
 
@@ -53,8 +63,28 @@ export function DmList() {
           <Plus size={16} />
         </button>
       </div>
+      {sorted.length > 0 && (
+        <div className="mb-1 flex flex-wrap gap-1.5 px-2">
+          {(
+            [
+              ['Mit Verlauf', onlyHistory, setOnlyHistory],
+              ['Mit Notiz', onlyNote, setOnlyNote],
+            ] as const
+          ).map(([label, on, set]) => (
+            <button
+              key={label}
+              aria-pressed={on}
+              onClick={() => set(!on)}
+              className={`rounded-full border px-2 py-0.5 text-xs transition-colors ${on ? 'border-accent/60 bg-accent-soft text-fg' : 'border-line text-muted hover:text-fg'}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
       {sorted.length === 0 && <p className="px-2 py-2 text-sm text-faint">Noch keine Unterhaltungen. Schreib einem Freund!</p>}
-      {sorted.map((dm) => (
+      {sorted.length > 0 && shown.length === 0 && filtering && <p className="px-2 py-2 text-sm text-faint">Keine Unterhaltung passt zu diesem Filter.</p>}
+      {shown.map((dm) => (
         <DmRow key={dm.id} dm={dm} active={activeId === dm.id} />
       ))}
     </div>

@@ -8,16 +8,18 @@ import type { Friend } from '../lib/protocol'
 import { displayName } from '../lib/protocol'
 import { useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
+import { foldText } from '../lib/search'
 import { STATUS_LABEL, UserAvatar } from './Avatar'
 import { Badge } from './DmList'
 import { MobileBack } from './MobileBack'
-import { ConfirmDialog, Floating, MenuItem, anchorOf, menuClass } from './Overlay'
+import { ConfirmDialog, Floating, MenuItem, MenuPanel, anchorOf } from './Overlay'
 import type { Anchor } from './Overlay'
 
-type Tab = 'online' | 'all' | 'pending' | 'blocked' | 'add'
+type Tab = 'online' | 'offline' | 'all' | 'pending' | 'blocked' | 'add'
 
 const TABS: [Tab, string][] = [
   ['online', 'Online'],
+  ['offline', 'Offline'],
   ['all', 'Alle'],
   ['pending', 'Ausstehend'],
   ['blocked', 'Blockiert'],
@@ -31,21 +33,22 @@ export function FriendsPage() {
   const pendingCount = friends.filter((f) => f.kind === 'incoming').length
 
   const list = useMemo(() => {
-    const q = query.trim().toLowerCase()
+    const q = foldText(query.trim())
     return friends
       .filter((f) => {
         if (tab === 'online') return f.kind === 'friend' && (presences[f.user.id]?.status ?? 'offline') !== 'offline'
+        if (tab === 'offline') return f.kind === 'friend' && (presences[f.user.id]?.status ?? 'offline') === 'offline'
         if (tab === 'all') return f.kind === 'friend'
         if (tab === 'pending') return f.kind === 'incoming' || f.kind === 'outgoing'
         if (tab === 'blocked') return f.kind === 'blocked'
         return false
       })
-      .filter((f) => !q || f.user.username.toLowerCase().includes(q) || (f.user.display_name ?? '').toLowerCase().includes(q))
+      .filter((f) => !q || foldText(f.user.username).includes(q) || foldText(f.user.display_name ?? '').includes(q))
       .sort((a, b) => (a.kind === b.kind ? displayName(a.user).localeCompare(displayName(b.user)) : a.kind === 'incoming' ? -1 : 1))
   }, [friends, presences, tab, query])
 
   const heading =
-    tab === 'online' ? 'Online' : tab === 'all' ? 'Alle Freunde' : tab === 'pending' ? 'Ausstehend' : 'Blockiert'
+    tab === 'online' ? 'Online' : tab === 'offline' ? 'Offline' : tab === 'all' ? 'Alle Freunde' : tab === 'pending' ? 'Ausstehend' : 'Blockiert'
 
   return (
     <main className="flex min-w-0 flex-1 flex-col bg-surface">
@@ -99,7 +102,10 @@ export function FriendsPage() {
                 </button>
               )}
             </div>
-            <h2 className="mt-5 mb-2 flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-faint">
+            <p role="status" className="mt-2 px-1 text-xs text-muted">
+              {query.trim() && (list.length ? `${list.length} Treffer für „${query.trim()}“` : `Keine Treffer für „${query.trim()}“`)}
+            </p>
+            <h2 className="mt-3 mb-2 flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-faint">
               {heading}
               <span className="rounded-full bg-surface-2 px-1.5 py-px text-[10px] text-muted">{list.length}</span>
             </h2>
@@ -230,11 +236,13 @@ function Empty({ tab, filtered }: { tab: Tab; filtered: boolean }) {
     ? 'Niemand passt zu deiner Suche.'
     : tab === 'online'
       ? 'Gerade ist niemand online. Schau später nochmal vorbei!'
-      : tab === 'all'
-        ? 'Noch keine Freunde. Füge jemanden über seinen Benutzernamen hinzu.'
-        : tab === 'pending'
-          ? 'Keine offenen Freundschaftsanfragen.'
-          : 'Du hast niemanden blockiert.'
+      : tab === 'offline'
+        ? 'Niemand von deinen Freunden ist gerade offline.'
+        : tab === 'all'
+          ? 'Noch keine Freunde. Füge jemanden über seinen Benutzernamen hinzu.'
+          : tab === 'pending'
+            ? 'Keine offenen Freundschaftsanfragen.'
+            : 'Du hast niemanden blockiert.'
   const emoji = tab === 'blocked' ? '🛡️' : tab === 'pending' ? '📬' : tab === 'online' ? '🌙' : '👋'
   return (
     <div className="grid h-full min-h-[260px] place-items-center text-center">
@@ -339,11 +347,11 @@ function FriendRow({ friend: f, index }: { friend: Friend; index: number }) {
       </div>
       {menu && (
         <Floating anchor={menu} side="bottom" align="end" onClose={() => setMenu(null)}>
-          <div className={menuClass} onClick={(e) => e.stopPropagation()}>
+          <MenuPanel onClick={(e) => e.stopPropagation()}>
             <MenuItem icon={<UserPlus size={15} />} label="Profil anzeigen" onClick={() => (setMenu(null), useUi.getState().openProfile(f.user.id))} />
             <MenuItem icon={<UserMinus size={15} />} label="Freund entfernen" danger onClick={() => (setMenu(null), setConfirm('remove'))} />
             <MenuItem icon={<Ban size={15} />} label="Blockieren" danger onClick={() => (setMenu(null), setConfirm('block'))} />
-          </div>
+          </MenuPanel>
         </Floating>
       )}
       {confirm && (

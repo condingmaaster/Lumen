@@ -8,11 +8,13 @@ export function load<T>(key: string, fallback: T): T {
   }
 }
 
-export function save(key: string, value: unknown): void {
+/** Returns whether the value really was stored (false when storage is blocked or full). */
+export function save(key: string, value: unknown): boolean {
   try {
     if (value === undefined || value === null) localStorage.removeItem(key)
     else localStorage.setItem(key, JSON.stringify(value))
+    return true
   } catch {
-    /* ignore */
+    return false
   }
 }
