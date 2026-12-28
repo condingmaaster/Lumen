@@ -304,9 +304,11 @@ function VoiceMember({ state: v }: { state: VoiceState }) {
   return (
     <button
       onClick={(e) => openPopout(user.id, e.currentTarget)}
-      className="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-sm text-muted animate-in hover:bg-surface-2 hover:text-fg"
+      className="group/vm flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-sm text-muted animate-in hover:bg-surface-2 hover:text-fg"
     >
-      <UserAvatar user={user} size={22} />
+      <span className="shrink-0 transition-transform duration-200 group-hover/vm:scale-[1.13]">
+        <UserAvatar user={user} size={22} />
+      </span>
       <span className="min-w-0 flex-1 truncate text-left">{displayName(user)}</span>
       <span className="flex shrink-0 items-center gap-1 text-faint">
         {v.streaming && <span className="rounded bg-danger px-1 text-[10px] font-bold text-white">LIVE</span>}
