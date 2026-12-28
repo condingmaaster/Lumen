@@ -193,7 +193,7 @@ export function ensureUser(id: string) {
     .finally(() => fetching.delete(id))
 }
 
-export async function updateProfile(patch: { display_name?: string | null; bio?: string | null; accent_color?: string | null } & Partial<Cosmetics>) {
+export async function updateProfile(patch: { display_name?: string | null; bio?: string | null; accent_color?: string | null; read_receipts?: boolean } & Partial<Cosmetics>) {
   const s = useStore.getState()
   if (isDemoMode()) {
     if (s.me) s.setMe({ ...s.me, ...patch })

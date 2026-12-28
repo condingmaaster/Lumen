@@ -4,6 +4,8 @@ import { removeGroupMember, renameGroup } from '../lib/actions'
 import { isDemoMode, loadHistory, loadOlder } from '../lib/connection'
 import type { Channel, DmChannel, Message, PublicUser } from '../lib/protocol'
 import { displayName } from '../lib/protocol'
+import { markNewestDelivered, markRead, receiptStatus } from '../lib/receipts'
+import type { ReceiptStatus } from '../lib/receipts'
 import { typingIn, useStore } from '../lib/store'
 import { staleFocus, useMembersShown, useUi } from '../lib/ui'
 import { useShallow } from 'zustand/react/shallow'
@@ -77,7 +79,9 @@ export function ChatView({ channelId }: { channelId: string }) {
     if (conn !== 'online' || isDemoMode()) return
     let stale = false
     setHistoryError(null)
-    loadHistory(channelId).catch(
+    loadHistory(channelId).then(
+      // DMs: whatever came in while this device was offline has arrived now.
+      () => markNewestDelivered(channelId),
       (e) => !stale && setHistoryError(e instanceof Error ? e.message : 'Verlauf konnte nicht geladen werden.'),
     )
     return () => {
@@ -158,7 +162,55 @@ export function ChatView({ channelId }: { channelId: string }) {
     if (start === 0 && (scroller.current?.scrollTop ?? 0) < 300) fetchOlder()
   }, [start, fetchOlder])
 
+  // ---------- read receipts (DMs) ----------
+  // Read = the newest message from the others that is (partly) in view while the window is focused and visible.
+  const isDm = !!dm
+  const readCheck = useRef(0)
+  const checkRead = useCallback(() => {
+    if (!isDm || readCheck.current) return
+    readCheck.current = requestAnimationFrame(() => {
+      readCheck.current = 0
+      const el = scroller.current
+      if (!el || document.hidden || !document.hasFocus()) return
+      const view = el.getBoundingClientRect()
+      const s = useStore.getState()
+      const list = s.messages[channelId] ?? []
+      for (let i = list.length - 1; i >= 0; i--) {
+        const m = list[i]
+        if (m.pending || m.failed || m.author.id === s.me?.id) continue
+        const r = document.getElementById(`msg-${m.id}`)?.getBoundingClientRect()
+        // Not rendered or above the view (also a hidden chat has an empty rect): nothing newer is in view.
+        if (!r || r.bottom <= view.top) return
+        if (r.top < view.bottom) return markRead(channelId, m.id)
+      }
+    })
+  }, [isDm, channelId])
+  useEffect(checkRead, [messages, checkRead])
+  useEffect(() => {
+    addEventListener('focus', checkRead)
+    document.addEventListener('visibilitychange', checkRead)
+    return () => {
+      removeEventListener('focus', checkRead)
+      document.removeEventListener('visibilitychange', checkRead)
+      cancelAnimationFrame(readCheck.current)
+      readCheck.current = 0
+    }
+  }, [checkRead])
+  // My own messages in DMs carry ticks; the status is computed here so rows only re-render when theirs changes.
+  const statuses = useStore(
+    useShallow((s) => {
+      const out: Record<string, ReceiptStatus> = {}
+      if (!s.dms[channelId]) return out
+      for (const m of (s.messages[channelId] ?? EMPTY).slice(start)) {
+        const status = receiptStatus(s, m)
+        if (status) out[m.id] = status
+      }
+      return out
+    }),
+  )
+
   const onScroll = () => {
+    checkRead()
     const el = scroller.current
     if (!el) return
     if (el.scrollTop < 300 && start > 0 && grow.current === null) {
@@ -326,6 +378,7 @@ export function ChatView({ channelId }: { channelId: string }) {
                     onEdit={onEdit}
                     onReply={onReply}
                     onJump={jumpTo}
+                    status={statuses[m.id]}
                   />
                 </div>
               )

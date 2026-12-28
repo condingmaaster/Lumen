@@ -17,6 +17,7 @@ import { CallHost } from './components/voice/CallWindow'
 import { VoiceStage } from './components/voice/VoiceStage'
 import { applyOwnPresence } from './lib/actions'
 import { onFrame, useConnection } from './lib/connection'
+import { useReceiptSync } from './lib/receipts'
 import { useSoundboardSync } from './lib/soundboard'
 import { setPendingDiscord, takeDiscordReturn } from './lib/discord'
 import { useDiscordActivity } from './lib/discord-activity'
@@ -45,6 +46,7 @@ function Client() {
   const { user, demo } = useSession()
   useConnection()
   useSoundboardSync()
+  useReceiptSync()
   useNotifications()
   useDiscordActivity(!demo)
   useNavShortcuts()

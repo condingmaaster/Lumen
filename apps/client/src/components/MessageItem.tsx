@@ -3,7 +3,9 @@ import { memo, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { deleteMessage, editMessage, toggleReaction } from '../lib/actions'
 import { sendMessage } from '../lib/connection'
+import type { ReceiptStatus } from '../lib/receipts'
 import { AttachmentList } from './Attachments'
+import { ReceiptMark } from './Receipts'
 import { ReactionGlyph } from './CustomEmoji'
 import { StickerView } from './StickerPicker'
 import { customIdOf, jumboCount, plainText, resolveShortcodes, stickerIdOf, useEmojiIndex } from '../lib/customEmoji'
@@ -46,9 +48,11 @@ interface Props {
   onEdit: (id: string | null) => void
   onReply: (id: string) => void
   onJump: (id: string) => void
+  /** My own messages in DMs: ticks (a primitive, so marker updates only re-render rows whose status changed). */
+  status?: ReceiptStatus
 }
 
-export const MessageItem = memo(function MessageItem({ message: m, grouped, me, canModerate, editing, onEdit, onReply, onJump }: Props) {
+export const MessageItem = memo(function MessageItem({ message: m, grouped, me, canModerate, editing, onEdit, onReply, onJump, status }: Props) {
   const [reactAnchor, setReactAnchor] = useState<Anchor | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -183,6 +187,11 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
             </div>
           )}
         </div>
+        {status && !editing && (
+          <div className="-ml-2 flex w-5 shrink-0 items-end pb-0.5">
+            <ReceiptMark message={m} status={status} />
+          </div>
+        )}
       </div>
 
       {!editing && !m.pending && !m.failed && (

@@ -4,8 +4,10 @@ import type { ReactNode } from 'react'
 import { clearAttachmentCopies, formatSize } from '../lib/attachments'
 import { isDemoMode, rest } from '../lib/connection'
 import { clearHistory } from '../lib/history'
+import { updateProfile } from '../lib/actions'
 import { useStore } from '../lib/store'
 import { ConfirmDialog } from './Overlay'
+import { ToggleRow } from './Toggle'
 
 function Title({ children }: { children: ReactNode }) {
   return <h2 className="mb-5 font-display text-xl font-bold">{children}</h2>
@@ -20,6 +22,40 @@ function Fact({ icon, title, children }: { icon: ReactNode; title: string; child
         <div className="mt-0.5 text-sm text-muted">{children}</div>
       </div>
     </div>
+  )
+}
+
+/** "Lesebestätigungen senden": reciprocal like WhatsApp, so off also hides the others' read state. */
+function ReadReceiptsRow() {
+  const on = useStore((s) => s.me?.read_receipts !== false)
+  const ready = useStore((s) => !!s.me)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const change = async (v: boolean) => {
+    setBusy(true)
+    setError(null)
+    try {
+      await updateProfile({ read_receipts: v })
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Speichern fehlgeschlagen')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <ToggleRow
+      title="Lesebestätigungen senden"
+      desc={
+        <>
+          In DMs und Gruppen sehen die anderen, wann du ihre Nachrichten gelesen hast. Gilt in beide Richtungen: Schaltest du sie aus, siehst du auch bei
+          niemandem, ob deine Nachrichten gelesen wurden. „Zugestellt“ funktioniert weiterhin.
+          {error && <span className="mt-1 block text-danger">{error}</span>}
+        </>
+      }
+      on={on}
+      onChange={(v) => void change(v)}
+      disabled={!ready || busy}
+    />
   )
 }
 
@@ -50,13 +86,16 @@ export function DataPage() {
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <Fact icon={<Server size={20} />} title="Auf dem Server">
-          Nachrichten max. 7 Tage. Anhänge nur bis alle sie haben, max. 7 Tage. Ungesendete Uploads 1 Stunde. Anrufe werden nie aufgezeichnet.
+          Nachrichten max. 7 Tage. Anhänge nur bis alle sie haben, max. 7 Tage. Ungesendete Uploads 1 Stunde. Anrufe werden nie aufgezeichnet. Für Lesebestätigungen nur ein Merker pro DM: bis wohin zugestellt und gelesen.
         </Fact>
         <Fact icon={<HardDrive size={20} />} title="Auf diesem Gerät">
           {count.toLocaleString('de-DE')} {count === 1 ? 'Nachricht' : 'Nachrichten'} geladen
           {usage !== null && <> · {formatSize(usage)} belegt</>}
         </Fact>
       </div>
+
+      <h3 className="mt-8 mb-2 text-[11px] font-bold uppercase tracking-wider text-faint">Lesebestätigungen</h3>
+      <ReadReceiptsRow />
 
       <h3 className="mt-8 mb-2 text-[11px] font-bold uppercase tracking-wider text-faint">Meine Nachrichten</h3>
       <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-danger/30 bg-danger/[0.06] p-4">

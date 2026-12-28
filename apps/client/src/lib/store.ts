@@ -11,6 +11,7 @@ import type {
   Message,
   Presence,
   PublicUser,
+  ReadState,
   ServerFrame,
   Space,
   VoiceState,
@@ -38,6 +39,8 @@ export interface LumenState {
   /** Channels whose cached history was already fetched. */
   historyLoaded: Record<string, boolean>
   unread: Record<string, number>
+  /** DM channel_id → member user_id → their delivered/read marker (other members only). */
+  readStates: Record<string, Record<string, ReadState>>
   activeChannelId: string | null
 
   setConn: (c: ConnState) => void
@@ -72,6 +75,7 @@ const empty = {
   calls: {},
   historyLoaded: {},
   unread: {},
+  readStates: {},
   activeChannelId: null,
 }
 
@@ -104,6 +108,23 @@ function purgeAuthor(messages: Record<string, Message[]>, userId: string, upTo: 
   }
   if (files.length) void forgetAttachments(files)
   return next
+}
+
+/**
+ * Merges a marker frame. Ids only move forward (a trailing frame never carries less than an earlier one, but stay safe),
+ * except that a null read is taken as is: read receipts were turned off on one side.
+ */
+function mergeReadState(all: LumenState['readStates'], r: ReadState): LumenState['readStates'] {
+  const old = all[r.channel_id]?.[r.user_id]
+  const ahead = (a: string | null, b: string | null | undefined) => !!a && (!b || a > b)
+  const next: ReadState = {
+    ...r,
+    delivered_id: old && !ahead(r.delivered_id, old.delivered_id) ? old.delivered_id : r.delivered_id,
+    delivered_at: old && !ahead(r.delivered_id, old.delivered_id) ? old.delivered_at : r.delivered_at,
+    read_id: r.read_id && old && !ahead(r.read_id, old.read_id) ? old.read_id : r.read_id,
+    read_at: r.read_id && old && !ahead(r.read_id, old.read_id) ? old.read_at : r.read_at,
+  }
+  return { ...all, [r.channel_id]: { ...all[r.channel_id], [r.user_id]: next } }
 }
 
 function upsertMessage(list: Message[] = [], m: Message): Message[] {
@@ -153,7 +174,13 @@ export const useStore = create<LumenState>((set, get) => ({
           users,
           messages,
           historyLoaded: {},
+          readStates: (f.read_states ?? []).reduce(mergeReadState, {}),
         })
+        break
+      }
+      case 'read_state': {
+        const { op: _op, ...r } = f
+        set({ readStates: mergeReadState(s.readStates, r) })
         break
       }
       case 'message_create': {

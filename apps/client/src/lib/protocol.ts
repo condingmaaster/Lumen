@@ -32,6 +32,8 @@ export interface Me extends PublicUser {
   /** False for accounts created through Discord until a password is set via reset. */
   has_password?: boolean
   discord_username?: string | null
+  /** "Lesebestätigungen senden"; missing from older gateways (= on). */
+  read_receipts?: boolean
 }
 export interface Presence {
   user_id: string
@@ -141,6 +143,19 @@ export interface Tombstone {
   message_id: string
   deleted_at: number
 }
+/**
+ * One member's progress in a DM or group DM: the newest message their client received and the newest one they saw.
+ * Ids are UUID v7, so a message is delivered/read when `id <= delivered_id / read_id`. `read_*` is null when the
+ * member or I have read receipts turned off.
+ */
+export interface ReadState {
+  channel_id: string
+  user_id: string
+  delivered_id: string | null
+  delivered_at: number | null
+  read_id: string | null
+  read_at: number | null
+}
 /** Someone deleted all their messages up to `purged_at`. */
 export interface AuthorPurge {
   user_id: string
@@ -159,6 +174,8 @@ export type ClientFrame =
   | { op: 'call_ring'; channel_id: string }
   | { op: 'call_decline'; channel_id: string }
   | { op: 'soundboard_play'; channel_id: string; sound_id: string }
+  | { op: 'mark_delivered'; channel_id: string; message_id: string }
+  | { op: 'mark_read'; channel_id: string; message_id: string }
 
 export type ServerFrame =
   | {
@@ -174,6 +191,8 @@ export type ServerFrame =
       calls: Call[]
       tombstones: Tombstone[]
       author_purges?: AuthorPurge[]
+      /** The other members' markers in my DMs; missing from older gateways. */
+      read_states?: ReadState[]
     }
   | { op: 'pong' }
   | { op: 'error'; code: string; message: string }
@@ -199,6 +218,7 @@ export type ServerFrame =
   | { op: 'soundboard_play'; channel_id: string; sound_id: string; user_id: string }
   | { op: 'emoji_update'; space_id: string; emojis: CustomEmoji[] }
   | { op: 'sticker_update'; space_id: string; stickers: Sticker[] }
+  | ({ op: 'read_state' } & ReadState)
 
 export const displayName = (u: Pick<PublicUser, 'username' | 'display_name'>) => u.display_name || u.username
 
