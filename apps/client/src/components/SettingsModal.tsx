@@ -24,6 +24,7 @@ import { LINE_RANGE, SIZE_RANGE, setContrast, setReadLine, setReadSize, useReadi
 import { setSaver, useSaver } from '../lib/saver'
 import { setFewImages, useFewImages } from '../lib/fewImages'
 import type { ModePref } from '../lib/theme'
+import { buildLabel } from '../build'
 import { useUi } from '../lib/ui'
 import type { SettingsPage } from '../lib/ui'
 import { AppIconPicker } from './AppIconPicker'
@@ -134,7 +135,7 @@ function Settings({ page }: { page: SettingsPage }) {
             >
               {demo ? 'Vorschau beenden' : 'Abmelden'} <LogOut size={16} />
             </button>
-            <p className="mt-6 px-2.5 text-xs text-faint">Lumen · Protokoll v1</p>
+            <p className="mt-6 px-2.5 text-xs text-faint">Lumen · {buildLabel()}</p>
           </div>
         </nav>
 
