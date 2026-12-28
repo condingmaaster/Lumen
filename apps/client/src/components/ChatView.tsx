@@ -1,7 +1,7 @@
 import { ArrowDown, AtSign, Check, CheckCheck, Hash, LogOut, MoreHorizontal, Pencil, Search, UserPlus, Users, X } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { removeGroupMember, renameGroup } from '../lib/actions'
-import { isDemoMode, loadHistory } from '../lib/connection'
+import { isDemoMode, loadHistory, loadOlder } from '../lib/connection'
 import type { Channel, DmChannel, Message, PublicUser } from '../lib/protocol'
 import { displayName } from '../lib/protocol'
 import { typingIn, useStore } from '../lib/store'
@@ -102,12 +102,16 @@ export function ChatView({ channelId }: { channelId: string }) {
     scrollToBottom()
   }, [channelId, scrollToBottom])
 
+  const lastId = useRef<string | undefined>(undefined)
   useLayoutEffect(() => {
-    const added = messages.length - lastCount.current
+    // Only messages after the previous last one count as new (older history gets prepended).
+    const prevLast = lastId.current ? messages.findIndex((m) => m.id === lastId.current) : -1
+    const added = prevLast < 0 ? messages.length - lastCount.current : messages.length - 1 - prevLast
     const lastMine = messages[messages.length - 1]?.author.id === me?.id
     if (atBottom.current || (added > 0 && lastMine)) scrollToBottom()
     else if (added > 0 && lastCount.current > 0) setUnseen((n) => n + added)
     lastCount.current = messages.length
+    lastId.current = messages[messages.length - 1]?.id
   }, [messages, me?.id, scrollToBottom])
 
   // Keep pinned to the bottom when content grows (images, reactions, edits).
@@ -129,13 +133,34 @@ export function ChatView({ channelId }: { channelId: string }) {
     grow.current = null
   }, [limit])
 
+  // Once everything here is rendered, older messages come page by page from the server.
+  const [older, setOlder] = useState<'idle' | 'busy' | 'done' | 'failed'>('idle')
+  const fetchOlder = useCallback(() => {
+    if (older !== 'idle' || !loaded || conn !== 'online' || isDemoMode()) return
+    setOlder('busy')
+    loadOlder(channelId).then(
+      (more) => {
+        setOlder(more ? 'idle' : 'done')
+        const el = scroller.current
+        if (more && el && grow.current === null) {
+          grow.current = el.scrollHeight
+          setLimit((l) => l + RENDER_STEP)
+        }
+      },
+      () => setOlder('failed'),
+    )
+  }, [older, loaded, conn, channelId])
+  useEffect(() => {
+    if (start === 0 && (scroller.current?.scrollTop ?? 0) < 300) fetchOlder()
+  }, [start, fetchOlder])
+
   const onScroll = () => {
     const el = scroller.current
     if (!el) return
     if (el.scrollTop < 300 && start > 0 && grow.current === null) {
       grow.current = el.scrollHeight
       setLimit((l) => l + RENDER_STEP)
-    }
+    } else if (el.scrollTop < 300 && start === 0) fetchOlder()
     const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 60
     atBottom.current = bottom
     setShowJump(!bottom)
@@ -218,8 +243,12 @@ export function ChatView({ channelId }: { channelId: string }) {
         )}
         <div ref={scroller} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
           <div ref={feed} className="lm-feed flex min-h-full flex-col justify-end px-4 pt-6 pb-4">
-            {start > 0 ? (
+            {start > 0 || older === 'busy' ? (
               <div className="py-4 text-center text-xs text-faint">Ältere Nachrichten werden geladen …</div>
+            ) : older === 'failed' ? (
+              <button type="button" onClick={() => setOlder('idle')} className="py-4 text-center text-xs text-faint hover:text-fg">
+                Ältere Nachrichten konnten nicht geladen werden – nochmal versuchen
+              </button>
             ) : channel ? (
               <ChannelWelcome channel={channel} />
             ) : (

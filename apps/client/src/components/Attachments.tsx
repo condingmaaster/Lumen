@@ -52,7 +52,7 @@ function ImageTile({ a, single, onOpen }: { a: Attachment; single: boolean; onOp
       <div style={style} className="grid w-full place-items-center rounded-xl border border-dashed border-line bg-surface-2/60 p-3 text-center text-xs text-faint">
         <span className="flex flex-col items-center gap-1.5">
           <ImageOff size={22} />
-          Bild abgelaufen
+          Bild nicht auf diesem Gerät
         </span>
       </div>
     )
@@ -101,7 +101,7 @@ function FileCard({ a }: { a: Attachment }) {
           {a.filename}
         </button>
         <span className="block text-xs text-faint">{state === 'expired'
-            ? 'Abgelaufen – nicht mehr auf dem Server'
+            ? 'Nicht auf diesem Gerät – vom Server schon abgeholt'
             : state === 'offline'
               ? 'Server nicht erreichbar – versuch es gleich nochmal'
               : formatSize(a.size)}</span>
@@ -179,7 +179,7 @@ function Lightbox({
           ) : src.state === 'expired' ? (
             <span className="flex flex-col items-center gap-2 text-white/70">
               <ImageOff size={36} />
-              Dieses Bild ist abgelaufen.
+              Dieses Bild ist nicht auf diesem Gerät gespeichert.
             </span>
           ) : (
             <Loader2 size={32} className="animate-spin text-white/70" />

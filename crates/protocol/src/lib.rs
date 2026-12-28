@@ -237,6 +237,13 @@ pub struct Tombstone {
     pub deleted_at: i64,
 }
 
+/// Someone deleted all their messages up to `purged_at`: every client drops its local copies.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct AuthorPurge {
+    pub user_id: String,
+    pub purged_at: i64,
+}
+
 /// Distinguishes an absent field (`None`) from an explicit `null` (`Some(None)`).
 /// Use with `#[serde(default, with = "double_option")]`.
 pub mod double_option {
@@ -324,6 +331,7 @@ pub enum ServerFrame {
     MessageCreate { message: Message },
     MessageUpdate { message: Message },
     MessageDelete { channel_id: String, message_id: String },
+    MessagesPurged { user_id: String, purged_at: i64 },
     ReactionUpdate { channel_id: String, message_id: String, reactions: Vec<Reaction> },
     Typing { channel_id: String, user_id: String },
     PresenceUpdate { presence: Presence },
@@ -353,6 +361,9 @@ pub struct Ready {
     pub voice_states: Vec<VoiceState>,
     pub calls: Vec<Call>,
     pub tombstones: Vec<Tombstone>,
+    /// All of them, every time: one small row per user who ever used "delete all my messages".
+    #[serde(default)]
+    pub author_purges: Vec<AuthorPurge>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -416,6 +427,7 @@ mod tests {
             voice_states: vec![],
             calls: vec![],
             tombstones: vec![],
+            author_purges: vec![],
         }));
         let v: serde_json::Value = serde_json::to_value(&frame).unwrap();
         assert_eq!(v["op"], "ready");

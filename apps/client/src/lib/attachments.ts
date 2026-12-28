@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ApiError } from './api'
 import { GATEWAY_URL } from './config'
-import { accessTokenNow, isDemoMode, mediaUrl } from './connection'
+import { accessTokenNow, isDemoMode, mediaUrl, rest } from './connection'
 import type { Attachment } from './protocol'
 
 export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024
@@ -100,8 +100,6 @@ export async function uploadAttachment(
 
 const LEGACY_DB = 'lumen-attachments'
 const STORE = 'files'
-/** Local copies older than this are dropped on start (messages are gone by then anyway). */
-const LOCAL_TTL_MS = 90 * 24 * 60 * 60 * 1000
 
 /** One database per account, like the message history: switching accounts never mixes copies. */
 let owner = ''
@@ -113,10 +111,7 @@ function db(): Promise<IDBDatabase | null> {
     try {
       const req = indexedDB.open(dbName(), 1)
       req.onupgradeneeded = () => req.result.createObjectStore(STORE)
-      req.onsuccess = () => {
-        resolve(req.result)
-        void prune(req.result)
-      }
+      req.onsuccess = () => resolve(req.result)
       req.onerror = () => resolve(null)
     } catch {
       resolve(null)
@@ -142,24 +137,11 @@ function tx<T>(d: IDBDatabase, mode: IDBTransactionMode, run: (s: IDBObjectStore
   })
 }
 
-async function prune(d: IDBDatabase) {
-  const cutoff = Date.now() - LOCAL_TTL_MS
-  try {
-    const req = d.transaction(STORE, 'readwrite').objectStore(STORE).openCursor()
-    req.onsuccess = () => {
-      const cur = req.result
-      if (!cur) return
-      if ((cur.value as Entry).at < cutoff) cur.delete()
-      cur.continue()
-    }
-  } catch {
-    /* ignore */
-  }
-}
-
-async function remember(id: string, blob: Blob) {
+/** True once the copy is safely stored on this device. */
+async function remember(id: string, blob: Blob): Promise<boolean> {
   const d = await db()
-  if (d) await tx(d, 'readwrite', (s) => s.put({ blob, at: Date.now() } satisfies Entry, id))
+  if (!d) return false
+  return (await tx(d, 'readwrite', (s) => s.put({ blob, at: Date.now() } satisfies Entry, id))) !== undefined
 }
 
 async function recall(id: string): Promise<Blob | null> {
@@ -213,7 +195,7 @@ export async function forgetAttachments(ids: string[]) {
 }
 
 /**
- * Local copy first, then the server (and keep a copy). `null` = expired everywhere;
+ * Local copy first, then the server (and keep a copy). `null` = gone everywhere;
  * throws when the server can't be reached right now.
  */
 export async function fetchAttachment(a: Attachment): Promise<Blob | null> {
@@ -225,8 +207,34 @@ export async function fetchAttachment(a: Attachment): Promise<Blob | null> {
   if ([403, 404, 410].includes(res.status)) return null
   if (!res.ok) throw new Error(`http_${res.status}`)
   const blob = await res.blob()
-  void remember(a.id, blob)
+  // The server only keeps files until every recipient has one: confirm once it's stored here.
+  void remember(a.id, blob).then((ok) => ok && !isDemoMode() && rest('POST', `/attachments/${a.id}/received`).catch(() => {}))
   return blob
+}
+
+let persistAsked = false
+let collecting = false
+
+/**
+ * Downloads every file waiting on the server for this account (called after connecting), so they
+ * arrive even in chats nobody opens. This device's copy is then the only one: ask the browser not
+ * to evict it.
+ */
+export async function collectWaitingAttachments() {
+  if (collecting || isDemoMode()) return
+  collecting = true
+  try {
+    if (!persistAsked) {
+      persistAsked = true
+      void navigator.storage?.persist?.().catch(() => false)
+    }
+    const list = await rest<Attachment[]>('GET', '/attachments/waiting')
+    for (const a of list) await fetchAttachment(a).catch(() => null)
+  } catch {
+    /* offline or server busy: next connect tries again */
+  } finally {
+    collecting = false
+  }
 }
 
 type Src = { state: 'loading' } | { state: 'ready'; url: string } | { state: 'expired' }

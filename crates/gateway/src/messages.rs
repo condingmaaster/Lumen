@@ -1,4 +1,4 @@
-//! Messages (kept on the server for good), edits, deletes with tombstones, reactions.
+//! Relay-cache messages (max 7 days), edits, deletes with tombstones, reactions.
 
 use std::{collections::HashMap, sync::Arc};
 
@@ -6,10 +6,11 @@ use axum::{
     Json, Router,
     extract::{Path, Query, State},
     http::StatusCode,
-    routing::{get, patch, put},
+    routing::{delete, get, patch, put},
 };
 use lumen_protocol::{
-    ChannelKind, MAX_MESSAGE_LEN, Message, REPLY_PREVIEW_LEN, Reaction, ReplyPreview, ServerFrame, Tombstone,
+    AuthorPurge, ChannelKind, MAX_MESSAGE_LEN, Message, REPLY_PREVIEW_LEN, Reaction, ReplyPreview, ServerFrame,
+    Tombstone,
 };
 use serde::Deserialize;
 use sqlx::SqlitePool;
@@ -22,10 +23,14 @@ use crate::{
     extract::{ApiJson, AuthUser},
     now_millis,
     ratelimit::{MESSAGE_ACTION_PER_USER, MESSAGE_PER_USER},
+    realtime::Audience,
     spaces::{self, Scope, forbidden},
     users::{self, not_found, placeholders},
 };
 
+const DAY_MS: i64 = 24 * 60 * 60 * 1000;
+pub const MESSAGE_TTL_MS: i64 = 7 * DAY_MS;
+pub const TOMBSTONE_TTL_MS: i64 = 30 * DAY_MS;
 const MAX_REACTIONS_PER_MESSAGE: i64 = 20;
 
 pub fn routes() -> Router<Arc<AppState>> {
@@ -33,6 +38,39 @@ pub fn routes() -> Router<Arc<AppState>> {
         .route("/channels/{id}/messages", get(list).post(create))
         .route("/channels/{id}/messages/{mid}", patch(edit).delete(remove))
         .route("/channels/{id}/messages/{mid}/reactions/{emoji}", put(react).delete(unreact))
+        .route("/me/messages", delete(remove_all))
+}
+
+/// Drops cached messages older than 7 days and tombstones older than 30 days.
+pub async fn purge(db: &SqlitePool) -> anyhow::Result<()> {
+    let now = now_millis();
+    sqlx::query("DELETE FROM messages WHERE created_at <= ?").bind(now - MESSAGE_TTL_MS).execute(db).await?;
+    sqlx::query("DELETE FROM tombstones WHERE deleted_at <= ?").bind(now - TOMBSTONE_TTL_MS).execute(db).await?;
+    Ok(())
+}
+
+/// Every "delete all my messages" so far (latest per user).
+pub async fn author_purges(db: &SqlitePool) -> Result<Vec<AuthorPurge>, ApiError> {
+    let rows: Vec<(String, i64)> = sqlx::query_as("SELECT user_id, purged_at FROM author_purges").fetch_all(db).await?;
+    Ok(rows.into_iter().map(|(user_id, purged_at)| AuthorPurge { user_id, purged_at }).collect())
+}
+
+/// Deletes all of the caller's messages on the server and tells every client (now, and on their
+/// next READY) to drop its local copies too. Other people's messages stay.
+async fn remove_all(State(state): State<Arc<AppState>>, AuthUser(claims): AuthUser) -> Result<StatusCode, ApiError> {
+    state.limiter.hit(MESSAGE_ACTION_PER_USER, &claims.sub)?;
+    let now = now_millis();
+    let mut tx = state.db.begin().await?;
+    sqlx::query("DELETE FROM messages WHERE author_id = ?").bind(&claims.sub).execute(&mut *tx).await?;
+    sqlx::query("INSERT OR REPLACE INTO author_purges (user_id, purged_at) VALUES (?, ?)")
+        .bind(&claims.sub)
+        .bind(now)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    attachments::purge_soon(&state);
+    state.hub.send(&Audience::All, &ServerFrame::MessagesPurged { user_id: claims.sub, purged_at: now });
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Tombstones in the user's channels deleted after `since`; none without `since` (a fresh
@@ -276,7 +314,8 @@ async fn list(
 ) -> Result<Json<Vec<Message>>, ApiError> {
     spaces::resolve(&state.db, &claims.sub, &channel_id).await?;
     let limit = q.limit.unwrap_or(50).clamp(1, 100);
-    let mut sql = format!("SELECT {MESSAGE_COLS} FROM messages WHERE channel_id = ?");
+    let min_created = now_millis() - MESSAGE_TTL_MS;
+    let mut sql = format!("SELECT {MESSAGE_COLS} FROM messages WHERE channel_id = ? AND created_at > ?");
     if q.before.is_some() {
         sql.push_str(" AND id < ?");
     }
@@ -285,7 +324,7 @@ async fn list(
     }
     let ascending = q.after.is_some() && q.before.is_none();
     sql.push_str(if ascending { " ORDER BY id ASC LIMIT ?" } else { " ORDER BY id DESC LIMIT ?" });
-    let mut query = sqlx::query_as::<_, MessageRow>(sqlx::AssertSqlSafe(sql)).bind(&channel_id);
+    let mut query = sqlx::query_as::<_, MessageRow>(sqlx::AssertSqlSafe(sql)).bind(&channel_id).bind(min_created);
     if let Some(b) = &q.before {
         query = query.bind(b);
     }

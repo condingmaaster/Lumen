@@ -84,6 +84,27 @@ function rememberUsers(users: Record<string, PublicUser>, list: PublicUser[]) {
 /** Ids deleted via live frames; a history snapshot fetched earlier must not bring them back. */
 const deletedIds = new Set<string>()
 
+/** Drops everything `userId` wrote up to `upTo` ("delete all my messages"), locally and in its attachments. */
+function purgeAuthor(messages: Record<string, Message[]>, userId: string, upTo: number): Record<string, Message[]> {
+  const next = { ...messages }
+  const files: string[] = []
+  for (const [channelId, list] of Object.entries(messages)) {
+    const gone = list.filter((m) => m.author.id === userId && m.created_at <= upTo && !m.pending)
+    const quoting = list.some((m) => m.reply_to?.author.id === userId)
+    if (!gone.length && !quoting) continue
+    for (const m of gone) {
+      deletedIds.add(m.id)
+      m.attachments?.forEach((a) => files.push(a.id))
+    }
+    // Replies stay, but without the quote of the deleted text (like the server sends them).
+    next[channelId] = list
+      .filter((m) => !gone.includes(m))
+      .map((m) => (m.reply_to && deletedIds.has(m.reply_to.id) ? { ...m, reply_to: null } : m))
+  }
+  if (files.length) void forgetAttachments(files)
+  return next
+}
+
 function upsertMessage(list: Message[] = [], m: Message): Message[] {
   const byNonce = m.nonce ? list.findIndex((x) => x.pending && x.nonce === m.nonce) : -1
   const byId = list.findIndex((x) => x.id === m.id)
@@ -115,7 +136,8 @@ export const useStore = create<LumenState>((set, get) => ({
           users,
           f.friends.map((x) => x.user),
         )
-        const messages = { ...s.messages }
+        let messages = { ...s.messages }
+        for (const p of f.author_purges ?? []) messages = purgeAuthor(messages, p.user_id, p.purged_at)
         for (const t of f.tombstones) {
           if (messages[t.channel_id]) messages[t.channel_id] = messages[t.channel_id].filter((m) => m.id !== t.message_id)
         }
@@ -162,6 +184,9 @@ export const useStore = create<LumenState>((set, get) => ({
         })
         break
       }
+      case 'messages_purged':
+        set({ messages: purgeAuthor(s.messages, f.user_id, f.purged_at) })
+        break
       case 'reaction_update':
         set({
           messages: {

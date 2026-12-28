@@ -276,3 +276,32 @@ async fn newly_verified_users_are_announced_and_listed() {
     let up = wa.expect("user_update").await;
     assert_eq!((up["user"]["id"].as_str(), up["user"]["username"].as_str()), (Some(b_id.as_str()), Some("newmember")));
 }
+
+#[tokio::test]
+async fn delete_all_my_messages() {
+    let app = TestApp::new().await;
+    let (alpha_id, a) = app.user("alpha").await;
+    let (_, b) = app.user("beta").await;
+    let path = format!("/channels/{SPACE_TEXT}/messages");
+    for text in ["eins", "zwei"] {
+        app.call("POST", &path, Some(json!({ "content": text })), Some(&a)).await;
+    }
+    app.call("POST", &path, Some(json!({ "content": "von beta" })), Some(&b)).await;
+    let addr = app.serve().await;
+    let (mut ws, _) = Ws::identify(addr, &b).await;
+
+    let (s, _) = app.call("DELETE", "/me/messages", None, Some(&a)).await;
+    assert_eq!(s, axum::http::StatusCode::NO_CONTENT);
+    let f = ws.expect("messages_purged").await;
+    assert_eq!(f["user_id"], alpha_id.as_str());
+    let (_, list) = app.call("GET", &path, None, Some(&b)).await;
+    let texts: Vec<&str> = list.as_array().unwrap().iter().map(|m| m["content"].as_str().unwrap()).collect();
+    assert_eq!(texts, vec!["von beta"]);
+
+    // A device that was offline learns it on connect.
+    let (_, ready) = Ws::identify(addr, &b).await;
+    assert_eq!(ready["author_purges"][0]["user_id"], alpha_id.as_str());
+    assert!(ready["author_purges"][0]["purged_at"].as_i64().unwrap() >= f["purged_at"].as_i64().unwrap());
+    let (s, _) = app.call("DELETE", "/me/messages", None, None).await;
+    assert_eq!(s, axum::http::StatusCode::UNAUTHORIZED);
+}

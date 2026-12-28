@@ -183,19 +183,21 @@ async fn message_send_edit_delete_and_tombstones() {
 }
 
 #[tokio::test]
-async fn messages_are_kept_for_good() {
+async fn messages_are_purged_after_seven_days() {
     let app = TestApp::new().await;
     let (_, a) = app.user("oldtimer").await;
     let path = format!("/channels/{SPACE_TEXT}/messages");
     let (_, m) = app.call("POST", &path, Some(json!({ "content": "alt" })), Some(&a)).await;
-    sqlx::query("UPDATE messages SET created_at = created_at - 400 * 86400000 WHERE id = ?")
+    sqlx::query("UPDATE messages SET created_at = created_at - 8 * 86400000 WHERE id = ?")
         .bind(m["id"].as_str().unwrap())
         .execute(&app.state.db)
         .await
         .unwrap();
-    lumen_gateway::db::cleanup(&app.state.db).await.unwrap();
     let (_, list) = app.call("GET", &path, None, Some(&a)).await;
-    assert_eq!(list[0]["content"], "alt");
+    assert!(list.as_array().unwrap().is_empty(), "expired messages are never served");
+    lumen_gateway::db::cleanup(&app.state.db).await.unwrap();
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM messages").fetch_one(&app.state.db).await.unwrap();
+    assert_eq!(n, 0);
 }
 
 #[tokio::test]

@@ -378,7 +378,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
                 <FileUp size={32} />
               </span>
               <div className="font-display text-xl font-bold text-fg">Loslassen zum Hochladen</div>
-              <div className="text-sm text-muted">Bilder und Dateien bis 25 MB · bleiben 7 Tage auf dem Server</div>
+              <div className="text-sm text-muted">Bilder und Dateien bis 25 MB · liegen nur auf dem Server, bis alle sie haben (max. 7 Tage)</div>
             </div>
           </div>
         </Portal>

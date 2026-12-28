@@ -121,6 +121,11 @@ export interface Tombstone {
   message_id: string
   deleted_at: number
 }
+/** Someone deleted all their messages up to `purged_at`. */
+export interface AuthorPurge {
+  user_id: string
+  purged_at: number
+}
 
 export type ClientFrame =
   | { op: 'hello'; protocol: number; token: string; since?: number }
@@ -147,12 +152,14 @@ export type ServerFrame =
       voice_states: VoiceState[]
       calls: Call[]
       tombstones: Tombstone[]
+      author_purges?: AuthorPurge[]
     }
   | { op: 'pong' }
   | { op: 'error'; code: string; message: string }
   | { op: 'message_create'; message: Message }
   | { op: 'message_update'; message: Message }
   | { op: 'message_delete'; channel_id: string; message_id: string }
+  | { op: 'messages_purged'; user_id: string; purged_at: number }
   | { op: 'reaction_update'; channel_id: string; message_id: string; reactions: Reaction[] }
   | { op: 'typing'; channel_id: string; user_id: string }
   | { op: 'presence_update'; presence: Presence }

@@ -119,8 +119,8 @@ async fn expired_and_unsent_uploads_are_purged() {
     lumen_gateway::attachments::purge(&app.state.db, &app.state.config.media_dir).await.unwrap();
     assert_eq!(std::fs::read_dir(app.state.config.media_dir.join("attachments")).unwrap().count(), 1);
 
-    // Nobody picked it up within 30 days: the file goes, the row (and message) stay.
-    sqlx::query("UPDATE attachments SET attached_at = attached_at - 31 * 86400 * 1000").execute(&app.state.db).await.unwrap();
+    // Nobody picked it up within 7 days: the file goes (and with the next cleanup its message too).
+    sqlx::query("UPDATE attachments SET attached_at = attached_at - 8 * 86400 * 1000").execute(&app.state.db).await.unwrap();
     lumen_gateway::attachments::purge(&app.state.db, &app.state.config.media_dir).await.unwrap();
     let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM attachments").fetch_one(&app.state.db).await.unwrap();
     assert_eq!(rows, 1);
@@ -148,11 +148,18 @@ async fn files_are_deleted_once_everyone_has_them() {
         async move { app.call("POST", &format!("/attachments/{id}/received"), None, Some(&token)).await.0 }
     };
 
+    let (_, w) = app.call("GET", "/attachments/waiting", None, Some(&bob)).await;
+    assert_eq!(w[0]["id"], id);
+    let (_, w) = app.call("GET", "/attachments/waiting", None, Some(&alice)).await;
+    assert!(w.as_array().unwrap().is_empty(), "the sender has the original");
+
     // The sender's receipt changes nothing; bob's alone isn't enough.
     assert_eq!(ack(alice.clone()).await, StatusCode::NO_CONTENT);
     assert_eq!(ack(bob.clone()).await, StatusCode::NO_CONTENT);
     assert_eq!(ack(bob.clone()).await, StatusCode::NO_CONTENT);
     assert_eq!(app.raw("GET", url, &[], vec![]).await.0, StatusCode::OK);
+    let (_, w) = app.call("GET", "/attachments/waiting", None, Some(&bob)).await;
+    assert!(w.as_array().unwrap().is_empty());
     // Carol was the last one: the file is gone, the message still lists it.
     assert_eq!(ack(carol).await, StatusCode::NO_CONTENT);
     assert_eq!(app.raw("GET", url, &[], vec![]).await.0, StatusCode::NOT_FOUND);

@@ -31,8 +31,9 @@ pub const MAX_ATTACHMENTS_PER_MESSAGE: usize = 10;
 const MAX_PENDING_PER_USER: i64 = 30;
 /// Sent files of one user still waiting on the server for someone to pick them up.
 pub const MAX_WAITING_PER_USER: i64 = 100;
-/// A file nobody picked up by then is deleted anyway (e.g. a recipient who never comes back).
-pub const MAX_WAIT_MS: i64 = 30 * 24 * 60 * 60 * 1000;
+/// A file nobody picked up by then is deleted anyway (e.g. a recipient who never comes back),
+/// together with its message.
+pub const MAX_WAIT_MS: i64 = crate::messages::MESSAGE_TTL_MS;
 /// Uploads nobody sent within this time are dropped.
 const PENDING_TTL_MS: i64 = 60 * 60 * 1000;
 const MAX_FILENAME_LEN: usize = 200;
@@ -44,6 +45,7 @@ pub fn routes() -> Router<Arc<AppState>> {
             post(upload).layer(DefaultBodyLimit::max(MAX_ATTACHMENT_BYTES + 1024)),
         )
         .route("/attachments/{id}/{filename}", get(serve))
+        .route("/attachments/waiting", get(waiting))
         .route("/attachments/{id}/received", post(received))
 }
 
@@ -238,7 +240,7 @@ async fn upload(
     if waiting >= MAX_WAITING_PER_USER {
         return Err(ApiError::bad_request(
             "too_many_waiting",
-            "Schon 100 deiner Dateien warten auf dem Server darauf, abgeholt zu werden. Sobald die Empfänger sie geladen haben (spätestens nach 30 Tagen), kannst du wieder welche senden.",
+            "Schon 100 deiner Dateien warten auf dem Server darauf, abgeholt zu werden. Sobald die Empfänger sie geladen haben (spätestens nach 7 Tagen), kannst du wieder welche senden.",
         ));
     }
     let filename = clean_filename(&decode(header_str(&headers, "x-filename").unwrap_or("datei")));
@@ -330,6 +332,17 @@ async fn serve(State(state): State<Arc<AppState>>, Path((id, _name)): Path<(Stri
     h.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; sandbox"));
     h.insert("cross-origin-resource-policy", HeaderValue::from_static("cross-origin"));
     res
+}
+
+/// Files waiting on the server for the caller; clients fetch them right after connecting.
+async fn waiting(State(state): State<Arc<AppState>>, AuthUser(claims): AuthUser) -> Result<Json<Vec<Attachment>>, ApiError> {
+    let sql = format!(
+        "SELECT {} FROM attachments a JOIN attachment_recipients r ON r.attachment_id = a.id \
+         WHERE r.user_id = ? AND a.message_id IS NOT NULL AND a.file_gone_at IS NULL ORDER BY a.attached_at LIMIT 500",
+        COLS.split(", ").map(|c| format!("a.{c}")).collect::<Vec<_>>().join(", ")
+    );
+    let rows = sqlx::query_as::<_, Row>(sqlx::AssertSqlSafe(sql)).bind(&claims.sub).fetch_all(&state.db).await?;
+    Ok(Json(rows.into_iter().map(Row::view).collect()))
 }
 
 /// The caller's client saved its copy: they no longer need the server's. Idempotent, and a no-op

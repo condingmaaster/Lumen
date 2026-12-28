@@ -528,6 +528,7 @@ async fn build_ready(state: &AppState, user_id: &str, since: Option<i64>) -> Res
     let dms = dms::list_dms(&state.db, user_id).await?;
     let friends = social::list_friends(&state.db, user_id).await?;
     let tombstones = messages::tombstones_since(&state.db, user_id, since).await?;
+    let author_purges = messages::author_purges(&state.db).await?;
     let (voice_states, calls) = state.hub.snapshot(user_id);
     Ok(Ready {
         protocol: PROTOCOL_VERSION,
@@ -540,6 +541,7 @@ async fn build_ready(state: &AppState, user_id: &str, since: Option<i64>) -> Res
         voice_states,
         calls,
         tombstones,
+        author_purges,
     })
 }
 

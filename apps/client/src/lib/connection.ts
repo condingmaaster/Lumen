@@ -4,7 +4,7 @@ import { useEffect } from 'react'
 import { ApiError } from './api'
 import { GATEWAY_URL, GATEWAY_WS_URL, PROTOCOL_VERSION } from './config'
 import type { Attachment, ClientFrame, Message, ServerFrame } from './protocol'
-import { setAttachmentOwner } from './attachments'
+import { collectWaitingAttachments, setAttachmentOwner } from './attachments'
 import { startHistory, stopHistory } from './history'
 import { useSession } from './session'
 import { useStore } from './store'
@@ -69,11 +69,36 @@ export async function rest<T>(method: string, path: string, body?: unknown, rawC
 /** Absolute URL for gateway-hosted media (avatars, banners). */
 export const mediaUrl = (path: string | null) => (path ? (/^(https?|blob|data):/.test(path) ? path : GATEWAY_URL + path) : null)
 
-/** Load the server-side cached history for a channel once. */
+const HISTORY_PAGE = 100
+/** Channels whose whole server history is loaded (or being loaded) into the store. */
+const historyDone = new Set<string>()
+const olderLoading = new Set<string>()
+
+/** Load the newest server history for a channel once (again after every reconnect). */
 export async function loadHistory(channelId: string) {
   if (useStore.getState().historyLoaded[channelId]) return
-  const msgs = await rest<Message[]>('GET', `/channels/${channelId}/messages?limit=100`)
+  const msgs = await rest<Message[]>('GET', `/channels/${channelId}/messages?limit=${HISTORY_PAGE}`)
+  if (msgs.length < HISTORY_PAGE) historyDone.add(channelId)
   useStore.getState().setHistory(channelId, msgs)
+}
+
+/**
+ * Fetches the page of server history before the oldest message we have. Resolves to false once
+ * the server has nothing older (the channel's beginning is reached).
+ */
+export async function loadOlder(channelId: string): Promise<boolean> {
+  if (historyDone.has(channelId) || olderLoading.has(channelId) || demoMode) return false
+  const oldest = useStore.getState().messages[channelId]?.find((m) => !m.pending && !m.failed)
+  olderLoading.add(channelId)
+  try {
+    const q = oldest ? `&before=${oldest.id}` : ''
+    const msgs = await rest<Message[]>('GET', `/channels/${channelId}/messages?limit=${HISTORY_PAGE}${q}`)
+    if (msgs.length < HISTORY_PAGE) historyDone.add(channelId)
+    if (msgs.length) useStore.getState().setHistory(channelId, msgs)
+    return msgs.length > 0
+  } finally {
+    olderLoading.delete(channelId)
+  }
 }
 
 export function sendMessage(channelId: string, content: string, replyTo?: string, attachments: Attachment[] = []) {
@@ -166,6 +191,9 @@ export function useConnection() {
         if (frame.op === 'ready') {
           retry = 0
           useStore.getState().setConn('online')
+          void collectWaitingAttachments()
+        } else if (frame.op === 'message_create' && frame.message.attachments?.length && frame.message.author.id !== useStore.getState().me?.id) {
+          void collectWaitingAttachments()
         }
         frameListeners.forEach((cb) => cb(frame))
       }
