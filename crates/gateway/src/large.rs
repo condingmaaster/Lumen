@@ -790,10 +790,6 @@ pub async fn serve(state: &Arc<AppState>, id: &str, filename: &str, token: Optio
     let stream = futures_util::stream::unfold(Some(Dl { file, left: len, on_done }), |st| async move {
         let mut st = st?;
         if st.left == 0 {
-            // Polled again: the body has taken the last chunk.
-            if let Some(done) = st.on_done.take() {
-                done();
-            }
             return None;
         }
         let n = (st.left as usize).min(READ_BUF);
@@ -801,6 +797,13 @@ pub async fn serve(state: &Arc<AppState>, id: &str, filename: &str, token: Optio
         match st.file.read_exact(&mut buf).await {
             Ok(_) => {
                 st.left -= n as u64;
+                // The last chunk is handed to the body here; with a Content-Length the body is not
+                // polled again afterwards, so this is the last moment to notice.
+                if st.left == 0
+                    && let Some(done) = st.on_done.take()
+                {
+                    done();
+                }
                 Some((Ok::<_, std::io::Error>(Bytes::from(buf)), Some(st)))
             }
             Err(e) => Some((Err(e), None)),
