@@ -60,6 +60,16 @@ function ColorInput({ value, onChange, label }: { value: string | null; onChange
   )
 }
 
+/** Profile effects by picker section, in list order; the original ten are "Klassiker". */
+function effectGroups() {
+  const out = new Map<string, typeof EFFECTS>()
+  for (const e of EFFECTS) {
+    const g = e.group ?? 'Klassiker'
+    out.set(g, [...(out.get(g) ?? []), e])
+  }
+  return [...out]
+}
+
 /** Picker grids for all cosmetics; `name` is the preview name for the name-style chips. */
 export function ProfileDecoPickers({ value, onChange, name }: { value: Cosmetics; onChange: (patch: Partial<Cosmetics>) => void; name: string }) {
   const effect = value.name_effect
@@ -93,13 +103,20 @@ export function ProfileDecoPickers({ value, onChange, name }: { value: Cosmetics
       </Group>
 
       <Group title="Profil-Effekt" hint="Spielt beim Öffnen deines Profils und läuft dann ruhig weiter.">
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(84px,1fr))] gap-2">
-          <NoneTile on={!value.profile_effect} onClick={() => onChange({ profile_effect: null })} />
-          {EFFECTS.map((e) => (
-            <button key={e.id} onClick={() => onChange({ profile_effect: e.id })} className={tile(value.profile_effect === e.id)}>
-              <span className="grid h-12 w-12 place-items-center text-2xl">{e.icon}</span>
-              {e.label}
-            </button>
+        <div className="space-y-3">
+          {effectGroups().map(([group, list], i) => (
+            <div key={group}>
+              {group && <div className="mb-1.5 text-[11px] font-semibold text-muted">{group}</div>}
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(84px,1fr))] gap-2">
+                {i === 0 && <NoneTile on={!value.profile_effect} onClick={() => onChange({ profile_effect: null })} />}
+                {list.map((e) => (
+                  <button key={e.id} onClick={() => onChange({ profile_effect: e.id })} className={tile(value.profile_effect === e.id)}>
+                    <span className="grid h-12 w-12 place-items-center text-2xl">{e.icon}</span>
+                    {e.label}
+                  </button>
+                ))}
+              </div>
+            </div>
           ))}
         </div>
       </Group>

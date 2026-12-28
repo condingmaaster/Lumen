@@ -3,6 +3,7 @@
 // NAME_FONTS, NAME_EFFECTS) – keep both in sync. All designs are Lumen's own (CSS, SVG and canvas).
 
 import type { CSSProperties } from 'react'
+import { MORE_FX_META } from '../components/profileFx/meta'
 import type { PublicUser } from './protocol'
 import { useStore } from './store'
 
@@ -26,7 +27,7 @@ export const DECORATIONS: Choice[] = [
   { id: 'regenbogen', label: 'Regenbogen' },
 ]
 
-export const EFFECTS: (Choice & { icon: string })[] = [
+export const EFFECTS: (Choice & { icon: string; group?: string })[] = [
   { id: 'schneefall', label: 'Schneefall', icon: '❄️' },
   { id: 'gluehwuermchen', label: 'Glühwürmchen', icon: '✨' },
   { id: 'sternschnuppen', label: 'Sternschnuppen', icon: '🌠' },
@@ -37,6 +38,7 @@ export const EFFECTS: (Choice & { icon: string })[] = [
   { id: 'blasen', label: 'Blasen', icon: '🫧' },
   { id: 'herbstlaub', label: 'Herbstlaub', icon: '🍂' },
   { id: 'matrixregen', label: 'Verzauberungs-Regen', icon: '📗' },
+  ...MORE_FX_META,
 ]
 
 export const NAMEPLATES: Choice[] = [

@@ -398,3 +398,11 @@ html:root :is(.pf-card, .lm-side-panel)[data-pf-theme] {
 :is([data-motion="reduced"], [data-saver="on"]) .cz-plate {
   transition: none;
 }
+/* Background profile effects (layer 'back') sit under the card content. */
+.cz-effect.is-back {
+  z-index: 0;
+}
+.pf-card:has(> .cz-effect.is-back) > :not(.cz-effect):not(.cz-frame) {
+  position: relative;
+  z-index: 1;
+}

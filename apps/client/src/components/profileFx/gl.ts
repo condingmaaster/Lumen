@@ -1,0 +1,76 @@
+// Runs a GlFx fragment shader on a canvas (WebGL 1). Returns a stop function, or null when WebGL or
+// the shader is not available (the effect then simply isn't shown).
+
+import type { GlFx } from './types'
+
+const VERT = `attribute vec2 a_pos; varying vec2 v_uv; void main() { v_uv = a_pos * 0.5 + 0.5; gl_Position = vec4(a_pos, 0.0, 1.0); }`
+const HEAD = `precision mediump float;
+uniform vec2 u_res; uniform float u_time; uniform float u_k; uniform float u_seed; varying vec2 v_uv;
+`
+
+function compile(gl: WebGLRenderingContext, type: number, src: string) {
+  const s = gl.createShader(type)
+  if (!s) return null
+  gl.shaderSource(s, src)
+  gl.compileShader(s)
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+    if (import.meta.env.DEV) console.warn('[profileFx] shader:', gl.getShaderInfoLog(s))
+    gl.deleteShader(s)
+    return null
+  }
+  return s
+}
+
+export function runGl(canvas: HTMLCanvasElement, fx: GlFx, k: (t: number) => number) {
+  const gl = canvas.getContext('webgl', { premultipliedAlpha: true, alpha: true, antialias: false, powerPreference: 'low-power' })
+  if (!gl) return null
+  const vs = compile(gl, gl.VERTEX_SHADER, VERT)
+  const fs = compile(gl, gl.FRAGMENT_SHADER, HEAD + fx.frag)
+  if (!vs || !fs) return null
+  const prog = gl.createProgram()!
+  gl.attachShader(prog, vs)
+  gl.attachShader(prog, fs)
+  gl.linkProgram(prog)
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null
+  gl.useProgram(prog)
+  const buf = gl.createBuffer()
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf)
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW)
+  const loc = gl.getAttribLocation(prog, 'a_pos')
+  gl.enableVertexAttribArray(loc)
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0)
+  const uRes = gl.getUniformLocation(prog, 'u_res')
+  const uTime = gl.getUniformLocation(prog, 'u_time')
+  const uK = gl.getUniformLocation(prog, 'u_k')
+  gl.uniform1f(gl.getUniformLocation(prog, 'u_seed'), Math.random())
+  gl.clearColor(0, 0, 0, 0)
+
+  const scale = Math.max(0.25, Math.min(1, fx.scale ?? 0.5))
+  const fit = () => {
+    const r = canvas.getBoundingClientRect()
+    const dpr = Math.min(2, devicePixelRatio || 1) * scale
+    canvas.width = Math.max(1, Math.round(r.width * dpr))
+    canvas.height = Math.max(1, Math.round(r.height * dpr))
+    gl.viewport(0, 0, canvas.width, canvas.height)
+    gl.uniform2f(uRes, canvas.width, canvas.height)
+  }
+  fit()
+  const ro = new ResizeObserver(fit)
+  ro.observe(canvas)
+  const start = performance.now()
+  let frame = 0
+  const tick = (now: number) => {
+    const t = now - start
+    gl.uniform1f(uTime, t / 1000)
+    gl.uniform1f(uK, k(t))
+    gl.clear(gl.COLOR_BUFFER_BIT)
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+    frame = requestAnimationFrame(tick)
+  }
+  frame = requestAnimationFrame(tick)
+  return () => {
+    cancelAnimationFrame(frame)
+    ro.disconnect()
+    gl.getExtension('WEBGL_lose_context')?.loseContext()
+  }
+}
