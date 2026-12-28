@@ -609,7 +609,6 @@ async fn remove(
     match message_id {
         Some(mid) => {
             crate::attachments::drop_file(&state.db, &dir, &id).await?;
-            sqlx::query("DELETE FROM download_tokens WHERE attachment_id = ?").bind(&id).execute(&state.db).await?;
             broadcast_message(&state, &channel_id, &mid, &claims.sub).await;
         }
         None => {
@@ -811,7 +810,6 @@ pub async fn record_delivery(state: &AppState, id: &str, user: &str) -> Result<(
         .await?;
     if left == 0 {
         crate::attachments::drop_file(&state.db, &state.config.media_dir.join("attachments"), id).await?;
-        sqlx::query("DELETE FROM download_tokens WHERE attachment_id = ?").bind(id).execute(&state.db).await?;
     }
     let row: Option<(String, Option<String>, String)> =
         sqlx::query_as("SELECT channel_id, message_id, uploader_id FROM attachments WHERE id = ?")

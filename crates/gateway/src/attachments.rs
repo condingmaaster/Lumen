@@ -491,6 +491,7 @@ pub(crate) async fn drop_file(db: &SqlitePool, dir: &std::path::Path, id: &str) 
         .execute(db)
         .await?;
     sqlx::query("DELETE FROM attachment_recipients WHERE attachment_id = ?").bind(id).execute(db).await?;
+    sqlx::query("DELETE FROM download_tokens WHERE attachment_id = ?").bind(id).execute(db).await?;
     let _ = tokio::fs::remove_file(dir.join(id)).await;
     Ok(())
 }
