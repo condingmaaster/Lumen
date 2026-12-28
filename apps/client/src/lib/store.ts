@@ -373,7 +373,15 @@ export const useStore = create<LumenState>((set, get) => ({
 
   setPins: (channelId, msgs) => {
     const s = get()
-    set({ pins: { ...s.pins, [channelId]: msgs.filter((m) => !deletedIds.has(m.id)) }, users: rememberUsers(s.users, msgs.map((m) => m.author)) })
+    // The list is the truth: local copies (stored history, pins purged after 7 days or changed while offline) follow it.
+    const ids = new Set(msgs.map((m) => m.id))
+    const list = s.messages[channelId]
+    const stale = list?.some((m) => !m.pending && !!m.pinned !== ids.has(m.id))
+    set({
+      pins: { ...s.pins, [channelId]: msgs.filter((m) => !deletedIds.has(m.id)) },
+      messages: stale ? { ...s.messages, [channelId]: list!.map((m) => (!m.pending && !!m.pinned !== ids.has(m.id) ? { ...m, pinned: ids.has(m.id) } : m)) } : s.messages,
+      users: rememberUsers(s.users, msgs.map((m) => m.author)),
+    })
   },
 
   loadLocal: (byChannel) => {
