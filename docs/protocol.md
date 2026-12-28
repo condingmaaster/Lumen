@@ -105,6 +105,16 @@ interface Session { id: string; device_name: string; ip: string; created_at: num
 | DELETE | `/spaces/{id}/sounds/{sid}` | → `Sound[]` (owner only; clears join sounds pointing at it) |
 | GET | `/sounds/{id}.{ext}` | the audio file (no auth, ids are random) |
 | GET/PUT | `/me/join-sound` | `{join_sound: string\|null}` — a `Sound` id or built-in `default:<key>` |
+| PUT/DELETE | `/channels/{id}/messages/{mid}/reactions/{emoji}` | (url-encoded emoji, or `c:<emoji id>` for a custom emoji) → 204. `PUT …?burst=true` makes it a super reaction (upgrades an existing plain one, never downgrades; 10 per minute per user) |
+| GET/POST | `/spaces/{id}/emojis` | list; POST (space owner): raw PNG/GIF/WebP ≤ 256 KB body, `?name=[a-z0-9_]{2,32}` (unique per space, max 100) → 201 `CustomEmoji` |
+| PATCH/DELETE | `/spaces/{id}/emojis/{eid}` | `{name}` / delete (space owner) → the space's `CustomEmoji[]` |
+| GET/POST | `/spaces/{id}/stickers` | list; POST (space owner): raw PNG/APNG/GIF/WebP ≤ 512 KB body, `?name=…&emoji=<optional unicode emoji>` (max 60) → 201 `Sticker` |
+| PATCH/DELETE | `/spaces/{id}/stickers/{sid}` | `{name?, emoji?}` / delete (space owner) → the space's `Sticker[]` |
+| GET | `/media/emojis/{file}`, `/media/stickers/{file}` | the image (`url` of the objects), immutable |
+
+Custom emoji are written `<:name:id>` / `<a:name:id>` (animated) in message text and usable in every space and DM.
+A sticker is a message whose whole content is `<sticker:id>` (checked against the stickers table when sent).
+`Reaction.burst_user_ids` lists the users (subset of `user_ids`) whose reaction is a super reaction.
 | POST | `/voice/token` | `{room}` → `{url, token}` — room = space voice channel id or a dm/group_dm id the caller is a member of; 403 otherwise |
 
 Permissions (Phase 1, simple): every verified user is a member of the default space; the space owner
@@ -146,7 +156,9 @@ Server → client:
 {op:'typing', channel_id, user_id}
 {op:'presence_update', presence}
 {op:'user_update', user: PublicUser}                   // profile changed
-{op:'space_update', space: Space}                      // channels changed (full snapshot)
+{op:'space_update', space: Space}                      // channels changed (full snapshot; carries emojis and stickers)
+{op:'emoji_update', space_id, emojis: CustomEmoji[]}   // full list of that space
+{op:'sticker_update', space_id, stickers: Sticker[]}   // full list of that space
 {op:'dm_create' | 'dm_update', dm: DmChannel}
 {op:'dm_delete', channel_id}                           // left/removed
 {op:'friend_update', friend}                           // created/changed
