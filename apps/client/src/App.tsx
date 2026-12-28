@@ -19,6 +19,7 @@ import { applyOwnPresence } from './lib/actions'
 import { onFrame, useConnection } from './lib/connection'
 import { useReceiptSync } from './lib/receipts'
 import { useSoundboardSync } from './lib/soundboard'
+import { AreaEffects } from './components/AreaEffects'
 import { setPendingDiscord, takeDiscordReturn } from './lib/discord'
 import { useDiscordActivity } from './lib/discord-activity'
 import { startDemo, stopDemo } from './lib/demo'
@@ -78,6 +79,7 @@ function Client() {
       <div className={`flex h-full ${mobile ? (mobileMain ? 'lm-m-main' : 'lm-m-list') : ''}`}>
         <Shell mobile={mobile} mobileMain={mobileMain} />
       </div>
+      <AreaEffects />
       <SettingsModal />
       <UserPopoutHost />
       <ProfileModalHost />

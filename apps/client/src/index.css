@@ -1775,3 +1775,28 @@ html[data-contrast="on"][data-mode="dark"] .lm-main {
 html[data-contrast="on"][data-mode="light"] .lm-main {
   background-color: color-mix(in srgb, var(--lm-surface) 70%, #fff);
 }
+
+/* Area effects (components/AreaEffects.tsx): the layer sits under the area's content. */
+.lm-areafx-host {
+  position: relative;
+  isolation: isolate;
+}
+.lm-areafx {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.lm-areafx.is-sticky {
+  position: sticky;
+  top: 0;
+  inset: auto;
+  flex-shrink: 0;
+  align-self: stretch;
+  width: 100%;
+}
+.lm-areafx > .cz-effect {
+  position: absolute;
+  inset: 0;
+}

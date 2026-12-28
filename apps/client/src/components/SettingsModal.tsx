@@ -35,6 +35,7 @@ import { Avatar } from './Avatar'
 import { ProfileFrame, StyledName } from './Cosmetics'
 import { ProfileDecoPickers } from './ProfileDeco'
 import { ProfileEffect } from './ProfileEffect'
+import { AreaFxPicker } from './AreaFxPicker'
 import { EASE, play } from '../lib/anim'
 import { ConfirmDialog, Portal, useLayer, useOpenFx } from './Overlay'
 import { DataPage, ShortcutsPage } from './SettingsExtra'
@@ -923,6 +924,9 @@ function AppearancePage() {
       <MotionPicker />
       <SaverRow />
       <FewImagesRow />
+
+      <SectionTitle className="mt-8">Bereichs-Effekte</SectionTitle>
+      <AreaFxPicker />
 
       <SectionTitle className="mt-8">Lesbarkeit</SectionTitle>
       <ReadingControls />
