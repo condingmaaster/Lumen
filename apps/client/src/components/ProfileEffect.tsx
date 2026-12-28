@@ -4,6 +4,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { lowEnd } from '../lib/anim'
+import { frameLoop } from '../lib/fxSleep'
 import { useReducedMotion } from '../lib/motion'
 import { useSaverOn } from '../lib/saver'
 import { runGl } from './profileFx/gl'
@@ -281,10 +282,11 @@ function runCanvas(el: HTMLCanvasElement, fx: CanvasFx, ambient = false) {
   // Ambient layers start already full instead of slowly filling a whole column from the top.
   const warm = ambient ? 8 : 0
   for (let t = 0; t < warm; t += 0.05) step(0.05, t * 1000, AMBIENT, false, false)
-  const start = performance.now() - warm * 1000
+  let start = performance.now() - warm * 1000
   let last = performance.now()
-  let frame = 0
   const tick = (now: number) => {
+    // After a pause (effects asleep) the effect continues where it stopped instead of jumping ahead.
+    if (now - last > 250) start += now - last - 16
     const dt = Math.min(0.05, (now - last) / 1000)
     last = now
     const t = now - start
@@ -303,11 +305,10 @@ function runCanvas(el: HTMLCanvasElement, fx: CanvasFx, ambient = false) {
     c.globalCompositeOperation = 'source-over'
     fx.overlay?.(c, w, h, t, k)
     c.globalAlpha = 1
-    frame = requestAnimationFrame(tick)
   }
-  frame = requestAnimationFrame(tick)
+  const stop = frameLoop(tick)
   return () => {
-    cancelAnimationFrame(frame)
+    stop()
     ro.disconnect()
   }
 }

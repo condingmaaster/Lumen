@@ -1,6 +1,7 @@
 // Runs a GlFx fragment shader on a canvas (WebGL 1). Returns a stop function, or null when WebGL or
 // the shader is not available (the effect then simply isn't shown).
 
+import { frameLoop } from '../../lib/fxSleep'
 import type { GlFx } from './types'
 
 const VERT = `attribute vec2 a_pos; varying vec2 v_uv; void main() { v_uv = a_pos * 0.5 + 0.5; gl_Position = vec4(a_pos, 0.0, 1.0); }`
@@ -63,19 +64,21 @@ export function runGl(canvas: HTMLCanvasElement, fx: GlFx, k: (t: number) => num
   fit()
   const ro = new ResizeObserver(fit)
   ro.observe(canvas)
-  const start = performance.now()
-  let frame = 0
+  let start = performance.now()
+  let last = start
   const tick = (now: number) => {
+    // Continue where it stopped after a pause (effects asleep) instead of jumping ahead.
+    if (now - last > 250) start += now - last - 16
+    last = now
     const t = now - start
     gl.uniform1f(uTime, t / 1000)
     gl.uniform1f(uK, k(t))
     gl.clear(gl.COLOR_BUFFER_BIT)
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
-    frame = requestAnimationFrame(tick)
   }
-  frame = requestAnimationFrame(tick)
+  const stop = frameLoop(tick)
   return () => {
-    cancelAnimationFrame(frame)
+    stop()
     ro.disconnect()
     gl.getExtension('WEBGL_lose_context')?.loseContext()
   }

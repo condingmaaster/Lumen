@@ -36,6 +36,7 @@ import { ProfileFrame, StyledName } from './Cosmetics'
 import { ProfileDecoPickers } from './ProfileDeco'
 import { ProfileEffect } from './ProfileEffect'
 import { AreaFxPicker } from './AreaFxPicker'
+import { IDLE_CHOICES, setSleepPrefs, useSleepPrefs } from '../lib/fxSleep'
 import { EASE, play } from '../lib/anim'
 import { ConfirmDialog, Portal, useLayer, useOpenFx } from './Overlay'
 import { DataPage, ShortcutsPage } from './SettingsExtra'
@@ -862,6 +863,34 @@ function ProfilePage() {
 
 // ---------- Darstellung ----------
 
+/** When profile, area and name effects pause to spare the GPU (lib/fxSleep.ts). */
+function FxSleepRows() {
+  const { idle, background } = useSleepPrefs()
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-4 border-b border-line py-4">
+        <div className="min-w-0 flex-1">
+          <div className="font-medium">Effekte pausieren</div>
+          <div className="text-sm text-muted">Wenn du so lange nichts machst, halten Profil-, Bereichs- und Namenseffekte an. Schont Akku und Grafikkarte. Jede Bewegung startet sie wieder.</div>
+        </div>
+        <select
+          value={idle}
+          onChange={(e) => setSleepPrefs({ idle: Number(e.target.value) })}
+          className="rounded-md border border-line bg-app/60 px-2 py-1.5 text-sm outline-none focus:border-accent"
+          aria-label="Effekte pausieren nach"
+        >
+          {IDLE_CHOICES.map((c) => (
+            <option key={c.value} value={c.value}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+      </div>
+      <ToggleRow title="Im Hintergrund pausieren" desc="Effekte halten an, solange ein anderes Fenster vorne ist oder Lumen minimiert ist." on={background} onChange={(v) => setSleepPrefs({ background: v })} />
+    </>
+  )
+}
+
 const SWATCH: Record<string, string> = {
   nebula: 'radial-gradient(circle at 75% 30%,#ffce6d 0 14%,transparent 15%),linear-gradient(160deg,#2a1c41,#633b9e 60%,#16141f)',
   'glass-dark': 'linear-gradient(135deg,#1b1530,#7c3aed 140%)',
@@ -924,6 +953,7 @@ function AppearancePage() {
       <MotionPicker />
       <SaverRow />
       <FewImagesRow />
+      <FxSleepRows />
 
       <SectionTitle className="mt-8">Bereichs-Effekte</SectionTitle>
       <AreaFxPicker />
