@@ -17,7 +17,6 @@ import {
   X,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import type { KeyboardEvent } from 'react'
 import { downloadAttachment, formatSize, isImage, useAttachmentSrc } from '../lib/attachments'
 import { useFewImages } from '../lib/fewImages'
 import { reducedMotion } from '../lib/motion'
@@ -241,8 +240,9 @@ function Lightbox({
     return () => s.removeEventListener('wheel', onWheel)
   }, [ready])
 
+  // On the window (capture, as the original arrow handling did): keys keep working when focus falls to
+  // <body>, e.g. after the +/− button it was on turns disabled. Escape stays with useLayer.
   const onKey = (e: KeyboardEvent) => {
-    e.stopPropagation()
     // Leave Strg/Cmd combinations (app zoom, copy) and Alt alone; Escape belongs to useLayer.
     if (e.ctrlKey || e.metaKey || e.altKey) return
     const arrow = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]
@@ -256,6 +256,15 @@ function Lightbox({
     else return
     e.preventDefault()
   }
+  const keyRef = useRef(onKey)
+  useEffect(() => {
+    keyRef.current = onKey
+  })
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => keyRef.current(e)
+    addEventListener('keydown', onKeyDown, true)
+    return () => removeEventListener('keydown', onKeyDown, true)
+  }, [])
 
   const endPan = () => {
     drag.current = null
@@ -275,7 +284,7 @@ function Lightbox({
         onContextMenu={stop}
         onDoubleClick={stop}
         onPointerDown={stop}
-        onKeyDown={onKey}
+        onKeyDown={stop}
       >
         <div className="flex items-center gap-3 px-4 py-3 text-white">
           <div className="min-w-0 flex-1">

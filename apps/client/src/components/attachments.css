@@ -31,6 +31,9 @@
 /* Lightbox: zoom and pan live on a wrapper, the picture keeps its own open animation. */
 .lm-att-zoom {
   transition: transform 0.19s cubic-bezier(0.2, 0.82, 0.22, 1);
+}
+/* Only while zoomed: at fit, phones keep their native pinch zoom (there is no JS pinch). */
+.lm-att-zoom.is-zoomed {
   touch-action: none;
 }
 .lm-att-zoom.is-pan {
