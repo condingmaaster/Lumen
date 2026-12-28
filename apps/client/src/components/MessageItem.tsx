@@ -85,6 +85,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
         if ((e.target as HTMLElement).closest('button, a, input, textarea, img, video, audio, [role="button"], .lm-spoiler')) return
         onReply(m.id)
       }}
+      data-mention={mentioned || undefined}
       className={`lm-msg group relative -mx-4 px-4 transition-colors ${menu.isOpen ? 'bg-surface-2/70' : ''} ${grouped ? 'py-0.5' : 'mt-[17px] pt-0.5 pb-0.5'} ${
         mentioned ? 'border-l-2 border-accent/70 bg-accent/[0.07] pl-[14px] hover:bg-accent/[0.11]' : 'hover:bg-surface-2/70'
       } ${editing ? 'bg-surface-2/70' : ''}`}

@@ -383,7 +383,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
             }
           }}
           placeholder={offline ? 'Keine Verbindung – Nachrichten können gerade nicht gesendet werden' : placeholder}
-          className="max-h-72 min-h-[28px] flex-1 resize-none bg-transparent py-1 leading-relaxed caret-[var(--lm-accent-2)] outline-none placeholder:text-faint placeholder:transition-opacity focus:placeholder:opacity-70"
+          className="max-h-72 min-h-[28px] flex-1 resize-none bg-transparent py-1 leading-relaxed lm-caret caret-[var(--lm-accent-2)] outline-none placeholder:text-faint placeholder:transition-opacity focus:placeholder:opacity-70"
         />
         {text.length > MAX - 200 && (
           <span className={`self-center text-xs tabular-nums ${text.length > MAX ? 'font-semibold text-danger' : 'text-faint'}`}>{MAX - text.length}</span>
