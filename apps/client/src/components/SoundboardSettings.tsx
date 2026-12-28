@@ -1,6 +1,7 @@
 import { Pencil, Play, Plus, Trash2, Upload, X } from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { MAX_SOUNDS_PER_SPACE, MAX_SOUND_NAME_LEN } from '../lib/protocol'
 import type { Space } from '../lib/protocol'
 import {
@@ -15,6 +16,9 @@ import {
 } from '../lib/soundboard'
 import { useStore } from '../lib/store'
 import { ConfirmDialog } from './Overlay'
+
+// Stable fallback for spaces without loaded sounds (a new [] per render loops the store subscription).
+const NO_SOUNDS: never[] = []
 
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Das hat nicht geklappt.')
 
@@ -160,7 +164,7 @@ function SoundRow({ space, id }: { space: Space; id: string }) {
 }
 
 function SpaceSounds({ space }: { space: Space }) {
-  const list = useSoundboard((s) => s.sounds[space.id] ?? [])
+  const list = useSoundboard((s) => s.sounds[space.id] ?? NO_SOUNDS)
   const fileRef = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<File | null>(null)
   const [name, setName] = useState('')
@@ -230,7 +234,8 @@ function SpaceSounds({ space }: { space: Space }) {
 /** Soundboard settings: local volume/mute, own join sound and (for space owners) the sound list. */
 export function SoundboardSettings() {
   const meId = useStore((s) => s.me?.id)
-  const owned = useStore((s) => s.spaces.filter((sp) => sp.owner_id === meId))
+  // useShallow: a fresh array per call would make React re-render forever.
+  const owned = useStore(useShallow((s) => s.spaces.filter((sp) => sp.owner_id === meId)))
   return (
     <>
       <Heading>Soundboard</Heading>
