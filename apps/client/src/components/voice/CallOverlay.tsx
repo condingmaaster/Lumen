@@ -1,5 +1,5 @@
 import { Phone, PhoneIncoming, PhoneOff, Video } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Avatar } from '../Avatar'
 import type { Call } from '../../lib/protocol'
@@ -12,7 +12,7 @@ import { useChannelLabel } from './shared'
 import { prefersReducedMotion, runFog } from './fog'
 import { FloatFrame, Grip } from './CallWindow'
 import type { WindowHandle } from './CallWindow'
-import { endCallSession, startCallSession } from '../../lib/callWindow'
+import { type Slot, closeRing, endCallSession, openRing, startCallSession } from '../../lib/callWindow'
 import { useIsMobile } from '../../lib/mobile'
 import { useReducedMotion } from '../../lib/motion'
 import { useTheme } from '../../lib/theme'
@@ -31,6 +31,12 @@ const reducedMotionNow = prefersReducedMotion
  * Inert, aria-hidden copy of the leaving ring card (fog frame included) that plays the exit and
  * removes itself. Purely visual: no media, no handlers, the call is already signalled.
  */
+/** Another call is running or joining: a ring for this channel must not take over its window. */
+function busyElsewhere(id: string) {
+  const v = getVoiceState()
+  return !!v.channelId && v.channelId !== id && (v.state === 'connected' || v.state === 'connecting')
+}
+
 function depart(card: HTMLElement, accepted: boolean) {
   const r = card.getBoundingClientRect()
   if (!r.width || !r.height) return
@@ -59,17 +65,27 @@ function IncomingCall({ call }: { call: Call }) {
   const fog = useRef<HTMLCanvasElement>(null)
 
   // The ring card and the call window after accepting share one window session (same spot). A ring
-  // during another running call leaves that call's window (mini, docked, fit) alone.
-  useEffect(() => {
+  // during another running call gets a window of its own (slot "ring", tagged per ring): moving or
+  // fitting it leaves that call's window (spot, mini, docked, fit) alone. Accepting carries its spot
+  // over (startCallSession adopts it); declining drops only this ring's geometry.
+  const [slot] = useState<Slot>(() => (busyElsewhere(call.channel_id) ? 'ring' : 'call'))
+  useLayoutEffect(() => {
     const id = call.channel_id
-    const busy = getVoiceState()
-    if (busy.channelId && busy.channelId !== id && (busy.state === 'connected' || busy.state === 'connecting')) return
+    if (slot === 'ring') {
+      const token = openRing(id)
+      return () => {
+        const now = getVoiceState()
+        // Accepted and joining: keep it for the call window to adopt.
+        if (now.channelId === id && (now.state === 'connecting' || now.state === 'connected')) return
+        closeRing(token)
+      }
+    }
     startCallSession(id)
     return () => {
       const now = getVoiceState()
       if (now.channelId !== id || now.state === 'idle' || now.state === 'error') endCallSession()
     }
-  }, [call.channel_id])
+  }, [call.channel_id, slot])
 
   const stopRing = useRef<() => void>(() => {})
   useEffect(() => {
@@ -221,7 +237,7 @@ function IncomingCall({ call }: { call: Call }) {
       </div>
     )
   return (
-    <FloatFrame view="ring" className="lm-call lm-callring" label={label_}>
+    <FloatFrame view="ring" slot={slot} className="lm-call lm-callring" label={label_}>
       {(h) => (
         <div className="contents" onPointerMove={shine} onPointerLeave={unshine}>
           {body(h)}

@@ -11,12 +11,16 @@ import { hasOpenLayer } from '../Overlay'
 import {
   type CallView,
   type Rect,
+  type Slot,
   clampBox,
   detach,
   endCallSession,
   fittedRect,
   freeRect,
+  geoOf,
   minSize,
+  place,
+  setGeo,
   startCallSession,
   useCallWindow,
   viewport,
@@ -55,14 +59,20 @@ const isTyping = (t: EventTarget | null) =>
  * A fixed, draggable, resizable frame. Pointer events only on the frame itself: the chat behind stays
  * usable. Position and size live in useCallWindow; while dragging the DOM is written directly.
  */
+/** Ring cards mounted right now: while one is open, it alone gets Escape (never passed to the call below). */
+let ringFrames = 0
+
 export function FloatFrame({
   view,
+  slot = 'call',
   className = '',
   label,
   onEscape,
   children,
 }: {
   view: CallView
+  /** "ring": a ring card for another call while one runs; it moves and fits on its own. */
+  slot?: Slot
   className?: string
   label: string
   /** Escape when the window isn't fitted (fitted windows go back to their free size first). */
@@ -71,14 +81,17 @@ export function FloatFrame({
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const drag = useRef<Drag | null>(null)
-  const { fit, anchor, size } = useCallWindow(useShallow((s) => ({ fit: s.fit, anchor: s.anchor, size: s.sizes[view] })))
+  const { fit, anchor, size } = useCallWindow(
+    useShallow((s) => ({ fit: geoOf(s, slot).fit, anchor: geoOf(s, slot).anchor, size: s.sizes[view] })),
+  )
+  const geo = () => geoOf(useCallWindow.getState(), slot)
   const [, setTick] = useState(0)
   const rerender = () => setTick((t) => t + 1)
   const [motion, setMotion] = useState(false)
 
   // Layout is read after render: the fitted rect follows the chat column while fitted.
   const fitted = fit ? fittedRect() : null
-  const rect: Rect = fitted ?? freeRect(view)
+  const rect: Rect = fitted ?? freeRect(view, slot)
   // (anchor/size are read through freeRect; listed so the linter sees the dependency)
   void anchor
   void size
@@ -115,16 +128,26 @@ export function FloatFrame({
 
   const toggleFit = () => {
     setMotion(true)
-    useCallWindow.setState((s) => ({ fit: !s.fit }))
+    setGeo(slot, (g) => ({ fit: !g.fit }))
   }
+
+  useEffect(() => {
+    if (view !== 'ring') return
+    ringFrames++
+    return () => {
+      ringFrames--
+    }
+  }, [view])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || isTyping(e.target) || hasOpenLayer()) return
-      if (useCallWindow.getState().fit) {
+      if (view !== 'ring' && ringFrames > 0) return
+      if (geo().fit) {
         e.preventDefault()
         toggleFit()
-      } else if (onEscape) {
+      } else if (onEscape && view !== 'ring') {
+        // A free ring card never reacts to Escape: declining stays a deliberate click.
         e.preventDefault()
         onEscape()
       }
@@ -154,12 +177,12 @@ export function FloatFrame({
       setMotion(false)
       el.dataset.motion = 'no'
       document.body.classList.add('lm-moving')
-      if (useCallWindow.getState().fit && !d.resize) {
+      if (geo().fit && !d.resize) {
         // Pull loose: free size, same grip point under the pointer.
-        const s = useCallWindow.getState()
-        const free = detach(view, viewport(), { ...s.sizes[view], ...s.anchor }, { left: d.left, top: d.top, width: d.w, height: d.h }, d.x)
+        const saved = { ...useCallWindow.getState().sizes[view], ...geo().anchor }
+        const free = detach(view, viewport(), saved, { left: d.left, top: d.top, width: d.w, height: d.h }, d.x)
         Object.assign(d, { left: free.left, top: free.top, w: free.width, h: free.height })
-        useCallWindow.setState({ fit: false, anchor: { left: free.left, top: free.top } })
+        setGeo(slot, { fit: false, anchor: { left: free.left, top: free.top } })
         Object.assign(el.style, { width: `${free.width}px`, height: `${free.height}px` })
       }
     }
@@ -182,11 +205,12 @@ export function FloatFrame({
     const el = ref.current
     if (!d.moved || !el) return
     const r = el.getBoundingClientRect()
-    useCallWindow.setState((s) =>
-      d.resize
-        ? { sizes: { ...s.sizes, [view]: { width: r.width, height: r.height } }, anchor: { left: r.left, top: r.top } }
-        : { anchor: { left: r.left, top: r.top } },
-    )
+    if (d.resize) setSize(r.width, r.height)
+    setGeo(slot, { anchor: { left: r.left, top: r.top } })
+  }
+
+  function setSize(width: number, height: number) {
+    useCallWindow.setState((s) => ({ sizes: { ...s.sizes, [view]: { width, height } } }))
   }
 
   const pointer = (resize: boolean) => ({
@@ -211,8 +235,37 @@ export function FloatFrame({
     if (!r) return
     const dx = step * (Number(e.key === 'ArrowRight') - Number(e.key === 'ArrowLeft'))
     const dy = step * (Number(e.key === 'ArrowDown') - Number(e.key === 'ArrowUp'))
-    const free = useCallWindow.getState().fit ? freeRect(view) : { left: r.left, top: r.top, width: r.width, height: r.height }
-    useCallWindow.setState({ fit: false, anchor: clampBox(free.left + dx, free.top + dy, free.width, free.height, viewport()) })
+    const free = geo().fit ? freeRect(view, slot) : { left: r.left, top: r.top, width: r.width, height: r.height }
+    setGeo(slot, { fit: false, anchor: clampBox(free.left + dx, free.top + dy, free.width, free.height, viewport()) })
+  }
+
+  // Corner grip by keyboard: arrows resize by 10 px (Shift 40), Home or Enter back to the default size.
+  const onSizerKey = (e: ReactKeyboardEvent<HTMLSpanElement>) => {
+    const r = ref.current?.getBoundingClientRect()
+    if (!r) return
+    if (e.key === 'Home' || e.key === 'Enter') {
+      e.preventDefault()
+      resetSize()
+      return
+    }
+    if (!e.key.startsWith('Arrow')) return
+    e.preventDefault()
+    const step = e.shiftKey ? 40 : 10
+    const min = minSize(view)
+    const w = r.width + step * (Number(e.key === 'ArrowRight') - Number(e.key === 'ArrowLeft'))
+    const h = r.height + step * (Number(e.key === 'ArrowDown') - Number(e.key === 'ArrowUp'))
+    setSize(Math.min(innerWidth - r.left - 7, Math.max(min.width, w)), Math.min(innerHeight - r.top - 7, Math.max(min.height, h)))
+  }
+  const resetSize = () => {
+    setMotion(true)
+    useCallWindow.setState((s) => {
+      const sizes = { ...s.sizes }
+      delete sizes[view]
+      return { sizes }
+    })
+    // Keep the top-left corner where it is; place() clamps the default size onto the screen.
+    const r = ref.current?.getBoundingClientRect()
+    if (r) setGeo(slot, { anchor: place(view, viewport(), { left: r.left, top: r.top }) })
   }
 
   const handle: HTMLAttributes<HTMLDivElement> = {
@@ -249,7 +302,18 @@ export function FloatFrame({
       style={{ left: rect.left, top: rect.top, width: rect.width, height: rect.height }}
     >
       {children({ handle, sizeButton })}
-      {!fitted && <span className="lm-win-sizer" title="Größe ändern" aria-hidden="true" {...pointer(true)} />}
+      {!fitted && (
+        <span
+          className="lm-win-sizer"
+          role="button"
+          tabIndex={0}
+          title="Größe ändern · Pfeiltasten, Pos1 oder Eingabe für Standardgröße, Doppelklick setzt zurück"
+          aria-label="Fenstergröße ändern, Pfeiltasten zum Anpassen, Pos1 für Standardgröße"
+          onKeyDown={onSizerKey}
+          onDoubleClick={resetSize}
+          {...pointer(true)}
+        />
+      )}
     </div>
   )
 }

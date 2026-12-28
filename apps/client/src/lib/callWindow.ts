@@ -80,6 +80,14 @@ export function fittedRect(): Rect | null {
 
 export const viewport = (): Size => ({ width: innerWidth, height: innerHeight })
 
+/** Which window a frame is: the running call (and its own ring card), or a ring card for another call. */
+export type Slot = 'call' | 'ring'
+
+interface Geo {
+  anchor: { left: number; top: number } | null
+  fit: boolean
+}
+
 interface CallWindowState {
   /** Where the user put the window (top-left); shared by the ring card and the call stage. */
   anchor: { left: number; top: number } | null
@@ -94,6 +102,8 @@ interface CallWindowState {
   miniPos: { left: number; top: number } | null
   /** Channel of the call the window belongs to; a new call starts with a fresh window. */
   session: string | null
+  /** A ring card that arrived during another running call has its own geometry, tagged per ring. */
+  ring: (Geo & { token: number; channel: string }) | null
 }
 
 export const useCallWindow = create<CallWindowState>(() => ({
@@ -104,20 +114,62 @@ export const useCallWindow = create<CallWindowState>(() => ({
   docked: false,
   miniPos: null,
   session: null,
+  ring: null,
 }))
 
-/** A new call (or ring) gets a centred, unfitted window; the bar keeps its spot. */
-export function startCallSession(channelId: string) {
-  if (useCallWindow.getState().session === channelId) return
-  useCallWindow.setState({ session: channelId, anchor: null, fit: false, mini: false, docked: false })
+const NO_GEO: Geo = { anchor: null, fit: false }
+
+/** The geometry a frame of this slot reads (stable object, safe in selectors). */
+export const geoOf = (s: CallWindowState, slot: Slot): Geo => (slot === 'ring' ? (s.ring ?? NO_GEO) : s)
+
+/** Writes position/fit of one slot only; the other window never moves along. */
+export function setGeo(slot: Slot, patch: Partial<Geo> | ((g: Geo) => Partial<Geo>)) {
+  useCallWindow.setState((s) => {
+    const p = typeof patch === 'function' ? patch(geoOf(s, slot)) : patch
+    if (slot === 'call') return p
+    const ring = s.ring ?? { ...NO_GEO, token: 0, channel: '' }
+    return { ring: { ...ring, ...p } }
+  })
 }
 
+let rings = 0
+/** A ring card during another call: fresh centred geometry under a new token. */
+export function openRing(channel: string) {
+  const token = ++rings
+  useCallWindow.setState({ ring: { ...NO_GEO, token, channel } })
+  return token
+}
+
+/** Drops that ring's geometry unless a newer ring (same channel or not) has replaced it. */
+export function closeRing(token: number) {
+  if (useCallWindow.getState().ring?.token === token) useCallWindow.setState({ ring: null })
+}
+
+/**
+ * A new call (or ring) gets a centred, unfitted window; the bar keeps its spot. A call accepted from a
+ * separate ring card opens where that card was.
+ */
+export function startCallSession(channelId: string) {
+  const s = useCallWindow.getState()
+  if (s.session === channelId) return
+  const r = s.ring?.channel === channelId ? s.ring : null
+  useCallWindow.setState({
+    session: channelId,
+    anchor: r?.anchor ?? null,
+    fit: r?.fit ?? false,
+    mini: false,
+    docked: false,
+    ...(r ? { ring: null } : {}),
+  })
+}
+
+/** The running call ended. A separate ring card (another call) keeps its own geometry. */
 export function endCallSession() {
   useCallWindow.setState({ session: null, fit: false, mini: false, docked: false })
 }
 
-/** The free rect of a view from the saved anchor and size. */
-export function freeRect(view: CallView): Rect {
+/** The free rect of a view from the slot's saved anchor and the view's size. */
+export function freeRect(view: CallView, slot: Slot = 'call'): Rect {
   const s = useCallWindow.getState()
-  return place(view, viewport(), { ...s.sizes[view], ...s.anchor })
+  return place(view, viewport(), { ...s.sizes[view], ...geoOf(s, slot).anchor })
 }
