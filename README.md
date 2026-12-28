@@ -32,6 +32,8 @@ npm --prefix apps/desktop install
 npm --prefix apps/desktop run dev
 ```
 
+RGB-Tastaturen (Einstellungen → Licht, nur Linux) brauchen eine udev-Regel, siehe [docs/rgb.md](docs/rgb.md).
+
 Ohne Server lässt sich die Oberfläche über **„Vorschau ohne Server ansehen“** auf dem Login-Screen ausprobieren.
 
 Alle Einstellungen laufen über Umgebungsvariablen, siehe [.env.example](.env.example).
