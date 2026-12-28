@@ -371,7 +371,11 @@ class MainActivity : ComponentActivity() {
         val bluetooth = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             PermissionRequest.RESOURCE_AUDIO_CAPTURE in wanted &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
-        if (missing.isNotEmpty() && bluetooth) {
+        // Users who granted the microphone before Bluetooth support existed get asked once on their next call.
+        val prefs = getSharedPreferences("lumen", MODE_PRIVATE)
+        val askBluetooth = bluetooth && (missing.isNotEmpty() || !prefs.getBoolean("asked_bluetooth", false))
+        if (askBluetooth) {
+            prefs.edit().putBoolean("asked_bluetooth", true).apply()
             pendingPermission?.deny()
             pendingPermission = request
             mediaPermissions.launch((missing + Manifest.permission.BLUETOOTH_CONNECT).toTypedArray())
