@@ -1,4 +1,4 @@
-import { Bell, Check, ChevronLeft, ImagePlus, Keyboard, Laptop, Lightbulb, LockKeyhole, LogOut, Monitor, Moon, Palette, Shield, Smile, Sticker, Sun, Trash2, User, UserCircle, Volume2, X } from 'lucide-react'
+import { Bell, Check, ChevronLeft, ImagePlus, Keyboard, Laptop, Lightbulb, LockKeyhole, LogOut, Monitor, Moon, Palette, Shield, Smile, Sparkles, Sticker, Sun, Trash2, User, UserCircle, Volume2, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -22,6 +22,7 @@ import type { MotionPref } from '../lib/motion'
 import { COLOR_PRESETS, MAX_CUSTOM, colorGradient, setColorTheme, setCustomAngle, setCustomColors, useColorTheme } from '../lib/colorTheme'
 import { LINE_RANGE, SIZE_RANGE, setContrast, setReadLine, setReadSize, useReading } from '../lib/reading'
 import { setSaver, useSaver } from '../lib/saver'
+import { restartTour } from '../lib/tour'
 import { setFewImages, useFewImages } from '../lib/fewImages'
 import type { ModePref } from '../lib/theme'
 import { buildLabel } from '../build'
@@ -966,6 +967,12 @@ function AppearancePage() {
 
       <SectionTitle className="mt-8">App-Symbol</SectionTitle>
       <AppIconPicker />
+
+      <SectionTitle className="mt-8">Einführung</SectionTitle>
+      <button type="button" onClick={restartTour} className="flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-sm font-medium hover:border-accent hover:text-fg">
+        <Sparkles size={16} className="text-accent" /> Einführung nochmal ansehen
+      </button>
+      <p className="mt-2 text-xs text-faint">Zeigt dir nochmal, wo alles ist, und lässt dich einen Effekt wählen.</p>
     </>
   )
 }
