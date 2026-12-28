@@ -6,7 +6,7 @@
 //
 // Keys (HID usages, so every layout works): hearts 1–0 (absorption gold on ß ´ ⌫), hunger Q–P,
 // air A–Ö (only when not full, like in the game), armour Y–-, XP F1–F12, selected hotbar slot
-// highlighted on 1–9, held item on the space bar, boss bar on the six keys above the arrows.
+// highlighted on 1–9, held item on the space bar, boss bar on Einfg Pos1 Bild↑ Entf Ende Bild↓.
 
 import { create } from 'zustand'
 import type { Layout } from './layout'
@@ -424,7 +424,7 @@ export const newMcScene = (): McScene => ({
 /* --------------------------------------------------------------------- keys */
 
 interface Keys {
-  /** lamp index per slot, -1 = key missing */
+  /** lamp index per slot, -1 = key missing (boss: only the keys found, left to right) */
   hearts: number[]
   absorb: number[]
   hunger: number[]
@@ -466,7 +466,10 @@ function keysOf(layout: Layout): Keys {
     air: map(AIR_KEYS),
     armor: map(ARMOR_KEYS),
     xp: map(XP_KEYS),
-    boss: map(BOSS_KEYS),
+    // Sorted left to right: on compact boards these keys sit in different places.
+    boss: map(BOSS_KEYS)
+      .filter((i) => i >= 0)
+      .sort((a, b) => layout.lamps[a].x - layout.lamps[b].x || layout.lamps[a].y - layout.lamps[b].y),
     space: layout.lamps.filter((l) => l.key === 0x2c).map((l) => l.index),
     x: Float32Array.from(layout.lamps, (l) => l.x / layout.pitch),
     y: Float32Array.from(layout.lamps, (l) => l.y / layout.pitch),
@@ -1018,9 +1021,9 @@ export function renderMinecraft(layout: Layout, sc: McScene, feed: McFeed | null
   }
   if (st?.bossBar && barsK > 0.01) {
     const c = BOSS[st.bossBar.color] ?? BOSS.pink
-    const p = st.bossBar.progress * 3
+    const p = st.bossBar.progress * K.boss.length
     K.boss.forEach((i, h) => {
-      const f = clamp01(p - (h % 3))
+      const f = clamp01(p - h)
       put(i, f > 0 ? mix(scale(c, 0.2), c, f) : scale(c, 0.08))
     })
   }

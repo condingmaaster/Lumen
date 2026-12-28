@@ -549,7 +549,7 @@ function MinecraftLive() {
       </div>
       <p className="mt-2 text-xs text-faint">
         Tasten: Herzen auf 1–0 (Gold = Absorption auf ß ´ ⌫), Hunger auf Q–P, Luft auf A–Ö, Rüstung auf Y–-, XP auf F1–F12, gewählter Hotbar-Slot hell auf 1–9, Item in der Hand auf der Leertaste,
-        Bossleiste über den Pfeiltasten.
+        Bossleiste auf Einfg, Pos1, Bild↑, Entf, Ende, Bild↓.
       </p>
       <details className="group/m mt-3 rounded-lg border border-line bg-surface-2/40">
         <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm font-medium hover:text-fg">

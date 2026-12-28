@@ -145,7 +145,7 @@ async function scanMinecraft() {
         continue
       }
       // The game client (vanilla or Fabric's Knot launcher), not e.g. a Gradle daemon building the mod.
-      if (/java/.test(cmd.split('\0')[0]) && /net\.minecraft\.client\.main\.Main|KnotClient|--gameDir\0/.test(cmd)) return true
+      if (/java/.test(cmd.split('\0')[0]) && /net\.minecraft\.client\.main\.Main|KnotClient|--gameDir\0|org\.prismlauncher\.|org\.multimc\./.test(cmd)) return true
     }
   } catch {
     return null
