@@ -21,10 +21,33 @@ export interface Popout {
   side?: 'right' | 'left' | 'top' | 'bottom'
 }
 
+/** Same place? Channel switches inside a space count as different places, DM switches too. */
+function samePlace(a: View, b: View): boolean {
+  if (a.kind === 'home' && b.kind === 'home') return a.dmId === b.dmId
+  return a.kind === 'space' && b.kind === 'space' && a.spaceId === b.spaceId && a.channelId === b.channelId
+}
+
+const HISTORY_MAX = 50
+
+/** Append to a history stack; a space without a channel is transient (App repairs it) and is skipped. */
+function remember(stack: View[], v: View): View[] {
+  if (v.kind === 'space' && !v.channelId) return stack
+  return [...stack, v].slice(-HISTORY_MAX)
+}
+
+/** Keep the "last channel / last DM" memories in step when history restores a place. */
+function restore(s: { lastChannel: Record<string, string> }, v: View) {
+  if (v.kind === 'home') return { lastDm: v.dmId }
+  return v.channelId ? { lastChannel: { ...s.lastChannel, [v.spaceId]: v.channelId } } : {}
+}
+
 export type GroupDialog = { mode: 'create' } | { mode: 'add'; dmId: string }
 
 interface UiState {
   view: View
+  /** Visit history for Alt+Left / Alt+Right (session only). A new visit drops the forward branch. */
+  back: View[]
+  forward: View[]
   /** Last opened channel per space so switching back restores it. */
   lastChannel: Record<string, string>
   /** Last opened DM, restored when clicking the home button. */
@@ -43,6 +66,8 @@ interface UiState {
 
   openHome: (dmId?: string | null) => void
   openSpace: (spaceId: string, channelId?: string | null) => void
+  goBack: () => void
+  goForward: () => void
   openSettings: (page?: SettingsPage) => void
   closeSettings: () => void
   openProfile: (userId: string | null) => void
@@ -57,6 +82,8 @@ interface UiState {
 
 export const useUi = create<UiState>((set, get) => ({
   view: load<View>('lumen.view', { kind: 'home', dmId: null }),
+  back: [],
+  forward: [],
   lastChannel: load<Record<string, string>>('lumen.lastChannel', {}),
   lastDm: null,
   settings: null,
@@ -69,15 +96,38 @@ export const useUi = create<UiState>((set, get) => ({
   mobileMain: false,
 
   // Opening a concrete DM or channel shows it full screen on phones; a bare space/home shows the list.
-  openHome: (dmId = null) => set({ view: { kind: 'home', dmId }, lastDm: dmId, mobileMain: dmId != null }),
+  openHome: (dmId = null) =>
+    set((s) => {
+      const view: View = { kind: 'home', dmId }
+      if (samePlace(s.view, view)) return { lastDm: dmId, mobileMain: dmId != null }
+      return { view, lastDm: dmId, mobileMain: dmId != null, back: remember(s.back, s.view), forward: [] }
+    }),
   openSpace: (spaceId, channelId) => {
     const ch = channelId === undefined ? (get().lastChannel[spaceId] ?? null) : channelId
-    set((s) => ({
-      view: { kind: 'space', spaceId, channelId: ch },
-      lastChannel: ch ? { ...s.lastChannel, [spaceId]: ch } : s.lastChannel,
-      mobileMain: channelId != null,
-    }))
+    set((s) => {
+      const view: View = { kind: 'space', spaceId, channelId: ch }
+      const same = samePlace(s.view, view)
+      return {
+        view,
+        back: same ? s.back : remember(s.back, s.view),
+        forward: same ? s.forward : [],
+        lastChannel: ch ? { ...s.lastChannel, [spaceId]: ch } : s.lastChannel,
+        mobileMain: channelId != null,
+      }
+    })
   },
+  goBack: () =>
+    set((s) => {
+      const view = s.back[s.back.length - 1]
+      if (!view) return {}
+      return { view, back: s.back.slice(0, -1), forward: [...s.forward, s.view], ...restore(s, view) }
+    }),
+  goForward: () =>
+    set((s) => {
+      const view = s.forward[s.forward.length - 1]
+      if (!view) return {}
+      return { view, forward: s.forward.slice(0, -1), back: [...s.back, s.view], ...restore(s, view) }
+    }),
   openSettings: (page = 'account') => set({ settings: page, popout: null }),
   closeSettings: () => set({ settings: null }),
   openProfile: (userId) => set({ profileUserId: userId, popout: null }),

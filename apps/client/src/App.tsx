@@ -18,6 +18,7 @@ import { onFrame, useConnection } from './lib/connection'
 import { setPendingDiscord, takeDiscordReturn } from './lib/discord'
 import { useDiscordActivity } from './lib/discord-activity'
 import { startDemo, stopDemo } from './lib/demo'
+import { useNavShortcuts } from './lib/navKeys'
 import { useNotifications } from './lib/notify'
 import { useSession } from './lib/session'
 import { useIsMidWidth, useIsMobile } from './lib/mobile'
@@ -38,6 +39,7 @@ function Client() {
   useConnection()
   useNotifications()
   useDiscordActivity(!demo)
+  useNavShortcuts()
 
   useEffect(() => {
     if (!demo || !user) return
