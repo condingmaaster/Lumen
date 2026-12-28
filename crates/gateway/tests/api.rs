@@ -330,6 +330,44 @@ async fn profile_patch_validates_and_null_clears() {
 }
 
 #[tokio::test]
+async fn profile_cosmetics_use_allow_lists() {
+    let app = TestApp::new().await;
+    let (a_id, a) = app.user("decorated").await;
+    let (s, me) = app
+        .call(
+            "PATCH",
+            "/me",
+            Some(json!({
+                "avatar_decoration": "creeper", "profile_effect": "matrixregen", "nameplate": "ender",
+                "profile_frame": "pixelrahmen", "name_font": "pixel", "name_effect": "gradient",
+                "name_color": "#22C55E", "name_color2": "#0ea5e9", "theme_primary": "#1e1b4b",
+                "theme_secondary": "#831843", "pronouns": " sie/ihr "
+            })),
+            Some(&a),
+        )
+        .await;
+    assert_eq!(s, StatusCode::OK, "{me}");
+    assert_eq!((me["avatar_decoration"].as_str(), me["name_color"].as_str()), (Some("creeper"), Some("#22c55e")));
+    assert_eq!((me["profile_frame"].as_str(), me["pronouns"].as_str()), (Some("pixelrahmen"), Some("sie/ihr")));
+    for bad in [
+        json!({ "avatar_decoration": "nitro" }),
+        json!({ "profile_effect": "../x" }),
+        json!({ "name_effect": "blink" }),
+        json!({ "theme_primary": "#12345" }),
+        json!({ "pronouns": "p".repeat(41) }),
+    ] {
+        let (s, _) = app.call("PATCH", "/me", Some(bad.clone()), Some(&a)).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{bad}");
+    }
+    // Null and empty clear, absent fields stay.
+    let (_, me) = app.call("PATCH", "/me", Some(json!({ "avatar_decoration": null, "nameplate": "" })), Some(&a)).await;
+    assert_eq!((&me["avatar_decoration"], &me["nameplate"]), (&Value::Null, &Value::Null));
+    assert_eq!(me["profile_effect"], "matrixregen");
+    let (_, u) = app.call("GET", &format!("/users/{a_id}"), None, Some(&a)).await;
+    assert_eq!((u["name_font"].as_str(), u["theme_secondary"].as_str()), (Some("pixel"), Some("#831843")));
+}
+
+#[tokio::test]
 async fn media_upload_validates_bytes_and_serves_files() {
     let app = TestApp::new().await;
     let (a_id, a) = app.user("pictured").await;

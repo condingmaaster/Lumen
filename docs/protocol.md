@@ -17,6 +17,18 @@ interface PublicUser {            // what others see
   accent_color: string | null     // "#8b5cf6"
   bio: string | null              // max 190 chars
   created_at: number
+  // Profile cosmetics, free for everyone; null = none. Ids come from the allow-lists in crates/protocol.
+  avatar_decoration: string | null  // AVATAR_DECORATIONS, animated frame around the avatar
+  profile_effect: string | null     // PROFILE_EFFECTS, animated overlay on the profile card
+  nameplate: string | null          // NAMEPLATES, background behind the name in member/DM lists
+  profile_frame: string | null      // PROFILE_FRAMES, frame around the whole profile card
+  name_font: string | null          // NAME_FONTS
+  name_effect: string | null        // NAME_EFFECTS: solid | gradient | neon | toon | pop | shimmer
+  name_color: string | null         // "#rrggbb"
+  name_color2: string | null        // "#rrggbb", second color for gradient/shimmer
+  theme_primary: string | null      // "#rrggbb", profile theme (card gradient)
+  theme_secondary: string | null    // "#rrggbb"
+  pronouns: string | null           // max 40 chars
 }
 interface Me extends PublicUser { email: string }
 
@@ -70,7 +82,7 @@ interface Session { id: string; device_name: string; ip: string; created_at: num
 | Method | Path | Body → Response |
 |---|---|---|
 | GET | `/me` | → `Me` |
-| PATCH | `/me` | `{display_name?, bio?, accent_color?}` (null clears) → `Me` |
+| PATCH | `/me` | `{display_name?, bio?, accent_color?, pronouns?, <cosmetics>?}` (null clears) → `Me` |
 | PUT | `/me/avatar` / `/me/banner` | raw body, `content-type: image/png|jpeg|gif|webp`, max 8 MB (avatar) / 10 MB (banner) → `Me`. Animated GIF allowed. |
 | DELETE | `/me/avatar` / `/me/banner` | → `Me` |
 | POST | `/me/password` | `{current_password, new_password}` → 204; revokes other sessions; sends `password_changed` mail |
@@ -205,7 +217,10 @@ state in that DM leaves; ringing times out after 45 s.
   when the last member leaves, the group and its cached messages are deleted. DM ids of channels you are not
   a member of answer `404` (not 403).
 - **Profiles.** `PATCH /me`: absent field = unchanged, `null` or empty string = cleared. `display_name` max 32
-  chars, `bio` max 190, `accent_color` `#rrggbb` (stored lowercase). Changes are broadcast as `user_update`.
+  chars, `bio` max 190, `accent_color` `#rrggbb` (stored lowercase), `pronouns` max 40. Cosmetic ids must be in
+  their allow-list (`400 invalid_avatar_decoration` / `invalid_profile_effect` / `invalid_nameplate` /
+  `invalid_profile_frame` / `invalid_name_font` / `invalid_name_effect`), the name and theme colors are `#rrggbb`
+  (`400 invalid_name_color` / `invalid_theme_color`). Changes are broadcast as `user_update`.
   `GET /users/{id}` only returns verified users.
 - **Media.** `content-type` must be one of the four image types (`415 unsupported_media_type` otherwise), but the
   stored type is decided by the magic bytes (`400 invalid_image` if they are not PNG/JPEG/GIF/WebP);

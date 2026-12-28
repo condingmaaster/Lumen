@@ -11,8 +11,30 @@ pub const MAX_MESSAGE_LEN: usize = 4000;
 pub const MAX_BIO_LEN: usize = 190;
 pub const MAX_CUSTOM_STATUS_LEN: usize = 128;
 pub const MAX_DISPLAY_NAME_LEN: usize = 32;
+pub const MAX_PRONOUNS_LEN: usize = 40;
 /// Reply previews are truncated to this many characters.
 pub const REPLY_PREVIEW_LEN: usize = 200;
+
+// ---- profile cosmetics (free for everyone; mirrored in apps/client/src/lib/cosmetics.ts) ------
+
+/// Animated frames around the avatar (`PublicUser::avatar_decoration`).
+pub const AVATAR_DECORATIONS: &[&str] = &[
+    "nebula", "goldkrone", "flammen", "frost", "kirschblueten", "pixelherzen", "creeper", "enderaugen", "sternenstaub",
+    "neonpuls", "diamant", "regenbogen",
+];
+/// Full-card overlays on the profile (`PublicUser::profile_effect`).
+pub const PROFILE_EFFECTS: &[&str] = &[
+    "schneefall", "gluehwuermchen", "sternschnuppen", "bluetenregen", "pixelkonfetti", "polarlicht", "funkenregen",
+    "blasen", "herbstlaub", "matrixregen",
+];
+/// Backgrounds behind the name in member and DM lists (`PublicUser::nameplate`).
+pub const NAMEPLATES: &[&str] = &["nebula", "sonnenuntergang", "ozean", "lava", "smaragd", "ender", "gold", "polarlicht"];
+/// Decorative frames around the whole profile card (`PublicUser::profile_frame`).
+pub const PROFILE_FRAMES: &[&str] = &["goldranke", "pixelrahmen", "obsidian", "eiskristall", "nebula", "holz"];
+/// Fonts for the display name (`PublicUser::name_font`).
+pub const NAME_FONTS: &[&str] = &["pixel", "mono", "serif", "rund", "schrift", "kompakt", "orbit", "block"];
+/// How the display name is painted (`PublicUser::name_effect`).
+pub const NAME_EFFECTS: &[&str] = &["solid", "gradient", "neon", "toon", "pop", "shimmer"];
 
 // ---- objects --------------------------------------------------------------------------------
 
@@ -57,6 +79,32 @@ pub struct PublicUser {
     pub accent_color: Option<String>,
     pub bio: Option<String>,
     pub created_at: i64,
+    // Cosmetics, all optional (see the allow-lists above); `default` keeps older payloads readable.
+    #[serde(default)]
+    pub avatar_decoration: Option<String>,
+    #[serde(default)]
+    pub profile_effect: Option<String>,
+    #[serde(default)]
+    pub nameplate: Option<String>,
+    #[serde(default)]
+    pub profile_frame: Option<String>,
+    #[serde(default)]
+    pub name_font: Option<String>,
+    #[serde(default)]
+    pub name_effect: Option<String>,
+    /// `#rrggbb`; the main color of every effect, `name_color2` is the second for `gradient`/`shimmer`.
+    #[serde(default)]
+    pub name_color: Option<String>,
+    #[serde(default)]
+    pub name_color2: Option<String>,
+    /// Profile theme: the card becomes a gradient from primary to secondary (`#rrggbb`).
+    #[serde(default)]
+    pub theme_primary: Option<String>,
+    #[serde(default)]
+    pub theme_secondary: Option<String>,
+    /// Max [`MAX_PRONOUNS_LEN`] characters.
+    #[serde(default)]
+    pub pronouns: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -501,6 +549,17 @@ mod tests {
             accent_color: None,
             bio: None,
             created_at: 1,
+            avatar_decoration: None,
+            profile_effect: None,
+            nameplate: None,
+            profile_frame: None,
+            name_font: None,
+            name_effect: None,
+            name_color: None,
+            name_color2: None,
+            theme_primary: None,
+            theme_secondary: None,
+            pronouns: None,
         };
         let frame = ServerFrame::Ready(Box::new(Ready {
             protocol: 1,

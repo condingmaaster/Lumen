@@ -10,7 +10,10 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{delete, get, post, put},
 };
-use lumen_protocol::{MAX_BIO_LEN, MAX_DISPLAY_NAME_LEN, Me, PublicUser, ServerFrame, Session, double_option};
+use lumen_protocol::{
+    AVATAR_DECORATIONS, MAX_BIO_LEN, MAX_DISPLAY_NAME_LEN, MAX_PRONOUNS_LEN, Me, NAME_EFFECTS, NAME_FONTS, NAMEPLATES,
+    PROFILE_EFFECTS, PROFILE_FRAMES, PublicUser, ServerFrame, Session, double_option,
+};
 use serde::Deserialize;
 use serde_json::json;
 use sqlx::SqlitePool;
@@ -50,8 +53,9 @@ pub fn routes() -> Router<Arc<AppState>> {
 // ---- loading users -------------------------------------------------------------------------
 
 /// Columns for [`ProfileRow`]; prefix-free so it can be used in simple `SELECT ... FROM users`.
-pub const PROFILE_COLS: &str =
-    "id, username, display_name, bio, accent_color, avatar_ext, avatar_version, banner_ext, banner_version, created_at";
+pub const PROFILE_COLS: &str = "id, username, display_name, bio, accent_color, avatar_ext, avatar_version, banner_ext, \
+     banner_version, created_at, avatar_decoration, profile_effect, nameplate, profile_frame, name_font, name_effect, \
+     name_color, name_color2, theme_primary, theme_secondary, pronouns";
 
 #[derive(sqlx::FromRow, Clone)]
 pub struct ProfileRow {
@@ -65,6 +69,17 @@ pub struct ProfileRow {
     pub banner_ext: Option<String>,
     pub banner_version: i64,
     pub created_at: i64,
+    pub avatar_decoration: Option<String>,
+    pub profile_effect: Option<String>,
+    pub nameplate: Option<String>,
+    pub profile_frame: Option<String>,
+    pub name_font: Option<String>,
+    pub name_effect: Option<String>,
+    pub name_color: Option<String>,
+    pub name_color2: Option<String>,
+    pub theme_primary: Option<String>,
+    pub theme_secondary: Option<String>,
+    pub pronouns: Option<String>,
 }
 
 impl ProfileRow {
@@ -81,6 +96,17 @@ impl ProfileRow {
             accent_color: self.accent_color.clone(),
             bio: self.bio.clone(),
             created_at: self.created_at,
+            avatar_decoration: self.avatar_decoration.clone(),
+            profile_effect: self.profile_effect.clone(),
+            nameplate: self.nameplate.clone(),
+            profile_frame: self.profile_frame.clone(),
+            name_font: self.name_font.clone(),
+            name_effect: self.name_effect.clone(),
+            name_color: self.name_color.clone(),
+            name_color2: self.name_color2.clone(),
+            theme_primary: self.theme_primary.clone(),
+            theme_secondary: self.theme_secondary.clone(),
+            pronouns: self.pronouns.clone(),
         }
     }
 }
@@ -168,6 +194,29 @@ struct PatchMe {
     bio: Option<Option<String>>,
     #[serde(default, with = "double_option")]
     accent_color: Option<Option<String>>,
+    #[serde(default, with = "double_option")]
+    pronouns: Option<Option<String>>,
+    // Cosmetics: ids from the allow-lists in lumen-protocol, colors #rrggbb.
+    #[serde(default, with = "double_option")]
+    avatar_decoration: Option<Option<String>>,
+    #[serde(default, with = "double_option")]
+    profile_effect: Option<Option<String>>,
+    #[serde(default, with = "double_option")]
+    nameplate: Option<Option<String>>,
+    #[serde(default, with = "double_option")]
+    profile_frame: Option<Option<String>>,
+    #[serde(default, with = "double_option")]
+    name_font: Option<Option<String>>,
+    #[serde(default, with = "double_option")]
+    name_effect: Option<Option<String>>,
+    #[serde(default, with = "double_option")]
+    name_color: Option<Option<String>>,
+    #[serde(default, with = "double_option")]
+    name_color2: Option<Option<String>>,
+    #[serde(default, with = "double_option")]
+    theme_primary: Option<Option<String>>,
+    #[serde(default, with = "double_option")]
+    theme_secondary: Option<Option<String>>,
 }
 
 /// Trims, strips control characters and maps empty to `None`.
@@ -182,6 +231,26 @@ fn clean_text(raw: Option<String>, keep_newlines: bool) -> Option<String> {
 
 fn valid_color(s: &str) -> bool {
     s.len() == 7 && s.starts_with('#') && s[1..].chars().all(|c| c.is_ascii_hexdigit())
+}
+
+type Patch = Option<Option<String>>;
+
+/// A cosmetic id: absent stays absent, null/empty clears, anything else must be in `allowed`.
+fn pick_id(raw: Patch, allowed: &[&str], code: &'static str) -> Result<Patch, ApiError> {
+    let v = raw.map(|v| clean_text(v, false));
+    if v.as_ref().is_some_and(|v| v.as_deref().is_some_and(|s| !allowed.contains(&s))) {
+        return Err(ApiError::bad_request(code, "Diese Profil-Deko gibt es nicht."));
+    }
+    Ok(v)
+}
+
+/// A `#rrggbb` color, stored lowercase.
+fn pick_color(raw: Patch, code: &'static str) -> Result<Patch, ApiError> {
+    let v = raw.map(|v| clean_text(v, false).map(|s| s.to_ascii_lowercase()));
+    if v.as_ref().is_some_and(|v| v.as_deref().is_some_and(|s| !valid_color(s))) {
+        return Err(ApiError::bad_request(code, "Farben müssen im Format #rrggbb angegeben werden."));
+    }
+    Ok(v)
 }
 
 async fn patch_me(
@@ -208,8 +277,25 @@ async fn patch_me(
             "Die Akzentfarbe muss im Format #rrggbb angegeben werden.",
         ));
     }
+    let pronouns = req.pronouns.map(|v| clean_text(v, false));
+    if pronouns.as_ref().is_some_and(|v| v.as_ref().is_some_and(|s| s.chars().count() > MAX_PRONOUNS_LEN)) {
+        return Err(ApiError::bad_request("invalid_pronouns", "Die Pronomen dürfen höchstens 40 Zeichen lang sein."));
+    }
+    let cosmetics = [
+        ("avatar_decoration", pick_id(req.avatar_decoration, AVATAR_DECORATIONS, "invalid_avatar_decoration")?),
+        ("profile_effect", pick_id(req.profile_effect, PROFILE_EFFECTS, "invalid_profile_effect")?),
+        ("nameplate", pick_id(req.nameplate, NAMEPLATES, "invalid_nameplate")?),
+        ("profile_frame", pick_id(req.profile_frame, PROFILE_FRAMES, "invalid_profile_frame")?),
+        ("name_font", pick_id(req.name_font, NAME_FONTS, "invalid_name_font")?),
+        ("name_effect", pick_id(req.name_effect, NAME_EFFECTS, "invalid_name_effect")?),
+        ("name_color", pick_color(req.name_color, "invalid_name_color")?),
+        ("name_color2", pick_color(req.name_color2, "invalid_name_color")?),
+        ("theme_primary", pick_color(req.theme_primary, "invalid_theme_color")?),
+        ("theme_secondary", pick_color(req.theme_secondary, "invalid_theme_color")?),
+    ];
     let mut tx = state.db.begin().await?;
-    for (col, value) in [("display_name", display_name), ("bio", bio), ("accent_color", accent_color)] {
+    let basics = [("display_name", display_name), ("bio", bio), ("accent_color", accent_color), ("pronouns", pronouns)];
+    for (col, value) in basics.into_iter().chain(cosmetics) {
         if let Some(v) = value {
             sqlx::query(sqlx::AssertSqlSafe(format!("UPDATE users SET {col} = ? WHERE id = ?")))
                 .bind(v)
