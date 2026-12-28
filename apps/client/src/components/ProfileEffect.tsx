@@ -7,6 +7,7 @@ import { lowEnd } from '../lib/anim'
 import { useReducedMotion } from '../lib/motion'
 import { useSaverOn } from '../lib/saver'
 import { runGl } from './profileFx/gl'
+import { loaderOf } from './profileFx/meta'
 import { base, fade, pick, rnd, sway } from './profileFx/types'
 import type { CanvasFx, Fx, P } from './profileFx/types'
 
@@ -208,17 +209,24 @@ const EFFECTS: Record<string, CanvasFx> = {
   },
 }
 
-// The ~100 bigger effects live in profileFx/ and load with the first one shown.
-let more: Record<string, Fx> | null = null
-let moreLoad: Promise<Record<string, Fx>> | null = null
-const loadMore = () => (moreLoad ??= import('./profileFx').then((m) => (more = m.MORE_FX)))
+// The bigger effects live in profileFx/, one chunk per group, loaded with the first of its effects shown.
+const more: Record<string, Fx> = {}
+const loading = new Map<string, Promise<unknown>>()
+const loadFx = (id: string) => {
+  const load = loaderOf(id)
+  if (!load) return null
+  // The module loader fetches each group file once; this only avoids re-merging per render.
+  let p = loading.get(id)
+  if (!p) loading.set(id, (p = load().then((m) => Object.assign(more, m.FX))))
+  return p
+}
 
 function useFx(id: string): Fx | undefined {
   const [, rerender] = useState(0)
-  const fx = EFFECTS[id] ?? more?.[id]
+  const fx = EFFECTS[id] ?? more[id]
   useEffect(() => {
-    if (!fx) void loadMore().then(() => rerender((n) => n + 1))
-  }, [fx])
+    if (!fx) void loadFx(id)?.then(() => rerender((n) => n + 1))
+  }, [fx, id])
   return fx
 }
 
