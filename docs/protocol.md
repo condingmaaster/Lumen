@@ -23,7 +23,7 @@ interface PublicUser {            // what others see
   nameplate: string | null          // NAMEPLATES, background behind the name in member/DM lists
   profile_frame: string | null      // PROFILE_FRAMES, frame around the whole profile card
   name_font: string | null          // NAME_FONTS
-  name_effect: string | null        // NAME_EFFECTS: solid | gradient | neon | toon | pop | shimmer
+  name_effect: string | null        // NAME_EFFECTS: solid | gradient | neon | toon | pop | shimmer | fx-<text effect> (regenbogen, welle, wackeln, huepfen, gluehen, neon, glitzer, feuer, glitch, pixel)
   name_color: string | null         // "#rrggbb"
   name_color2: string | null        // "#rrggbb", second color for gradient/shimmer
   theme_primary: string | null      // "#rrggbb", profile theme (card gradient)

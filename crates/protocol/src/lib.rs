@@ -34,7 +34,10 @@ pub const PROFILE_FRAMES: &[&str] = &["goldranke", "pixelrahmen", "obsidian", "e
 /// Fonts for the display name (`PublicUser::name_font`).
 pub const NAME_FONTS: &[&str] = &["pixel", "mono", "serif", "rund", "schrift", "kompakt", "orbit", "block"];
 /// How the display name is painted (`PublicUser::name_effect`).
-pub const NAME_EFFECTS: &[&str] = &["solid", "gradient", "neon", "toon", "pop", "shimmer"];
+/// The `fx-…` ones are the message text effects (client `lib/textfx.ts`), drawn on the name without colors.
+pub const NAME_EFFECTS: &[&str] = &[
+    "solid", "gradient", "neon", "toon", "pop", "shimmer", "fx-regenbogen", "fx-welle", "fx-wackeln", "fx-huepfen", "fx-gluehen", "fx-neon", "fx-glitzer", "fx-feuer", "fx-glitch", "fx-pixel",
+];
 
 // ---- objects --------------------------------------------------------------------------------
 

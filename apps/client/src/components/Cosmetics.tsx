@@ -1,9 +1,11 @@
 // Small render helpers for profile cosmetics (lib/cosmetics.ts): styled names, nameplates and frames.
 
 import type { CSSProperties } from 'react'
-import { frameOf, nameStyleProps, nameplateOf, useLiveUser } from '../lib/cosmetics'
+import { frameOf, nameStyleProps, nameTextFx, nameplateOf, useLiveUser } from '../lib/cosmetics'
 import type { PublicUser } from '../lib/protocol'
 import { displayName } from '../lib/protocol'
+import { fxById } from '../lib/textfx'
+import { TextFxRun } from './TextFx'
 import './cosmetics.css'
 
 /**
@@ -26,9 +28,17 @@ export function StyledName({
   const stored = useLiveUser(user)
   const u = live ? stored : user
   const { style: own, ...data } = nameStyleProps(u)
+  const name = displayName(u)
+  const fx = fxById(nameTextFx(u.name_effect) ?? '')
   return (
     <span className={`cz-name ${className}`} data-anim={anim} {...data} style={{ ...style, ...own }}>
-      {displayName(u)}
+      {fx ? (
+        <TextFxRun fx={fx} text={name}>
+          {name}
+        </TextFxRun>
+      ) : (
+        name
+      )}
     </span>
   )
 }

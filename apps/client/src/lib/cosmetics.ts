@@ -83,6 +83,15 @@ export const NAME_EFFECTS: Choice[] = [
   { id: 'shimmer', label: 'Schimmer' },
 ]
 
+/** The message text effects as name effects ("fx-regenbogen"); they bring their own colors. Groß and Tippen don't suit a name. */
+export const NAME_TEXT_FX: string[] = ['regenbogen', 'welle', 'wackeln', 'huepfen', 'gluehen', 'neon', 'glitzer', 'feuer', 'glitch', 'pixel']
+
+/** The text effect of a name effect id, or null for the color effects and unknown ids. */
+export const nameTextFx = (id: string | null | undefined) => {
+  const fx = id?.startsWith('fx-') ? id.slice(3) : null
+  return fx && NAME_TEXT_FX.includes(fx) ? fx : null
+}
+
 /** Effects that use the second name color. */
 export const TWO_COLOR_EFFECTS = new Set(['gradient', 'shimmer'])
 

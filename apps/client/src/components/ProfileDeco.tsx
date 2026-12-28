@@ -2,9 +2,11 @@
 
 import { Ban, Check, Palette } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { DECORATIONS, EFFECTS, FONTS, FRAMES, MAX_PRONOUNS, NAMEPLATES, NAME_EFFECTS, TWO_COLOR_EFFECTS, nameStyleProps } from '../lib/cosmetics'
+import { DECORATIONS, EFFECTS, FONTS, FRAMES, MAX_PRONOUNS, NAMEPLATES, NAME_EFFECTS, NAME_TEXT_FX, TWO_COLOR_EFFECTS, nameStyleProps, nameTextFx } from '../lib/cosmetics'
 import type { Cosmetics } from '../lib/cosmetics'
+import { fxById } from '../lib/textfx'
 import { Avatar } from './Avatar'
+import { TextFxRun } from './TextFx'
 import './cosmetics.css'
 
 /** Ready-made two-color profile themes; any colors can be picked as well. */
@@ -156,7 +158,24 @@ export function ProfileDecoPickers({ value, onChange, name }: { value: Cosmetics
               </Chip>
             ))}
           </div>
-          {effect && (
+          <p className="text-xs text-muted">Texteffekte – wie in Nachrichten, bringen ihre eigenen Farben mit:</p>
+          <div className="flex flex-wrap gap-1.5">
+            {NAME_TEXT_FX.map((id) => {
+              const fx = fxById(id)
+              return (
+                fx && (
+                  <Chip key={id} on={effect === `fx-${id}`} onClick={() => onChange({ name_effect: `fx-${id}` })}>
+                    <span className="cz-name font-semibold" data-anim="loop">
+                      <TextFxRun fx={fx} text={fx.name}>
+                        {fx.name}
+                      </TextFxRun>
+                    </span>
+                  </Chip>
+                )
+              )
+            })}
+          </div>
+          {effect && !nameTextFx(effect) && (
             <div className="flex flex-wrap gap-2">
               <ColorInput label="Farbe 1" value={value.name_color} onChange={(c) => onChange({ name_color: c })} />
               {(TWO_COLOR_EFFECTS.has(effect) || effect === 'pop') && (

@@ -200,6 +200,24 @@
 .cz-name[data-anim="hover"]:hover {
   animation-play-state: running;
 }
+/* Text effects on a name (fx-…) follow the same rule; pseudo-elements cannot sit inside :is().
+   :root outweighs the animation shorthand in textfx.css, which would reset the play state. */
+:root .cz-name[data-anim="hover"] .lm-tfx,
+:root .cz-name[data-anim="hover"] .lm-tfx > span,
+:root .cz-name[data-anim="hover"] .lm-tfx::before,
+:root .cz-name[data-anim="hover"] .lm-tfx::after {
+  animation-play-state: paused;
+}
+:is(.lm-msg, .lm-member, button, [role="button"]):hover .cz-name[data-anim="hover"] .lm-tfx,
+:is(.lm-msg, .lm-member, button, [role="button"]):hover .cz-name[data-anim="hover"] .lm-tfx > span,
+:is(.lm-msg, .lm-member, button, [role="button"]):hover .cz-name[data-anim="hover"] .lm-tfx::before,
+:is(.lm-msg, .lm-member, button, [role="button"]):hover .cz-name[data-anim="hover"] .lm-tfx::after,
+.cz-name[data-anim="hover"]:hover .lm-tfx,
+.cz-name[data-anim="hover"]:hover .lm-tfx > span,
+.cz-name[data-anim="hover"]:hover .lm-tfx::before,
+.cz-name[data-anim="hover"]:hover .lm-tfx::after {
+  animation-play-state: running;
+}
 
 /* ---- nameplates (member and DM list rows) ---- */
 .cz-plated {
