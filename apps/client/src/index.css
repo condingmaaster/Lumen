@@ -799,6 +799,15 @@ body::before {
     transform: scaleY(0.1);
   }
 }
+/* The bar reaches the new row from the previous one (offset set by useBarTravel, short distances only). */
+[data-theme="nebula"] .lm-chan[data-active][data-travel]::after {
+  animation: lm-pin-travel 0.36s var(--lm-ease);
+}
+@keyframes lm-pin-travel {
+  from {
+    transform: translateY(var(--from)) scaleY(0.65);
+  }
+}
 
 /* Voice waves in call tiles glide between samples; radio card under Nebula */
 .lm-tile-wave rect {
@@ -873,6 +882,29 @@ body::before {
 /* Messages */
 [data-theme="nebula"] .lm-msg:hover {
   background: linear-gradient(115deg, #e1d4ff0a, #ffffff04);
+}
+/* Mentions: faint violet wash and a short violet bar, not the gold accent (Float design). */
+[data-theme="nebula"] .lm-msg[data-mention] {
+  border-left-width: 0;
+  padding-left: 16px;
+  background: linear-gradient(90deg, #ac8bff0c, transparent);
+}
+[data-theme="nebula"] .lm-msg[data-mention]:hover {
+  background: linear-gradient(90deg, #ac8bff1a, #ffffff06);
+}
+[data-theme="nebula"] .lm-msg[data-mention]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 15px;
+  bottom: 15px;
+  width: 2px;
+  border-radius: 2px;
+  background: #d3afffb3;
+}
+/* The composer caret is gold. */
+[data-theme="nebula"] .lm-caret {
+  caret-color: var(--lm-accent);
 }
 [data-theme="nebula"] .lm-msg-av,
 [data-theme="nebula"] .lm-msg-av > div > img,

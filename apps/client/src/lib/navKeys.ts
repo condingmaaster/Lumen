@@ -1,11 +1,36 @@
 // Global navigation shortcuts: Alt+Left/Right walk the visit history, Alt+Up/Down cycle the text channels of the
-// current space, Alt+L toggles reading mode. Mounted once by the signed-in client.
+// current space, Alt+U jumps to the next channel with unread messages, Alt+L toggles reading mode. Mounted once by the signed-in client.
 
 import { useEffect } from 'react'
 import { hasOpenLayer } from '../components/Overlay'
+import type { Space } from './protocol'
 import { setReading, toggleReading, useReading } from './reading'
 import { useStore } from './store'
 import { useUi } from './ui'
+
+/** The text channels of a space in sidebar order. */
+const textChannels = (space: Space) =>
+  [...space.categories]
+    .sort((a, b) => a.position - b.position)
+    .flatMap((c) => [...c.channels].sort((a, b) => a.position - b.position))
+    .filter((c) => c.kind === 'text')
+
+let noticeTimer = 0
+/** Short live-region message above the composer (no toast system exists); a new one replaces the old. */
+function flash(text: string) {
+  let el = document.getElementById('lm-flash')
+  if (!el) {
+    el = document.createElement('div')
+    el.id = 'lm-flash'
+    el.setAttribute('role', 'status')
+    el.className =
+      'glass animate-in pointer-events-none fixed bottom-24 left-1/2 z-[60] max-w-[90vw] -translate-x-1/2 rounded-[14px] border border-line bg-elevated px-5 py-3 text-[13px] shadow-xl'
+    document.body.append(el)
+  }
+  el.textContent = text
+  clearTimeout(noticeTimer)
+  noticeTimer = window.setTimeout(() => el.remove(), 2700)
+}
 
 export function useNavShortcuts() {
   useEffect(() => {
@@ -19,6 +44,18 @@ export function useNavShortcuts() {
       // e.code, not e.key: with Alt held, macOS reports other characters for the letter keys.
       if (e.code === 'KeyL') {
         if (!e.repeat) toggleReading()
+      } else if (e.code === 'KeyU') {
+        const { view } = ui
+        if (e.repeat || view.kind !== 'space') return
+        const { spaces, unread } = useStore.getState()
+        const space = spaces.find((s) => s.id === view.spaceId)
+        if (!space) return
+        const channels = textChannels(space)
+        const from = channels.findIndex((c) => c.id === view.channelId)
+        // Walk once around the list, starting after the open channel.
+        const next = channels.map((_, k) => channels[(from + 1 + k) % channels.length]).find((c) => c.id !== view.channelId && unread[c.id] > 0)
+        if (next) ui.openSpace(space.id, next.id)
+        else flash('Keine ungelesenen Kanäle mehr in diesem Server.')
       } else if (e.key === 'ArrowLeft') ui.goBack()
       else if (e.key === 'ArrowRight') ui.goForward()
       else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
@@ -26,10 +63,7 @@ export function useNavShortcuts() {
         if (view.kind !== 'space') return
         const space = useStore.getState().spaces.find((s) => s.id === view.spaceId)
         if (!space) return
-        const channels = [...space.categories]
-          .sort((a, b) => a.position - b.position)
-          .flatMap((c) => [...c.channels].sort((a, b) => a.position - b.position))
-          .filter((c) => c.kind === 'text')
+        const channels = textChannels(space)
         if (!channels.length) return
         const i = channels.findIndex((c) => c.id === view.channelId)
         const step = e.key === 'ArrowDown' ? 1 : -1

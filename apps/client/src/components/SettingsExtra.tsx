@@ -137,6 +137,7 @@ const SHORTCUTS: [string, [string, string[]][]][] = [
       ['Im Kanal suchen', [mod, 'F']],
       ['Zurück / vor im Besuchsverlauf', ['Alt', '←', '→']],
       ['Kanal wechseln', ['Alt', '↑', '↓']],
+      ['Nächster ungelesener Kanal', ['Alt', 'U']],
       ['Favoriten', ['Alt', 'P']],
       ['Entwürfe', ['Alt', 'J']],
       ['Lesemodus', ['Alt', 'L']],
