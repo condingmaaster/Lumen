@@ -12,7 +12,7 @@ import { useChannelLabel } from './shared'
 import { prefersReducedMotion, runFog } from './fog'
 import { FloatFrame, Grip } from './CallWindow'
 import type { WindowHandle } from './CallWindow'
-import { type Slot, closeRing, endCallSession, openRing, startCallSession } from '../../lib/callWindow'
+import { type Slot, closeRing, endCallSession, openRing, startCallSession, useCallWindow } from '../../lib/callWindow'
 import { useIsMobile } from '../../lib/mobile'
 import { useUi } from '../../lib/ui'
 import { useReducedMotion } from '../../lib/motion'
@@ -85,6 +85,8 @@ function IncomingCall({ call }: { call: Call }) {
     startCallSession(id)
     return () => {
       const now = getVoiceState()
+      // Only this ring's own window session; a call started elsewhere meanwhile keeps its window.
+      if (useCallWindow.getState().session !== id) return
       if (now.channelId !== id || now.state === 'idle' || now.state === 'error') endCallSession()
     }
   }, [call.channel_id, slot])

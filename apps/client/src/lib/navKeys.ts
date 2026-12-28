@@ -12,6 +12,9 @@ export function useNavShortcuts() {
       if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.defaultPrevented) return
       const ui = useUi.getState()
       if (ui.settings || hasOpenLayer()) return
+      // Alt/Option+arrows move the caret by word or paragraph while typing (macOS): leave them alone there.
+      const t = e.target as HTMLElement | null
+      if (t?.closest('input, textarea, select, [contenteditable="true"]')) return
       if (e.key === 'ArrowLeft') ui.goBack()
       else if (e.key === 'ArrowRight') ui.goForward()
       else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {

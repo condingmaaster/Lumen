@@ -13,6 +13,7 @@ import {
   type Rect,
   type Slot,
   clampBox,
+  closeRing,
   detach,
   endCallSession,
   fittedRect,
@@ -80,7 +81,10 @@ function land(to: 'mini' | 'window'): Box | null {
   return f
 }
 
-/** Ring cards mounted right now: while one is open, it alone gets Escape (never passed to the call below). */
+/**
+ * Ring cards mounted right now: while one is open, Escape belongs to it (it leaves its chat size; a free
+ * card ignores it) and never reaches the call window below.
+ */
 let ringFrames = 0
 
 export function FloatFrame({
@@ -322,7 +326,9 @@ export function FloatFrame({
     })
     // Keep the top-left corner where it is; place() clamps the default size onto the screen.
     const r = ref.current?.getBoundingClientRect()
-    if (r) setGeo(slot, { anchor: place(view, viewport(), { left: r.left, top: r.top }) })
+    if (!r) return
+    const p = place(view, viewport(), { left: r.left, top: r.top })
+    setGeo(slot, { anchor: { left: p.left, top: p.top } })
   }
 
   const handle: HTMLAttributes<HTMLDivElement> = {
@@ -395,6 +401,11 @@ export function CallHost() {
     if (active && dm) startCallSession(dm.id)
     else if (!active) endCallSession()
   }, [active, dm])
+  // A ring accepted from its own card whose join then failed: its kept spot must not reappear later.
+  useEffect(() => {
+    const ring = useCallWindow.getState().ring
+    if (v.state === 'error' && ring && ring.channel === v.channelId) closeRing(ring.token)
+  }, [v.state, v.channelId])
 
   if (!active || !dm || mobile) return null
   if (mini || (docked && !viewing)) return <MiniBar channelId={dm.id} />
