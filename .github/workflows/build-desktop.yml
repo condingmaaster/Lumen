@@ -1,6 +1,6 @@
-# Builds the desktop app for Windows, macOS and Linux on demand (Actions → "Desktop build" →
-# Run workflow) without creating a release, so the installers can be tested before a version is
-# published. The files are kept as workflow artifacts for 7 days.
+# Builds the desktop app for Windows, macOS and Linux and the Android app on demand (Actions →
+# "Desktop build" → Run workflow) without creating a release, so the installers can be tested before
+# a version is published. The files are kept as workflow artifacts for 7 days.
 name: Desktop build
 
 on:
@@ -49,4 +49,40 @@ jobs:
         with:
           name: ${{ matrix.name }}
           path: ${{ matrix.files }}
+          retention-days: 7
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+      - name: Android SDK packages
+        run: (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" > /dev/null
+      # Signed with the release key when the secrets exist, otherwise with a throwaway debug key
+      # (installable for testing, but such an APK can't later be updated by a real release).
+      - name: Keystore
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_B64" ]; then
+            echo "$ANDROID_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/lumen-release.jks"
+            echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/lumen-release.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::ANDROID_KEYSTORE_B64 is not set – the APK is signed with a debug key."
+          fi
+      - run: chmod +x gradlew && ./gradlew --no-daemon assembleRelease
+        working-directory: apps/android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      - run: cp apps/android/app/build/outputs/apk/release/app-release.apk Lumen-Android.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lumen-Android
+          path: Lumen-Android.apk
           retention-days: 7
