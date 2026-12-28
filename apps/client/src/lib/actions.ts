@@ -269,3 +269,7 @@ export async function deleteChannel(ch: Channel) {
 
 /** Clears the unread badge of a channel without opening it. */
 export const markRead = (channelId: string) => useStore.setState((s) => ({ unread: { ...s.unread, [channelId]: 0 } }))
+
+/** Gives a channel an unread badge again (local only). The open channel can't be unread: it is read the moment it is shown. */
+export const markUnread = (channelId: string) =>
+  useStore.setState((s) => (s.activeChannelId === channelId || s.unread[channelId] ? {} : { unread: { ...s.unread, [channelId]: 1 } }))

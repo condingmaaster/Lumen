@@ -7,6 +7,7 @@ import { FriendsPage } from './components/FriendsPage'
 import { GroupMemberList, SpaceMemberList } from './components/MemberList'
 import { useLayer } from './components/Overlay'
 import { DmProfilePanel, ProfileModalHost, UserPopoutHost } from './components/Profile'
+import { QuickListHost } from './components/QuickLists'
 import { QuickSwitcherHost } from './components/QuickSwitcher'
 import { ServerRail } from './components/ServerRail'
 import { SettingsModal } from './components/SettingsModal'
@@ -20,6 +21,7 @@ import { useDiscordActivity } from './lib/discord-activity'
 import { startDemo, stopDemo } from './lib/demo'
 import { useNavShortcuts } from './lib/navKeys'
 import { useNotifications } from './lib/notify'
+import { setReading, useReading } from './lib/reading'
 import { useSession } from './lib/session'
 import { useIsMidWidth, useIsMobile } from './lib/mobile'
 import { InstallBanner } from './components/InstallBanner'
@@ -76,6 +78,8 @@ function Client() {
       <CallOverlay />
       <CallHost />
       <QuickSwitcherHost />
+      <QuickListHost />
+      <ReadingBadge />
       {mobile && !mobileMain && <InstallBanner />}
     </>
   )
@@ -138,6 +142,21 @@ function Shell({ mobile, mobileMain }: { mobile: boolean; mobileMain: boolean })
         </div>
       )}
     </>
+  )
+}
+
+/** Reminder (and mouse exit) while reading mode hides the outer columns. */
+function ReadingBadge() {
+  const on = useReading((s) => s.reading)
+  if (!on) return null
+  return (
+    <button
+      onClick={() => setReading(false)}
+      className="lm-reading-badge fixed bottom-3 left-3 z-30 hidden items-center gap-2 rounded-full border border-line bg-elevated px-3 py-1 text-xs text-muted shadow-lg animate-in hover:text-fg min-[721px]:flex"
+      title="Lesemodus beenden (Esc)"
+    >
+      Lesemodus <span className="lm-kbd">Esc</span>
+    </button>
   )
 }
 

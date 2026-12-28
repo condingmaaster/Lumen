@@ -1,7 +1,9 @@
-import { CheckCheck, ChevronDown, Copy, Search, HeadphoneOff, Hash, MicOff, Pencil, Plus, Settings, Trash2, Users, Video, Volume2 } from 'lucide-react'
+import { CheckCheck, ChevronDown, Copy, Search, HeadphoneOff, Hash, Mail, MessageSquare, MicOff, Pencil, Plus, Settings, Star, Trash2, Users, Video, Volume2 } from 'lucide-react'
 import { useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import { markRead } from '../lib/actions'
+import { markRead, markUnread } from '../lib/actions'
+import { useDrafts } from '../lib/drafts'
+import { toggleFavorite, useFavorites } from '../lib/favorites'
 import type { Category, Channel, Space, VoiceState } from '../lib/protocol'
 import { load, save } from '../lib/storage'
 import { displayName } from '../lib/protocol'
@@ -14,7 +16,7 @@ import { UserBar } from './UserBar'
 import { VoicePanel } from './voice/VoicePanel'
 import { ChannelDialog, DeleteChannelDialog } from './ChannelDialog'
 import { useSwitcher } from './QuickSwitcher'
-import { Floating, MenuItem, MenuSeparator, copyText, menuClass, useAnchor, useContextMenu } from './Overlay'
+import { Floating, MenuItem, MenuPanel, MenuSeparator, copyText, useAnchor, useContextMenu } from './Overlay'
 
 function SidebarFrame({ header, children }: { header: React.ReactNode; children: React.ReactNode }) {
   return (
@@ -106,7 +108,7 @@ export function SpaceSidebar({ space }: { space: Space }) {
           </button>
           {menu.anchor && (
             <Floating anchor={menu.anchor} side="bottom" align="start" gap={4} onClose={menu.close}>
-              <div className={`${menuClass} w-[224px]`}>
+              <MenuPanel className="w-[224px]">
                 {isOwner && firstCategory && (
                   <MenuItem icon={<Plus size={16} />} label="Kanal erstellen" onClick={() => (menu.close(), setDialog({ category: firstCategory }))} />
                 )}
@@ -120,7 +122,7 @@ export function SpaceSidebar({ space }: { space: Space }) {
                 />
                 <MenuSeparator />
                 <MenuItem icon={<Settings size={16} />} label="Einstellungen" onClick={() => (menu.close(), useUi.getState().openSettings('appearance'))} />
-              </div>
+              </MenuPanel>
             </Floating>
           )}
         </header>
@@ -192,11 +194,31 @@ interface Manage {
 
 /** Right-click menu shared by text and voice channel rows. */
 function ChannelMenu({ channel, manage, close }: { channel: Channel; manage?: Manage; close: () => void }) {
+  const text = channel.kind === 'text'
+  const unread = useStore((s) => s.unread[channel.id] ?? 0)
+  const open = useStore((s) => s.activeChannelId === channel.id)
+  const fav = useFavorites((s) => s.ids.includes(channel.id))
+  // Opens the channel, then lands the cursor in the composer or the search field.
+  const goAndFocus = (kind: 'composer' | 'search') => {
+    close()
+    const ui = useUi.getState()
+    ui.openSpace(channel.space_id, channel.id)
+    ui.requestFocus({ kind, channelId: channel.id, text: kind === 'search' ? `#${channel.name} ` : undefined })
+  }
   return (
     <>
-      {channel.kind === 'text' && <MenuItem icon={<CheckCheck size={16} />} label="Als gelesen markieren" onClick={() => (close(), markRead(channel.id))} />}
+      {text && <MenuItem icon={<MessageSquare size={16} />} label="Schreiben" onClick={() => goAndFocus('composer')} />}
+      {text && <MenuItem icon={<Search size={16} />} label="Hier suchen" onClick={() => goAndFocus('search')} />}
+      <MenuItem
+        icon={<Star size={16} className={fav ? 'fill-current' : undefined} />}
+        label={fav ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen'}
+        onClick={() => (close(), toggleFavorite(channel.id))}
+      />
+      {text && unread > 0 && <MenuItem icon={<CheckCheck size={16} />} label="Als gelesen markieren" onClick={() => (close(), markRead(channel.id))} />}
+      {text && !unread && !open && <MenuItem icon={<Mail size={16} />} label="Als ungelesen markieren" onClick={() => (close(), markUnread(channel.id))} />}
       {manage && (
         <>
+          <MenuSeparator />
           <MenuItem icon={<Pencil size={16} />} label="Kanal bearbeiten" onClick={() => (close(), manage.edit(channel))} />
           <MenuItem icon={<Trash2 size={16} />} label="Kanal löschen" danger onClick={() => (close(), manage.remove(channel))} />
         </>
@@ -211,6 +233,9 @@ function TextChannelRow({ channel, active, hidden, manage }: { channel: Channel;
   const unread = useStore((s) => s.unread[channel.id] ?? 0)
   const openSpace = useUi((s) => s.openSpace)
   const menu = useContextMenu()
+  const fav = useFavorites((s) => s.ids.includes(channel.id))
+  // The open channel's own draft is right there in the composer; the row only hints at the others.
+  const draft = useDrafts((s) => (active ? undefined : s.drafts[channel.id]))
   // Collapsed categories still show the active or unread channels, like Discord.
   if (hidden && !active && !unread) return null
   return (
@@ -220,6 +245,7 @@ function TextChannelRow({ channel, active, hidden, manage }: { channel: Channel;
         onContextMenu={menu.open}
         data-active={active || undefined}
         aria-current={active ? 'page' : undefined}
+        title={draft ? `Entwurf: ${draft.trim().slice(0, 80)}` : undefined}
         className={`lm-chan relative flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-[15px] transition-colors ${
           active
             ? 'bg-accent-soft text-fg shadow-[inset_2px_0_0_var(--lm-accent)]'
@@ -231,6 +257,8 @@ function TextChannelRow({ channel, active, hidden, manage }: { channel: Channel;
         {unread > 0 && !active && <span className="lm-unread-dot absolute top-1/2 -left-2 h-2 w-1 -translate-y-1/2 rounded-r-full bg-fg" />}
         <Hash size={18} className={`shrink-0 ${active ? 'text-accent' : 'text-faint'}`} />
         <span className="min-w-0 flex-1 truncate text-left">{channel.name}</span>
+        {draft && <Pencil size={12} aria-label="Entwurf" className="lm-chan-flag shrink-0 text-faint" />}
+        {fav && <Star size={12} aria-label="Favorit" className="lm-chan-flag lm-chan-fav shrink-0 fill-current text-warning" />}
         {unread > 0 && !active && <Badge count={unread} className="opacity-90 group-hover:hidden" />}
         {manage && <span className="w-5 shrink-0" />}
       </button>
@@ -256,6 +284,7 @@ function VoiceChannelRow({ channel, active, collapsed, manage }: { channel: Chan
   const voice = useVoice()
   const openSpace = useUi((s) => s.openSpace)
   const connected = voice.channelId === channel.id
+  const fav = useFavorites((s) => s.ids.includes(channel.id))
   const [error, setError] = useState<string | null>(null)
 
   const onClick = () => {
@@ -280,6 +309,7 @@ function VoiceChannelRow({ channel, active, collapsed, manage }: { channel: Chan
       >
         <Volume2 size={18} className={`shrink-0 ${connected ? 'text-success' : 'text-faint'}`} />
         <span className="min-w-0 flex-1 truncate text-left">{channel.name}</span>
+        {fav && <Star size={12} aria-label="Favorit" className="lm-chan-flag lm-chan-fav shrink-0 fill-current text-warning" />}
         {states.length > 0 && <span className="text-xs text-faint tabular-nums">{states.length}</span>}
       </button>
       {menu.render((close) => (

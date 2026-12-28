@@ -41,6 +41,14 @@ function restore(s: { lastChannel: Record<string, string> }, v: View) {
   return v.channelId ? { lastChannel: { ...s.lastChannel, [v.spaceId]: v.channelId } } : {}
 }
 
+/** One-shot "put the cursor there" request from a menu or list; the target component consumes and clears it. */
+export interface FocusRequest {
+  kind: 'composer' | 'search'
+  channelId: string
+  /** For search: the query to put into the field. */
+  text?: string
+}
+
 export type GroupDialog = { mode: 'create' } | { mode: 'add'; dmId: string }
 
 interface UiState {
@@ -63,6 +71,9 @@ interface UiState {
   replyTo: Record<string, string | undefined>
   /** Phone layout: main view (chat, stage, friends) instead of the channel list. */
   mobileMain: boolean
+  focusRequest: FocusRequest | null
+  /** A search hit in another channel: the chat that opens scrolls to it. */
+  pendingJump: { channelId: string; messageId: string } | null
 
   openHome: (dmId?: string | null) => void
   openSpace: (spaceId: string, channelId?: string | null) => void
@@ -78,6 +89,8 @@ interface UiState {
   closeMembersDrawer: () => void
   setReply: (channelId: string, messageId: string | undefined) => void
   setMobileMain: (main: boolean) => void
+  requestFocus: (r: FocusRequest | null) => void
+  setPendingJump: (j: { channelId: string; messageId: string } | null) => void
 }
 
 export const useUi = create<UiState>((set, get) => ({
@@ -94,6 +107,8 @@ export const useUi = create<UiState>((set, get) => ({
   membersDrawer: false,
   replyTo: {},
   mobileMain: false,
+  focusRequest: null,
+  pendingJump: null,
 
   // Opening a concrete DM or channel shows it full screen on phones; a bare space/home shows the list.
   openHome: (dmId = null) =>
@@ -141,6 +156,8 @@ export const useUi = create<UiState>((set, get) => ({
   closeMembersDrawer: () => set({ membersDrawer: false }),
   setReply: (channelId, messageId) => set((s) => ({ replyTo: { ...s.replyTo, [channelId]: messageId } })),
   setMobileMain: (mobileMain) => set({ mobileMain }),
+  requestFocus: (focusRequest) => set({ focusRequest }),
+  setPendingJump: (pendingJump) => set({ pendingJump }),
 }))
 
 useUi.subscribe((s) => {

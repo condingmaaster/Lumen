@@ -52,7 +52,8 @@ export function QuickSwitcherHost() {
   const set = useSwitcher((s) => s.set)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
+      // A held key must not flip the switcher open and shut again and again.
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && !e.repeat && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         set(!useSwitcher.getState().open)
       } else if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.code === 'KeyR') {

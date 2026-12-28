@@ -2,7 +2,7 @@
 // creates a containing block that would clip and misplace fixed-position children.
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import './stagger.css'
@@ -242,7 +242,9 @@ export function MenuItem({
     <button
       onClick={onClick}
       className={`flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-sm transition-colors ${
-        danger ? 'text-danger hover:bg-danger hover:text-white' : 'text-muted hover:bg-accent hover:text-on-accent'
+        danger
+          ? 'text-danger outline-none hover:bg-danger hover:text-white focus-visible:bg-danger focus-visible:text-white'
+          : 'text-muted outline-none hover:bg-accent hover:text-on-accent focus-visible:bg-accent focus-visible:text-on-accent'
       }`}
     >
       {icon}
@@ -253,6 +255,38 @@ export function MenuItem({
 }
 
 export const menuClass = 'lm-menu glass min-w-[200px] rounded-card border border-line bg-elevated p-1.5 shadow-2xl'
+
+/**
+ * Keyboard handling for a list of buttons: the panel takes focus when it opens (and hands it back on close) so the
+ * arrow keys work right away. Up/Down walk the entries and wrap around, Home/End jump to the first/last one.
+ */
+export function useMenuNav() {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const back = document.activeElement as HTMLElement | null
+    ref.current?.focus({ preventScroll: true })
+    return () => {
+      if (!document.activeElement || document.activeElement === document.body || ref.current?.contains(document.activeElement)) back?.focus?.({ preventScroll: true })
+    }
+  }, [])
+  const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
+    const items = [...e.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled)')]
+    if (!items.length) return
+    e.preventDefault()
+    const at = items.indexOf(document.activeElement as HTMLElement)
+    const next =
+      e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : e.key === 'ArrowDown' ? (at + 1) % items.length : at < 0 ? items.length - 1 : (at - 1 + items.length) % items.length
+    items[next].focus()
+  }
+  return { ref, tabIndex: -1, onKeyDown }
+}
+
+/** The panel of a menu, with arrow-key navigation. */
+export function MenuPanel({ className = '', ...rest }: ComponentProps<'div'>) {
+  const nav = useMenuNav()
+  return <div {...nav} className={`${menuClass} outline-none ${className}`} {...rest} />
+}
 
 /** Anchor state for a toggle button + floating panel (ignores the click that just closed it). */
 export function useAnchor() {
@@ -281,9 +315,7 @@ export function useContextMenu() {
   const render = (items: (close: () => void) => ReactNode) =>
     at && (
       <Floating anchor={at} side="right" gap={2} onClose={close}>
-        <div className={menuClass} onContextMenu={(e) => e.preventDefault()}>
-          {items(close)}
-        </div>
+        <MenuPanel onContextMenu={(e) => e.preventDefault()}>{items(close)}</MenuPanel>
       </Floating>
     )
   return { open, close, render, isOpen: !!at }
@@ -291,4 +323,12 @@ export function useContextMenu() {
 
 export const MenuSeparator = () => <div className="my-1 h-px bg-line" />
 
-export const copyText = (text: string) => void navigator.clipboard?.writeText(text).catch(() => {})
+/** Copies to the clipboard; false when the browser refuses (no permission, insecure page). */
+export const copyText = async (text: string): Promise<boolean> => {
+  try {
+    await navigator.clipboard.writeText(text)
+    return true
+  } catch {
+    return false
+  }
+}

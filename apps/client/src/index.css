@@ -1330,12 +1330,12 @@ body::after {
 
 /* Forced colours (Windows high contrast) would repaint a spoiler's text and background and reveal it. */
 @media (forced-colors: active) {
-  .lm-spoiler:not(:hover):not(:focus) {
+  .lm-spoiler:not([aria-expanded="true"]) {
     forced-color-adjust: none;
     background: CanvasText;
     color: CanvasText;
   }
-  .lm-spoiler:not(:hover):not(:focus)::selection {
+  .lm-spoiler:not([aria-expanded="true"])::selection {
     background: transparent;
     color: transparent;
   }
@@ -1494,4 +1494,112 @@ body::after {
 [data-saver="on"][data-theme="glass-dark"][data-mode="light"],
 [data-saver="on"][data-theme="modern-glass"][data-mode="light"] {
   --lm-elevated: #ffffff;
+}
+
+/* ---------- Feinschliff (Aura 001-009): rail and header details, only with motion on ---------- */
+.lm-logo,
+.lm-gear {
+  transition: transform 0.24s var(--lm-ease, ease);
+}
+[data-motion="full"] .lm-rail-btn:hover .lm-logo {
+  transform: skewX(-7deg) translateX(1px);
+}
+[data-motion="full"] button:hover > .lm-gear {
+  transform: rotate(42deg);
+}
+/* Server tile: the banner crop drifts from 70% to 55%, the corners open to 20px. */
+[data-theme="nebula"] .lm-space-art {
+  transition: background-position 0.6s var(--lm-ease, ease);
+}
+[data-motion="full"][data-theme="nebula"] .lm-rail-btn:hover .lm-space-art {
+  background-position: 55% center;
+}
+[data-theme="nebula"] .lm-rail-btn {
+  transition: background 0.18s, color 0.18s, transform 0.28s var(--lm-ease), box-shadow 0.2s, border-radius 0.22s var(--lm-ease);
+}
+[data-theme="nebula"] .lm-rail-btn:not(:disabled):hover {
+  border-radius: 20px;
+}
+/* The shortcut hint in a search field rises 1px with it. */
+.lm-kbd {
+  transition: transform 0.18s var(--lm-ease, ease);
+}
+[data-motion="full"] button:hover > .lm-kbd,
+[data-motion="full"] .lm-search:hover .lm-kbd {
+  transform: translateY(-1px);
+}
+
+/* ---------- Feinschliff (Aura 021-029): channel row flags ---------- */
+[data-theme="nebula"] .lm-chan svg.lm-chan-flag {
+  width: 12px;
+  height: 12px;
+}
+[data-theme="nebula"] .lm-chan svg.lm-chan-fav {
+  color: var(--color-warning);
+}
+
+/* ---------- Feinschliff (Aura 101-107): shared coordinates ---------- */
+.lm-coords {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0;
+  vertical-align: middle;
+}
+.lm-coord {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px;
+  border: 1px solid color-mix(in srgb, var(--lm-coord) 45%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--lm-coord) 14%, transparent);
+  color: var(--lm-coord);
+  font: 600 12.5px/1.5 var(--lm-font-mono, ui-monospace, monospace);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.18s, border-color 0.18s;
+}
+.lm-coord:hover,
+.lm-coord:focus-visible {
+  border-color: var(--lm-coord);
+  background: color-mix(in srgb, var(--lm-coord) 24%, transparent);
+  outline: none;
+}
+.lm-coord-world {
+  --lm-coord: #e6b84c;
+}
+.lm-coord-nether {
+  --lm-coord: #a58cff;
+}
+
+/* ---------- Lesbarkeit (Aura 145-150): reading mode, text size, line height, contrast ---------- */
+html[data-read-size] .lm-body {
+  font-size: var(--lm-read-size) !important;
+}
+html[data-read-line] .lm-body {
+  line-height: var(--lm-read-line) !important;
+}
+@media (min-width: 721px) {
+  /* Reading mode: only the chat stays, its text column held to 800 px. */
+  html[data-reading="on"] :is(.lm-rail, .lm-sidebar, .lm-members, .lm-side-panel) {
+    display: none;
+  }
+  html[data-reading="on"] :is(.lm-feed, .lm-composer) {
+    width: 100%;
+    max-width: 800px;
+    margin-inline: auto;
+  }
+}
+/* More contrast: denser chat surface, stronger secondary text. */
+html[data-contrast="on"] {
+  --lm-text-muted: color-mix(in srgb, var(--lm-text) 88%, transparent);
+  --lm-text-faint: color-mix(in srgb, var(--lm-text) 70%, transparent);
+}
+html[data-contrast="on"][data-mode="dark"] .lm-main {
+  background-color: color-mix(in srgb, var(--lm-surface) 60%, #000);
+}
+html[data-contrast="on"][data-mode="light"] .lm-main {
+  background-color: color-mix(in srgb, var(--lm-surface) 70%, #fff);
 }

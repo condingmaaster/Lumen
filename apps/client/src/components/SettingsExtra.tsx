@@ -135,6 +135,11 @@ const SHORTCUTS: [string, [string, string[]][]][] = [
     [
       ['Schnellwechsel öffnen', [mod, 'K']],
       ['Im Kanal suchen', [mod, 'F']],
+      ['Zurück / vor im Besuchsverlauf', ['Alt', '←', '→']],
+      ['Kanal wechseln', ['Alt', '↑', '↓']],
+      ['Favoriten', ['Alt', 'P']],
+      ['Entwürfe', ['Alt', 'J']],
+      ['Lesemodus', ['Alt', 'L']],
       ['Einstellungen schließen / Dialog schließen', ['Esc']],
     ],
   ],
@@ -148,6 +153,10 @@ const SHORTCUTS: [string, [string, string[]][]][] = [
       ['Emoji per Kürzel', [':', 'name']],
       ['Jemanden erwähnen', ['@', 'name']],
       ['Datei einfügen', [mod, 'V']],
+      ['Auswahl fett', [mod, 'B']],
+      ['Auswahl als Code', [mod, 'E']],
+      ['Auswahl verbergen', [mod, 'Shift', 'S']],
+      ['Koordinate teilen', ['XYZ', '80 64 -30']],
     ],
   ],
   [

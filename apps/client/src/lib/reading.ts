@@ -1,0 +1,58 @@
+// Reading tools, all local to this device: reading mode (Alt+L, outer columns hidden, narrow text column),
+// message text size, line height and a higher-contrast switch. Size and line height stay "null" until the
+// user moves a slider, so the theme's own values are untouched by default.
+
+import { create } from 'zustand'
+import { load, save } from './storage'
+
+export const SIZE_RANGE = { min: 14, max: 21, step: 1 }
+export const LINE_RANGE = { min: 1.35, max: 1.95, step: 0.05 }
+
+interface ReadingState {
+  /** Reading mode is a momentary view: never persisted, so the app never starts with hidden columns. */
+  reading: boolean
+  size: number | null
+  line: number | null
+  contrast: boolean
+}
+
+export const useReading = create<ReadingState>(() => ({
+  reading: false,
+  size: load<number | null>('lumen.read.size', null),
+  line: load<number | null>('lumen.read.line', null),
+  contrast: load('lumen.read.contrast', false),
+}))
+
+export const toggleReading = () => useReading.setState((s) => ({ reading: !s.reading }))
+export const setReading = (reading: boolean) => useReading.setState({ reading })
+export const setReadSize = (size: number | null) => useReading.setState({ size })
+export const setReadLine = (line: number | null) => useReading.setState({ line })
+export const setContrast = (contrast: boolean) => useReading.setState({ contrast })
+
+// CSS reads <html data-reading data-contrast data-read-size data-read-line> and --lm-read-size / --lm-read-line.
+function apply(s: ReadingState) {
+  const root = document.documentElement
+  root.dataset.reading = s.reading ? 'on' : 'off'
+  root.dataset.contrast = s.contrast ? 'on' : 'off'
+  if (s.size == null) {
+    delete root.dataset.readSize
+    root.style.removeProperty('--lm-read-size')
+  } else {
+    root.dataset.readSize = ''
+    root.style.setProperty('--lm-read-size', `${s.size}px`)
+  }
+  if (s.line == null) {
+    delete root.dataset.readLine
+    root.style.removeProperty('--lm-read-line')
+  } else {
+    root.dataset.readLine = ''
+    root.style.setProperty('--lm-read-line', `${s.line}`)
+  }
+}
+apply(useReading.getState())
+useReading.subscribe((s) => {
+  apply(s)
+  save('lumen.read.size', s.size)
+  save('lumen.read.line', s.line)
+  save('lumen.read.contrast', s.contrast)
+})

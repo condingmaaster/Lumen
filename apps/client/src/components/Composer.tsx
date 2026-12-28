@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { MAX_ATTACHMENTS, formatSize, uploadAttachment } from '../lib/attachments'
 import { notifyTyping, resetTyping } from '../lib/actions'
 import { sendMessage } from '../lib/connection'
+import { getDraft, setDraft } from '../lib/drafts'
 import { pushRecent, replaceShortcodes, searchEmojis, shortName, shortcodeQuery } from '../lib/emoji'
 import type { Emoji } from '../lib/emoji'
 import type { Attachment, PublicUser } from '../lib/protocol'
@@ -14,7 +15,6 @@ import { EmojiPicker } from './EmojiPicker'
 import { Floating, Portal, anchorOf } from './Overlay'
 import type { Anchor } from './Overlay'
 
-const drafts = new Map<string, string>()
 const MAX = 4000
 
 interface Upload {
@@ -40,7 +40,7 @@ interface Props {
 }
 
 export function Composer({ channelId, placeholder, mentionable, onEditLast }: Props) {
-  const [text, setText] = useState(() => drafts.get(channelId) ?? '')
+  const [text, setText] = useState(() => getDraft(channelId))
   const [caret, setCaret] = useState(0)
   const [sel, setSel] = useState(0)
   const [dismissed, setDismissed] = useState<string | null>(null)
@@ -127,12 +127,19 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
 
   // Restore draft and focus when switching channels.
   useEffect(() => {
-    setText(drafts.get(channelId) ?? '')
+    setText(getDraft(channelId))
     ref.current?.focus()
   }, [channelId])
   useEffect(() => {
-    drafts.set(channelId, text)
+    setDraft(channelId, text)
   }, [channelId, text])
+  // "Schreiben" from a channel menu or the draft list: put the cursor in this composer.
+  const focusRequest = useUi((s) => s.focusRequest)
+  useEffect(() => {
+    if (focusRequest?.kind !== 'composer' || focusRequest.channelId !== channelId) return
+    ref.current?.focus()
+    useUi.getState().requestFocus(null)
+  }, [focusRequest, channelId])
   useEffect(() => {
     if (replyId) ref.current?.focus()
   }, [replyId])
@@ -238,7 +245,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
   const syncCaret = () => setCaret(ref.current?.selectionStart ?? 0)
 
   return (
-    <div className="relative px-4">
+    <div className="lm-composer relative px-4">
       {suggestions.length > 0 && (
         <div className="glass absolute right-4 bottom-full left-4 z-20 mb-2 overflow-hidden rounded-card border border-line bg-elevated p-1.5 shadow-2xl animate-in">
           <div className="px-2 pt-1 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-faint">
@@ -335,6 +342,8 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
             addFiles(files)
           }}
           onKeyDown={(e) => {
+            // An IME composition (keyCode 229 on some browsers) owns Tab, Enter and the arrows until it commits.
+            if (e.nativeEvent.isComposing || e.keyCode === 229) return
             if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.nativeEvent.isComposing) {
               const k = e.key.toLowerCase()
               const fmt = k === 'b' && !e.shiftKey ? '**' : k === 'e' && !e.shiftKey ? '`' : k === 's' && e.shiftKey ? '||' : null

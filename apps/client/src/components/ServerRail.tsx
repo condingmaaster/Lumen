@@ -118,7 +118,7 @@ export function ServerRail() {
           useUi.getState().setMobileMain(false)
         }}
       >
-        <MessageCircle size={24} />
+        <MessageCircle size={24} className="lm-logo" />
       </RailButton>
       <div className="my-0.5 h-0.5 w-8 rounded-full bg-line" />
       {spaces.map((sp) => (

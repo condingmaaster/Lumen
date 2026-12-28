@@ -44,7 +44,7 @@ export function UserBar() {
         </div>
       </button>
       <button onClick={() => openSettings('account')} title="Benutzereinstellungen" className="group rounded-lg p-2 text-muted hover:bg-surface-2 hover:text-fg">
-        <Settings size={19} className="transition-transform duration-300 group-hover:rotate-90" />
+        <Settings size={19} className="lm-gear" />
       </button>
 
       {menu && (
