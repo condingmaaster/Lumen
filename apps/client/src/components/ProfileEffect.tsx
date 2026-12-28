@@ -296,6 +296,8 @@ function runCanvas(el: HTMLCanvasElement, fx: CanvasFx, ambient = false) {
       // Fade the last frame instead of clearing: moving things leave trails.
       c.globalCompositeOperation = 'destination-out'
       c.globalAlpha = fx.trail
+      // Opaque fill: a translucent style left behind by the effect would never clear the trail.
+      c.fillStyle = '#000'
       c.fillRect(0, 0, w, h)
       c.globalCompositeOperation = 'source-over'
       c.globalAlpha = 1
