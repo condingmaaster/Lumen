@@ -2,12 +2,15 @@
 // column never remounts the chat or a running call). Each column has a grip at its top edge to drag it
 // (Alt+Shift+←/→ on the focused grip, right-click for a menu) and, where it makes sense, a border to
 // drag for its width. On phones the wrappers dissolve (display: contents) and the old layout stays.
+// A column that comes or goes while the app runs (member list, hidden rail or list, reading mode) slides
+// its width open or shut and fades its content in after it (Effekte-Plan A10).
 
 import { ArrowLeft, ArrowRight, EyeOff, PanelLeftOpen, PanelRightOpen, RotateCcw } from 'lucide-react'
-import { useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode } from 'react'
 import { COLUMN_NAMES, WIDTH_RANGE, clampWidth, resetLayout, setColumnHidden, setColumnWidth, shiftColumn, useLayout } from '../lib/layout'
 import type { ColumnId, WidthKey } from '../lib/layout'
+import { ghostOut, shellIsUp, widthIn } from '../lib/columnFx'
 import type { useReorder } from '../lib/reorder'
 import { useUi } from '../lib/ui'
 import { MenuItem, MenuSeparator, useContextMenu } from './Overlay'
@@ -37,7 +40,32 @@ export function Column({
   const order = useLayout((s) => s.order)
   const width = useLayout((s) => (widthKey ? s.widths[widthKey] : undefined))
   const menu = useContextMenu()
-  if (mobile) return <div className="contents">{children}</div>
+  const self = useRef<HTMLDivElement | null>(null)
+  const phone = useRef(mobile)
+  useLayoutEffect(() => {
+    phone.current = mobile
+  })
+  // Mount after the first build: open up (taking over from a copy that is still shutting). Unmount: shut
+  // (a node already swapped out for the phone layout is no longer connected and is skipped).
+  useLayoutEffect(() => {
+    const el = self.current
+    if (!el || phone.current) return
+    if (shellIsUp()) {
+      const ghost = el.parentElement?.querySelector<HTMLElement>(`:scope > [data-ghost="${id}"]`)
+      const from = ghost ? ghost.getBoundingClientRect().width : 0
+      ghost?.remove()
+      widthIn(el, from)
+    }
+    return () => {
+      if (el.isConnected) ghostOut(el, id)
+    }
+  }, [id])
+  if (mobile)
+    return (
+      <div data-col={id} className="contents">
+        {children}
+      </div>
+    )
   const at = order.indexOf(id)
   const chatAt = order.indexOf('chat')
   // Left of the chat the column's border (and resize edge) faces right, right of it faces left.
@@ -46,6 +74,7 @@ export function Column({
   const name = COLUMN_NAMES[id]
   return (
     <div
+      ref={self}
       {...sort.frame(id)}
       data-col={id}
       data-edge={edge}

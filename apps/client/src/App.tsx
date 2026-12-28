@@ -1,7 +1,8 @@
 import { LoaderCircle, LogOut, RefreshCw, WifiOff } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChatView, findChannel } from './components/ChatView'
 import { Column, ColumnStub } from './components/Columns'
+import { useShellUp, widthIn, widthOut } from './lib/columnFx'
 import { HomeSidebar, SpaceSidebar } from './components/ChannelSidebar'
 import { GroupDialogHost } from './components/DmList'
 import { FriendsPage } from './components/FriendsPage'
@@ -32,6 +33,8 @@ import { useColumnSort, useLayout } from './lib/layout'
 import type { ColumnId } from './lib/layout'
 import { InstallBanner } from './components/InstallBanner'
 import { UpdateNotice } from './components/UpdateNotice'
+import { EASE, motionOk, play, settled } from './lib/anim'
+import { playIntro, takeIntro } from './lib/navFx'
 import { useStore } from './lib/store'
 import { useUi } from './lib/ui'
 import { AuthScreen } from './screens/AuthScreen'
@@ -151,6 +154,8 @@ function Shell({ mobile, mobileMain }: { mobile: boolean; mobileMain: boolean })
   if (showMain) shown.push('chat')
   if (sideColumn) shown.push('side')
   const sort = useColumnSort(shown, mobile)
+  useShellUp()
+  useShellMotion(view.kind, mobile)
   return (
     <>
       {showList &&
@@ -189,6 +194,61 @@ function Shell({ mobile, mobileMain }: { mobile: boolean; mobileMain: boolean })
       )}
     </>
   )
+}
+
+/**
+ * The shell's own effects: the app start once per session (A1), the channel column switching sides
+ * between DMs and a server (A4) and the outer columns shutting for reading mode (A10).
+ */
+function useShellMotion(kind: 'home' | 'space', mobile: boolean) {
+  useLayoutEffect(() => {
+    if (takeIntro()) playIntro(document)
+  }, [])
+
+  // DMs come in from the left, a server from the right. The column's content moves inside the column,
+  // which clips while it runs: nothing reaches past its edge (no sideways scroll on phones).
+  const lastKind = useRef(kind)
+  useLayoutEffect(() => {
+    if (lastKind.current === kind) return
+    lastKind.current = kind
+    const list = document.querySelector<HTMLElement>('[data-col="sidebar"] .lm-sidebar')
+    if (!list || !motionOk()) return
+    const dx = kind === 'home' ? -24 : 24
+    list.style.overflow = 'hidden'
+    const runs = [...list.children].map((part) =>
+      play(part, [{ opacity: 0.2, transform: `translateX(${dx}px)` }, { opacity: 1, transform: 'none' }], { duration: 320, easing: EASE.out, key: 'side' }),
+    )
+    void Promise.all(runs.map(settled)).then(() => list.style.removeProperty('overflow'))
+  }, [kind])
+
+  // Reading mode: lib/reading has already set <html data-reading>, which hides the columns in CSS. A
+  // leaving column stays (data-leaving) until its width has shut; coming back it opens from where it is.
+  const reading = useReading((s) => s.reading)
+  const wasReading = useRef(reading)
+  useLayoutEffect(() => {
+    if (wasReading.current === reading || mobile) return
+    wasReading.current = reading
+    const cols = [...document.querySelectorAll<HTMLElement>('.lm-col[data-col]:not([data-col="chat"])')]
+    if (reading) {
+      for (const col of cols) col.dataset.leaving = ''
+      for (const col of cols) {
+        const a = widthOut(col)
+        if (!a) delete col.dataset.leaving
+        else
+          a.addEventListener('finish', () => {
+            delete col.dataset.leaving
+            a.cancel()
+          })
+      }
+    } else {
+      // Reads first: a column still shutting starts from its current width.
+      const from = cols.map((col) => (col.dataset.leaving !== undefined ? col.getBoundingClientRect().width : 0))
+      cols.forEach((col, i) => {
+        delete col.dataset.leaving
+        widthIn(col, from[i])
+      })
+    }
+  }, [reading, mobile])
 }
 
 /** Reminder (and mouse exit) while reading mode hides the outer columns. */
