@@ -56,7 +56,7 @@ export function CallButton({ channelId }: { channelId: string }) {
 
   return (
     <div className="flex items-center gap-0.5">
-      <button type="button" onClick={() => void start(false)} title="Sprachanruf starten" aria-label="Sprachanruf starten" className={iconBtn}>
+      <button type="button" onClick={() => void start(false)} title="Sprachanruf starten" aria-label="Sprachanruf starten" className={`${iconBtn} lm-callkey-phone`}>
         <Phone size={18} />
       </button>
       <button type="button" onClick={() => void start(true)} title="Videoanruf starten" aria-label="Videoanruf starten" className={iconBtn}>

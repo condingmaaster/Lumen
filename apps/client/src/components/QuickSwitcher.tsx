@@ -56,7 +56,7 @@ export function QuickSwitcherHost() {
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && !e.repeat && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         set(!useSwitcher.getState().open)
-      } else if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.code === 'KeyR') {
+      } else if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.repeat && e.code === 'KeyR') {
         const t = e.target as HTMLElement | null
         if (mac && t?.closest('input, textarea, [contenteditable="true"]')) return
         e.preventDefault()

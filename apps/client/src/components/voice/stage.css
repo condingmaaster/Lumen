@@ -252,6 +252,18 @@
   transform: translateY(-1px) scale(0.94);
 }
 
+/* The handset tilts 17° while hovered. */
+.lm-callkey-phone svg {
+  transition: transform 0.18s var(--lm-ease, ease);
+}
+.lm-callkey-phone:hover svg {
+  transform: rotate(-17deg);
+}
+/* A key in the control strip has focus: the strip's edge brightens. */
+[data-theme="nebula"] .lm-callbar:focus-within {
+  border-color: #ffffff72;
+}
+
 /* The speaker's edge fades in from the neutral line; the avatar gets a second, wider ring. */
 [data-theme="nebula"] .lm-tile {
   transition:
