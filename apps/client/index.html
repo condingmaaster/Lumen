@@ -47,9 +47,11 @@
           var p = old
             ? 'Dieser Browser ist zu alt, um Lumen darzustellen. Aktualisiere wenn möglich dein Betriebssystem (z. B. iOS) oder den Browser, oder nutze Lumen am PC bzw. auf einem anderen Gerät.'
             : 'Lumen startet auf diesem Gerät gerade nicht. Versuche, die Seite neu zu laden. Hilft das nicht, ist dein Browser eventuell zu alt: Aktualisiere iOS bzw. den Browser oder nutze Lumen am PC oder auf einem anderen Gerät.'
-          d.innerHTML = '<div style="max-width:420px"><div style="font-size:44px;margin-bottom:12px">&#9888;&#65039;</div><h1 style="font-size:20px;margin:0 0 12px"></h1><p style="font-size:15px;line-height:1.5;opacity:.8;margin:0 0 20px"></p><button style="font-size:15px;padding:10px 20px;border-radius:10px;border:0;background:#7c6cf0;color:#fff">Neu laden</button></div>'
+          d.innerHTML = '<div style="max-width:420px"><div style="font-size:44px;margin-bottom:12px">&#9888;&#65039;</div><h1 style="font-size:20px;margin:0 0 12px"></h1><p style="font-size:15px;line-height:1.5;opacity:.8;margin:0 0 20px"></p><button style="font-size:15px;padding:10px 20px;border-radius:10px;border:0;background:#7c6cf0;color:#fff">Neu laden</button><pre style="font-size:11px;opacity:.45;margin:20px 0 0;white-space:pre-wrap;word-break:break-all"></pre></div>'
           d.getElementsByTagName('h1')[0].appendChild(document.createTextNode(h))
           d.getElementsByTagName('p')[0].appendChild(document.createTextNode(p))
+          // The first error, small, so a screenshot of the notice tells us what the old browser choked on.
+          if (why) d.getElementsByTagName('pre')[0].appendChild(document.createTextNode(why + '\n' + ua))
           d.getElementsByTagName('button')[0].onclick = function () { location.reload() }
           ;(document.body || document.documentElement).appendChild(d)
         }
@@ -59,12 +61,14 @@
           shown = false
         }
         var failed = false
+        var why = ''
         window.addEventListener('error', function (e) {
           var t = e.target
           // Script errors (parse failures included) and a bundle that fails to load; stray image/font errors do not count.
           if (t && t !== window && t.tagName !== 'SCRIPT') return
           if (failed || mounted()) return
           failed = true
+          why = e.message ? e.message + ' (' + String(e.filename || '').split('/').pop() + ':' + e.lineno + ')' : 'Datei nicht geladen: ' + (t && t.src)
           setTimeout(function () { show(iosOld || missing()) }, 4000)
         }, true)
         if (missing() || iosOld) setTimeout(function () { show(true) }, 600)
