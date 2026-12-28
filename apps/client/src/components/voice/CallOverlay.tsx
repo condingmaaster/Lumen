@@ -58,9 +58,12 @@ function IncomingCall({ call }: { call: Call }) {
   const mobile = useIsMobile()
   const fog = useRef<HTMLCanvasElement>(null)
 
-  // The ring card and the call window after accepting share one window session (same spot).
+  // The ring card and the call window after accepting share one window session (same spot). A ring
+  // during another running call leaves that call's window (mini, docked, fit) alone.
   useEffect(() => {
     const id = call.channel_id
+    const busy = getVoiceState()
+    if (busy.channelId && busy.channelId !== id && (busy.state === 'connected' || busy.state === 'connecting')) return
     startCallSession(id)
     return () => {
       const now = getVoiceState()

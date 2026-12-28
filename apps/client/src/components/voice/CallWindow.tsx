@@ -83,17 +83,24 @@ export function FloatFrame({
   void anchor
   void size
 
+  // Window listeners call the latest finish() (the view can change while mounted, e.g. a share starts).
+  const finishRef = useRef<() => void>(() => {})
+  useEffect(() => {
+    finishRef.current = () => finish()
+  })
   useEffect(() => {
     const onResize = () => {
-      finish()
+      finishRef.current()
       rerender()
     }
-    const onBlur = () => finish()
+    const onBlur = () => finishRef.current()
     addEventListener('resize', onResize)
     addEventListener('blur', onBlur)
     return () => {
       removeEventListener('resize', onResize)
       removeEventListener('blur', onBlur)
+      // Unmounted mid-drag (call ended, switched to the bar): don't leave the grab cursor behind.
+      if (drag.current?.moved) document.body.classList.remove('lm-moving')
     }
   }, [])
 
@@ -315,12 +322,15 @@ function MiniBar({ channelId }: { channelId: string }) {
   const pos = useCallWindow((s) => s.miniPos)
   const ref = useRef<HTMLDivElement>(null)
   const drag = useRef<Drag | null>(null)
-  const [, setTick] = useState(0)
+  const [tick, setTick] = useState(0)
 
   useEffect(() => {
     const onResize = () => setTick((t) => t + 1)
     addEventListener('resize', onResize)
-    return () => removeEventListener('resize', onResize)
+    return () => {
+      removeEventListener('resize', onResize)
+      if (drag.current?.moved) document.body.classList.remove('lm-moving')
+    }
   }, [])
 
   const other = dm?.recipients[0]
@@ -333,7 +343,7 @@ function MiniBar({ channelId }: { channelId: string }) {
     const el = ref.current
     if (!el || !pos) return setBox(null)
     setBox(clampBox(pos.left, pos.top, el.offsetWidth, el.offsetHeight, viewport()))
-  }, [pos])
+  }, [pos, tick])
 
   const start = (e: ReactPointerEvent<HTMLElement>) => {
     if (e.button !== 0 || !e.isPrimary || !ref.current) return
