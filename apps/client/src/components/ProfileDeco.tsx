@@ -7,6 +7,7 @@ import { DECORATIONS, EFFECTS, FONTS, FRAMES, MAX_PRONOUNS, NAMEPLATES, NAME_EFF
 import type { Cosmetics } from '../lib/cosmetics'
 import { fxById } from '../lib/textfx'
 import { Avatar } from './Avatar'
+import { ProfileEffect } from './ProfileEffect'
 import { TextFxRun } from './TextFx'
 import './cosmetics.css'
 
@@ -83,8 +84,24 @@ function EffectPicker({ value, onPick }: { value: string | null; onPick: (id: st
   const q = fold(query.trim())
   const list = q ? EFFECTS.filter((e) => fold(`${e.label} ${e.id} ${e.group ?? 'Klassiker'}`).includes(q)) : (groups.find(([g]) => g === group)?.[1] ?? [])
   const chip = (on: boolean) => `rounded-full border px-2.5 py-1 text-xs transition-colors ${on ? 'border-accent bg-accent/15 text-fg' : 'border-line text-muted hover:text-fg'}`
+  const picked = EFFECTS.find((e) => e.id === value)
   return (
     <div className="space-y-2.5">
+      {/* Stays in view while scrolling through hundreds of tiles; a new pick replays the intro. */}
+      <div className="sticky top-0 z-10 bg-elevated pb-1">
+        <div className="pf-card relative h-36 overflow-hidden rounded-card border border-line bg-surface-2/60">
+          {value && <ProfileEffect id={value} />}
+          <div className="absolute inset-x-0 top-0 h-12 bg-gradient-to-r from-accent/30 to-accent/5" />
+          <div className="absolute top-7 left-4 flex items-end gap-2.5">
+            <div className="h-14 w-14 rounded-full border-4 border-elevated bg-surface-2" />
+            <div className="mb-1 space-y-1.5">
+              <div className="h-2.5 w-24 rounded-full bg-fg/30" />
+              <div className="h-2 w-16 rounded-full bg-fg/15" />
+            </div>
+          </div>
+          <div className="absolute top-2 right-2 z-[5] rounded-full bg-black/45 px-2.5 py-1 text-xs text-white">{picked ? `${picked.icon} ${picked.label}` : 'Kein Effekt – tipp unten einen an.'}</div>
+        </div>
+      </div>
       <label className="flex items-center gap-2 rounded-md border border-line bg-app/60 px-2.5 py-1.5 focus-within:border-accent">
         <Search size={15} className="shrink-0 text-muted" />
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={`${EFFECTS.length} Effekte durchsuchen …`} className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
