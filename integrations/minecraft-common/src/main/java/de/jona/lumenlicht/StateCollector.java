@@ -603,7 +603,7 @@ final class StateCollector {
             return m;
         } catch (Throwable t) {
             bossReflectFailed = true;
-            LumenLichtClient.LOG.info("[Lumen Licht] Bossleiste nicht lesbar, Feld bleibt null: {}", t.toString());
+            LumenCore.LOG.info("[Lumen Licht] Bossleiste nicht lesbar, Feld bleibt null: {}", t.toString());
             return null;
         }
     }

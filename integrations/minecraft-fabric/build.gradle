@@ -17,6 +17,15 @@ dependencies {
     implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 }
 
+// Loader-unabhaengiger Code (Zustand, JSON, Sender, Konfiguration) und Uebersetzungen liegen in
+// ../minecraft-common und werden von Fabric, NeoForge und Forge gleichermassen eingebunden.
+sourceSets {
+    main {
+        java { srcDir "../minecraft-common/src/main/java" }
+        resources { srcDir "../minecraft-common/src/main/resources" }
+    }
+}
+
 processResources {
     inputs.property "version", project.version
     filesMatching("fabric.mod.json") { expand "version": project.version }

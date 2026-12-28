@@ -3,7 +3,6 @@ package de.jona.lumenlicht;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import net.fabricmc.loader.api.FabricLoader;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -16,7 +15,12 @@ final class LumenConfig {
     volatile boolean enabled = true;
     volatile int rateHz = MAX_RATE_HZ;
 
-    private final Path file = FabricLoader.getInstance().getConfigDir().resolve("lumenlicht.json");
+    private final Path file;
+
+    /** @param configDir der Konfigurationsordner des Loaders (z. B. {@code .minecraft/config}) */
+    LumenConfig(Path configDir) {
+        this.file = configDir.resolve("lumenlicht.json");
+    }
 
     void load() {
         try {
@@ -31,7 +35,7 @@ final class LumenConfig {
                 if (o.has("rateHz")) rateHz = clampRate(o.get("rateHz").getAsInt());
             }
         } catch (Throwable t) {
-            LumenLichtClient.LOG.warn("[Lumen Licht] config/lumenlicht.json nicht lesbar, nutze Standardwerte: {}", t.toString());
+            LumenCore.LOG.warn("[Lumen Licht] config/lumenlicht.json nicht lesbar, nutze Standardwerte: {}", t.toString());
         }
     }
 
@@ -41,7 +45,7 @@ final class LumenConfig {
             String json = "{\n  \"enabled\": " + enabled + ",\n  \"rateHz\": " + rateHz + "\n}\n";
             Files.writeString(file, json, StandardCharsets.UTF_8);
         } catch (Throwable t) {
-            LumenLichtClient.LOG.warn("[Lumen Licht] config/lumenlicht.json nicht schreibbar: {}", t.toString());
+            LumenCore.LOG.warn("[Lumen Licht] config/lumenlicht.json nicht schreibbar: {}", t.toString());
         }
     }
 
