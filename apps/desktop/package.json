@@ -70,7 +70,11 @@
       "icon": "icon-512.png",
       "category": "public.app-category.social-networking",
       "identity": null,
-      "artifactName": "Lumen-Mac.${ext}"
+      "artifactName": "Lumen-Mac.${ext}",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Lumen braucht das Mikrofon für Sprachkanäle und Anrufe.",
+        "NSCameraUsageDescription": "Lumen braucht die Kamera für Videoanrufe."
+      }
     }
   }
 }

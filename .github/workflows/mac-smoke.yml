@@ -1,0 +1,49 @@
+# Builds the macOS app and starts it on a real GitHub Mac to check that it launches and shows the
+# login screen. Uploads a screenshot and the app's log (Actions → "Mac test" → Run workflow).
+name: Mac test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+        working-directory: apps/client
+      - run: npm ci
+        working-directory: apps/desktop
+      - run: npm run dist:mac
+        working-directory: apps/desktop
+        env:
+          VITE_GATEWAY_URL: ${{ vars.LUMEN_GATEWAY_URL }}
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Start the app from the dmg
+        run: |
+          set -x
+          hdiutil attach apps/desktop/release/Lumen-Mac.dmg -nobrowse -mountpoint /tmp/lumen-dmg
+          cp -R /tmp/lumen-dmg/Lumen.app /tmp/Lumen.app
+          plutil -p /tmp/Lumen.app/Contents/Info.plist | grep -E 'Usage|CFBundleShortVersion|LSMinimum'
+          lipo -archs /tmp/Lumen.app/Contents/MacOS/Lumen
+          mkdir -p out
+          ELECTRON_ENABLE_LOGGING=1 /tmp/Lumen.app/Contents/MacOS/Lumen > out/lumen.log 2>&1 &
+          PID=$!
+          sleep 25
+          screencapture -x out/screen.png || true
+          if kill -0 $PID; then echo "Lumen läuft nach 25 s"; else echo "Lumen ist abgestürzt"; cat out/lumen.log; exit 1; fi
+          kill $PID || true
+          sleep 2
+          cat out/lumen.log | tail -60
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Mac-Test
+          path: out/
+          retention-days: 7
