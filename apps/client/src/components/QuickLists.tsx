@@ -1,17 +1,49 @@
-import { Hash, Pencil, Star, Volume2 } from 'lucide-react'
+import { Bell, Hash, Pencil, Star, Volume2 } from 'lucide-react'
 import { useEffect } from 'react'
 import type { ReactNode } from 'react'
 import { create } from 'zustand'
 import { useDrafts } from '../lib/drafts'
 import { useFavorites } from '../lib/favorites'
+import { useMuted } from '../lib/muted'
 import { useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { dmTitle } from './DmList'
 import { Modal, ModalHeader, hasOpenLayer, useMenuNav } from './Overlay'
 
-type Kind = 'favorites' | 'drafts'
+type Kind = 'favorites' | 'drafts' | 'activity'
 
 const useQuickList = create<{ kind: Kind | null; set: (k: Kind | null) => void }>((set) => ({ kind: null, set: (kind) => set({ kind }) }))
+
+/** Channels and DMs with unread messages, minus the muted ones (the bell in the chat header). */
+const useActivityIds = () => {
+  const unread = useStore((s) => s.unread)
+  const muted = useMuted((s) => s.ids)
+  return Object.keys(unread).filter((id) => unread[id] > 0 && !muted.includes(id))
+}
+
+/** Header bell: counts unread, not muted channels; click lists them. */
+export function ActivityBell() {
+  const set = useQuickList((s) => s.set)
+  const spaces = useStore((s) => s.spaces)
+  const dms = useStore((s) => s.dms)
+  // Stale ids (deleted channels) don't count.
+  const count = useActivityIds().filter((id) => dms[id] || spaces.some((sp) => sp.categories.some((c) => c.channels.some((ch) => ch.id === id)))).length
+  return (
+    <button
+      title={count ? `Aktivität (${count} ungelesen)` : 'Aktivität'}
+      aria-label={count ? `Aktivität, ${count} ungelesene Kanäle` : 'Aktivität'}
+      onClick={() => set('activity')}
+      className="lm-head-btn relative rounded-lg p-1.5 text-muted transition-colors hover:bg-surface-2 hover:text-fg"
+    >
+      <Bell size={20} />
+      {count > 0 && (
+        <span className="lm-badge absolute -top-0.5 -right-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-danger px-1 text-[10px] font-bold text-white tabular-nums">
+          {count > 99 ? '99+' : count}
+        </span>
+      )}
+    </button>
+  )
+}
 
 /** Alt+P: favourite channels. Alt+J: unsent drafts. Each shortcut closes its own list again. */
 const mac = /Mac|iPhone|iPad/.test(navigator.platform)
@@ -50,6 +82,7 @@ function QuickList({ kind, onClose }: { kind: Kind; onClose: () => void }) {
   const dms = useStore((s) => s.dms)
   const me = useStore((s) => s.me)
   const favorites = useFavorites((s) => s.ids)
+  const unreadIds = useActivityIds()
   const drafts = useDrafts((s) => s.drafts)
   const nav = useMenuNav()
 
@@ -74,6 +107,11 @@ function QuickList({ kind, onClose }: { kind: Kind; onClose: () => void }) {
       const p = places.get(id)
       if (p) entries.push({ ...p, hint: p.space ?? '' })
     }
+  } else if (kind === 'activity') {
+    for (const id of unreadIds) {
+      const p = places.get(id)
+      if (p) entries.push({ ...p, hint: p.space ?? '' })
+    }
   } else {
     for (const [id, text] of Object.entries(drafts)) {
       const p = places.get(id)
@@ -84,9 +122,9 @@ function QuickList({ kind, onClose }: { kind: Kind; onClose: () => void }) {
   const open = (e: Entry) => {
     onClose()
     e.go()
-    useUi.getState().requestFocus({ kind: 'composer', channelId: e.id })
+    if (kind !== 'activity') useUi.getState().requestFocus({ kind: 'composer', channelId: e.id })
   }
-  const title = kind === 'favorites' ? 'Favoriten' : 'Entwürfe'
+  const title = kind === 'favorites' ? 'Favoriten' : kind === 'activity' ? 'Ungelesen' : 'Entwürfe'
 
   return (
     <Modal onClose={onClose} label={title}>
@@ -94,11 +132,13 @@ function QuickList({ kind, onClose }: { kind: Kind; onClose: () => void }) {
       <div {...nav} className="max-h-[50vh] overflow-y-auto px-3 pb-4 outline-none">
         {entries.length === 0 ? (
           <div className="flex flex-col items-center gap-2 px-4 py-8 text-center text-sm text-muted">
-            {kind === 'favorites' ? <Star size={26} className="text-faint" /> : <Pencil size={26} className="text-faint" />}
+            {kind === 'favorites' ? <Star size={26} className="text-faint" /> : kind === 'activity' ? <Bell size={26} className="text-faint" /> : <Pencil size={26} className="text-faint" />}
             <p>
               {kind === 'favorites'
                 ? 'Noch keine Favoriten. Rechtsklick auf einen Kanal, dann „Zu Favoriten hinzufügen“.'
-                : 'Keine Entwürfe. Fang eine Nachricht an und wechsle den Kanal, dann taucht sie hier auf.'}
+                : kind === 'activity'
+                  ? 'Alles gelesen. Stummgeschaltete Kanäle erscheinen hier nicht.'
+                  : 'Keine Entwürfe. Fang eine Nachricht an und wechsle den Kanal, dann taucht sie hier auf.'}
             </p>
           </div>
         ) : (

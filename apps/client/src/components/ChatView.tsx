@@ -16,6 +16,7 @@ import { CallButton } from './voice/CallButton'
 import { DmCall } from './voice/VoiceStage'
 import { dmTitle, GroupIcon } from './DmList'
 import { MobileBack } from './MobileBack'
+import { ActivityBell } from './QuickLists'
 import { reducedMotion } from '../lib/motion'
 import { HAS_FILTERS, foldText, highlightRanges, matches, parseQuery } from '../lib/search'
 
@@ -602,6 +603,7 @@ function ChannelHeader({ channel, search, onSearch }: { channel: Channel } & Sea
           <Users size={20} />
         </HeaderButton>
         <SearchField channelId={channel.id} value={search} onChange={onSearch} />
+        <ActivityBell />
       </div>
     </header>
   )
@@ -691,6 +693,7 @@ function DmHeader({ dm, search, onSearch }: { dm: DmChannel } & SearchProps) {
           </HeaderButton>
         )}
         <SearchField channelId={dm.id} value={search} onChange={onSearch} />
+        <ActivityBell />
       </div>
 
       {menu && (
