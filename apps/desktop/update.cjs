@@ -452,7 +452,10 @@ function init({ app, ipcMain, BrowserWindow, Notification }) {
       relaunch(target)
     }
     // Let the window draw its last message, then leave so the installer can replace us.
-    setTimeout(() => app.exit(0), 600)
+    setTimeout(() => {
+      require('electron').session.defaultSession.flushStorageData()
+      app.exit(0)
+    }, 600)
   }
 
   ipcMain.handle('update:state', () => ({

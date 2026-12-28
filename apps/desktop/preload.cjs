@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld('lumenDesktop', {
   discordCancel: () => ipcRenderer.invoke('discord:cancel'),
   // Custom app icon: PNG data URL for the window/taskbar icon, or null for the default.
   setIcon: (png) => ipcRenderer.send('app:set-icon', png),
+  // Write localStorage to disk now (see main.cjs); used after the login is saved.
+  flushStorage: () => ipcRenderer.send('storage:flush'),
   // Rich Presence: { enabled, activity: { details, state, start } | null }.
   setDiscordActivity: (payload) => ipcRenderer.send('rpc:update', payload),
   // Self-update (update.cjs): state, settings, check, install, and live events (found / progress).

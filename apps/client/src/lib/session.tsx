@@ -7,6 +7,13 @@ import { load, save } from './storage'
 // TODO(phase 1): keep the refresh token in the OS keychain on desktop instead of localStorage.
 const KEY = 'lumen.session'
 
+// The desktop app writes localStorage to disk only now and then; a refresh token lost that way gets the session
+// revoked on the next start (see the reuse check in the gateway), so the session is flushed right away.
+const saveSession = (value: Stored | null) => {
+  save(KEY, value)
+  ;(window as unknown as { lumenDesktop?: { flushStorage?: () => void } }).lumenDesktop?.flushStorage?.()
+}
+
 interface Stored {
   user: User
   access_token: string
@@ -46,7 +53,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const latest = useRef(stored)
 
   useEffect(() => {
-    save(KEY, stored)
+    saveSession(stored)
   }, [stored])
 
   const signIn = useCallback((r: AuthResult) => {
@@ -97,7 +104,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const t = await api.refresh(cur.refresh_token)
       // Persist synchronously so other tabs never see the rotated-away token.
       latest.current = { ...cur, ...t }
-      save(KEY, latest.current)
+      saveSession(latest.current)
       return t
     })
       .then((t) => {

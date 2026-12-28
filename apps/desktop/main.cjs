@@ -347,3 +347,11 @@ app.whenReady().then(async () => {
 })
 
 app.on('window-all-closed', () => app.quit())
+
+// localStorage reaches the disk only now and then. The login lives there and its refresh token rotates, so a
+// session that dies before the write starts next time with an old token, which the gateway treats as stolen
+// and revokes. The renderer asks for a flush after saving it; quitting flushes too.
+ipcMain.on('storage:flush', () => session.defaultSession.flushStorageData())
+app.on('will-quit', () => session.defaultSession.flushStorageData())
+// Ctrl-C or kill in a terminal: quit properly (flush, lamps back to the keyboard) instead of dying on the spot.
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => app.quit())
