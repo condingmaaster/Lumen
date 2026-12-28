@@ -1,4 +1,4 @@
-// Local message search: free words plus `von:name` (or `from:`), `hat:bild|datei|reaktion|antwort|ort|stern|aufgabe` and `#kanal`.
+// Local message search: free words plus `von:name` (or `from:`), `hat:bild|datei|reaktion|pin|antwort|ort|stern|aufgabe` and `#kanal`.
 // Everything is compared "folded": lower case, without accents or umlaut dots, ß as ss.
 
 import { isBookmarked } from './bookmarks'
@@ -6,7 +6,7 @@ import type { Message } from './protocol'
 import { hasTask } from './tasks'
 
 /** `hat:` filters that the data on this device can answer. */
-export const HAS_FILTERS = ['bild', 'datei', 'reaktion', 'antwort', 'ort', 'stern', 'aufgabe'] as const
+export const HAS_FILTERS = ['bild', 'datei', 'reaktion', 'pin', 'antwort', 'ort', 'stern', 'aufgabe'] as const
 
 const XYZ_BODY = String.raw`xyz(?:\s*:)?\s+(-?\d{1,8})[,\s]+(-?\d{1,4})[,\s]+(-?\d{1,8})(?=\s|$)`
 
@@ -69,6 +69,7 @@ const HAS_TEST: Record<string, (m: Message) => boolean> = {
   bild: (m) => !!m.attachments?.some((a) => a.content_type.startsWith('image/')),
   datei: (m) => !!m.attachments?.length,
   reaktion: (m) => m.reactions.some((r) => r.user_ids.length > 0),
+  pin: (m) => !!m.pinned,
   antwort: (m) => m.reply_to != null,
   ort: (m) => hasCoords(m.content),
   stern: (m) => isBookmarked(m.id),
