@@ -79,12 +79,16 @@ export function useTileFlight(root: RefObject<HTMLElement | null>, signature: st
     }
     if (!motionOk()) return
     let fresh = 0
+    // A ringing tile that gets answered turns into that person's tile in place: same tile, no ghost.
+    const taken = new Set<string>()
     for (const [key, { el }] of now) {
-      const old = before.get(key)
-      if (old) flip(el, old.rect, { duration: 460, easing: EASE.glass })
-      else springIn(el, fresh++)
+      const old = before.get(key) ?? before.get(`${key}:ring`)
+      if (old) {
+        taken.add(before.has(key) ? key : `${key}:ring`)
+        flip(el, old.rect, { duration: 460, easing: EASE.glass })
+      } else springIn(el, fresh++)
     }
-    for (const [key, { el, rect }] of before) if (!now.has(key)) ghostOut(el, rect)
+    for (const [key, { el, rect }] of before) if (!now.has(key) && !taken.has(key)) ghostOut(el, rect)
   }, [root, signature])
   // Keep the rects current when the window resizes, so a later change starts from the right place.
   useLayoutEffect(() => {
