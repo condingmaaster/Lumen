@@ -4,6 +4,8 @@ import { startHub } from './hub.js'
 import { errText, logger } from './log.js'
 
 const log = logger('main')
+// rtc-node logs at debug level unless NODE_ENV=production (it is loaded lazily by hub.js, after this line)
+process.env.NODE_ENV ??= 'production'
 
 process.on('unhandledRejection', (e) => log.error('unhandled rejection', e))
 process.on('uncaughtException', (e) => log.error('uncaught exception', e))

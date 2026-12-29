@@ -1,6 +1,7 @@
 // End-to-end smoke test against a real LiveKit server (Discord leg stays off).
 //
-//   SMOKE_ENV=/path/to/dev.env  ELECTRON_RUN_AS_NODE=1 electron scripts/smoke.js
+//   NODE_ENV=production SMOKE_ENV=/path/to/dev.env  ELECTRON_RUN_AS_NODE=1 electron scripts/smoke.js
+//   (NODE_ENV=production keeps rtc-node's debug logs quiet)
 //
 // Reads LIVEKIT_URL / LIVEKIT_API_KEY / LIVEKIT_API_SECRET from the env file (values are never printed),
 // starts the hub on a random port with a throwaway room, and checks:

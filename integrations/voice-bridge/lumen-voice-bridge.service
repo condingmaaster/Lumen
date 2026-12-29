@@ -13,6 +13,7 @@ Type=simple
 User=lumen
 Group=lumen
 WorkingDirectory=/opt/lumen/voice-bridge
+Environment=NODE_ENV=production
 EnvironmentFile=/etc/lumen/voice-bridge.env
 ExecStart=/usr/bin/node src/main.js
 Restart=always
