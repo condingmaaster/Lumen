@@ -198,7 +198,7 @@ function drawSparks(c: CanvasRenderingContext2D, pool: Pool, scale = 1) {
 
 // ---- breakout ----
 
-const brk = {
+const mkBrk = () => ({
   cols: 10,
   rows: 5,
   bw: 0,
@@ -218,7 +218,8 @@ const brk = {
   born: 0,
   sparks: new Pool(200),
   clock: clock(),
-}
+})
+let brk = mkBrk()
 const BRK_ROW = [0, 5, 2, 3, 1]
 
 function brkServe(w: number, h: number) {
@@ -231,7 +232,7 @@ function brkServe(w: number, h: number) {
 
 // ---- pong ----
 
-const png = {
+const mkPng = () => ({
   x: 0,
   y: 0,
   vx: 1,
@@ -249,7 +250,8 @@ const png = {
   ti: 0,
   sparks: new Pool(160),
   clock: clock(),
-}
+})
+let png = mkPng()
 /** 3x5 pixel digits, rows top to bottom, 3 bits each (bit 2 = left). */
 const DIG3 = [
   [7, 5, 5, 5, 7],
@@ -273,7 +275,8 @@ function digits(c: CanvasRenderingContext2D, n: number, x: number, y: number, px
 
 // ---- snake ----
 
-const snk = {
+const mkSnk = () => ({
+  seen: { a: new Uint8Array(0), q: new Int32Array(0) },
   cell: 12,
   cols: 0,
   rows: 0,
@@ -291,7 +294,8 @@ const snk = {
   eat: 0,
   sparks: new Pool(160),
   clock: clock(),
-}
+})
+let snk = mkSnk()
 const DX = [1, 0, -1, 0]
 const DY = [0, 1, 0, -1]
 
@@ -325,19 +329,18 @@ function snkReset() {
   snkFood()
 }
 /** Free cells reachable from (x, y), counted up to `cap` (flood fill), so the snake avoids dead ends. */
-const snkSeen = { a: new Uint8Array(0), q: new Int32Array(0) }
 function snkRoom(x: number, y: number, cap: number) {
   const n = snk.cols * snk.rows
-  if (snkSeen.a.length !== n) {
-    snkSeen.a = new Uint8Array(n)
-    snkSeen.q = new Int32Array(n)
-  } else snkSeen.a.fill(0)
+  if (snk.seen.a.length !== n) {
+    snk.seen.a = new Uint8Array(n)
+    snk.seen.q = new Int32Array(n)
+  } else snk.seen.a.fill(0)
   let head = 0
   let tail = 0
-  snkSeen.q[tail++] = y * snk.cols + x
-  snkSeen.a[y * snk.cols + x] = 1
+  snk.seen.q[tail++] = y * snk.cols + x
+  snk.seen.a[y * snk.cols + x] = 1
   while (head < tail && tail < cap) {
-    const i = snkSeen.q[head++]
+    const i = snk.seen.q[head++]
     const cx = i % snk.cols
     const cy = (i / snk.cols) | 0
     for (let d = 0; d < 4; d++) {
@@ -345,9 +348,9 @@ function snkRoom(x: number, y: number, cap: number) {
       const ny = cy + DY[d]
       if (!snkFree(nx, ny)) continue
       const j = ny * snk.cols + nx
-      if (snkSeen.a[j]) continue
-      snkSeen.a[j] = 1
-      snkSeen.q[tail++] = j
+      if (snk.seen.a[j]) continue
+      snk.seen.a[j] = 1
+      snk.seen.q[tail++] = j
     }
   }
   return tail
@@ -431,7 +434,7 @@ function rotShape(s: number[], r: number) {
   }
   return o
 }
-const blk = {
+const mkBlk = () => ({
   cell: 15,
   cols: 0,
   rows: 0,
@@ -447,7 +450,8 @@ const blk = {
   wipe: 0,
   sparks: new Pool(260),
   clock: clock(),
-}
+})
+let blk = mkBlk()
 /** Cells are stored top row first; y grows downwards. */
 function blkFits(cells: number[], x: number, y: number) {
   for (let i = 0; i < cells.length; i += 2) {
@@ -519,7 +523,8 @@ interface Bike {
   cells: number[]
   dead: number
 }
-const cyc = { cell: 4, cols: 0, rows: 0, occ: new Uint8Array(0), bikes: [] as Bike[], acc: 0, sparks: new Pool(240), clock: clock() }
+const mkCyc = () => ({ cell: 4, cols: 0, rows: 0, occ: new Uint8Array(0), bikes: [] as Bike[], acc: 0, sparks: new Pool(240), clock: clock() })
+let cyc = mkCyc()
 
 function cycSpawn(b: Bike) {
   const side = Math.floor(Math.random() * 4)
@@ -587,13 +592,16 @@ function ledCols(msg: string) {
   }
   return out
 }
-const led = {
-  top: ledCols('   LUMEN * PLAYER ONE READY * HIGH SCORE 99910 * GAME ON! *'),
-  bot: ledCols('   INSERT COIN < NEON NIGHTS < PRESS START < '),
+const LED_TOP = ledCols('   LUMEN * PLAYER ONE READY * HIGH SCORE 99910 * GAME ON! *')
+const LED_BOT = ledCols('   INSERT COIN < NEON NIGHTS < PRESS START < ')
+const mkLed = () => ({
+  top: LED_TOP,
+  bot: LED_BOT,
   off: 0,
   off2: 0,
   clock: clock(),
-}
+})
+let led = mkLed()
 function ledStrip(c: CanvasRenderingContext2D, cols: number[], off: number, x0: number, y0: number, w: number, pitch: number, hue0: number, t: number, a: number) {
   const n = Math.floor(w / pitch)
   const r = pitch * 0.36
@@ -625,7 +633,8 @@ function ledStrip(c: CanvasRenderingContext2D, cols: number[], off: number, x0: 
 
 // ---- marquee bulbs ----
 
-const bulbs = { x: new Float32Array(200), y: new Float32Array(200), n: 0 }
+const mkBulbs = () => ({ x: new Float32Array(200), y: new Float32Array(200), n: 0 })
+let bulbs = mkBulbs()
 function bulbRing(w: number, h: number) {
   const ins = 9
   const r = 16
@@ -665,7 +674,9 @@ function bulbRing(w: number, h: number) {
 
 // ---- pixel fire ----
 
-const fire = {
+/** Palette is immutable, shared by every fire. */
+const FIRE_PAL = new Uint32Array(37)
+const mkFire = () => ({
   px: 3,
   cols: 0,
   rows: 0,
@@ -673,10 +684,11 @@ const fire = {
   img: null as ImageData | null,
   buf: new Uint32Array(0),
   f: new Uint8Array(0),
-  pal: new Uint32Array(37),
+  pal: FIRE_PAL,
   sparks: new Pool(80),
   clock: clock(),
-}
+})
+let fire = mkFire()
 ;(() => {
   // transparent → deep violet → magenta → orange → yellow → white
   const stops = [
@@ -698,7 +710,7 @@ const fire = {
     const r = r0 + (r1 - r0) * u
     const g = g0 + (g1 - g0) * u
     const b = b0 + (b1 - b0) * u
-    fire.pal[i] = ((Math.round(a) << 24) | (Math.round(b) << 16) | (Math.round(g) << 8) | Math.round(r)) >>> 0
+    FIRE_PAL[i] = ((Math.round(a) << 24) | (Math.round(b) << 16) | (Math.round(g) << 8) | Math.round(r)) >>> 0
   }
 })()
 
@@ -722,7 +734,7 @@ interface Rock {
   va: number
   shape: number[]
 }
-const ast = {
+const mkAst = () => ({
   rocks: [] as Rock[],
   shots: new Pool(40),
   debris: new Pool(200),
@@ -734,7 +746,8 @@ const ast = {
   w: 0,
   h: 0,
   clock: clock(),
-}
+})
+let ast = mkAst()
 function newRock(x: number, y: number, r: number): Rock {
   const n = 9 + Math.floor(Math.random() * 4)
   const shape: number[] = []
@@ -746,13 +759,14 @@ function newRock(x: number, y: number, r: number): Rock {
 
 // ---- hover traffic ----
 
-const trf = {
+const mkTrf = () => ({
   far: null as HTMLCanvasElement | null,
   near: null as HTMLCanvasElement | null,
   cars: new Pool(70),
   signs: [] as { x: number; y: number; h: number; c: number; ph: number }[],
   clock: clock(),
-}
+})
+let trf = mkTrf()
 const LANE_Y = [0.4, 0.5, 0.63, 0.78]
 const LANE_S = [0.6, 0.8, 1.25, 1.7]
 /** Adds one hover car; x < 0 means "enter from the edge its lane flows from". */
@@ -824,7 +838,9 @@ const RUNNER = [
   ['..cccc..', '.cwwwwc.', '.cwbwbc.', '.cwwwwc.', '..cccc..', '.mmmmmm.', 'm.mmmm.m', '..mmmm..', '..m..m..', '.mm..mm.'],
   ['..cccc..', '.cwwwwc.', '.cwbwbc.', '.cwwwwc.', '..cccc..', '.mmmmmm.', 'm.mmmm.m', '..mmmm..', '...mm...', '..m..m..'],
 ]
-const run = {
+/** Sprites are immutable, built once and shared. */
+const runFrames: HTMLCanvasElement[] = []
+const mkRun = () => ({
   frames: [] as HTMLCanvasElement[],
   obs: [] as { x: number; kind: number; got: boolean }[],
   scroll: 0,
@@ -835,7 +851,8 @@ const run = {
   clock: clock(),
   w: 0,
   h: 0,
-}
+})
+let run = mkRun()
 function runNext(fromX: number) {
   const k = Math.random()
   run.obs.push({ x: fromX + rnd(110, 190), kind: k < 0.35 ? 0 : k < 0.65 ? 1 : 2, got: false })
@@ -843,7 +860,7 @@ function runNext(fromX: number) {
 
 // ---- pinball ----
 
-const pin = {
+const mkPin = () => ({
   x: 0,
   y: 0,
   vx: 0,
@@ -859,7 +876,8 @@ const pin = {
   sparks: new Pool(160),
   tr: new Float32Array(24),
   clock: clock(),
-}
+})
+let pin = mkPin()
 function pinLaunch() {
   pin.x = pin.w - 22
   pin.y = pin.h - 136
@@ -896,15 +914,17 @@ function pinSeg(ax: number, ay: number, bx: number, by: number, r: number, push 
 
 // ---- laser mirrors ----
 
-const lsr = { m: [] as { x: number; y: number; a: number; va: number; L: number }[], pts: new Float32Array(64), n: 0, sparks: new Pool(120), clock: clock() }
+const mkLsr = () => ({ m: [] as { x: number; y: number; a: number; va: number; L: number }[], pts: new Float32Array(64), n: 0, sparks: new Pool(120), clock: clock() })
+let lsr = mkLsr()
 
 // ---- vector tube ----
 
-const tube = { lanes: 16, foes: new Pool(40), shots: new Pool(30), boom: new Pool(200), pl: 0, plT: 0, cool: 0, clock: clock() }
+const mkTube = () => ({ lanes: 16, foes: new Pool(40), shots: new Pool(30), boom: new Pool(200), pl: 0, plT: 0, cool: 0, clock: clock() })
+let tube = mkTube()
 
 // ---- maze ----
 
-const maze = {
+const mkMaze = () => ({
   cs: 14,
   cols: 0,
   rows: 0,
@@ -923,7 +943,8 @@ const maze = {
   cv: null as HTMLCanvasElement | null,
   head: -1,
   clock: clock(),
-}
+})
+let maze = mkMaze()
 function mazeReset() {
   const n = maze.cols * maze.rows
   maze.seen = new Uint8Array(n)
@@ -954,7 +975,8 @@ function mazeCell(c: CanvasRenderingContext2D, i: number, col: string) {
 // ---- arcade HUD ----
 
 const HEART = ['.##.##.', '#######', '#######', '.#####.', '..###..', '...#...']
-const hud = { score: 0, hi: 25000, hearts: 3, lost: 0, next: 1.5, credit: 1, pops: new Pool(12), sparks: new Pool(60), clock: clock() }
+const mkHud = () => ({ score: 0, hi: 25000, hearts: 3, lost: 0, next: 1.5, credit: 1, pops: new Pool(12), sparks: new Pool(60), clock: clock() })
+let hud = mkHud()
 /** Pixel text with a 1px dark drop so it stays readable on any background. */
 function hudText(c: CanvasRenderingContext2D, s: string, x: number, y: number, px: number, col: string) {
   c.fillStyle = 'rgba(0,0,0,0.6)'
@@ -983,11 +1005,12 @@ function hueRgb(hh: number) {
 
 // ---- bouncing logo ----
 
-const bnc = { x: 30, y: 160, vx: 1, vy: 1, col: 0, lastX: -9, lastY: -9, flash: 0, tr: new Float32Array(16), sparks: new Pool(160), clock: clock() }
+const mkBnc = () => ({ x: 30, y: 160, vx: 1, vy: 1, col: 0, lastX: -9, lastY: -9, flash: 0, tr: new Float32Array(16), sparks: new Pool(160), clock: clock() })
+let bnc = mkBnc()
 
 // ---- neon graffiti ----
 
-const gra = {
+const mkGra = () => ({
   cv: null as HTMLCanvasElement | null,
   wall: null as HTMLCanvasElement | null,
   x: 0,
@@ -999,7 +1022,8 @@ const gra = {
   drips: new Pool(40),
   fadeAcc: 0,
   clock: clock(),
-}
+})
+let gra = mkGra()
 function brickWall(w: number, h: number) {
   const cv = mk(w, h)
   const c = cv.getContext('2d')!
@@ -1016,12 +1040,14 @@ function brickWall(w: number, h: number) {
 
 // ---- cassette ----
 
-const cas = { p: 0, side: 0, a1: 0, a2: 0, notes: new Pool(30), nt: 0, clock: clock() }
+const mkCas = () => ({ p: 0, side: 0, a1: 0, a2: 0, notes: new Pool(30), nt: 0, clock: clock() })
+let cas = mkCas()
 const NOTE = ['..##', '..#.', '..#.', '###.', '###.']
 
 // ---- synth keys ----
 
-const syn = { lit: new Float32Array(15), bars: new Pool(90), step: 0, acc: 0, clock: clock() }
+const mkSyn = () => ({ lit: new Float32Array(15), bars: new Pool(90), step: 0, acc: 0, clock: clock() })
+let syn = mkSyn()
 const ARP = [
   [5, 7, 9, 12, 9, 7],
   [3, 5, 7, 10, 7, 5],
@@ -1074,7 +1100,8 @@ interface Ball {
   c: string
   on: number
 }
-const bil = { balls: [] as Ball[], phase: 0, timer: 0, aim: 0, pull: 0, sparks: new Pool(100), x0: 0, y0: 0, x1: 0, y1: 0, clock: clock() }
+const mkBil = () => ({ balls: [] as Ball[], phase: 0, timer: 0, aim: 0, pull: 0, sparks: new Pool(100), x0: 0, y0: 0, x1: 0, y1: 0, clock: clock() })
+let bil = mkBil()
 const BALL_COLS = ['#ffffff', '#ffd23f', '#3c7dff', '#ff3c3c', '#a05bff', '#ff8a2a', '#33d17a', '#ff4fb0']
 
 // ---- slot machine ----
@@ -1108,7 +1135,7 @@ function slotSprite(i: number) {
   return slotSprites[i % slotSprites.length]
 }
 const STRIP = [0, 2, 4, 1, 3, 2, 4, 1]
-const slot = {
+const mkSlot = () => ({
   pos: [0, 3, 5],
   v: [0, 0, 0],
   stopAt: [0, 0, 0],
@@ -1119,12 +1146,14 @@ const slot = {
   tgt: [0, 0, 0],
   coins: new Pool(120),
   clock: clock(),
-}
+})
+let slot = mkSlot()
 
 // ---- demo sine scroller ----
 
 const MSG = 'LUMEN * NEON * RETRO * GREETINGS TO ALL PIXEL LOVERS *    '
-const scr = { off: 0, sx: new Float32Array(140), sy: new Float32Array(140), sz: new Float32Array(140), clock: clock() }
+const mkScr = () => ({ off: 0, sx: new Float32Array(140), sy: new Float32Array(140), sz: new Float32Array(140), clock: clock() })
+let scr = mkScr()
 
 // ---- missile defence ----
 
@@ -1137,7 +1166,7 @@ interface Missile {
   vy: number
   split: boolean
 }
-const mdf = {
+const mkMdf = () => ({
   msl: [] as Missile[],
   ints: [] as { sx: number; sy: number; x: number; y: number; tx: number; ty: number }[],
   exps: [] as { x: number; y: number; age: number }[],
@@ -1146,11 +1175,13 @@ const mdf = {
   cool: 0,
   sparks: new Pool(150),
   clock: clock(),
-}
+})
+let mdf = mkMdf()
 
 // ---- vector tank landscape ----
 
-const vtk = { cx: 0, cz: 0, yaw: 0, objs: [] as { x: number; z: number; kind: number; r: number }[], shells: new Pool(10), clock: clock() }
+const mkVtk = () => ({ cx: 0, cz: 0, yaw: 0, objs: [] as { x: number; z: number; kind: number; r: number }[], shells: new Pool(10), clock: clock() })
+let vtk = mkVtk()
 const CUBE: number[][] = [
   [-1, 0, -1], [1, 0, -1], [1, 0, 1], [-1, 0, 1], [-1, 2, -1], [1, 2, -1], [1, 2, 1], [-1, 2, 1],
 ]
@@ -1168,7 +1199,7 @@ const TANK_E = [0, 1, 1, 2, 2, 3, 3, 0, 4, 5, 5, 6, 6, 7, 7, 4, 0, 4, 1, 5, 2, 6
 // ---- 3D pipes ----
 
 const PIPE_N = 7
-const pip = {
+const mkPip = () => ({
   cv: null as HTMLCanvasElement | null,
   occ: new Uint8Array(PIPE_N * PIPE_N * PIPE_N),
   x: 0,
@@ -1181,7 +1212,8 @@ const pip = {
   acc: 0,
   fade: 0,
   clock: clock(),
-}
+})
+let pip = mkPip()
 const PIPE_COLS = ['255,60,190', '60,220,255', '255,210,60', '120,255,140', '190,110,255', '255,130,60']
 const PD = [
   [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1],
@@ -1215,6 +1247,299 @@ function pipBall(g: CanvasRenderingContext2D, x: number, y: number, r: number, c
   g.arc(x, y, r, 0, Math.PI * 2)
   g.fill()
 }
+
+
+// ---- per-canvas state ----
+
+/** Games and sims keep their state per canvas (a card and the app background can run the same effect at once): rebuilt when that canvas is resized. */
+function perCanvas<S>(make: (w: number, h: number) => S) {
+  const all = new WeakMap<CanvasRenderingContext2D, { w: number; h: number; s: S }>()
+  return (c: CanvasRenderingContext2D, w: number, h: number) => {
+    let e = all.get(c)
+    if (!e || e.w !== w || e.h !== h) {
+      e = { w, h, s: make(w, h) }
+      all.set(c, e)
+    }
+    return e.s
+  }
+}
+
+const useBrk = perCanvas((w: number, h: number) => {
+  brk = mkBrk()
+  brk.bw = (w - 16) / brk.cols
+  brk.alive.fill(1)
+  brk.hit.fill(0)
+  brk.px = w / 2
+  brk.born = -1
+  brkServe(w, h)
+  brk.tr.fill(-100)
+  return brk
+})
+const usePng = perCanvas((w: number, h: number) => {
+  png = mkPng()
+  png.x = w / 2
+  png.y = (TOP + h) / 2
+  png.ly = png.ry = (TOP + h) / 2
+  png.sp = 230
+  png.tr.fill(-100)
+  return png
+})
+const useSnk = perCanvas((w: number, h: number) => {
+  snk = mkSnk()
+  snk.cols = Math.floor(w / snk.cell)
+  snk.rows = Math.floor((h - TOP) / snk.cell)
+  snk.ox = (w - snk.cols * snk.cell) / 2
+  snk.oy = h - snk.rows * snk.cell - (h - TOP - snk.rows * snk.cell) / 2
+  snk.occ = new Uint8Array(snk.cols * snk.rows)
+  snkReset()
+  return snk
+})
+const useBlk = perCanvas((w: number, h: number) => {
+  blk = mkBlk()
+  blk.cols = Math.floor(w / blk.cell)
+  blk.rows = Math.floor((h - TOP) / blk.cell)
+  blk.ox = (w - blk.cols * blk.cell) / 2
+  blk.grid = new Uint8Array(blk.cols * blk.rows)
+  blk.clear = []
+  blk.wipe = 0
+  blkSpawn()
+  return blk
+})
+const useCyc = perCanvas((w: number, h: number) => {
+  cyc = mkCyc()
+  cyc.cols = Math.floor(w / cyc.cell)
+  cyc.rows = Math.floor((h - TOP) / cyc.cell)
+  cyc.occ = new Uint8Array(cyc.cols * cyc.rows)
+  cyc.bikes = []
+  for (let i = 0; i < 4; i++) {
+    const b: Bike = { x: 0, y: 0, d: 0, c: [1, 0, 2, 5][i], pts: [], cells: [], dead: 0 }
+    cycSpawn(b)
+    cyc.bikes.push(b)
+  }
+  return cyc
+})
+const useLed = perCanvas(() => {
+  led = mkLed()
+  return led
+})
+const useBulbs = perCanvas((w: number, h: number) => {
+  bulbs = mkBulbs()
+  bulbRing(w, h)
+  return bulbs
+})
+const useFire = perCanvas((w: number, h: number) => {
+  fire = mkFire()
+  fire.cols = Math.ceil(w / fire.px)
+  fire.rows = Math.ceil(h / fire.px)
+  fire.cv = mk(fire.cols, fire.rows)
+  fire.img = fire.cv.getContext('2d')!.createImageData(fire.cols, fire.rows)
+  fire.buf = new Uint32Array(fire.img.data.buffer)
+  fire.f = new Uint8Array(fire.cols * fire.rows)
+  return fire
+})
+const useAst = perCanvas((w: number, h: number) => {
+  ast = mkAst()
+  ast.w = w
+  ast.h = h
+  ast.sx = w / 2
+  ast.sy = (TOP + h) / 2
+  ast.sa = -Math.PI / 2
+  ast.rocks = []
+  for (let i = 0; i < 5; i++) ast.rocks.push(newRock(rnd(0, w), rnd(TOP, h), rnd(18, 28)))
+  ast.shots.n = 0
+  ast.debris.n = 0
+  return ast
+})
+const useTrf = perCanvas((w: number, h: number) => {
+  trf = mkTrf()
+  trf.far = skyline(w, h, false)
+  trf.near = skyline(w, h, true)
+  trf.signs = []
+  for (let i = 0; i < 6; i++) trf.signs.push({ x: rnd(10, w - 20), y: rnd(h - 190, h - 50), h: rnd(18, 42), c: i % NEON.length, ph: Math.random() * 10 })
+  trf.cars.n = 0
+  for (let i = 0; i < 36; i++) trfCar(w, h, rnd(0, w))
+  return trf
+})
+const useRun = perCanvas((w: number, h: number) => {
+  run = mkRun()
+  run.w = w
+  run.h = h
+  if (!runFrames.length) {
+    const pal: Record<string, string> = { c: '#3cdcff', w: '#ffffff', b: '#10081c', m: '#ff3cbe' }
+    for (const fr of RUNNER) {
+      const s = mk(24, 30)
+      const g = s.getContext('2d')!
+      fr.forEach((row, y) => {
+        for (let x = 0; x < 8; x++) {
+          const col = pal[row[x]]
+          if (!col) continue
+          g.fillStyle = col
+          g.fillRect(x * 3, y * 3, 3, 3)
+        }
+      })
+      runFrames.push(s)
+    }
+  }
+  run.frames = runFrames
+  run.obs = []
+  run.y = 0
+  run.vy = 0
+  run.scroll = 0
+  runNext(w * 0.6)
+  return run
+})
+const usePin = perCanvas((w: number, h: number) => {
+  pin = mkPin()
+  pin.w = w
+  pin.h = h
+  const H = h - TOP
+  pin.bump = [
+    { x: w * 0.3, y: TOP + H * 0.3, r: 15, lit: 0 },
+    { x: w * 0.7, y: TOP + H * 0.3, r: 15, lit: 0 },
+    { x: w * 0.5, y: TOP + H * 0.48, r: 17, lit: 0 },
+    { x: w * 0.5, y: TOP + H * 0.14, r: 10, lit: 0 },
+  ]
+  pin.fl = [0, 0]
+  pin.flv = [0, 0]
+  pin.tr.fill(-100)
+  pinLaunch()
+  return pin
+})
+const useLsr = perCanvas((w: number, h: number) => {
+  lsr = mkLsr()
+  const H = h - TOP
+  lsr.m = [
+    { x: w * 0.3, y: TOP + H * 0.25, a: 0.6, va: 0.5, L: 46 },
+    { x: w * 0.72, y: TOP + H * 0.35, a: -0.4, va: -0.35, L: 52 },
+    { x: w * 0.25, y: TOP + H * 0.7, a: 1.2, va: 0.28, L: 44 },
+    { x: w * 0.68, y: TOP + H * 0.78, a: 2.0, va: -0.45, L: 50 },
+    { x: w * 0.5, y: TOP + H * 0.52, a: 0, va: 0.22, L: 36 },
+  ]
+  return lsr
+})
+const useTube = perCanvas(() => {
+  tube = mkTube()
+  tube.foes.n = 0
+  tube.shots.n = 0
+  tube.boom.n = 0
+  return tube
+})
+const useMaze = perCanvas((w: number, h: number) => {
+  maze = mkMaze()
+  maze.cols = Math.floor((w - 16) / maze.cs)
+  maze.rows = Math.floor((h - TOP - 16) / maze.cs)
+  maze.ox = Math.floor((w - maze.cols * maze.cs) / 2)
+  maze.oy = Math.floor(TOP + (h - TOP - maze.rows * maze.cs) / 2)
+  maze.cv = mk(w * 2, h * 2)
+  mazeReset()
+  return maze
+})
+const useHud = perCanvas(() => {
+  hud = mkHud()
+  hud.score = 0
+  hud.hearts = 3
+  hud.next = 1.2
+  return hud
+})
+const useBnc = perCanvas((w: number, h: number) => {
+  bnc = mkBnc()
+  bnc.x = rnd(0, w - 132)
+  bnc.y = rnd(TOP, h - 48)
+  bnc.vx = Math.random() < 0.5 ? -1 : 1
+  bnc.vy = Math.random() < 0.5 ? -1 : 1
+  bnc.tr.fill(-500)
+  return bnc
+})
+const useGra = perCanvas((w: number, h: number) => {
+  gra = mkGra()
+  gra.cv = mk(w * 2, h * 2)
+  gra.wall = brickWall(w, h)
+  gra.x = w * 0.3
+  gra.y = (TOP + h) / 2
+  gra.a = 0
+  gra.down = 2
+  gra.up = 0
+  return gra
+})
+const useCas = perCanvas(() => {
+  cas = mkCas()
+  cas.p = 0
+  cas.side = 0
+  return cas
+})
+const useSyn = perCanvas(() => {
+  syn = mkSyn()
+  syn.step = 0
+  syn.acc = 0
+  syn.bars.n = 0
+  return syn
+})
+const useBil = perCanvas((w: number, h: number) => {
+  bil = mkBil()
+  bil.x0 = 16
+  bil.x1 = w - 16
+  bil.y0 = TOP + 14
+  bil.y1 = h - 14
+  bil.balls = []
+  const cx = w / 2
+  const ry = bil.y0 + (bil.y1 - bil.y0) * 0.3
+  bil.balls.push({ x: cx, y: bil.y0 + (bil.y1 - bil.y0) * 0.78, vx: 0, vy: 0, c: BALL_COLS[0], on: 1 })
+  let n = 1
+  for (let row = 0; row < 3; row++)
+    for (let j = 0; j <= row; j++) bil.balls.push({ x: cx + (j - row / 2) * 15, y: ry - row * 13, vx: 0, vy: 0, c: BALL_COLS[n++], on: 1 })
+  bil.balls.push({ x: cx + 22, y: ry - 30, vx: 0, vy: 0, c: BALL_COLS[7], on: 1 })
+  bil.phase = 0
+  bil.timer = 0.6
+  return bil
+})
+const useSlot = perCanvas(() => {
+  slot = mkSlot()
+  slot.state = 0
+  slot.timer = 0.6
+  return slot
+})
+const useScr = perCanvas((w: number, h: number) => {
+  scr = mkScr()
+  for (let i = 0; i < scr.sx.length; i++) {
+    scr.sx[i] = rnd(-w, w)
+    scr.sy[i] = rnd(-h, h)
+    scr.sz[i] = rnd(0.05, 1)
+  }
+  scr.off = -w
+  return scr
+})
+const useMdf = perCanvas((w: number) => {
+  mdf = mkMdf()
+  mdf.msl = []
+  mdf.ints = []
+  mdf.exps = []
+  mdf.cities = []
+  for (let i = 0; i < 6; i++) {
+    const x = (w / 7) * (i + (i >= 3 ? 1.5 : 0.5))
+    mdf.cities.push({ x, dead: 0 })
+  }
+  return mdf
+})
+const useVtk = perCanvas(() => {
+  vtk = mkVtk()
+  vtk.objs = []
+  for (let i = 0; i < 9; i++) {
+    const a = Math.random() * Math.PI * 2
+    const d = rnd(10, 45)
+    vtk.objs.push({ x: Math.sin(a) * d, z: Math.cos(a) * d, kind: i === 0 ? 2 : i % 2, r: Math.random() * 6.3 })
+  }
+  return vtk
+})
+const usePip = perCanvas((w: number, h: number) => {
+  pip = mkPip()
+  pip.cv = mk(w * 2, h * 2)
+  pip.occ.fill(0)
+  pip.pipes = 0
+  pip.segs = 0
+  pip.fade = 0
+  pipNew()
+  return pip
+})
 
 // @@helpers
 
@@ -1560,16 +1885,8 @@ void main() {
     rate: 0,
     spawn: none,
     draw: noDraw,
-    init: (w, h) => {
-      brk.bw = (w - 16) / brk.cols
-      brk.alive.fill(1)
-      brk.hit.fill(0)
-      brk.px = w / 2
-      brk.born = -1
-      brkServe(w, h)
-      brk.tr.fill(-100)
-    },
     overlay: (c, w, h, t, k) => {
+      brk = useBrk(c, w, h)
       const dt = brk.clock(t)
       if (brk.born < 0) brk.born = t
       const age = (t - brk.born) / 1000
@@ -1679,14 +1996,8 @@ void main() {
     rate: 0,
     spawn: none,
     draw: noDraw,
-    init: (w, h) => {
-      png.x = w / 2
-      png.y = (TOP + h) / 2
-      png.ly = png.ry = (TOP + h) / 2
-      png.sp = 230
-      png.tr.fill(-100)
-    },
     backdrop: (c, w, h, t, k) => {
+      png = usePng(c, w, h)
       const dt = png.clock(t)
       const boost = isIntro(k) ? 1.35 : 0.85
       const half = 26
@@ -1779,15 +2090,8 @@ void main() {
     rate: 0,
     spawn: none,
     draw: noDraw,
-    init: (w, h) => {
-      snk.cols = Math.floor(w / snk.cell)
-      snk.rows = Math.floor((h - TOP) / snk.cell)
-      snk.ox = (w - snk.cols * snk.cell) / 2
-      snk.oy = h - snk.rows * snk.cell - (h - TOP - snk.rows * snk.cell) / 2
-      snk.occ = new Uint8Array(snk.cols * snk.rows)
-      snkReset()
-    },
     backdrop: (c, w, h, t, k) => {
+      snk = useSnk(c, w, h)
       const dt = snk.clock(t)
       if (snk.dead > 0) {
         snk.dead += dt
@@ -1853,16 +2157,8 @@ void main() {
     rate: 0,
     spawn: none,
     draw: noDraw,
-    init: (w, h) => {
-      blk.cols = Math.floor(w / blk.cell)
-      blk.rows = Math.floor((h - TOP) / blk.cell)
-      blk.ox = (w - blk.cols * blk.cell) / 2
-      blk.grid = new Uint8Array(blk.cols * blk.rows)
-      blk.clear = []
-      blk.wipe = 0
-      blkSpawn()
-    },
     backdrop: (c, w, h, t, k) => {
+      blk = useBlk(c, w, h)
       const dt = blk.clock(t)
       const cs = blk.cell
       const oy = h - blk.rows * cs
@@ -1958,18 +2254,8 @@ void main() {
     rate: 0,
     spawn: none,
     draw: noDraw,
-    init: (w, h) => {
-      cyc.cols = Math.floor(w / cyc.cell)
-      cyc.rows = Math.floor((h - TOP) / cyc.cell)
-      cyc.occ = new Uint8Array(cyc.cols * cyc.rows)
-      cyc.bikes = []
-      for (let i = 0; i < 4; i++) {
-        const b: Bike = { x: 0, y: 0, d: 0, c: [1, 0, 2, 5][i], pts: [], cells: [], dead: 0 }
-        cycSpawn(b)
-        cyc.bikes.push(b)
-      }
-    },
     backdrop: (c, w, h, t, k) => {
+      cyc = useCyc(c, w, h)
       const dt = cyc.clock(t)
       cyc.acc += dt * (isIntro(k) ? 110 : 55)
       const cs = cyc.cell
@@ -2065,6 +2351,7 @@ void main() {
     spawn: none,
     draw: noDraw,
     overlay: (c, w, h, t, k) => {
+      led = useLed(c, w, h)
       const dt = led.clock(t)
       const intro = isIntro(k)
       led.off += dt * (intro ? 26 : 9)
@@ -2086,8 +2373,8 @@ void main() {
     rate: 0,
     spawn: none,
     draw: noDraw,
-    init: bulbRing,
-    overlay: (c, _w, _h, t, k) => {
+    overlay: (c, w, h, t, k) => {
+      bulbs = useBulbs(c, w, h)
       const s = t / 1000
       const n = bulbs.n
       const intro = isIntro(k)
@@ -2131,15 +2418,8 @@ void main() {
     rate: 0,
     spawn: none,
     draw: noDraw,
-    init: (w, h) => {
-      fire.cols = Math.ceil(w / fire.px)
-      fire.rows = Math.ceil(h / fire.px)
-      fire.cv = mk(fire.cols, fire.rows)
-      fire.img = fire.cv.getContext('2d')!.createImageData(fire.cols, fire.rows)
-      fire.buf = new Uint32Array(fire.img.data.buffer)
-      fire.f = new Uint8Array(fire.cols * fire.rows)
-    },
     backdrop: (c, w, h, t, k) => {
+      fire = useFire(c, w, h)
       const dt = fire.clock(t)
       const { cols, rows, f, buf, pal } = fire
       if (!fire.cv || !fire.img) return
@@ -3050,18 +3330,8 @@ void main() {
     rate: 0,
     spawn: none,
     draw: noDraw,
-    init: (w, h) => {
-      ast.w = w
-      ast.h = h
-      ast.sx = w / 2
-      ast.sy = (TOP + h) / 2
-      ast.sa = -Math.PI / 2
-      ast.rocks = []
-      for (let i = 0; i < 5; i++) ast.rocks.push(newRock(rnd(0, w), rnd(TOP, h), rnd(18, 28)))
-      ast.shots.n = 0
-      ast.debris.n = 0
-    },
     backdrop: (c, w, h, t, k) => {
+      ast = useAst(c, w, h)
       const dt = ast.clock(t) * (isIntro(k) ? 1.3 : 0.85)
       const H = h - TOP
       ast.sx = w / 2 + Math.sin(t * 0.00035) * 50
@@ -3178,15 +3448,8 @@ void main() {
     rate: 0,
     spawn: none,
     draw: noDraw,
-    init: (w, h) => {
-      trf.far = skyline(w, h, false)
-      trf.near = skyline(w, h, true)
-      trf.signs = []
-      for (let i = 0; i < 6; i++) trf.signs.push({ x: rnd(10, w - 20), y: rnd(h - 190, h - 50), h: rnd(18, 42), c: i % NEON.length, ph: Math.random() * 10 })
-      trf.cars.n = 0
-      for (let i = 0; i < 36; i++) trfCar(w, h, rnd(0, w))
-    },
     backdrop: (c, w, h, t, k) => {
+      trf = useTrf(c, w, h)
       const dt = trf.clock(t) * (isIntro(k) ? 1.6 : 1)
       const sky = c.createLinearGradient(0, 0, 0, h)
       sky.addColorStop(0, '#07031a')
@@ -3231,32 +3494,8 @@ void main() {
     rate: 0,
     spawn: none,
     draw: noDraw,
-    init: (w, h) => {
-      run.w = w
-      run.h = h
-      if (!run.frames.length) {
-        const pal: Record<string, string> = { c: '#3cdcff', w: '#ffffff', b: '#10081c', m: '#ff3cbe' }
-        for (const fr of RUNNER) {
-          const s = mk(24, 30)
-          const g = s.getContext('2d')!
-          fr.forEach((row, y) => {
-            for (let x = 0; x < 8; x++) {
-              const col = pal[row[x]]
-              if (!col) continue
-              g.fillStyle = col
-              g.fillRect(x * 3, y * 3, 3, 3)
-            }
-          })
-          run.frames.push(s)
-        }
-      }
-      run.obs = []
-      run.y = 0
-      run.vy = 0
-      run.scroll = 0
-      runNext(w * 0.6)
-    },
     backdrop: (c, w, h, t, k) => {
+      run = useRun(c, w, h)
       const dt = run.clock(t)
       const speed = isIntro(k) ? 190 : 140
       const gy = h - 34
@@ -3369,22 +3608,8 @@ void main() {
     rate: 0,
     spawn: none,
     draw: noDraw,
-    init: (w, h) => {
-      pin.w = w
-      pin.h = h
-      const H = h - TOP
-      pin.bump = [
-        { x: w * 0.3, y: TOP + H * 0.3, r: 15, lit: 0 },
-        { x: w * 0.7, y: TOP + H * 0.3, r: 15, lit: 0 },
-        { x: w * 0.5, y: TOP + H * 0.48, r: 17, lit: 0 },
-        { x: w * 0.5, y: TOP + H * 0.14, r: 10, lit: 0 },
-      ]
-      pin.fl = [0, 0]
-      pin.flv = [0, 0]
-      pin.tr.fill(-100)
-      pinLaunch()
-    },
     backdrop: (c, w, h, t, k) => {
+      pin = usePin(c, w, h)
       const dt = pin.clock(t) * (isIntro(k) ? 1.15 : 0.9)
       const R = 6
       const fy = h - 50
@@ -3533,17 +3758,8 @@ void main() {
     rate: 0,
     spawn: none,
     draw: noDraw,
-    init: (w, h) => {
-      const H = h - TOP
-      lsr.m = [
-        { x: w * 0.3, y: TOP + H * 0.25, a: 0.6, va: 0.5, L: 46 },
-        { x: w * 0.72, y: TOP + H * 0.35, a: -0.4, va: -0.35, L: 52 },
-        { x: w * 0.25, y: TOP + H * 0.7, a: 1.2, va: 0.28, L: 44 },
-        { x: w * 0.68, y: TOP + H * 0.78, a: 2.0, va: -0.45, L: 50 },
-        { x: w * 0.5, y: TOP + H * 0.52, a: 0, va: 0.22, L: 36 },
-      ]
-    },
     backdrop: (c, w, h, t, k) => {
+      lsr = useLsr(c, w, h)
       const dt = lsr.clock(t)
       const intro = isIntro(k)
       for (const m of lsr.m) m.a += m.va * dt * (intro ? 1.8 : 1)
@@ -3652,12 +3868,8 @@ void main() {
     rate: 0,
     spawn: none,
     draw: noDraw,
-    init: () => {
-      tube.foes.n = 0
-      tube.shots.n = 0
-      tube.boom.n = 0
-    },
     backdrop: (c, w, h, t, k) => {
+      tube = useTube(c, w, h)
       const dt = tube.clock(t)
       const intro = isIntro(k)
       const N = tube.lanes
@@ -3812,15 +4024,8 @@ void main() {
     rate: 0,
     spawn: none,
     draw: noDraw,
-    init: (w, h) => {
-      maze.cols = Math.floor((w - 16) / maze.cs)
-      maze.rows = Math.floor((h - TOP - 16) / maze.cs)
-      maze.ox = Math.floor((w - maze.cols * maze.cs) / 2)
-      maze.oy = Math.floor(TOP + (h - TOP - maze.rows * maze.cs) / 2)
-      maze.cv = mk(w * 2, h * 2)
-      mazeReset()
-    },
     backdrop: (c, w, h, t, k) => {
+      maze = useMaze(c, w, h)
       const dt = maze.clock(t)
       const cv = maze.cv
       if (!cv) return
@@ -3940,12 +4145,8 @@ void main() {
     rate: 0,
     spawn: none,
     draw: noDraw,
-    init: () => {
-      hud.score = 0
-      hud.hearts = 3
-      hud.next = 1.2
-    },
     overlay: (c, w, h, t, k) => {
+      hud = useHud(c, w, h)
       const dt = hud.clock(t)
       const intro = isIntro(k)
       hud.next -= dt
@@ -4008,14 +4209,8 @@ void main() {
     rate: 0,
     spawn: none,
     draw: noDraw,
-    init: (w, h) => {
-      bnc.x = rnd(0, w - 132)
-      bnc.y = rnd(TOP, h - 48)
-      bnc.vx = Math.random() < 0.5 ? -1 : 1
-      bnc.vy = Math.random() < 0.5 ? -1 : 1
-      bnc.tr.fill(-500)
-    },
     backdrop: (c, w, h, t, k) => {
+      bnc = useBnc(c, w, h)
       const dt = bnc.clock(t)
       const sp = isIntro(k) ? 150 : 62
       const BW = 132
@@ -4079,16 +4274,8 @@ void main() {
     rate: 0,
     spawn: none,
     draw: noDraw,
-    init: (w, h) => {
-      gra.cv = mk(w * 2, h * 2)
-      gra.wall = brickWall(w, h)
-      gra.x = w * 0.3
-      gra.y = (TOP + h) / 2
-      gra.a = 0
-      gra.down = 2
-      gra.up = 0
-    },
     backdrop: (c, w, h, t, k) => {
+      gra = useGra(c, w, h)
       const dt = gra.clock(t)
       const cv = gra.cv
       if (!cv) return
@@ -4190,11 +4377,8 @@ void main() {
     rate: 0,
     spawn: none,
     draw: noDraw,
-    init: () => {
-      cas.p = 0
-      cas.side = 0
-    },
     backdrop: (c, w, h, t, k) => {
+      cas = useCas(c, w, h)
       const dt = cas.clock(t)
       const intro = isIntro(k)
       cas.p += dt / (intro ? 8 : 40)
@@ -4321,12 +4505,8 @@ void main() {
     rate: 0,
     spawn: none,
     draw: noDraw,
-    init: () => {
-      syn.step = 0
-      syn.acc = 0
-      syn.bars.n = 0
-    },
     backdrop: (c, w, h, t, k) => {
+      syn = useSyn(c, w, h)
       const dt = syn.clock(t)
       const intro = isIntro(k)
       const nW = 15
@@ -4421,23 +4601,8 @@ void main() {
     rate: 0,
     spawn: none,
     draw: noDraw,
-    init: (w, h) => {
-      bil.x0 = 16
-      bil.x1 = w - 16
-      bil.y0 = TOP + 14
-      bil.y1 = h - 14
-      bil.balls = []
-      const cx = w / 2
-      const ry = bil.y0 + (bil.y1 - bil.y0) * 0.3
-      bil.balls.push({ x: cx, y: bil.y0 + (bil.y1 - bil.y0) * 0.78, vx: 0, vy: 0, c: BALL_COLS[0], on: 1 })
-      let n = 1
-      for (let row = 0; row < 3; row++)
-        for (let j = 0; j <= row; j++) bil.balls.push({ x: cx + (j - row / 2) * 15, y: ry - row * 13, vx: 0, vy: 0, c: BALL_COLS[n++], on: 1 })
-      bil.balls.push({ x: cx + 22, y: ry - 30, vx: 0, vy: 0, c: BALL_COLS[7], on: 1 })
-      bil.phase = 0
-      bil.timer = 0.6
-    },
     backdrop: (c, w, h, t, k) => {
+      bil = useBil(c, w, h)
       const dt = bil.clock(t)
       const R = 6.5
       const { x0, x1, y0, y1 } = bil
@@ -4600,11 +4765,8 @@ void main() {
     rate: 0,
     spawn: none,
     draw: noDraw,
-    init: () => {
-      slot.state = 0
-      slot.timer = 0.6
-    },
     backdrop: (c, w, h, t, k) => {
+      slot = useSlot(c, w, h)
       const dt = slot.clock(t)
       const intro = isIntro(k)
       const L = STRIP.length
@@ -4732,15 +4894,8 @@ void main() {
     rate: 0,
     spawn: none,
     draw: noDraw,
-    init: (w, h) => {
-      for (let i = 0; i < scr.sx.length; i++) {
-        scr.sx[i] = rnd(-w, w)
-        scr.sy[i] = rnd(-h, h)
-        scr.sz[i] = rnd(0.05, 1)
-      }
-      scr.off = -w
-    },
     backdrop: (c, w, h, t, k) => {
+      scr = useScr(c, w, h)
       const dt = scr.clock(t)
       const intro = isIntro(k)
       const cx = w / 2
@@ -4810,17 +4965,8 @@ void main() {
     rate: 0,
     spawn: none,
     draw: noDraw,
-    init: (w) => {
-      mdf.msl = []
-      mdf.ints = []
-      mdf.exps = []
-      mdf.cities = []
-      for (let i = 0; i < 6; i++) {
-        const x = (w / 7) * (i + (i >= 3 ? 1.5 : 0.5))
-        mdf.cities.push({ x, dead: 0 })
-      }
-    },
     backdrop: (c, w, h, t, k) => {
+      mdf = useMdf(c, w, h)
       const dt = mdf.clock(t)
       const intro = isIntro(k)
       const gy = h - 18
@@ -4978,15 +5124,8 @@ void main() {
     rate: 0,
     spawn: none,
     draw: noDraw,
-    init: () => {
-      vtk.objs = []
-      for (let i = 0; i < 9; i++) {
-        const a = Math.random() * Math.PI * 2
-        const d = rnd(10, 45)
-        vtk.objs.push({ x: Math.sin(a) * d, z: Math.cos(a) * d, kind: i === 0 ? 2 : i % 2, r: Math.random() * 6.3 })
-      }
-    },
     backdrop: (c, w, h, t, k) => {
+      vtk = useVtk(c, w, h)
       const dt = vtk.clock(t)
       const intro = isIntro(k)
       vtk.yaw += dt * (intro ? 0.5 : 0.12) * Math.sin(t * 0.00013 + 1)
@@ -5108,15 +5247,8 @@ void main() {
     rate: 0,
     spawn: none,
     draw: noDraw,
-    init: (w, h) => {
-      pip.cv = mk(w * 2, h * 2)
-      pip.occ.fill(0)
-      pip.pipes = 0
-      pip.segs = 0
-      pip.fade = 0
-      pipNew()
-    },
     backdrop: (c, w, h, t, k) => {
+      pip = usePip(c, w, h)
       const dt = pip.clock(t)
       const cv = pip.cv
       if (!cv) return
