@@ -17,8 +17,9 @@ import { load, save } from '../lib/storage'
 import { displayName } from '../lib/protocol'
 import { useStore, voiceIn } from '../lib/store'
 import { useUi } from '../lib/ui'
-import { useVoice } from '../lib/voice'
-import { UserAvatar } from './Avatar'
+import { bridgeLabel, useBridged, useSpeaking, useVoice } from '../lib/voice'
+import type { BridgedParticipant } from '../lib/voice'
+import { Avatar, UserAvatar } from './Avatar'
 import { Badge, DmList } from './DmList'
 import { Roll } from './Roll'
 import { UserBar } from './UserBar'
@@ -514,6 +515,9 @@ function VoiceChannelRow({
   const voice = useVoice()
   const openSpace = useUi((s) => s.openSpace)
   const connected = voice.channelId === channel.id
+  const bridgedAll = useBridged()
+  const bridged = connected && voice.state === 'connected' ? bridgedAll : []
+  const count = states.length + bridged.length
   const fav = useFavorites((s) => s.ids.includes(channel.id))
   const [error, setError] = useState<string | null>(null)
 
@@ -547,19 +551,36 @@ function VoiceChannelRow({
         <Volume2 size={18} className={`shrink-0 ${connected ? 'text-success' : 'text-faint'}`} />
         <span className="min-w-0 flex-1 truncate text-left">{channel.name}</span>
         {fav && <Star size={12} aria-label="Favorit" className="lm-chan-flag lm-chan-fav shrink-0 fill-current text-warning" />}
-        {states.length > 0 && <span className="text-xs text-faint tabular-nums">{states.length}</span>}
+        {count > 0 && <span className="text-xs text-faint tabular-nums">{count}</span>}
       </button>
       {menu.render((close) => (
         <ChannelMenu channel={channel} manage={manage} close={close} />
       ))}
       {error && <div className="ml-7 text-xs text-danger">{error}</div>}
-      {states.length > 0 && (
+      {count > 0 && (
         <div className="mt-0.5 mb-1 ml-6 space-y-px">
           {states.map((v) => (
             <VoiceMember key={v.user_id} state={v} />
           ))}
+          {bridged.map((b) => (
+            <BridgedMember key={b.identity} p={b} />
+          ))}
         </div>
       )}
+    </div>
+  )
+}
+
+/** Someone from Discord or Minecraft, carried in by the voice bridge (display only). */
+function BridgedMember({ p }: { p: BridgedParticipant }) {
+  const speaking = useSpeaking(p.identity)
+  return (
+    <div className="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-sm text-muted animate-in">
+      <span className="shrink-0">
+        <Avatar name={p.name} size={22} speaking={speaking} />
+      </span>
+      <span className="min-w-0 flex-1 truncate text-left">{p.name}</span>
+      <span className="shrink-0 rounded bg-surface-2 px-1 text-[10px] font-semibold text-faint">{bridgeLabel(p.kind)}</span>
     </div>
   )
 }
