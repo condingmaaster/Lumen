@@ -1473,9 +1473,15 @@ function rim(w: number, h: number, m: number, u: number): [number, number] {
   return [m, h - m - d]
 }
 
-// Where the "emitter" of an effect is this frame (set in its backdrop, read by spawn: both run in
-// the same frame of the same card, so one shared spot is enough).
-const emit = { x: 0, y: 0, on: 0 }
+// Where the "emitter" of an effect is this frame. Per canvas (keyed by the 2D context, so a card
+// and the app background can run effects at once): backdrop selects its canvas's emitter, spawn/step/
+// draw of the same frame then read it. init points it somewhere sane for the ambient pre-warm.
+type Emit = { x: number; y: number; on: number }
+const emitFor = perCanvas<Emit>((w, h) => ({ x: w / 2, y: h * 0.12, on: 0 }))
+let emit: Emit = { x: 0, y: 0, on: 0 }
+const emitInit = (w: number, h: number) => {
+  emit = { x: w / 2, y: h * 0.12, on: 1 }
+}
 
 const CV_A: Record<string, Fx> = {
   // A fairy zips around the card (a big loop in the intro, then through the banner) and leaves a
@@ -1508,7 +1514,9 @@ const CV_A: Record<string, Fx> = {
       }
       c.globalCompositeOperation = 'source-over'
     },
-    backdrop: (_c, w, h, t) => {
+    init: emitInit,
+    backdrop: (c, w, h, t) => {
+      emit = emitFor(c, w, h)
       const s = t / 1000
       const a = s * 1.9
       const ix = w / 2 + Math.cos(a) * w * 0.4 + Math.sin(a * 2.3) * w * 0.05
@@ -1645,9 +1653,11 @@ const CV_A: Record<string, Fx> = {
       spark(c, p.color, p.x, p.y, p.size * 4, fade(p) * 0.8 * emit.on)
       c.globalCompositeOperation = 'source-over'
     },
+    init: emitInit,
     backdrop: scene(
       () => ({ pts: [] as number[], cyc: -1, shape: 0 }),
       (c, s, w, h, t) => {
+        emit = emitFor(c, w, h)
         const intro = t < INTRO
         const D = intro ? 3400 : 3800
         const cyc = intro ? 0 : Math.floor((t - INTRO) / D) + 1
@@ -3059,7 +3069,9 @@ const CV_B: Record<string, Fx> = {
       spark(c, p.color, p.x, p.y, p.size * 4, a * 0.8)
       c.globalCompositeOperation = 'source-over'
     },
+    init: emitInit,
     backdrop: (c, w, h, t, k) => {
+      emit = emitFor(c, w, h)
       const cx = w / 2
       const cy = h * 0.12
       emit.x = cx

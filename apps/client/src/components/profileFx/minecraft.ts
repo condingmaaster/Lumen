@@ -122,6 +122,47 @@ function clock() {
   }
 }
 
+/**
+ * Per-canvas state for effects that simulate in a module-level state object: a card and the app
+ * background can run the same effect at once, on canvases of different sizes. `make` builds an
+ * empty state, `setup` fills it for a size (the effect's old init). `init` is the effect's init(w, h):
+ * it builds the state that spawn/step use until the first frame, which claims it by size; `get`
+ * returns the state of the canvas drawing right now (call it first thing in backdrop/overlay and
+ * assign it to the module-level "current" variable: everything else of that frame reads it).
+ */
+class Slots<S> {
+  private m = new WeakMap<CanvasRenderingContext2D, { w: number; h: number; s: S }>()
+  private pend: { w: number; h: number; s: S }[] = []
+  private make: () => S
+  private setup: (s: S, w: number, h: number) => void
+  constructor(make: () => S, setup: (s: S, w: number, h: number) => void) {
+    this.make = make
+    this.setup = setup
+  }
+  init(w: number, h: number): S {
+    const s = this.make()
+    this.setup(s, w, h)
+    this.pend.push({ w, h, s })
+    if (this.pend.length > 6) this.pend.shift()
+    return s
+  }
+  get(c: CanvasRenderingContext2D, w: number, h: number): S {
+    let e = this.m.get(c)
+    if (!e || e.w !== w || e.h !== h) {
+      const i = this.pend.findIndex((q) => q.w === w && q.h === h)
+      let s: S
+      if (i >= 0) s = this.pend.splice(i, 1)[0].s
+      else {
+        s = this.make()
+        this.setup(s, w, h)
+      }
+      e = { w, h, s }
+      this.m.set(c, e)
+    }
+    return e.s
+  }
+}
+
 /** Preallocated particle pool (no per-frame allocations). */
 class Pool {
   n = 0
@@ -1912,7 +1953,14 @@ const BEE_PAL = { w: 'rgba(220,240,255,0.85)', Y: '#f2c12e', K: '#2a1d0c', e: '#
 const AXO = ['g.........', 'gG..bbbbb.', '.gbbbbbbbb', 'gGbebbbbbb', '.gbbbbbbbb', 'g..bb..bb.']
 
 // ---- dripstone cave ----
-const drip = { tips: [] as number[], bg: null as HTMLCanvasElement | null, floor: 0, splash: new Pool(260), rings: [] as { x: number; y: number; t: number; lava: boolean }[], clk: clock() }
+const mkDrip = () => ({ tips: [] as number[], bg: null as HTMLCanvasElement | null, floor: 0, splash: new Pool(260), rings: [] as { x: number; y: number; t: number; lava: boolean }[], clk: clock() })
+let drip = mkDrip()
+const dripS = new Slots(mkDrip, (s, w, h) => {
+  drip = s
+  buildDrip(w, h)
+  drip.splash.n = 0
+  drip.rings.length = 0
+})
 function buildDrip(w: number, h: number) {
   const bg = mk(w, h)
   const c = bg.getContext('2d')!
@@ -1956,16 +2004,44 @@ function buildDrip(w: number, h: number) {
 
 // ---- slimes ----
 interface Slime { x: number; y: number; vx: number; vy: number; s: number; sq: number; wait: number }
-const sl = { list: [] as Slime[], pool: new Pool(200), clk: clock(), w: 0, h: 0 }
+const mkSl = () => ({ list: [] as Slime[], pool: new Pool(200), clk: clock(), w: 0, h: 0 })
+let sl = mkSl()
+const slS = new Slots(mkSl, (s, w, h) => {
+  sl = s
+  sl.w = w
+  sl.h = h
+  sl.list = []
+  sl.pool.n = 0
+  for (let i = 0; i < 3; i++) sl.list.push({ x: rnd(40, w - 40), y: -40 - i * 60, vx: rnd(-40, 40), vy: 0, s: 4, sq: 0, wait: rnd(0.2, 0.8) })
+})
 
 // ---- treasure chest ----
-const chest = { pool: [] as { x: number; y: number; vx: number; vy: number; k: number; t: number; land: number }[], open: -1e9, clk: clock(), w: 0, h: 0, shots: 0, pending: 0, sp: new Pool(120) }
+const mkChest = () => ({ pool: [] as { x: number; y: number; vx: number; vy: number; k: number; t: number; land: number }[], open: -1e9, clk: clock(), w: 0, h: 0, shots: 0, pending: 0, sp: new Pool(120) })
+let chest = mkChest()
+const chestS = new Slots(mkChest, (s, w, h) => {
+  chest = s
+  chest.w = w
+  chest.h = h
+  chest.pool = []
+  chest.open = -1e9
+  chest.shots = 0
+  chest.sp.n = 0
+})
 function chestShoot(n: number, t: number) {
   for (let i = 0; i < n; i++) chest.pool.push({ x: chest.w - 34, y: chest.h - 26, vx: rnd(-190, -30), vy: rnd(-420, -260), k: Math.floor(Math.random() * ITEMS.length), t, land: 0 })
 }
 
 // ---- fireworks ----
-const fw = { rockets: [] as { x: number; y: number; vy: number; ty: number; kind: number; col: number }[], sparks: new Pool(900), clk: clock(), next: 0, w: 0, h: 0, booms: [] as number[] }
+const mkFw = () => ({ rockets: [] as { x: number; y: number; vy: number; ty: number; kind: number; col: number }[], sparks: new Pool(900), clk: clock(), next: 0, w: 0, h: 0, booms: [] as number[] })
+let fw = mkFw()
+const fwS = new Slots(mkFw, (s, w, h) => {
+  fw = s
+  fw.w = w
+  fw.h = h
+  fw.rockets = []
+  fw.sparks.n = 0
+  fw.next = 200
+})
 const FW_COLS = ['#5cff5c', '#2fd32f', '#ffffff', '#ffd84a', '#ff5ca8', '#5cc8ff', '#c77dff']
 function fwBurst(x: number, y: number, kind: number, col: number) {
   const sp = fw.sparks
@@ -2012,14 +2088,54 @@ const MOB_PAL = { h: '#0b0d12', b: '#0b0d12', a: '#0b0d12', l: '#0b0d12', e: '#f
 
 // ---- ghasts ----
 interface Ghast { x: number; y: number; vx: number; ph: number; shoot: number }
-const gh = { list: [] as Ghast[], balls: [] as { x: number; y: number; vx: number; vy: number; t: number }[], fire: new Pool(400), booms: [] as { x: number; y: number; t: number }[], clk: clock(), w: 0, h: 0, bg: null as HTMLCanvasElement | null }
+const mkGh = () => ({ list: [] as Ghast[], balls: [] as { x: number; y: number; vx: number; vy: number; t: number }[], fire: new Pool(400), booms: [] as { x: number; y: number; t: number }[], clk: clock(), w: 0, h: 0, bg: null as HTMLCanvasElement | null })
+let gh = mkGh()
+const ghS = new Slots(mkGh, (s, w, h) => {
+  gh = s
+  gh.w = w
+  gh.h = h
+  gh.list = [0, 1, 2].map((i) => ({ x: rnd(40, w - 40), y: h * 0.6 + i * 46 + rnd(-6, 6), vx: rnd(-14, 14), ph: rnd(0, 6), shoot: 1 + i * 0.9 }))
+  gh.balls = []
+  gh.booms = []
+  gh.fire.n = 0
+  const bg = mk(w, h)
+  const c = bg.getContext('2d')!
+  const g = c.createLinearGradient(0, 0, 0, h)
+  g.addColorStop(0, '#2a0606')
+  g.addColorStop(0.6, '#4a0d0a')
+  g.addColorStop(1, '#7a1a0e')
+  c.fillStyle = g
+  c.fillRect(0, 0, w, h)
+  for (let x = 0; x < w; x += 6) {
+    const gy = h - 24 - Math.floor(Math.abs(Math.sin(x * 0.03) * 3 + Math.sin(x * 0.11)) * 2) * 6
+    for (let y = gy; y < h; y += 6) {
+      c.fillStyle = ['#6b1f1a', '#7d2a22', '#5a1612'][Math.floor(Math.random() * 3)]
+      c.fillRect(x, y, 6, 6)
+    }
+  }
+  gh.bg = bg
+})
 const GHAST_FACE = ['wwwwwwwwww', 'wwwwwwwwww', 'wwkkwwkkww', 'wwkkwwkkww', 'wwwwwwwwww', 'wwwwkkwwww', 'wwwkkkkwww', 'wwwwwwwwww', 'wwwwwwwwww', 'wwwwwwwwww']
 const GHAST_ANGRY = ['wwwwwwwwww', 'wwwwwwwwww', 'wkkkwwkkkw', 'wkrkwwkrkw', 'wwwwwwwwww', 'wwwkkkkwww', 'wwkkkkkkww', 'wwkkkkkkww', 'wwwwwwwwww', 'wwwwwwwwww']
 const GHAST_PAL = { w: '#efefef', k: '#5a5a5a', r: '#c0392b' }
 
 // ---- mining blocks ----
 interface Blk { x: number; y: number; k: number; t0: number; per: number }
-const mine = { blocks: [] as Blk[], debris: new Pool(500), clk: clock(), imgs: [] as HTMLCanvasElement[], bs: 20 }
+const mkMine = () => ({ blocks: [] as Blk[], debris: new Pool(500), clk: clock(), imgs: [] as HTMLCanvasElement[], bs: 20 })
+let mine = mkMine()
+const mineS = new Slots(mkMine, (s, w) => {
+  mine = s
+  mine.imgs = [0, 1, 2, 3, 4].map(blockImg)
+  mine.blocks = []
+  mine.debris.n = 0
+  const bs = mine.bs
+  const n = Math.floor(w / bs)
+  const ox = (w - n * bs) / 2
+  for (let i = 0; i < n; i++) {
+    mine.blocks.push({ x: ox + i * bs, y: -1, k: Math.floor(rnd(0, 5)), t0: i * 0.12, per: rnd(5, 9) })
+    mine.blocks.push({ x: ox + i * bs, y: 0, k: Math.floor(rnd(0, 5)), t0: 0.3 + (n - i) * 0.12, per: rnd(5, 9) })
+  }
+})
 const BLOCK_COLS = [
   ['#7a7a7f', '#8e8e94', '#6a6a70'],
   ['#7a5434', '#8d6440', '#5a3c24'],
@@ -2049,7 +2165,18 @@ const CRACK = [[3, 3], [4, 3], [4, 4], [5, 5], [2, 4], [1, 5], [3, 2], [2, 1], [
 
 // ---- splash potions ----
 const POT_COLS = ['248,36,35', '124,175,198', '205,92,171', '255,200,60', '80,220,100', '140,90,255']
-const pot = { bottles: [] as { x: number; y: number; vx: number; vy: number; ty: number; col: number; r: number }[], swirl: new Pool(600), glass: new Pool(200), rings: [] as { x: number; y: number; t: number; col: number }[], clk: clock(), next: 0, w: 0, h: 0 }
+const mkPot = () => ({ bottles: [] as { x: number; y: number; vx: number; vy: number; ty: number; col: number; r: number }[], swirl: new Pool(600), glass: new Pool(200), rings: [] as { x: number; y: number; t: number; col: number }[], clk: clock(), next: 0, w: 0, h: 0 })
+let pot = mkPot()
+const potS = new Slots(mkPot, (s, w, h) => {
+  pot = s
+  pot.w = w
+  pot.h = h
+  pot.bottles = []
+  pot.rings = []
+  pot.swirl.n = 0
+  pot.glass.n = 0
+  pot.next = 200
+})
 function bottleImg(col: string) {
   return sprite(['..kk..', '..cc..', '.gccg.', 'gPPPPg', 'gPpPPg', 'gPPPPg', '.gggg.'], { k: '#6b4a24', c: '#cfe8ff', g: '#cfe8ff', P: `rgb(${col})`, p: '#ffffff' })
 }
@@ -2064,7 +2191,17 @@ const FLOWERS: [string[], Record<string, string>][] = [
   [['w.w', '.y.', 'w.w'], { w: '#ffffff', y: '#ffd84a' }],
 ]
 interface Flower { x: number; k: number; hgt: number; d: number }
-const mead = { list: [] as Flower[], grass: [] as number[], clk: clock(), w: 0, h: 0 }
+const mkMead = () => ({ list: [] as Flower[], grass: [] as number[], clk: clock(), w: 0, h: 0 })
+let mead = mkMead()
+const meadS = new Slots(mkMead, (s, w, h) => {
+  mead = s
+  mead.w = w
+  mead.h = h
+  mead.list = []
+  for (let x = 6; x < w - 4; x += rnd(9, 17)) mead.list.push({ x: Math.round(x), k: Math.floor(rnd(0, FLOWERS.length)), hgt: rnd(10, 42), d: rnd(0.1, 2.6) })
+  mead.grass = []
+  for (let x = 0; x < w; x += 3) mead.grass.push(rnd(4, 14))
+})
 
 const CV1: Record<string, Fx> = {
   // A dripstone cave: water and lava drops form at the stalactite tips, fall and splash with
@@ -2074,9 +2211,7 @@ const CV1: Record<string, Fx> = {
     rate: 18,
     max: 60,
     init: (w, h) => {
-      buildDrip(w, h)
-      drip.splash.n = 0
-      drip.rings.length = 0
+      drip = dripS.init(w, h)
     },
     spawn: (_w, _h, intro) => {
       const n = drip.tips.length / 2
@@ -2112,6 +2247,7 @@ const CV1: Record<string, Fx> = {
       }
     },
     backdrop: (c, w, h, t, k) => {
+      drip = dripS.get(c, w, h)
       const dt = drip.clk(t)
       if (drip.bg) {
         c.globalAlpha = 0.85 + 0.15 * k
@@ -2142,14 +2278,8 @@ const CV1: Record<string, Fx> = {
     rate: 0,
     spawn: none,
     draw: noDraw,
-    init: (w, h) => {
-      sl.w = w
-      sl.h = h
-      sl.list = []
-      sl.pool.n = 0
-      for (let i = 0; i < 3; i++) sl.list.push({ x: rnd(40, w - 40), y: -40 - i * 60, vx: rnd(-40, 40), vy: 0, s: 4, sq: 0, wait: rnd(0.2, 0.8) })
-    },
     backdrop: (c, w, h, t) => {
+      sl = slS.get(c, w, h)
       const dt = sl.clk(t)
       const gy = h - 30
       // swamp water and lily pads
@@ -2247,13 +2377,10 @@ const CV1: Record<string, Fx> = {
       c.restore()
     },
     init: (w, h) => {
-      wither.w = w
-      wither.h = h
-      wither.smoke.n = 0
-      wither.roses = []
-      for (let x = 10; x < w - 6; x += rnd(16, 30)) wither.roses.push(x, rnd(0.3, 3))
+      wither = witherS.init(w, h)
     },
     backdrop: (c, w, h, t) => {
+      wither = witherS.get(c, w, h)
       const dt = wither.clk(t)
       wither.smoke.step(dt, -20, 1)
       const sm = wither.smoke
@@ -2304,15 +2431,8 @@ const CV1: Record<string, Fx> = {
     rate: 0,
     spawn: none,
     draw: noDraw,
-    init: (w, h) => {
-      chest.w = w
-      chest.h = h
-      chest.pool = []
-      chest.open = -1e9
-      chest.shots = 0
-      chest.sp.n = 0
-    },
     overlay: (c, w, h, t) => {
+      chest = chestS.get(c, w, h)
       const dt = chest.clk(t)
       const s = t / 1000
       // open at 0.6 s and every 9 s after the intro
@@ -2403,14 +2523,8 @@ const CV1: Record<string, Fx> = {
     rate: 0,
     spawn: none,
     draw: noDraw,
-    init: (w, h) => {
-      fw.w = w
-      fw.h = h
-      fw.rockets = []
-      fw.sparks.n = 0
-      fw.next = 200
-    },
     overlay: (c, w, h, t) => {
+      fw = fwS.get(c, w, h)
       const dt = fw.clk(t)
       if (t < fw.next - 20000) fw.next = t
       if (t >= fw.next) {
@@ -2493,10 +2607,11 @@ const CV1: Record<string, Fx> = {
         c.globalCompositeOperation = 'source-over'
       }
     },
-    init: () => {
-      night.arrows = []
+    init: (w, h) => {
+      night = nightS.init(w, h)
     },
     backdrop: (c, w, h, t, k) => {
+      night = nightS.get(c, w, h)
       const dt = night.clk(t)
       const g = c.createLinearGradient(0, h * 0.35, 0, h)
       g.addColorStop(0, 'rgba(10,16,40,0)')
@@ -2549,11 +2664,7 @@ const CV1: Record<string, Fx> = {
     rate: 6,
     max: 12,
     init: (w, h) => {
-      bees.w = w
-      bees.h = h
-      bees.pollen.n = 0
-      bees.flowers = []
-      for (let x = 12; x < w - 8; x += rnd(22, 36)) bees.flowers.push(x, Math.floor(rnd(0, FLOWERS.length)))
+      bees = beesS.init(w, h)
     },
     spawn: (w, _h, intro) => {
       const f = Math.floor(Math.random() * (bees.flowers.length / 2))
@@ -2589,6 +2700,7 @@ const CV1: Record<string, Fx> = {
       spr(c, img, p.x, p.y, 2)
     },
     backdrop: (c, w, h, t) => {
+      bees = beesS.get(c, w, h)
       const dt = bees.clk(t)
       // hive
       c.globalAlpha = 1
@@ -2651,10 +2763,11 @@ const CV1: Record<string, Fx> = {
         c.fillRect(Math.round(tx - 2), Math.round(ty - 1), 4, 4 - (i === 2 ? 2 : 0))
       }
     },
-    init: () => {
-      axo.bub.n = 0
+    init: (w, h) => {
+      axo = axoS.init(w, h)
     },
     backdrop: (c, w, h, t, k) => {
+      axo = axoS.get(c, w, h)
       const dt = axo.clk(t)
       const g = c.createLinearGradient(0, 0, 0, h)
       g.addColorStop(0, 'rgba(60,170,200,0.55)')
@@ -2695,27 +2808,149 @@ const CV1: Record<string, Fx> = {
   },
 }
 
-const wither = { smoke: new Pool(500), roses: [] as number[], clk: clock(), w: 0, h: 0 }
-const night = { arrows: [] as { x: number; y: number; vx: number; vy: number; t: number }[], clk: clock() }
-const bees = { flowers: [] as number[], pollen: new Pool(200), clk: clock(), w: 0, h: 0 }
-const axo = { bub: new Pool(80), clk: clock() }
+const mkWither = () => ({ smoke: new Pool(500), roses: [] as number[], clk: clock(), w: 0, h: 0 })
+let wither = mkWither()
+const witherS = new Slots(mkWither, (s, w, h) => {
+  wither = s
+  wither.w = w
+  wither.h = h
+  wither.smoke.n = 0
+  wither.roses = []
+  for (let x = 10; x < w - 6; x += rnd(16, 30)) wither.roses.push(x, rnd(0.3, 3))
+})
+const mkNight = () => ({ arrows: [] as { x: number; y: number; vx: number; vy: number; t: number }[], clk: clock() })
+let night = mkNight()
+const nightS = new Slots(mkNight, (s) => {
+  night = s
+  night.arrows = []
+})
+const mkBees = () => ({ flowers: [] as number[], pollen: new Pool(200), clk: clock(), w: 0, h: 0 })
+let bees = mkBees()
+const beesS = new Slots(mkBees, (s, w, h) => {
+  bees = s
+  bees.w = w
+  bees.h = h
+  bees.pollen.n = 0
+  bees.flowers = []
+  for (let x = 12; x < w - 8; x += rnd(22, 36)) bees.flowers.push(x, Math.floor(rnd(0, FLOWERS.length)))
+})
+const mkAxo = () => ({ bub: new Pool(80), clk: clock() })
+let axo = mkAxo()
+const axoS = new Slots(mkAxo, (s) => {
+  axo = s
+  axo.bub.n = 0
+})
 
 // ---- canvas effects, part 2 ----
 
-const phant = { trail: new Pool(300), clk: clock() }
-const parrot = { notes: new Pool(60), clk: clock(), w: 0, h: 0 }
+const mkPhant = () => ({ trail: new Pool(300), clk: clock() })
+let phant = mkPhant()
+const phantS = new Slots(mkPhant, (s) => {
+  phant = s
+  phant.trail.n = 0
+})
+const mkParrot = () => ({ notes: new Pool(60), clk: clock(), w: 0, h: 0 })
+let parrot = mkParrot()
+const parrotS = new Slots(mkParrot, (s, w, h) => {
+  parrot = s
+  parrot.w = w
+  parrot.h = h
+  parrot.notes.n = 0
+})
 interface Sheep { x: number; vx: number; y: number; vy: number; graze: number; rainbow: boolean; wool: string }
-const sheep = { list: [] as Sheep[], tufts: new Pool(120), clk: clock(), w: 0, h: 0 }
-const creep = { smoke: new Pool(300), clk: clock(), cyc: -1, side: 0, pos: 0, boom: -1e9, w: 0, h: 0 }
-const blaze = { fire: new Pool(400), balls: [] as { x: number; y: number; vx: number; vy: number; t: number }[], clk: clock(), last: 0 }
-const fish = { px: 0, py: 0, w: 0, h: 0 }
-const endc = { sp: new Pool(200), clk: clock() }
-const bolt = { pts: [] as number[], br: [] as number[][], t: -1e9, next: 500, sparks: new Pool(300), rain: new Pool(200), clk: clock(), n: 0 }
-const fang = { lines: [] as { x: number; y: number; t: number; side: number }[], spell: new Pool(400), clk: clock(), next: 300, w: 0, h: 0 }
-const arrows = { stuck: [] as { x: number; y: number; a: number; t: number; fire: boolean }[], spark: new Pool(300), clk: clock(), w: 0, h: 0 }
+const mkSheep = () => ({ list: [] as Sheep[], tufts: new Pool(120), clk: clock(), w: 0, h: 0 })
+let sheep = mkSheep()
+const sheepS = new Slots(mkSheep, (s, w, h) => {
+  sheep = s
+  sheep.w = w
+  sheep.h = h
+  sheep.tufts.n = 0
+  const wools = ['#f2f2f2', '#d9d9d9', '#4a4a4a', '#8a5a3a']
+  sheep.list = [0, 1, 2, 3].map((i) => ({ x: rnd(30, w - 30), vx: (Math.random() < 0.5 ? -1 : 1) * rnd(8, 16), y: 0, vy: 0, graze: rnd(0, 2), rainbow: i === 0, wool: wools[i] }))
+})
+const mkCreep = () => ({ smoke: new Pool(300), clk: clock(), cyc: -1, side: 0, pos: 0, boom: -1e9, w: 0, h: 0 })
+let creep = mkCreep()
+const creepS = new Slots(mkCreep, (s, w, h) => {
+  creep = s
+  creep.w = w
+  creep.h = h
+  creep.cyc = -1
+  creep.smoke.n = 0
+})
+const mkBlaze = () => ({ fire: new Pool(400), balls: [] as { x: number; y: number; vx: number; vy: number; t: number }[], clk: clock(), last: 0 })
+let blaze = mkBlaze()
+const blazeS = new Slots(mkBlaze, (s) => {
+  blaze = s
+  blaze.fire.n = 0
+  blaze.balls = []
+  blaze.last = 0
+})
+const mkFish = () => ({ px: 0, py: 0, w: 0, h: 0 })
+let fish = mkFish()
+const fishS = new Slots(mkFish, (s, w, h) => {
+  fish = s
+  fish.w = w
+  fish.h = h
+})
+const mkEndc = () => ({ sp: new Pool(200), clk: clock() })
+let endc = mkEndc()
+const endcS = new Slots(mkEndc, (s) => {
+  endc = s
+  endc.sp.n = 0
+})
+const mkBolt = () => ({ pts: [] as number[], br: [] as number[][], t: -1e9, next: 500, sparks: new Pool(300), rain: new Pool(200), clk: clock(), n: 0 })
+let bolt = mkBolt()
+const boltS = new Slots(mkBolt, (s) => {
+  bolt = s
+  bolt.t = -1e9
+  bolt.next = 500
+  bolt.sparks.n = 0
+  bolt.rain.n = 0
+  bolt.n = 0
+})
+const mkFang = () => ({ lines: [] as { x: number; y: number; t: number; side: number }[], spell: new Pool(400), clk: clock(), next: 300, w: 0, h: 0 })
+let fang = mkFang()
+const fangS = new Slots(mkFang, (s, w, h) => {
+  fang = s
+  fang.w = w
+  fang.h = h
+  fang.lines = []
+  fang.spell.n = 0
+  fang.next = 300
+})
+const mkArrows = () => ({ stuck: [] as { x: number; y: number; a: number; t: number; fire: boolean }[], spark: new Pool(300), clk: clock(), w: 0, h: 0 })
+let arrows = mkArrows()
+const arrowsS = new Slots(mkArrows, (s, w, h) => {
+  arrows = s
+  arrows.w = w
+  arrows.h = h
+  arrows.stuck = []
+  arrows.spark.n = 0
+})
 interface Golem { x: number; vx: number; cd: number }
-const snow = { golems: [] as Golem[], balls: [] as { x: number; y: number; vx: number; vy: number }[], puff: new Pool(300), layer: new Float32Array(0), clk: clock(), w: 0, h: 0 }
-const ely = { trail: new Pool(500), clk: clock(), x: 0, y: 0, a: 0, boost: 0, w: 0, h: 0 }
+const mkSnow = () => ({ golems: [] as Golem[], balls: [] as { x: number; y: number; vx: number; vy: number }[], puff: new Pool(300), layer: new Float32Array(0), clk: clock(), w: 0, h: 0 })
+let snow = mkSnow()
+const snowS = new Slots(mkSnow, (s, w, h) => {
+  snow = s
+  snow.w = w
+  snow.h = h
+  snow.golems = [
+    { x: 34, vx: 10, cd: 0.6 },
+    { x: w - 34, vx: -10, cd: 1.3 },
+  ]
+  snow.balls = []
+  snow.puff.n = 0
+  snow.layer = new Float32Array(Math.ceil(w / 3) + 1)
+})
+const mkEly = () => ({ trail: new Pool(500), clk: clock(), x: 0, y: 0, a: 0, boost: 0, w: 0, h: 0 })
+let ely = mkEly()
+const elyS = new Slots(mkEly, (s, w, h) => {
+  ely = s
+  ely.w = w
+  ely.h = h
+  ely.trail.n = 0
+  ely.boost = 0
+})
 
 const EMERALD = ['...ee...', '..eEEe..', '.eEeeEe.', 'eEeeeeEe', 'eeeeeeEe', '.eeeeEe.', '..eeee..', '...ee...']
 const EMERALD_PAL = { e: '#17a34a', E: '#86efac' }
@@ -2853,10 +3088,11 @@ const CV2: Record<string, Fx> = {
       c.restore()
       c.globalCompositeOperation = 'source-over'
     },
-    init: () => {
-      phant.trail.n = 0
+    init: (w, h) => {
+      phant = phantS.init(w, h)
     },
-    backdrop: (c, w, _h, t, k) => {
+    backdrop: (c, w, h, t, k) => {
+      phant = phantS.get(c, w, h)
       const dt = phant.clk(t)
       const g = c.createLinearGradient(0, 0, 0, 120)
       g.addColorStop(0, `rgba(8,10,30,${0.45 + 0.2 * k})`)
@@ -2875,31 +3111,8 @@ const CV2: Record<string, Fx> = {
     rate: 0,
     spawn: none,
     draw: noDraw,
-    init: (w, h) => {
-      gh.w = w
-      gh.h = h
-      gh.list = [0, 1, 2].map((i) => ({ x: rnd(40, w - 40), y: h * 0.6 + i * 46 + rnd(-6, 6), vx: rnd(-14, 14), ph: rnd(0, 6), shoot: 1 + i * 0.9 }))
-      gh.balls = []
-      gh.booms = []
-      gh.fire.n = 0
-      const bg = mk(w, h)
-      const c = bg.getContext('2d')!
-      const g = c.createLinearGradient(0, 0, 0, h)
-      g.addColorStop(0, '#2a0606')
-      g.addColorStop(0.6, '#4a0d0a')
-      g.addColorStop(1, '#7a1a0e')
-      c.fillStyle = g
-      c.fillRect(0, 0, w, h)
-      for (let x = 0; x < w; x += 6) {
-        const gy = h - 24 - Math.floor(Math.abs(Math.sin(x * 0.03) * 3 + Math.sin(x * 0.11)) * 2) * 6
-        for (let y = gy; y < h; y += 6) {
-          c.fillStyle = ['#6b1f1a', '#7d2a22', '#5a1612'][Math.floor(Math.random() * 3)]
-          c.fillRect(x, y, 6, 6)
-        }
-      }
-      gh.bg = bg
-    },
     backdrop: (c, w, h, t, k) => {
+      gh = ghS.get(c, w, h)
       const dt = gh.clk(t)
       const s = t / 1000
       if (gh.bg) {
@@ -2982,19 +3195,8 @@ const CV2: Record<string, Fx> = {
     rate: 0,
     spawn: none,
     draw: noDraw,
-    init: (w) => {
-      mine.imgs = [0, 1, 2, 3, 4].map(blockImg)
-      mine.blocks = []
-      mine.debris.n = 0
-      const bs = mine.bs
-      const n = Math.floor(w / bs)
-      const ox = (w - n * bs) / 2
-      for (let i = 0; i < n; i++) {
-        mine.blocks.push({ x: ox + i * bs, y: -1, k: Math.floor(rnd(0, 5)), t0: i * 0.12, per: rnd(5, 9) })
-        mine.blocks.push({ x: ox + i * bs, y: 0, k: Math.floor(rnd(0, 5)), t0: 0.3 + (n - i) * 0.12, per: rnd(5, 9) })
-      }
-    },
-    overlay: (c, _w, h, t) => {
+    overlay: (c, w, h, t) => {
+      mine = mineS.get(c, w, h)
       const dt = mine.clk(t)
       const s = t / 1000
       const bs = mine.bs
@@ -3053,16 +3255,8 @@ const CV2: Record<string, Fx> = {
     rate: 0,
     spawn: none,
     draw: noDraw,
-    init: (w, h) => {
-      pot.w = w
-      pot.h = h
-      pot.bottles = []
-      pot.rings = []
-      pot.swirl.n = 0
-      pot.glass.n = 0
-      pot.next = 200
-    },
     overlay: (c, w, h, t) => {
+      pot = potS.get(c, w, h)
       const dt = pot.clk(t)
       if (t < pot.next - 20000) pot.next = t
       if (t >= pot.next) {
@@ -3144,12 +3338,7 @@ const CV2: Record<string, Fx> = {
     rate: 5,
     max: 40,
     init: (w, h) => {
-      mead.w = w
-      mead.h = h
-      mead.list = []
-      for (let x = 6; x < w - 4; x += rnd(9, 17)) mead.list.push({ x: Math.round(x), k: Math.floor(rnd(0, FLOWERS.length)), hgt: rnd(10, 42), d: rnd(0.1, 2.6) })
-      mead.grass = []
-      for (let x = 0; x < w; x += 3) mead.grass.push(rnd(4, 14))
+      mead = meadS.init(w, h)
     },
     spawn: (w, h, intro) => base({ x: rnd(0, w), y: h - rnd(10, 40), vx: rnd(-8, 14), vy: rnd(-30, -12), life: rnd(4, 8), size: intro ? 3 : 2, color: Math.random() < 0.7 ? '#ffffff' : pick(['#ff8ac4', '#ffe066']) }),
     step: (p, dt, t) => {
@@ -3161,6 +3350,7 @@ const CV2: Record<string, Fx> = {
       c.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size)
     },
     backdrop: (c, w, h, t) => {
+      mead = meadS.get(c, w, h)
       const s = t / 1000
       const g = c.createLinearGradient(0, h - 120, 0, h)
       g.addColorStop(0, 'rgba(120,200,90,0)')
@@ -3203,12 +3393,8 @@ const CV2: Record<string, Fx> = {
     rate: 0,
     spawn: none,
     draw: noDraw,
-    init: (w, h) => {
-      parrot.w = w
-      parrot.h = h
-      parrot.notes.n = 0
-    },
     overlay: (c, w, h, t, k) => {
+      parrot = parrotS.get(c, w, h)
       const dt = parrot.clk(t)
       const s = t / 1000
       const beat = s * 2.2
@@ -3256,14 +3442,8 @@ const CV2: Record<string, Fx> = {
     rate: 0,
     spawn: none,
     draw: noDraw,
-    init: (w, h) => {
-      sheep.w = w
-      sheep.h = h
-      sheep.tufts.n = 0
-      const wools = ['#f2f2f2', '#d9d9d9', '#4a4a4a', '#8a5a3a']
-      sheep.list = [0, 1, 2, 3].map((i) => ({ x: rnd(30, w - 30), vx: (Math.random() < 0.5 ? -1 : 1) * rnd(8, 16), y: 0, vy: 0, graze: rnd(0, 2), rainbow: i === 0, wool: wools[i] }))
-    },
     backdrop: (c, w, h, t) => {
+      sheep = sheepS.get(c, w, h)
       const dt = sheep.clk(t)
       const s = t / 1000
       const gy = h - 22
@@ -3313,13 +3493,8 @@ const CV2: Record<string, Fx> = {
     rate: 0,
     spawn: none,
     draw: noDraw,
-    init: (w, h) => {
-      creep.w = w
-      creep.h = h
-      creep.cyc = -1
-      creep.smoke.n = 0
-    },
     overlay: (c, w, h, t) => {
+      creep = creepS.get(c, w, h)
       const dt = creep.clk(t)
       const s = t / 1000
       const per = 6.5
@@ -3388,12 +3563,8 @@ const CV2: Record<string, Fx> = {
     rate: 0,
     spawn: none,
     draw: noDraw,
-    init: () => {
-      blaze.fire.n = 0
-      blaze.balls = []
-      blaze.last = 0
-    },
     overlay: (c, w, h, t, k) => {
+      blaze = blazeS.get(c, w, h)
       const dt = blaze.clk(t)
       const s = t / 1000
       const cx = w / 2
@@ -3476,8 +3647,7 @@ const CV2: Record<string, Fx> = {
     rate: 30,
     max: 46,
     init: (w, h) => {
-      fish.w = w
-      fish.h = h
+      fish = fishS.init(w, h)
     },
     spawn: (w, h) => {
       const body = pick(['#ff7a1a', '#ffd23f', '#3fa7ff', '#ff4fa3', '#ffffff', '#8affc1', '#c77dff'])
@@ -3555,6 +3725,7 @@ const CV2: Record<string, Fx> = {
       c.fillRect(x + dir * 3 - (dir > 0 ? 0 : 1), y - 2, 1, 1)
     },
     backdrop: (c, w, h, t, k) => {
+      fish = fishS.get(c, w, h)
       const s = t / 1000
       const g = c.createLinearGradient(0, 0, 0, h)
       g.addColorStop(0, 'rgba(40,150,200,0.6)')
@@ -3593,10 +3764,8 @@ const CV2: Record<string, Fx> = {
     rate: 0,
     spawn: none,
     draw: noDraw,
-    init: () => {
-      endc.sp.n = 0
-    },
     overlay: (c, w, h, t, k) => {
+      endc = endcS.get(c, w, h)
       const dt = endc.clk(t)
       const s = t / 1000
       const rise = s01(0, 1.4, s)
@@ -3717,14 +3886,8 @@ const CV2: Record<string, Fx> = {
     rate: 0,
     spawn: none,
     draw: noDraw,
-    init: () => {
-      bolt.t = -1e9
-      bolt.next = 500
-      bolt.sparks.n = 0
-      bolt.rain.n = 0
-      bolt.n = 0
-    },
     overlay: (c, w, h, t) => {
+      bolt = boltS.get(c, w, h)
       const dt = bolt.clk(t)
       if (t < bolt.next - 30000) bolt.next = t
       const rx = w / 2
@@ -3803,14 +3966,8 @@ const CV2: Record<string, Fx> = {
     rate: 0,
     spawn: none,
     draw: noDraw,
-    init: (w, h) => {
-      fang.w = w
-      fang.h = h
-      fang.lines = []
-      fang.spell.n = 0
-      fang.next = 300
-    },
     overlay: (c, w, h, t) => {
+      fang = fangS.get(c, w, h)
       const dt = fang.clk(t)
       const s = t / 1000
       if (t < fang.next - 30000) fang.next = t
@@ -3882,10 +4039,7 @@ const CV2: Record<string, Fx> = {
     rate: 14,
     max: 30,
     init: (w, h) => {
-      arrows.w = w
-      arrows.h = h
-      arrows.stuck = []
-      arrows.spark.n = 0
+      arrows = arrowsS.init(w, h)
     },
     spawn: (w, h, intro) => {
       const left = Math.random() < 0.5
@@ -3919,7 +4073,8 @@ const CV2: Record<string, Fx> = {
       c.fillRect(-16, 1, 3, 2)
       c.restore()
     },
-    overlay: (c, _w, _h, t) => {
+    overlay: (c, w, h, t) => {
+      arrows = arrowsS.get(c, w, h)
       const dt = arrows.clk(t)
       const now = performance.now()
       for (let i = arrows.stuck.length - 1; i >= 0; i--) {
@@ -3957,15 +4112,7 @@ const CV2: Record<string, Fx> = {
     rate: 10,
     max: 60,
     init: (w, h) => {
-      snow.w = w
-      snow.h = h
-      snow.golems = [
-        { x: 34, vx: 10, cd: 0.6 },
-        { x: w - 34, vx: -10, cd: 1.3 },
-      ]
-      snow.balls = []
-      snow.puff.n = 0
-      snow.layer = new Float32Array(Math.ceil(w / 3) + 1)
+      snow = snowS.init(w, h)
     },
     spawn: (w) => base({ x: rnd(0, w), y: -5, vx: rnd(-6, 6), vy: rnd(20, 40), life: 20, size: Math.random() < 0.3 ? 3 : 2 }),
     draw: (c, p) => {
@@ -3974,6 +4121,7 @@ const CV2: Record<string, Fx> = {
       c.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size)
     },
     backdrop: (c, w, h, t) => {
+      snow = snowS.get(c, w, h)
       const dt = snow.clk(t)
       const s = t / 1000
       const gy = h - 24
@@ -4047,13 +4195,8 @@ const CV2: Record<string, Fx> = {
     rate: 0,
     spawn: none,
     draw: noDraw,
-    init: (w, h) => {
-      ely.w = w
-      ely.h = h
-      ely.trail.n = 0
-      ely.boost = 0
-    },
     overlay: (c, w, h, t) => {
+      ely = elyS.get(c, w, h)
       const dt = ely.clk(t)
       const s = t / 1000
       let x: number
