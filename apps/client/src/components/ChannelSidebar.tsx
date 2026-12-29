@@ -565,7 +565,43 @@ function BridgedMember({ p }: { p: BridgedParticipant }) {
 const flown = new Set<string>()
 
 /** Your own avatar flies from the user bar into the voice channel you just joined. */
+/** The reverse of the join flight: a copy of the row's avatar flies back into the user bar. */
+function flyHome(el: HTMLElement) {
+  const dst = document.querySelector<HTMLElement>('[data-self-avatar]')
+  const from = el.getBoundingClientRect()
+  const to = dst?.getBoundingClientRect()
+  if (!dst || !from.width || !to?.width || !motionOk()) return
+  const ghost = el.cloneNode(true) as HTMLElement
+  Object.assign(ghost.style, { position: 'fixed', left: `${from.left}px`, top: `${from.top}px`, margin: '0', zIndex: '80', pointerEvents: 'none', transformOrigin: '0 0', opacity: '1' })
+  document.body.append(ghost)
+  const dx = to.left - from.left
+  const dy = to.top - from.top
+  const s = to.width / from.width
+  const lift = Math.min(60, Math.abs(dy) / 4)
+  const anim = ghost.animate(
+    [
+      { transform: 'translate(0, 0) scale(1)' },
+      { transform: `translate(${dx * 0.5}px, ${dy * 0.5 - lift}px) scale(${(1 + s) / 2 + 0.08})`, offset: 0.5 },
+      { transform: `translate(${dx}px, ${dy}px) scale(${s})` },
+    ],
+    { duration: 520, easing: EASE.out },
+  )
+  anim.onfinish = anim.oncancel = () => {
+    ghost.remove()
+    play(dst, [{ transform: 'scale(1.18)' }, { transform: 'scale(1)' }], { duration: 260, easing: EASE.glass, key: 'land' })
+  }
+}
+
 function useJoinFlight(ref: React.RefObject<HTMLElement | null>, v: VoiceState, mine: boolean) {
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el || !mine) return
+    // Leaving: the row is still in the DOM here, so its avatar can fly home to the user bar.
+    return () => {
+      const me = useStore.getState().me?.id
+      if (me && !useStore.getState().voice[me]) flyHome(el)
+    }
+  }, [ref, mine])
   useLayoutEffect(() => {
     const el = ref.current
     const key = `${v.channel_id}:${v.joined_at}`
