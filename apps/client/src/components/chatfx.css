@@ -1,0 +1,81 @@
+/* Chat choreography (Effekte-Plan B). The motion itself runs in chatFx.ts via lib/anim.ts; this file
+   only holds the layers and the CSS loops. The global [data-motion="reduced"] rule stops the loops. */
+
+/* B2: the text flying from the composer into its message. */
+.lm-ghost {
+  position: fixed;
+  z-index: 60;
+  pointer-events: none;
+}
+.lm-ghost-text {
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  transform-origin: 0 50%;
+  text-shadow: 0 0 14px color-mix(in srgb, var(--lm-accent) 55%, transparent);
+  will-change: transform, opacity;
+}
+@supports not (color: color-mix(in srgb, red, red)) {
+  .lm-ghost-text {
+    text-shadow: 0 0 14px rgb(139 92 246 / 0.5);
+  }
+}
+
+/* B1: the feed's own fade from the design is replaced by the staggered rows. */
+[data-theme] .lm-feed.lm-feed {
+  animation: none;
+}
+
+/* B7 with motion off: the jump target keeps a still golden tint for a moment. */
+.lm-msg[data-target] {
+  background-color: rgb(255 207 116 / 0.2);
+  box-shadow: inset 3px 0 0 #ffcf74;
+}
+
+/* B8: three dots in a travelling wave. */
+.lm-typing-dot {
+  animation: lm-typing-wave 1.25s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+.lm-typing-dot:nth-child(2) {
+  animation-delay: 0.16s;
+}
+.lm-typing-dot:nth-child(3) {
+  animation-delay: 0.32s;
+}
+@keyframes lm-typing-wave {
+  0%,
+  55%,
+  100% {
+    opacity: 0.4;
+    transform: translateY(0) scale(1);
+  }
+  25% {
+    opacity: 1;
+    transform: translateY(-4px) scale(1.18);
+  }
+}
+
+/* B9: the "Neu" line grows from its middle. */
+.lm-new-line {
+  transform-origin: 50% 50%;
+}
+
+/* B11: upload card fill and the shine once it's done. */
+.lm-up-fill {
+  transform-origin: 0 50%;
+  transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s ease;
+}
+.lm-up-shine {
+  background: linear-gradient(105deg, transparent 30%, rgb(255 255 255 / 0.38) 50%, transparent 70%);
+  transform: translateX(-130%);
+}
+
+/* B6: the count rolls inside a fixed window. */
+.lm-count {
+  display: inline-grid;
+  overflow: hidden;
+  vertical-align: bottom;
+}
+.lm-count > * {
+  grid-area: 1 / 1;
+}

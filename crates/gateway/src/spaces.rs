@@ -129,7 +129,7 @@ pub async fn ensure_default_space(db: &SqlitePool) -> anyhow::Result<()> {
         .execute(db)
         .await?;
     sqlx::query(
-        "UPDATE spaces SET owner_id = (SELECT id FROM users WHERE email_verified_at IS NOT NULL \
+        "UPDATE spaces SET owner_id = (SELECT id FROM users WHERE email_verified_at IS NOT NULL AND is_bot = 0 \
          ORDER BY created_at, id LIMIT 1) WHERE id = ? AND owner_id IS NULL",
     )
     .bind(DEFAULT_SPACE_ID)
@@ -141,7 +141,7 @@ pub async fn ensure_default_space(db: &SqlitePool) -> anyhow::Result<()> {
 /// Owner (admin) of a space: the stored owner, else the first verified user, else "".
 pub async fn space_owner(db: &SqlitePool, space_id: &str) -> Result<String, ApiError> {
     let owner: Option<Option<String>> = sqlx::query_scalar(
-        "SELECT COALESCE(owner_id, (SELECT id FROM users WHERE email_verified_at IS NOT NULL \
+        "SELECT COALESCE(owner_id, (SELECT id FROM users WHERE email_verified_at IS NOT NULL AND is_bot = 0 \
          ORDER BY created_at, id LIMIT 1)) FROM spaces WHERE id = ?",
     )
     .bind(space_id)

@@ -120,10 +120,18 @@
 }
 
 @media (min-width: 721px) {
-  /* Reading mode keeps only the chat: the wrappers, stubs and handles go too. */
-  html[data-reading="on"] .lm-col:not([data-col="chat"]),
+  /* Reading mode keeps only the chat: the wrappers, stubs and handles go too (a leaving column first
+     shuts its width, App.tsx). */
+  html[data-reading="on"] .lm-col:not([data-col="chat"]):not([data-leaving]),
   html[data-reading="on"] :is(.lm-col-grip, .lm-col-resize) {
     display: none;
+  }
+  /* index.css hides the columns' content in reading mode too; a leaving column keeps it while it shuts. */
+  html[data-reading="on"] .lm-col[data-leaving] > :is(.lm-rail, .lm-sidebar) {
+    display: flex;
+  }
+  html[data-reading="on"] .lm-col[data-leaving] > :is(.lm-members, .lm-side-panel) {
+    display: block;
   }
 }
 
@@ -172,4 +180,45 @@ html[data-saver="on"] .lm-drop-line {
 }
 html[data-saver="on"] .lm-drop-line {
   box-shadow: none;
+}
+
+/* ---------- Rolling text (Roll.tsx) ---------- */
+
+.lm-roll-ghost {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.lm-roll-c {
+  display: grid;
+  place-items: center;
+}
+
+/* Server switch: a copy of the banner art that zooms in behind the server name (ChannelSidebar.tsx). */
+.lm-banner-zoom {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+/* ---------- Presence (Avatar.tsx) ---------- */
+
+/* The dot morphs between states; the cut-out grows, shrinks and moves instead of switching. */
+.lm-dot {
+  transition: background-color 0.32s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.lm-dot-mark {
+  display: block;
+  border-radius: 9999px;
+  background: rgb(0 0 0 / 0.4);
+  transition:
+    width 0.38s cubic-bezier(0.15, 0.83, 0.25, 1.08),
+    height 0.38s cubic-bezier(0.15, 0.83, 0.25, 1.08),
+    transform 0.38s cubic-bezier(0.15, 0.83, 0.25, 1.08),
+    border-radius 0.38s cubic-bezier(0.16, 1, 0.3, 1);
 }

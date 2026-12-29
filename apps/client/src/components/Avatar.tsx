@@ -1,8 +1,10 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
+import type { CSSProperties } from 'react'
 import { decorationOf } from '../lib/cosmetics'
 import { mediaUrl } from '../lib/connection'
 import type { PublicUser, UserStatus } from '../lib/protocol'
 import { displayName } from '../lib/protocol'
+import { onCameOnline, ringPulse } from '../lib/presenceFx'
 import { useStore } from '../lib/store'
 import { AvatarDecoration } from './Decoration'
 
@@ -29,18 +31,29 @@ export const STATUS_COLOR: Record<UserStatus, string> = {
   offline: 'bg-faint',
 }
 
-/** Presence dot; `ring` is the color class of the surface behind it (for the cut-out look). */
+/** The cut-out inside the dot: none (online, offline), a moon (idle), a bar (dnd). */
+const MARK: Record<UserStatus, CSSProperties> = {
+  online: { width: '0%', height: '0%' },
+  idle: { width: '45%', height: '45%', transform: 'translate(-30%, -30%)' },
+  dnd: { width: '55%', height: '2px', borderRadius: '2px' },
+  offline: { width: '0%', height: '0%' },
+}
+
+/**
+ * Presence dot; `ring` is the color class of the surface behind it (for the cut-out look). A status
+ * change morphs (dot → moon → bar) instead of switching: CSS transitions in layout.css, which pick up
+ * from the current shape when it changes again and stay off with motion "Aus".
+ */
 export function StatusDot({ status, size = 12, ring = 'border-app', className = '' }: { status: UserStatus; size?: number; ring?: string; className?: string }) {
   return (
     <span
       title={STATUS_LABEL[status]}
-      className={`grid shrink-0 place-items-center rounded-full border-[3px] ${ring} ${STATUS_COLOR[status]} ${
+      className={`lm-dot grid shrink-0 place-items-center rounded-full border-[3px] ${ring} ${STATUS_COLOR[status]} ${
         status === 'online' ? 'shadow-[0_0_0_3px_color-mix(in_srgb,var(--lm-success)_14%,transparent)]' : ''
       } ${className}`}
       style={{ width: size + 6, height: size + 6, boxSizing: 'border-box' }}
     >
-      {status === 'dnd' && <span className="block h-[2px] w-[55%] rounded bg-black/45" />}
-      {status === 'idle' && <span className="block h-[45%] w-[45%] -translate-x-[30%] -translate-y-[30%] rounded-full bg-black/35" />}
+      <span className="lm-dot-mark" style={MARK[status]} />
     </span>
   )
 }
@@ -57,19 +70,23 @@ interface AvatarProps {
   decoration?: string | null
   /** 'loop' in profile cards, 'hover' in lists. */
   decoAnim?: 'loop' | 'hover'
+  /** User id: a ring pulses once when this user comes online. */
+  pulseId?: string
 }
 
 /** Below this size a frame would only be noise. */
 const MIN_DECORATED = 32
 
-export function Avatar({ name, size = 40, speaking = false, src, status, ring, decoration, decoAnim }: AvatarProps) {
+export function Avatar({ name, size = 40, speaking = false, src, status, ring, decoration, decoAnim, pulseId }: AvatarProps) {
   const h = hue(name)
+  const self = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => (pulseId ? onCameOnline(pulseId, () => ringPulse(self.current?.firstElementChild)) : undefined), [pulseId])
   const [broken, setBroken] = useState<string | null>(null)
   const url = mediaUrl(src ?? null)
   const dot = Math.max(8, Math.round(size * 0.28))
   const deco = decoration && size >= MIN_DECORATED ? decoration : null
   return (
-    <div className="relative shrink-0" style={{ width: size, height: size }} data-decorated={deco ? '' : undefined}>
+    <div ref={self} className="relative shrink-0" style={{ width: size, height: size }} data-decorated={deco ? '' : undefined}>
       {url && broken !== url ? (
         <img
           src={url}
@@ -126,6 +143,7 @@ export function UserAvatar({
       speaking={speaking}
       decoration={decorationOf(live)}
       decoAnim={decoAnim}
+      pulseId={showStatus ? user.id : undefined}
     />
   )
 }

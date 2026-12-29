@@ -10,6 +10,7 @@ import { MAX_SOUND_BYTES, MAX_SOUND_MS } from './protocol'
 import type { ServerFrame, Sound } from './protocol'
 import { load, save } from './storage'
 import { useStore } from './store'
+import { getVoiceState } from './voice'
 
 const PREFS_KEY = 'lumen.soundboard'
 /** The gateway drops plays faster than this, so the client does not even send them. */
@@ -283,11 +284,26 @@ export function playInVoice(channelId: string, soundId: string): boolean {
 
 function onPlay(f: Extract<ServerFrame, { op: 'soundboard_play' }>) {
   if (useSoundboard.getState().muted) return
-  const { me, voice } = useStore.getState()
-  const own = me && voice[me.id]
-  // Only while connected to that channel and not deafened.
-  if (!own || own.channel_id !== f.channel_id || own.self_deaf) return
+  // The server sends the frame to every device of each member. Only the device that is actually
+  // connected to that channel plays it: a second device (browser next to the desktop app) stays quiet.
+  const v = getVoiceState()
+  if (v.channelId !== f.channel_id || (v.state !== 'connected' && v.state !== 'connecting') || v.deafened) return
   previewSound(f.sound_id)
+}
+
+// Browsers keep an AudioContext created without a click silent ("autoplay"), and the first sound
+// usually arrives from the socket, not from a click. So the context is created and unlocked on the
+// first interaction (joining a voice channel is one), and others hear the very first sound too.
+if (typeof window !== 'undefined') {
+  const unlock = () => {
+    const a = audio()
+    if (a && a.ctx.state === 'running') {
+      window.removeEventListener('pointerdown', unlock, true)
+      window.removeEventListener('keydown', unlock, true)
+    }
+  }
+  window.addEventListener('pointerdown', unlock, true)
+  window.addEventListener('keydown', unlock, true)
 }
 
 // ---- server sync ----------------------------------------------------------------------------

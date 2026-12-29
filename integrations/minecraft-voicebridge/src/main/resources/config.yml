@@ -1,0 +1,16 @@
+# CousinVoiceBridge - Simple-Voice-Chat-Gruppen <-> Voice-Bridge-Hub (Lumen + Discord)
+
+# WebSocket-Adresse des Hubs (Pfad /mc). Das Token wird als ?token=... angehaengt.
+hub-url: "ws://127.0.0.1:8750/mc"
+# Muss BRIDGE_PLUGIN_TOKEN des Hubs entsprechen.
+token: ""
+# Name dieses Servers beim Hub (z. B. lobby, survival).
+server-name: "lobby"
+
+# Bruecken-Gruppen. key = Schluessel beim Hub (bridge.json), name = Gruppenname in Simple Voice Chat.
+# Die Gruppen werden bei jedem Start persistent, offen (OPEN) und sichtbar angelegt.
+# name: hoechstens 24 Zeichen (Regel von Simple Voice Chat). password ist optional.
+groups:
+  - key: "talk"
+    name: "CousinSMP Talk"
+    # password: ""

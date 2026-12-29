@@ -1,0 +1,15 @@
+name: CousinVoiceBridge
+version: '${version}'
+main: de.jona.cousinvoicebridge.CousinVoiceBridgePlugin
+api-version: '1.21'
+description: Verbindet Simple-Voice-Chat-Gruppen mit Lumen und Discord (Voice-Bridge-Hub).
+depend: [voicechat]
+commands:
+  voicebridge:
+    description: Status der Voice-Bridge
+    usage: /voicebridge status
+    permission: cousinvoicebridge.admin
+permissions:
+  cousinvoicebridge.admin:
+    description: Darf /voicebridge benutzen
+    default: op

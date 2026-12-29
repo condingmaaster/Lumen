@@ -1,0 +1,61 @@
+plugins {
+    id "java"
+}
+
+version = project.plugin_version
+group = "de.jona.cousinvoicebridge"
+
+// Alles muss offline bauen. Statt Maven-Koordinaten (deren .module-Metadaten Java 25 verlangen und
+// einen grossen transitiven Baum nachziehen) werden die benoetigten Jars direkt aus dem lokalen
+// Gradle-Cache eingebunden. Nur zum Kompilieren; zur Laufzeit stellt der Server sie bereit.
+def cacheDir = new File(gradle.gradleUserHomeDir, "caches/modules-2/files-2.1")
+def cachedJar = { String group, String module, String version ->
+    def dir = new File(cacheDir, "${group}/${module}/${version}")
+    def jars = fileTree(dir) {
+        include "**/${module}-${version}.jar"
+    }
+    if (jars.isEmpty()) {
+        throw new GradleException("Jar nicht im Gradle-Cache: ${group}:${module}:${version} (${dir})")
+    }
+    return jars
+}
+
+dependencies {
+    compileOnly cachedJar("io.papermc.paper", "paper-api", "26.3.build.273-stable")
+    compileOnly cachedJar("de.maxhenkel.voicechat", "voicechat-api", "2.5.27")
+    compileOnly cachedJar("net.kyori", "adventure-api", "5.2.0")
+    compileOnly cachedJar("net.kyori", "adventure-key", "5.2.0")
+    compileOnly cachedJar("net.kyori", "option", "1.1.0")
+    compileOnly cachedJar("net.md-5", "bungeecord-chat", "1.21-R0.2-deprecated+build.21")
+    compileOnly cachedJar("org.jspecify", "jspecify", "1.0.0")
+    compileOnly cachedJar("org.jetbrains", "annotations", "26.0.2")
+}
+
+// Zielserver: Paper/Purpur 1.21.x auf Java 21.
+tasks.withType(JavaCompile).configureEach {
+    it.options.release = 21
+    it.options.encoding = "UTF-8"
+    it.options.compilerArgs += ["-Xlint:all,-classfile,-processing,-options"]
+}
+
+def pluginVersion = project.version.toString()
+processResources {
+    inputs.property "version", pluginVersion
+    filesMatching("plugin.yml") { expand "version": pluginVersion }
+}
+
+jar {
+    archiveFileName = "CousinVoiceBridge.jar"
+}
+
+// JUnit liegt nicht im Cache: Die Rahmen-Tests sind ein schlichtes main()-Programm, das bei `check`
+// (und damit bei `build`) laeuft und bei einem Fehler mit Exit-Code != 0 abbricht.
+def selfTest = tasks.register("selfTest", JavaExec) {
+    group = "verification"
+    description = "Prueft Kodierung/Dekodierung der Hub-Rahmen."
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = "de.jona.cousinvoicebridge.FramesSelfTest"
+}
+tasks.named("check") { dependsOn selfTest }
+// Kein JUnit-Test vorhanden; der Selbsttest oben ersetzt ihn.
+tasks.named("test") { enabled = false }

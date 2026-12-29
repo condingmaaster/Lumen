@@ -297,3 +297,24 @@
     animation: none;
   }
 }
+
+/* D3: the halo behind a speaker's avatar breathes with their level (--lm-lv, set by SpeakHalo). */
+.lm-halo {
+  position: absolute;
+  inset: -34%;
+  z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--lm-accent) 55%, transparent) 52%, transparent);
+  opacity: calc(var(--lm-lv, 0) * 1.1);
+  transform: scale(calc(0.82 + var(--lm-lv, 0) * 0.38));
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+@supports not (color: color-mix(in srgb, red, red)) {
+  .lm-halo {
+    background: radial-gradient(closest-side, rgb(255 206 109 / 0.55) 52%, transparent);
+  }
+}
+.lm-tile-av {
+  isolation: isolate;
+}

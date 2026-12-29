@@ -1,11 +1,13 @@
 import { Pin, PinOff, Plus, Search, Users, X } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { HTMLAttributes } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { addGroupMember, openDm, removeGroupMember } from '../lib/actions'
 import type { DmChannel, Me, PublicUser } from '../lib/protocol'
 import { displayName } from '../lib/protocol'
 import { movePin, togglePin, useDmPins } from '../lib/dmPins'
+import { EASE, motionOk, play, settled } from '../lib/anim'
+import { nowFrame, useFlipList } from '../lib/navFx'
 import { useReorder } from '../lib/reorder'
 import { load } from '../lib/storage'
 import { useStore } from '../lib/store'
@@ -13,6 +15,7 @@ import { useUi } from '../lib/ui'
 import { nameplateOf } from '../lib/cosmetics'
 import { Avatar, UserAvatar } from './Avatar'
 import { Nameplate } from './Cosmetics'
+import { Roll } from './Roll'
 import { ConfirmDialog, Modal, ModalHeader } from './Overlay'
 
 export function dmTitle(dm: DmChannel, me: Me | null): string {
@@ -40,6 +43,9 @@ export function GroupIcon({ dm, size = 32 }: { dm: DmChannel; size?: number }) {
   )
 }
 
+/** A new message moves a conversation up: note the rows' places just before (A9). */
+const beforeDms = (cb: () => void) => useStore.subscribe((s, p) => s.dms !== p.dms && cb())
+
 /** DM list for the home sidebar: pinned conversations first (own order, draggable), then by last activity. */
 export function DmList() {
   const dms = useStore(useShallow((s) => Object.values(s.dms)))
@@ -59,9 +65,12 @@ export function DmList() {
   const pinned = pinIds.map((id) => shown.find((dm) => dm.id === id)).filter((dm): dm is DmChannel => !!dm)
   const rest = shown.filter((dm) => !pinIds.includes(dm.id))
   const sort = useReorder({ group: 'dms-pinned', ids: pinned.map((dm) => dm.id), onMove: movePin })
+  // The conversation with the new message glides to the top, the others move down softly (A9).
+  const box = useRef<HTMLDivElement>(null)
+  useFlipList(box, [...pinned, ...rest].map((dm) => dm.id).join(), beforeDms)
 
   return (
-    <div>
+    <div ref={box}>
       <div className="group mt-4 mb-1 flex items-center justify-between px-2 text-[11px] font-bold uppercase tracking-wider text-faint">
         <span className="group-hover:text-muted">Direktnachrichten</span>
         <button
@@ -123,6 +132,8 @@ function DmRow({ dm, active, pinned, sortProps }: { dm: DmChannel; active: boole
   return (
     <div
       {...sortProps}
+      data-dm-row
+      data-flip-id={dm.id}
       role="button"
       tabIndex={0}
       onClick={() => openHome(dm.id)}
@@ -143,7 +154,7 @@ function DmRow({ dm, active, pinned, sortProps }: { dm: DmChannel; active: boole
           custom && <div className="truncate text-xs text-faint">{custom}</div>
         )}
       </div>
-      {unread > 0 && !active && <Badge count={unread} />}
+      <Badge count={active ? 0 : unread} />
       <button
         title={pinned ? 'Nicht mehr anheften' : 'Oben anheften'}
         aria-label={pinned ? 'Nicht mehr anheften' : 'Oben anheften'}
@@ -186,10 +197,57 @@ function DmRow({ dm, active, pinned, sortProps }: { dm: DmChannel; active: boole
   )
 }
 
+/**
+ * Unread badge (A6). Appears with an overshoot (30 → 135 → 100 %), a new number rolls in, and at 0 it
+ * shrinks to a dot and goes. Only real changes animate: a badge that mounts with a count just shows it.
+ * Callers keep it mounted and pass 0 instead of removing it, so it can leave.
+ */
 export function Badge({ count, className = '' }: { count: number; className?: string }) {
+  const el = useRef<HTMLSpanElement>(null)
+  // The last count, kept on screen while the badge shrinks away.
+  const [ghost, setGhost] = useState(0)
+  const [prev, setPrev] = useState(count)
+  if (prev !== count) {
+    setPrev(count)
+    setGhost(count === 0 && motionOk() ? prev : 0)
+  }
+  const last = useRef(count)
+  const leaving = useRef(false)
+  useLayoutEffect(() => {
+    const was = last.current
+    last.current = count
+    const node = el.current
+    if (!node || was === count) return
+    if (count === 0) {
+      leaving.current = true
+      const a = play(node, [nowFrame(node, ['transform', 'opacity']), { transform: 'scale(.42)', color: 'transparent', opacity: 1, offset: 0.55 }, { transform: 'scale(0)', opacity: 0 }], {
+        duration: 300,
+        easing: EASE.in,
+        fill: 'forwards',
+        key: 'badge',
+      })
+      void settled(a).then(() => {
+        if (last.current === 0) setGhost(0)
+      })
+    } else if (was === 0) {
+      // Popping in, or back while it was still shrinking: then from its current size.
+      const from = leaving.current ? nowFrame(node, ['transform', 'opacity']) : { transform: 'scale(.3)', opacity: 0 }
+      play(node, [from, { transform: 'scale(1.35)', opacity: 1, offset: 0.55 }, { transform: 'scale(1)', opacity: 1 }], { duration: 380, easing: 'cubic-bezier(.17,.88,.36,1.18)', key: 'badge' })
+    } else {
+      // The number rolls (Roll); the badge gives a small nudge.
+      play(node, [{ transform: 'scale(1)' }, { transform: 'scale(1.14)', offset: 0.4 }, { transform: 'scale(1)' }], { duration: 260, key: 'badge' })
+    }
+    if (count) leaving.current = false
+  }, [count])
+  const shown = count || ghost
+  if (!shown) return null
   return (
-    <span className={`lm-badge grid h-[18px] min-w-[18px] place-items-center rounded-full bg-danger px-1.5 text-[11px] font-bold text-white tabular-nums ${className}`}>
-      {count > 99 ? '99+' : count}
+    <span
+      ref={el}
+      aria-hidden={count ? undefined : true}
+      className={`lm-badge grid h-[18px] min-w-[18px] place-items-center rounded-full bg-danger px-1.5 text-[11px] font-bold text-white tabular-nums ${className}`}
+    >
+      <Roll text={shown > 99 ? '99+' : String(shown)} center duration={240} />
     </span>
   )
 }

@@ -6,9 +6,10 @@ import type { OwnStatus } from '../lib/protocol'
 import { displayName } from '../lib/protocol'
 import { useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
-import { decorationOf } from '../lib/cosmetics'
+import { decorationOf, themeProps } from '../lib/cosmetics'
 import { Avatar, STATUS_LABEL, StatusDot } from './Avatar'
-import { StyledName } from './Cosmetics'
+import { ProfileFrame, StyledName } from './Cosmetics'
+import { Banner, CardEffect } from './Profile'
 import { Floating, Modal, ModalHeader, useAnchor } from './Overlay'
 
 const OPTIONS: { id: OwnStatus; hint?: string }[] = [
@@ -51,12 +52,12 @@ export function UserBar() {
 
       {menu && (
         <Floating anchor={menu} side="top" align="start" onClose={() => closeMenu()}>
-          <div className="glass w-[280px] overflow-hidden rounded-card border border-line bg-elevated shadow-2xl">
-            <div
-              className="h-14 bg-cover bg-center"
-              style={{ background: me.accent_color ? `linear-gradient(135deg, ${me.accent_color}, color-mix(in srgb, ${me.accent_color} 40%, black))` : 'var(--lm-accent)' }}
-            />
-            <div className="-mt-8 px-3">
+          {/* Same look as the profile card others see: banner, theme, frame and profile effect. */}
+          <div className="pf-card glass relative w-[280px] overflow-hidden rounded-card border border-line bg-elevated shadow-2xl" {...themeProps(me)}>
+            <ProfileFrame user={me} />
+            <CardEffect user={me} />
+            <Banner user={me} height={80} />
+            <div className="relative -mt-8 px-3">
               <div className="inline-block rounded-full border-4 border-elevated">
                 <Avatar name={displayName(me)} src={me.avatar_url} size={56} status={shownStatus(status)} ring="border-elevated" decoration={decorationOf(me)} decoAnim="loop" />
               </div>

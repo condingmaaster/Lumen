@@ -1,0 +1,37 @@
+/* The light layer of lib/aura.ts: above the app, never catches the pointer. */
+.lm-aura {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  overflow: hidden;
+  pointer-events: none;
+  mix-blend-mode: screen;
+}
+.lm-aura-bloom {
+  position: absolute;
+  width: min(120vw, 1400px);
+  height: min(90vh, 900px);
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--lm-accent) 45%, transparent), transparent);
+  opacity: 0;
+}
+@supports not (color: color-mix(in srgb, red, red)) {
+  .lm-aura-bloom {
+    background: radial-gradient(closest-side, rgb(255 206 109 / 0.45), transparent);
+  }
+}
+.lm-aura-sweep {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+.lm-aura-sweep.is-v {
+  background: linear-gradient(180deg, transparent 35%, rgb(200 169 255 / 0.18) 50%, transparent 65%);
+}
+.lm-aura-sweep.is-h {
+  background: linear-gradient(90deg, transparent 35%, rgb(200 169 255 / 0.18) 50%, transparent 65%);
+}
+/* On light themes a screen-blended glow only washes the page out. */
+[data-mode="light"] .lm-aura {
+  display: none;
+}

@@ -24,8 +24,86 @@ pub const AVATAR_DECORATIONS: &[&str] = &[
 ];
 /// Full-card overlays on the profile (`PublicUser::profile_effect`).
 pub const PROFILE_EFFECTS: &[&str] = &[
-    "schneefall", "gluehwuermchen", "sternschnuppen", "bluetenregen", "pixelkonfetti", "polarlicht", "funkenregen",
-    "blasen", "herbstlaub", "matrixregen",
+    "schneefall", "gluehwuermchen", "sternschnuppen", "bluetenregen", "pixelkonfetti", "polarlicht",
+    "funkenregen", "blasen", "herbstlaub", "matrixregen", "mandelbulb", "menger-schwamm", "gyroid-tunnel",
+    "chrom-tropfen", "sierpinski-pyramide", "kugelfeld", "gyroskop", "kugelpackung", "julia-tanz",
+    "mandelbrot-zoom", "newton-fraktal", "kaleidoskop", "moire-ringe", "vasarely", "marmor", "ebru",
+    "glasmosaik", "truchet-labyrinth", "hypnose-spirale", "quasikristall", "kristallfraktal", "seifenhaut",
+    "bauhaus", "raumgitter", "hex-puls", "konturlinien", "goldener-schnitt", "spirograph", "chaos-spiel",
+    "harmonograph", "sehnenbilder", "low-poly", "kreispackung", "isometrie", "mondrian", "drachenkurve",
+    "hilbert-pfad", "punktraster", "moire-linien", "sternpolygone", "wachstumslinien", "substrat", "aquarell",
+    "chladni", "clifford-attraktor", "zahnraeder", "fadenkunst", "mandala-pinsel", "tesserakt", "pulslinien",
+    "flammenmeer", "lavalampe", "kaustik", "eisblumen", "rauchschwaden", "gewitter", "teslaspulen",
+    "glutsturm", "regenscheibe", "plasmakugel", "polarsturm", "tornado", "magmaboden", "leuchtwellen",
+    "tintenwolke", "quecksilber", "kristallhoehle", "sonnenmeer", "lichtschaechte", "dampfschlote",
+    "wasserfall", "windhauch", "siedeblasen", "schneesterne", "sandsturm", "silvesternacht", "kuerbislaterne",
+    "spukwald", "konzertlicht", "pochendes-herz", "zornesglut", "diwali-lichter", "riesenrad", "zen-teich",
+    "bass-tunnel", "christbaumkugel", "osterei", "konfettisturm", "tanzflaeche", "siegerpokal",
+    "geburtstagstorte", "atemzug", "rosenbluete", "zuckerwatte", "hexenkessel", "sektperlen",
+    "schwarzlicht-party", "weihnachtsstern", "regenbogenfahne", "lampionfest", "luftballons",
+    "konfettikanone", "luftschlangen", "wunderkerzen", "neujahrs-countdown", "fledermaeuse", "geisterspuk",
+    "spinnennetz", "trauerwolke", "lichterkette", "geschenkregen", "kuekenschlupf", "herzregen",
+    "amors-pfeile", "wutanfall", "liebesbriefe", "reaktionsflut", "notenwirbel", "bassdrop", "knicklichter",
+    "level-up", "muenzregen", "kamelle", "himmelslaternen", "pinata", "schwarzes-loch", "wurmloch",
+    "sternennebel", "spiralgalaxie", "supernova", "pulsar", "hyperraum", "ringplanet", "komet",
+    "sonnenfinsternis", "quasar", "kosmisches-netz", "meteorschauer", "aurora-vorhang", "sternengeburt",
+    "doppelstern", "gezeitenriss", "gasriese", "sternbilder", "dyson-sphaere", "sternhaufen",
+    "magnetosphaere", "galaktischer-kern", "sonnensturm", "schoepfungssaeulen", "zauberkreis", "arkanportal",
+    "drachenatem", "heiliges-licht", "fluchnebel", "schwebekristall", "zaubertrank", "lebensblume",
+    "aetherfaeden", "seelenfeuer", "runenwand", "manastrom", "zeitzauber", "blutmond", "beschwoerung",
+    "schattenranken", "transmutation", "orakelauge", "drachenschuppen", "runensphaere", "phoenixfluegel",
+    "leylinien", "schutzschild", "regenbogenprisma", "dimensionsriss", "feenstaub", "irrwische", "runenorbit",
+    "zauberspur", "alchemiesymbole", "kristallwuchs", "geisterschar", "feuerball", "frostnova", "heilzauber",
+    "seelenketten", "arkane-geschosse", "lichtfalter", "zauberbuch", "teleportstrahl", "tarotreigen",
+    "elementarkugeln", "feenring", "himmelsdrache", "engelsfedern", "seelensog", "zauberduell",
+    "kristallsplitter", "zaubersanduhr", "drachenei", "mc-seelensand", "mc-karmesinwald", "mc-pilzinsel",
+    "mc-endstadt", "mc-tiefes-dunkel", "mc-amethystgeode", "mc-wuerfelsonne", "mc-mangroven", "mc-eiszapfen",
+    "mc-wuestentempel", "mc-tafelberge", "mc-korallenriff", "mc-ueppige-hoehle", "mc-wolkenflug",
+    "mc-basaltdelta", "mc-mondphasen", "mc-biomwandel", "mc-roentgenblick", "mc-honigwaben", "mc-netherstern",
+    "mc-dorfnacht", "mc-leuchtkalmar", "mc-hoehlenflug", "mc-blockozean", "mc-chunkladen", "mc-tropfstein",
+    "mc-schleimsumpf", "mc-witherschaedel", "mc-schatztruhe", "mc-creeperwerk", "mc-mondnacht",
+    "mc-bienenflug", "mc-axolotl", "mc-phantome", "mc-ghast", "mc-abbau", "mc-wurftrank", "mc-blumenwiese",
+    "mc-papageien", "mc-regenbogenschaf", "mc-creeper", "mc-lohe", "mc-tropenfische", "mc-endkristalle",
+    "mc-smaragdregen", "mc-blitzableiter", "mc-magierfaenge", "mc-pfeilhagel", "mc-schneegolem",
+    "mc-elytraflug", "blaetterdach", "alpengluehen", "duenenmeer", "fata-morgana", "nebelwald", "superzelle",
+    "seerosenteich", "weizenfeld", "mohnwiese", "leuchtpilze", "wolkenmeer", "herbstwald", "monsun",
+    "salzsee", "bambushain", "pollenflug", "regenbogenschauer", "morgentau", "canyonflug", "brandung",
+    "winternacht", "dahlie", "hurrikan", "eisbruch", "vulkaninsel", "rankenwerk", "sonnenblume",
+    "blumenwiese", "pusteblume", "taunetz", "libellen", "bienenstock", "kolibri", "pfuetzenregen",
+    "hagelsturm", "steppenlaeufer", "wurzelwerk", "jahreszeiten", "mottenlicht", "ahornsamen",
+    "wasserlaeufer", "metamorphose", "wolfsmond", "kaktusbluete", "lotusbluete", "fruehlingserwachen",
+    "lawine", "grashalme", "eulennacht", "sonnentau", "laserschau", "neonring-tunnel", "demo-plasma",
+    "copper-balken", "neon-leuchtschild", "outrun-strasse", "discokugel", "ziegel-brecher", "pong-duell",
+    "pixel-schlange", "blockstapel", "lichtrennen", "led-laufschrift", "kirmes-lauflicht", "pixelfeuer",
+    "neon-knoten", "vhs-band", "cyber-flug", "rotozoomer", "led-wand", "testbild", "pixel-sonnenuntergang",
+    "neon-ozean", "datamosh", "glasfaser", "infinity-spiegel", "phosphor-makro", "mode7-piste",
+    "arcade-titel", "farbzyklus", "neon-pyramide", "vektor-asteroiden", "schwebeverkehr", "pixel-laeufer",
+    "neon-flipper", "laser-spiegel", "vektorroehre", "labyrinth-loeser", "arcade-hud", "eckentreffer",
+    "neon-graffiti", "kassettendeck", "synth-tasten", "disketten", "neon-billard", "spielautomat",
+    "sinus-scroller", "raketenabwehr", "vektor-panzer", "rohr-schoner", "vogelschwarm", "feuerwerk-finale",
+    "sandfall", "lebensgarten", "lorenz-attraktor", "aizawa-wirbel", "stroemungsfeld", "gravitationstanz",
+    "fraktalbaum", "eiskristall-dla", "turing-muster", "magnetfeld", "dna-helix", "galaxienrotation",
+    "synthwave-flug", "wackelpudding", "voronoi-zellen", "ameisenstrasse", "schleimpilz", "pendelwelle",
+    "blitzschlag", "doppelpendel", "lava-lampe", "punktwolke-morph", "vorhang-riss", "kolbenmotor",
+    "radarschirm", "oszilloskop", "hologlobus", "fusionsreaktor", "schweissroboter", "drohnenshow",
+    "nixieroehren", "vitalmonitor", "blaupause", "platinenflug", "datentunnel", "leiterbahnen",
+    "laserscanner", "fliessband", "datenpakete", "3d-drucker", "teilchenkollision", "roboterauge",
+    "raketenstart", "erdorbit", "triebwerk", "spektrumanalyse", "morsefunk", "robo-gesicht", "neuronetz",
+    "windkanal", "lidar-scan", "zielvisier", "maschinenhalle", "waermebild", "serverraum", "ferrofluid",
+    "kontrollpult", "fallblatt", "stiftplotter", "rohrpost", "dampfmaschine", "holokarte", "funkturm",
+    "quantenrechner", "siliziumwafer", "festplatte", "supraleiter", "kugelbahn", "windpark", "satellitenzug",
+    "defragmentierung", "magnetbahn", "lochstreifen", "riesenqualle", "leuchtplankton", "gletscherspalte",
+    "eisberg", "eissee-nacht", "korallenriff", "tiefseegraben", "snells-fenster", "monsterwelle",
+    "prismeneis", "mahlstrom", "schwarzer-raucher", "eisgrotte", "hohe-see", "tiefenrausch", "perlmutt",
+    "nebensonnen", "leviathan", "leuchtturm", "eismond", "frostblase", "seeanemone", "polarnacht",
+    "blaues-loch", "quallenschwarm", "koederball", "kelpwald", "mantas", "anglerfisch", "walgesang",
+    "seepferdchen", "eisschollen", "pinguine", "korallenwuchs", "krake", "krillwolke", "meeresschnee",
+    "eisriss", "gletscherabbruch", "sonar", "taucherlampe", "zitteraal", "nautilus", "staatsqualle",
+    "eisloch", "eiszapfen", "wellengang", "eisregen", "fliegende-fische", "muschelperle", "portalwirbel",
+    "endtor-sterne", "verzauberung", "beacon-strahl", "diamant-erz", "voxel-flug", "nether-asche",
+    "ozean-monument", "synthwave", "neonregen", "crt-glitch", "holofolie", "lagerfeuer", "lorenfahrt",
+    "redstone-netz", "xp-orbs", "tnt-kette", "burgbau", "ender-partikel", "vaporwave", "hacker-terminal",
+    "pixel-shooter", "pixel-sakura", "totem-schild", "pixeldrache",
 ];
 /// Backgrounds behind the name in member and DM lists (`PublicUser::nameplate`).
 pub const NAMEPLATES: &[&str] = &["nebula", "sonnenuntergang", "ozean", "lava", "smaragd", "ender", "gold", "polarlicht"];
@@ -34,7 +112,8 @@ pub const PROFILE_FRAMES: &[&str] = &["goldranke", "pixelrahmen", "obsidian", "e
 /// Fonts for the display name (`PublicUser::name_font`).
 pub const NAME_FONTS: &[&str] = &["pixel", "mono", "serif", "rund", "schrift", "kompakt", "orbit", "block"];
 /// How the display name is painted (`PublicUser::name_effect`).
-/// The `fx-…` ones are the message text effects (client `lib/textfx.ts`), drawn on the name without colors.
+/// The `fx-…` ones are the message text effects (client `lib/textfx.ts`). A style and a text effect
+/// can be combined as "style+fx-…" (checked in the gateway).
 pub const NAME_EFFECTS: &[&str] = &[
     "solid", "gradient", "neon", "toon", "pop", "shimmer", "fx-regenbogen", "fx-welle", "fx-wackeln", "fx-huepfen", "fx-gluehen", "fx-neon", "fx-glitzer", "fx-feuer", "fx-glitch", "fx-pixel",
 ];
@@ -108,6 +187,9 @@ pub struct PublicUser {
     /// Max [`MAX_PRONOUNS_LEN`] characters.
     #[serde(default)]
     pub pronouns: Option<String>,
+    /// Bot account (e.g. the Discord updates mirror): cannot log in, shown with a "BOT" badge.
+    #[serde(default)]
+    pub bot: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -620,6 +702,7 @@ mod tests {
             theme_primary: None,
             theme_secondary: None,
             pronouns: None,
+            bot: false,
         };
         let frame = ServerFrame::Ready(Box::new(Ready {
             protocol: 1,
@@ -701,5 +784,27 @@ mod tests {
         }))
         .unwrap();
         assert!(!m.pinned && m.attachments.is_empty());
+    }
+
+    /// Every effect in the client's picker (profileFx/*.meta.ts) must be accepted here, or saving it fails.
+    #[test]
+    fn profile_effects_cover_the_client_picker() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../apps/client/src/components/profileFx");
+        let Ok(entries) = std::fs::read_dir(dir) else { return };
+        let mut missing = Vec::new();
+        for e in entries.flatten() {
+            let path = e.path();
+            if !path.to_string_lossy().ends_with(".meta.ts") {
+                continue;
+            }
+            let src = std::fs::read_to_string(&path).unwrap();
+            for part in src.split("id: '").skip(1) {
+                let id = part.split('\'').next().unwrap();
+                if !PROFILE_EFFECTS.contains(&id) {
+                    missing.push(id.to_string());
+                }
+            }
+        }
+        assert!(missing.is_empty(), "profile effects missing from PROFILE_EFFECTS: {missing:?}");
     }
 }

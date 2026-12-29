@@ -15,6 +15,7 @@ const path = require('node:path')
 // Only gateway attachment links (`/attachments/<uuid>/<name>?d=<token>`) over http(s).
 const ATTACHMENT_URL = /^https?:\/\/[^/]+(\/[^?#]*)?\/attachments\/[0-9a-f-]{36}\/[^/?#]+\?d=[\w-]+$/i
 const ATTACHMENT_ID = /^[0-9a-f-]{36}$/i
+const RUNNABLE = /\.(exe|msi|bat|cmd|com|scr|ps1|vbs|js|jse|wsf|lnk|url|reg|jar|sh|bash|command|run|bin|appimage|deb|rpm|app|pkg|dmg|desktop)$/i
 const MAX_RESUMES = 20
 const PROGRESS_INTERVAL_MS = 250
 
@@ -120,9 +121,15 @@ function register() {
     const p = copyOf(attachmentId)
     return p ? { name: path.basename(p) } : null
   })
+  // Programs and scripts from someone else are never started by a click in the chat: show them instead.
   ipcMain.handle('download:open', async (_event, attachmentId) => {
     const p = copyOf(attachmentId)
-    return p ? (await shell.openPath(p)) === '' : false
+    if (!p) return false
+    if (RUNNABLE.test(p)) {
+      shell.showItemInFolder(p)
+      return true
+    }
+    return (await shell.openPath(p)) === ''
   })
   ipcMain.handle('download:reveal', (_event, attachmentId) => {
     const p = copyOf(attachmentId)

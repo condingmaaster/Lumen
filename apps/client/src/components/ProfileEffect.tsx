@@ -2,51 +2,26 @@
 // Each plays a dense intro for INTRO ms when the card opens, then keeps a sparse, slow loop (like
 // Discord). Nothing is drawn with the animation setting off or the saver on.
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { lowEnd } from '../lib/anim'
+import { frameLoop } from '../lib/fxSleep'
 import { useReducedMotion } from '../lib/motion'
 import { useSaverOn } from '../lib/saver'
+import { runGl } from './profileFx/gl'
+import { loaderOf } from './profileFx/meta'
+import { base, fade, pick, rnd, sway } from './profileFx/types'
+import type { CanvasFx, Fx, P } from './profileFx/types'
 
 const INTRO = 3600
 /** Share of the intro's particle rate kept for the idle loop. */
 const IDLE = 0.18
-
-interface P {
-  x: number
-  y: number
-  vx: number
-  vy: number
-  size: number
-  rot: number
-  vr: number
-  age: number
-  life: number
-  color: string
-  seed: number
-  text?: string
-}
-
-interface Fx {
-  /** Particles per second during the intro. */
-  rate: number
-  spawn(w: number, h: number, intro: boolean): P
-  draw(c: CanvasRenderingContext2D, p: P, t: number): void
-  /** Extra per-frame motion (gravity, sway…). */
-  step?(p: P, dt: number, t: number): void
-  /** Drawn under the particles every frame (`k` = 1 in the intro, fading to IDLE). */
-  backdrop?(c: CanvasRenderingContext2D, w: number, h: number, t: number, k: number): void
-}
-
-const rnd = (a: number, b: number) => a + Math.random() * (b - a)
-const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)]
-const base = (over: Partial<P>): P => ({ x: 0, y: 0, vx: 0, vy: 0, size: 2, rot: 0, vr: 0, age: 0, life: 6, color: '#fff', seed: Math.random() * 1000, ...over })
-/** 0 → 1 → 0 over a particle's life, for soft fade in and out. */
-const fade = (p: P) => Math.min(1, p.age * 3, (p.life - p.age) * 2)
-const sway = (amount: number) => (p: P, dt: number, t: number) => (p.x += Math.sin(t * 0.0015 + p.seed) * amount * dt)
+/** Steady rate of ambient layers (area effects): livelier than a card's idle loop, calmer than its intro. */
+const AMBIENT = 0.5
 
 /** Standard Galactic Alphabet, the enchanting-table script. */
 const GLYPHS = 'ᔑʖᓵ↸ᒷ⎓⊣⍑╎ꖌꖎᒲリᑑ∷ᓭℸ⚍⍊∴'
 
-const EFFECTS: Record<string, Fx> = {
+const EFFECTS: Record<string, CanvasFx> = {
   schneefall: {
     rate: 40,
     spawn: (w) => base({ x: rnd(0, w), y: -6, vy: rnd(18, 42), size: rnd(1, 3.2), life: 14, color: '#ffffff' }),
@@ -235,68 +210,131 @@ const EFFECTS: Record<string, Fx> = {
   },
 }
 
-/** The overlay of profile effect `id` over its (relative) parent. */
-export function ProfileEffect({ id }: { id: string }) {
+// The bigger effects live in profileFx/, one chunk per group, loaded with the first of its effects shown.
+const more: Record<string, Fx> = {}
+const loading = new Map<string, Promise<unknown>>()
+const loadFx = (id: string) => {
+  const load = loaderOf(id)
+  if (!load) return null
+  // The module loader fetches each group file once; this only avoids re-merging per render.
+  let p = loading.get(id)
+  if (!p) loading.set(id, (p = load().then((m) => Object.assign(more, m.FX))))
+  return p
+}
+
+function useFx(id: string): Fx | undefined {
+  const [, rerender] = useState(0)
+  const fx = EFFECTS[id] ?? more[id]
+  useEffect(() => {
+    if (!fx) void loadFx(id)?.then(() => rerender((n) => n + 1))
+  }, [fx, id])
+  return fx
+}
+
+/** Intro share: 1 in the intro, then easing down to the idle loop over one second. */
+const introK = (t: number) => (t < INTRO ? 1 : Math.max(IDLE, 1 - (t - INTRO) / 1000))
+
+/** Card area the rates are tuned for; ambient layers (area effects) scale up from it. */
+const CARD_AREA = 340 * 320
+
+function runCanvas(el: HTMLCanvasElement, fx: CanvasFx, ambient = false) {
+  const c = el.getContext('2d')
+  if (!c) return null
+  let w = 0
+  let h = 0
+  // Ambient: as dense as on a card however big the area is (up to 5×).
+  let dense = 1
+  const fit = () => {
+    const r = el.getBoundingClientRect()
+    // Ambient layers are big: drawn at plain resolution, which their soft motion doesn't miss.
+    const dpr = ambient ? 1 : Math.min(2, devicePixelRatio || 1)
+    w = r.width
+    h = r.height
+    el.width = Math.round(w * dpr)
+    el.height = Math.round(h * dpr)
+    c.setTransform(dpr, 0, 0, dpr, 0, 0)
+    if (ambient) dense = Math.max(1, Math.min(5, (w * h) / CARD_AREA))
+    fx.init?.(w, h)
+  }
+  fit()
+  const ro = new ResizeObserver(fit)
+  ro.observe(el)
+  const parts: P[] = []
+  const max = fx.max ?? 220
+  let due = 0
+  /** One simulation step; `draw` false only advances (prewarm). */
+  const step = (dt: number, t: number, k: number, intro: boolean, draw: boolean) => {
+    due += fx.rate * dense * k * dt
+    while (due >= 1 && parts.length < max * dense) {
+      parts.push(fx.spawn(w, h, intro))
+      due -= 1
+    }
+    // While the cap is full, don't save up a burst for later.
+    if (due > 1) due = 1
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const p = parts[i]
+      p.age += dt
+      p.x += p.vx * dt
+      p.y += p.vy * dt
+      p.rot += p.vr * dt
+      fx.step?.(p, dt, t, parts)
+      if (p.age >= p.life || p.y > h + 40 || p.y < -60 || p.x < -60 || p.x > w + 60) parts.splice(i, 1)
+      else if (draw) fx.draw(c, p, t)
+    }
+  }
+  // Ambient layers start already full instead of slowly filling a whole column from the top.
+  const warm = ambient ? 8 : 0
+  for (let t = 0; t < warm; t += 0.05) step(0.05, t * 1000, AMBIENT, false, false)
+  let start = performance.now() - warm * 1000
+  let last = performance.now()
+  const tick = (now: number) => {
+    // After a pause (effects asleep) the effect continues where it stopped instead of jumping ahead.
+    if (now - last > 250) start += now - last - 16
+    const dt = Math.min(0.05, (now - last) / 1000)
+    last = now
+    const t = now - start
+    const k = ambient ? AMBIENT : introK(t)
+    if (fx.trail) {
+      // Fade the last frame instead of clearing: moving things leave trails.
+      c.globalCompositeOperation = 'destination-out'
+      c.globalAlpha = fx.trail
+      // Opaque fill: a translucent style left behind by the effect would never clear the trail.
+      c.fillStyle = '#000'
+      c.fillRect(0, 0, w, h)
+      c.globalCompositeOperation = 'source-over'
+      c.globalAlpha = 1
+    } else c.clearRect(0, 0, w, h)
+    fx.backdrop?.(c, w, h, t, k)
+    step(dt, t, k, !ambient && t < INTRO, true)
+    c.globalAlpha = 1
+    c.globalCompositeOperation = 'source-over'
+    fx.overlay?.(c, w, h, t, k)
+    c.globalAlpha = 1
+  }
+  const stop = frameLoop(tick, ambient ? 30 : 0)
+  return () => {
+    stop()
+    ro.disconnect()
+  }
+}
+
+/**
+ * The overlay of profile effect `id` over its (relative) parent. `ambient`: a large area layer (area
+ * effects), which starts already full, without the card intro, and as dense as on a card.
+ */
+export function ProfileEffect({ id, ambient = false }: { id: string; ambient?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const still = useReducedMotion()
   const saver = useSaverOn()
-  const fx = EFFECTS[id]
+  const fx = useFx(id)
+  const off = !fx || still || saver || (fx.heavy && lowEnd())
   useEffect(() => {
     const el = canvas.current
-    const c = el?.getContext('2d')
-    if (!el || !c || !fx || still || saver) return
-    let w = 0
-    let h = 0
-    const fit = () => {
-      const r = el.getBoundingClientRect()
-      const dpr = Math.min(2, devicePixelRatio || 1)
-      w = r.width
-      h = r.height
-      el.width = Math.round(w * dpr)
-      el.height = Math.round(h * dpr)
-      c.setTransform(dpr, 0, 0, dpr, 0, 0)
-    }
-    fit()
-    const ro = new ResizeObserver(fit)
-    ro.observe(el)
-    const parts: P[] = []
-    const start = performance.now()
-    let last = start
-    let due = 0
-    let frame = 0
-    const tick = (now: number) => {
-      const dt = Math.min(0.05, (now - last) / 1000)
-      last = now
-      const t = now - start
-      const intro = t < INTRO
-      // Full rate in the intro, then easing down to the idle loop over one second.
-      const k = intro ? 1 : Math.max(IDLE, 1 - (t - INTRO) / 1000)
-      due += fx.rate * k * dt
-      while (due >= 1 && parts.length < 220) {
-        parts.push(fx.spawn(w, h, intro))
-        due -= 1
-      }
-      c.clearRect(0, 0, w, h)
-      fx.backdrop?.(c, w, h, t, k)
-      for (let i = parts.length - 1; i >= 0; i--) {
-        const p = parts[i]
-        p.age += dt
-        p.x += p.vx * dt
-        p.y += p.vy * dt
-        p.rot += p.vr * dt
-        fx.step?.(p, dt, t)
-        if (p.age >= p.life || p.y > h + 40 || p.y < -60 || p.x < -60 || p.x > w + 60) parts.splice(i, 1)
-        else fx.draw(c, p, t)
-      }
-      c.globalAlpha = 1
-      frame = requestAnimationFrame(tick)
-    }
-    frame = requestAnimationFrame(tick)
-    return () => {
-      cancelAnimationFrame(frame)
-      ro.disconnect()
-    }
-  }, [fx, still, saver])
-  if (!fx || still || saver) return null
-  return <canvas ref={canvas} className="cz-effect" aria-hidden />
+    if (!el || !fx || off) return
+    const stop = fx.kind === 'gl' ? runGl(el, fx, ambient ? () => AMBIENT : introK, ambient) : runCanvas(el, fx, ambient)
+    return stop ?? undefined
+  }, [fx, off, ambient])
+  if (off) return null
+  // key: a canvas can't switch between a 2D and a WebGL context.
+  return <canvas key={`${id}:${fx.kind ?? 'canvas'}`} ref={canvas} className={`cz-effect ${fx.layer === 'back' ? 'is-back' : ''}`} aria-hidden />
 }

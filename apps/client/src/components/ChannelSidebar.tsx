@@ -7,7 +7,9 @@ import { useDrafts } from '../lib/drafts'
 import { toggleFavorite, useFavorites } from '../lib/favorites'
 import { toggleMuted, useMuted } from '../lib/muted'
 import type { Category, Channel, Space, VoiceState } from '../lib/protocol'
+import { EASE, cancelEffect, height, motionOk, play, settled, springFrames, stagger } from '../lib/anim'
 import { reducedMotion } from '../lib/motion'
+import { angleOf, nowFrame } from '../lib/navFx'
 import { categoriesScope, channelsScope, moveInScope, sortedCategories, sortedChannels, useOrder } from '../lib/order'
 import { useReorder } from '../lib/reorder'
 import { saverOn } from '../lib/saver'
@@ -15,9 +17,11 @@ import { load, save } from '../lib/storage'
 import { displayName } from '../lib/protocol'
 import { useStore, voiceIn } from '../lib/store'
 import { useUi } from '../lib/ui'
-import { useVoice } from '../lib/voice'
-import { UserAvatar } from './Avatar'
+import { bridgeLabel, useBridged, useSpeaking, useVoice } from '../lib/voice'
+import type { BridgedParticipant } from '../lib/voice'
+import { Avatar, UserAvatar } from './Avatar'
 import { Badge, DmList } from './DmList'
+import { Roll } from './Roll'
 import { UserBar } from './UserBar'
 import { VoicePanel } from './voice/VoicePanel'
 import { ChannelDialog, DeleteChannelDialog } from './ChannelDialog'
@@ -68,7 +72,7 @@ export function HomeSidebar() {
       >
         <Users size={22} />
         <span className="flex-1 text-left">Freunde</span>
-        {incoming > 0 && <Badge count={incoming} />}
+        <Badge count={incoming} />
       </button>
       <DmList />
     </SidebarFrame>
@@ -100,19 +104,35 @@ export function SpaceSidebar({ space }: { space: Space }) {
     })
   const manage = isOwner ? { edit: (channel: Channel) => setDialog({ channel }), remove: setRemoving } : undefined
 
+  // Server switch (A3): the name rolls (Roll), the banner zooms in and the channel rows stagger in anew.
+  const hero = useRef<HTMLButtonElement>(null)
+  const rows = useRef<HTMLDivElement>(null)
+  const shownSpace = useRef(space.id)
+  useLayoutEffect(() => {
+    if (shownSpace.current === space.id) return
+    shownSpace.current = space.id
+    zoomBanner(hero.current)
+    stagger(rows.current?.querySelectorAll('[data-channel-row], .lm-cat') ?? [], [{ opacity: 0, transform: 'translateX(-10px)' }, { opacity: 1, transform: 'none' }], {
+      step: 24,
+      max: 10,
+      duration: 300,
+    })
+  }, [space.id])
+
   return (
     <SidebarFrame
       header={
         <header className="shrink-0 border-b border-line">
           <button
             onClick={(e) => menu.toggle(e.currentTarget)}
-            className="group/hdr lm-world lm-hero relative m-2 flex w-[calc(100%-16px)] items-center gap-3 overflow-hidden rounded-xl px-3 py-2.5 text-left transition-[filter] hover:brightness-110"
+            ref={hero}
+            className="group/hdr lm-world lm-hero relative isolate m-2 flex w-[calc(100%-16px)] items-center gap-3 overflow-hidden rounded-xl px-3 py-2.5 text-left transition-[filter] hover:brightness-110"
           >
             <span className="lm-world-mark grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-accent font-display text-sm font-bold text-on-accent shadow-glow">
               {space.name.slice(0, 1).toUpperCase()}
             </span>
             <span className="min-w-0 flex-1">
-              <span className="lm-world-name block truncate font-display text-[15px] leading-tight font-bold">{space.name}</span>
+              <Roll text={space.name} className="lm-world-name font-display text-[15px] leading-tight font-bold" />
               <OnlineChip />
             </span>
             <ChevronDown size={18} className={`shrink-0 text-muted transition-transform ${menu.anchor ? 'rotate-180' : 'group-hover/hdr:translate-y-0.5'}`} />
@@ -139,7 +159,7 @@ export function SpaceSidebar({ space }: { space: Space }) {
         </header>
       }
     >
-      <div className="space-y-4">
+      <div ref={rows} className="space-y-4">
         {categories.map((cat) => (
           <CategorySection
             key={cat.id}
@@ -158,6 +178,32 @@ export function SpaceSidebar({ space }: { space: Space }) {
       {removing && <DeleteChannelDialog channel={removing} onClose={() => setRemoving(null)} />}
     </SidebarFrame>
   )
+}
+
+/**
+ * Banner art (a theme's banner behind the server name) zooms 1.04 → 1. The art is the button's own
+ * background, so a copy of it goes on a layer behind the content that can scale alone.
+ */
+function zoomBanner(btn: HTMLElement | null) {
+  if (!btn || !motionOk()) return
+  // A quick second switch reuses the copy that is still zooming.
+  let layer = btn.querySelector<HTMLElement>(':scope > .lm-banner-zoom')
+  const from: Keyframe = layer ? nowFrame(layer, ['transform', 'opacity']) : { transform: 'scale(1.04)', opacity: 0.55 }
+  if (!layer) {
+    const cs = getComputedStyle(btn)
+    if (!cs.backgroundImage.includes('url(')) return
+    layer = document.createElement('span')
+    layer.setAttribute('aria-hidden', 'true')
+    layer.className = 'lm-banner-zoom'
+    for (const p of ['backgroundImage', 'backgroundPosition', 'backgroundSize', 'backgroundRepeat', 'backgroundColor'] as const) layer.style[p] = cs[p]
+    btn.prepend(layer)
+  }
+  const el = layer
+  const a = play(el, [from, { transform: 'none', opacity: 1 }], { duration: 520, easing: EASE.out, key: 'banner' })
+  if (!a) return el.remove()
+  // The button's own art steps aside while the copy moves (same art, so nothing jumps at the end).
+  play(btn, [{ backgroundImage: 'none' }, { backgroundImage: 'none' }], { duration: 520, key: 'banner' })
+  void settled(a).then(() => !el.getAnimations().length && el.remove())
 }
 
 /**
@@ -185,15 +231,76 @@ function CategorySection({
 }) {
   const ids = channels.map((c) => c.id)
   const rows = useReorder({ group: `chans:${cat.id}`, ids, onMove: (id, target) => moveInScope(channelsScope(cat.id), ids, id, target) })
+
+  // Open/close (A5): the rows' box changes height from wherever it is now, the rows stagger, the arrow
+  // turns on a spring. Closing keeps the leaving rows (inert) until the box has shut; motion off hides
+  // them at once. A click mid-way turns round from the current height.
+  const box = useRef<HTMLDivElement>(null)
+  const chev = useRef<SVGSVGElement>(null)
+  const [closing, setClosing] = useState(false)
+  const from = useRef<number | null>(null)
+  const resumed = useRef(false)
+  const turn = useRef<number | null>(null)
+  const toggle = () => {
+    // The arrow's angle right now (mid-spring included): its style changes with the render.
+    turn.current = chev.current ? angleOf(chev.current) : null
+    from.current = box.current && motionOk() ? box.current.getBoundingClientRect().height : null
+    resumed.current = closing
+    setClosing(!collapsed && from.current !== null)
+    onToggle()
+  }
+  const shown = useRef(collapsed)
+  useLayoutEffect(() => {
+    if (shown.current === collapsed) return
+    shown.current = collapsed
+    const icon = chev.current
+    if (icon) {
+      const a1 = collapsed ? -90 : 0
+      const a0 = turn.current ?? (collapsed ? 0 : -90)
+      turn.current = null
+      const { frames, duration } = springFrames((t) => ({ transform: `rotate(${a0 + (a1 - a0) * t}deg)` }), { stiffness: 380, damping: 17 })
+      play(icon, frames, { duration, easing: 'linear', key: 'chev' })
+    }
+    const el = box.current
+    const h = from.current
+    from.current = null
+    if (!el || h === null) return
+    cancelEffect(el, 'height')
+    const moving = [...el.querySelectorAll<HTMLElement>(':scope > [data-foldable]')]
+    if (collapsed) {
+      // Where the box ends: without the rows that leave (one forced layout, then back).
+      for (const row of moving) row.style.display = 'none'
+      const to = el.scrollHeight
+      for (const row of moving) row.style.display = ''
+      const a = play(el, [{ height: `${h}px`, overflow: 'hidden' }, { height: `${to}px`, overflow: 'hidden' }], { duration: 280, easing: EASE.out, key: 'height' })
+      // Last row first; each from where it is (a row still fading in turns round).
+      const starts = moving.map((row) => nowFrame(row, ['opacity', 'transform']))
+      for (let i = moving.length - 1, n = 0; i >= 0; i--, n++) {
+        play(moving[i], [starts[i], { opacity: 0, transform: 'translateX(-8px)' }], { duration: 200, delay: Math.min(n, 8) * 18, easing: EASE.in, fill: 'both', key: 'stagger' })
+      }
+      if (!a) setClosing(false)
+      else a.addEventListener('finish', () => setClosing(false))
+    } else {
+      height(el, h, { duration: 300, easing: EASE.out })
+      for (const [i, row] of moving.entries()) {
+        const start = resumed.current ? nowFrame(row, ['opacity', 'transform']) : { opacity: 0, transform: 'translateX(-10px)' }
+        play(row, [start, { opacity: 1, transform: 'none' }], { duration: 300, delay: Math.min(i, 10) * 24, fill: 'backwards', key: 'stagger' })
+      }
+    }
+  }, [collapsed])
+  // Rows are really gone only once the box has shut.
+  const fold = collapsed && !closing
+  const leaving = collapsed && closing
+
   return (
     <section {...sort.frame(cat.id)}>
       <div {...sort.handle(cat.id)} className="group/cat mb-1 flex items-center pr-1">
         <button
-          onClick={onToggle}
+          onClick={toggle}
           aria-expanded={!collapsed}
           className="lm-cat flex min-w-0 flex-1 items-center gap-1 px-1 text-[11px] font-bold tracking-wider text-faint uppercase hover:text-muted"
         >
-          <ChevronDown size={12} className={`shrink-0 transition-transform ${collapsed ? '-rotate-90' : ''}`} />
+          <ChevronDown ref={chev} size={12} className="shrink-0" style={collapsed ? { transform: 'rotate(-90deg)' } : undefined} />
           <span className="truncate">{cat.name}</span>
           <span className="lm-cat-count ml-1 rounded-full bg-surface-2 px-1.5 text-[10px] leading-4 font-semibold tracking-normal tabular-nums">{cat.channels.length}</span>
         </button>
@@ -207,13 +314,15 @@ function CategorySection({
           </button>
         )}
       </div>
-      {channels.map((ch) =>
-        ch.kind === 'text' ? (
-          <TextChannelRow key={ch.id} channel={ch} active={current === ch.id} hidden={collapsed} manage={manage} sortProps={rows.item(ch.id)} />
-        ) : (
-          <VoiceChannelRow key={ch.id} channel={ch} active={current === ch.id} collapsed={collapsed} manage={manage} sortProps={rows.item(ch.id)} />
-        ),
-      )}
+      <div ref={box} className="flow-root">
+        {channels.map((ch) =>
+          ch.kind === 'text' ? (
+            <TextChannelRow key={ch.id} channel={ch} active={current === ch.id} hidden={fold} leaving={leaving} manage={manage} sortProps={rows.item(ch.id)} />
+          ) : (
+            <VoiceChannelRow key={ch.id} channel={ch} active={current === ch.id} collapsed={fold} leaving={leaving} manage={manage} sortProps={rows.item(ch.id)} />
+          ),
+        )}
+      </div>
     </section>
   )
 }
@@ -307,7 +416,22 @@ function useBarTravel(ref: React.RefObject<HTMLButtonElement | null>, spaceId: s
 
 type SortProps = HTMLAttributes<HTMLDivElement>
 
-function TextChannelRow({ channel, active, hidden, manage, sortProps }: { channel: Channel; active: boolean; hidden: boolean; manage?: Manage; sortProps?: SortProps }) {
+function TextChannelRow({
+  channel,
+  active,
+  hidden,
+  leaving,
+  manage,
+  sortProps,
+}: {
+  channel: Channel
+  active: boolean
+  hidden: boolean
+  /** The category is shutting: a row that folds away is on its way out. */
+  leaving?: boolean
+  manage?: Manage
+  sortProps?: SortProps
+}) {
   const muted = useMuted((s) => s.ids.includes(channel.id))
   // A muted channel reads as read: no bold, dot or badge.
   const unread = useStore((s) => (muted ? 0 : (s.unread[channel.id] ?? 0)))
@@ -320,8 +444,17 @@ function TextChannelRow({ channel, active, hidden, manage, sortProps }: { channe
   useBarTravel(btn, channel.space_id, active)
   // Collapsed categories still show the active or unread channels, like Discord.
   if (hidden && !active && !unread) return null
+  // Rows that a closed category hides (it keeps the open and unread ones, like Discord).
+  const foldable = !active && !unread
   return (
-    <div {...sortProps} className="group relative my-px">
+    <div
+      {...sortProps}
+      data-channel-row={channel.id}
+      data-foldable={foldable || undefined}
+      inert={(leaving && foldable) || undefined}
+      aria-hidden={(leaving && foldable) || undefined}
+      className="group relative my-px"
+    >
       <button
         ref={btn}
         onClick={() => openSpace(channel.space_id, channel.id)}
@@ -343,7 +476,7 @@ function TextChannelRow({ channel, active, hidden, manage, sortProps }: { channe
         {muted && <HeadphoneOff size={12} aria-label="Stummgeschaltet" className="lm-chan-flag shrink-0 text-faint" />}
         {draft && <Pencil size={12} aria-label="Entwurf" className="lm-chan-flag shrink-0 text-faint" />}
         {fav && <Star size={12} aria-label="Favorit" className="lm-chan-flag lm-chan-fav shrink-0 fill-current text-warning" />}
-        {unread > 0 && !active && <Badge count={unread} className="opacity-90 group-hover:hidden" />}
+        <Badge count={active ? 0 : unread} className="opacity-90 group-hover:hidden" />
         {manage && <span className="w-5 shrink-0" />}
       </button>
       {manage && (
@@ -362,12 +495,29 @@ function TextChannelRow({ channel, active, hidden, manage, sortProps }: { channe
   )
 }
 
-function VoiceChannelRow({ channel, active, collapsed, manage, sortProps }: { channel: Channel; active: boolean; collapsed: boolean; manage?: Manage; sortProps?: SortProps }) {
+function VoiceChannelRow({
+  channel,
+  active,
+  collapsed,
+  leaving,
+  manage,
+  sortProps,
+}: {
+  channel: Channel
+  active: boolean
+  collapsed: boolean
+  leaving?: boolean
+  manage?: Manage
+  sortProps?: SortProps
+}) {
   const menu = useContextMenu()
   const states = useStore(useShallow((s) => voiceIn(s, channel.id)))
   const voice = useVoice()
   const openSpace = useUi((s) => s.openSpace)
   const connected = voice.channelId === channel.id
+  const bridgedAll = useBridged()
+  const bridged = connected && voice.state === 'connected' ? bridgedAll : []
+  const count = states.length + bridged.length
   const fav = useFavorites((s) => s.ids.includes(channel.id))
   const [error, setError] = useState<string | null>(null)
 
@@ -380,8 +530,15 @@ function VoiceChannelRow({ channel, active, collapsed, manage, sortProps }: { ch
   }
 
   if (collapsed && !active && !states.length) return null
+  const foldable = !active && !states.length
   return (
-    <div {...sortProps}>
+    <div
+      {...sortProps}
+      data-channel-row={channel.id}
+      data-foldable={foldable || undefined}
+      inert={(leaving && foldable) || undefined}
+      aria-hidden={(leaving && foldable) || undefined}
+    >
       <button
         onClick={onClick}
         onContextMenu={menu.open}
@@ -394,19 +551,36 @@ function VoiceChannelRow({ channel, active, collapsed, manage, sortProps }: { ch
         <Volume2 size={18} className={`shrink-0 ${connected ? 'text-success' : 'text-faint'}`} />
         <span className="min-w-0 flex-1 truncate text-left">{channel.name}</span>
         {fav && <Star size={12} aria-label="Favorit" className="lm-chan-flag lm-chan-fav shrink-0 fill-current text-warning" />}
-        {states.length > 0 && <span className="text-xs text-faint tabular-nums">{states.length}</span>}
+        {count > 0 && <span className="text-xs text-faint tabular-nums">{count}</span>}
       </button>
       {menu.render((close) => (
         <ChannelMenu channel={channel} manage={manage} close={close} />
       ))}
       {error && <div className="ml-7 text-xs text-danger">{error}</div>}
-      {states.length > 0 && (
+      {count > 0 && (
         <div className="mt-0.5 mb-1 ml-6 space-y-px">
           {states.map((v) => (
             <VoiceMember key={v.user_id} state={v} />
           ))}
+          {bridged.map((b) => (
+            <BridgedMember key={b.identity} p={b} />
+          ))}
         </div>
       )}
+    </div>
+  )
+}
+
+/** Someone from Discord or Minecraft, carried in by the voice bridge (display only). */
+function BridgedMember({ p }: { p: BridgedParticipant }) {
+  const speaking = useSpeaking(p.identity)
+  return (
+    <div className="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-sm text-muted animate-in">
+      <span className="shrink-0">
+        <Avatar name={p.name} size={22} speaking={speaking} />
+      </span>
+      <span className="min-w-0 flex-1 truncate text-left">{p.name}</span>
+      <span className="shrink-0 rounded bg-surface-2 px-1 text-[10px] font-semibold text-faint">{bridgeLabel(p.kind)}</span>
     </div>
   )
 }

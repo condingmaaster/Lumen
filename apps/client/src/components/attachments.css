@@ -9,9 +9,10 @@
   scale: 1.025;
 }
 
-/* Magnifier in the top right corner; it slides a little toward the image center on hover. */
+/* Magnifier in the top right corner: always there (nothing appears only on hover); hover brightens it
+   and slides it a little toward the image center. */
 .lm-att-expand {
-  opacity: 0;
+  opacity: 0.55;
   transition: opacity 0.17s, transform 0.26s cubic-bezier(0.2, 0.82, 0.22, 1);
 }
 .lm-att-tile:hover .lm-att-expand,
