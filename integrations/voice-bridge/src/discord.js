@@ -59,6 +59,7 @@ class DiscordGroup {
     try {
       const channel = await this.client.channels.fetch(this.group.discordChannel)
       if (!channel || !channel.isVoiceBased() || !('guild' in channel)) throw new Error(`channel ${this.group.discordChannel} is not a voice channel`)
+      if (this.stopped) return
       const guild = channel.guild
       const connection = joinVoiceChannel({
         channelId: channel.id,
@@ -74,12 +75,14 @@ class DiscordGroup {
       connection.subscribe(this.player)
       connection.receiver.speaking.on('start', (userId) => this.receive(connection, userId))
       await entersState(connection, VoiceConnectionStatus.Ready, 30_000)
+      if (this.stopped) return
       this.retry.reset()
       log.info(`${this.group.key}: joined voice channel ${channel.name}`)
       if (this.nickname && guild.members.me?.nickname !== this.nickname) {
         guild.members.me?.setNickname(this.nickname).catch((e) => log.warn(`${this.group.key}: cannot set nickname: ${errText(e)}`))
       }
     } catch (e) {
+      if (this.stopped) return
       log.error(`${this.group.key}: join failed`, e)
       this.connection?.destroy()
       this.connection = null

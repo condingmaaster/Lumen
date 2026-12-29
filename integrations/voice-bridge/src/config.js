@@ -47,7 +47,7 @@ export function parseConfig(json, env) {
   const url = str(env.LIVEKIT_URL)
   const apiKey = str(env.LIVEKIT_API_KEY)
   const apiSecret = str(env.LIVEKIT_API_SECRET)
-  const port = Number(env.BRIDGE_PORT ?? 8750)
+  const port = str(env.BRIDGE_PORT) === null ? 8750 : Number(env.BRIDGE_PORT)
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('BRIDGE_PORT is not a valid port')
   return {
     groups,

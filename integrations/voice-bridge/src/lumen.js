@@ -78,6 +78,10 @@ class LumenGroup {
         autoSubscribe: true,
         dynacast: false,
       })
+      if (this.stopped || this.room !== room) {
+        await room.disconnect().catch(() => {})
+        return
+      }
       this.retry.reset()
       log.info(`${this.group.key}: listening in room ${this.group.lumenChannel}`)
     } catch (e) {
@@ -138,9 +142,12 @@ class LumenGroup {
 
   /** @param {import('./mixer.js').TickFrame[]} frames @param {number} now */
   onTick(frames, now) {
+    const seen = new Set()
     for (const f of frames) {
       if (f.place === 'lumen') continue
       const identity = f.meta.kind === 'discord' ? `bridge:dc:${f.meta.id}` : `bridge:mc:${f.meta.id}`
+      if (seen.has(identity)) continue // same Minecraft player on two servers: forward one of them
+      seen.add(identity)
       let sp = this.speakers.get(identity)
       if (!sp) {
         if (!f.voiced) continue
@@ -179,13 +186,17 @@ class LumenGroup {
     const room = new Room()
     sp.room = room
     const bridge = meta.kind === 'discord' ? 'discord' : 'minecraft'
+    /** @type {AudioSource | null} */
+    let source = null
     try {
       const token = this.token(sp.identity, meta.name, { bridge, username: meta.username ?? meta.name, avatar_url: meta.avatarUrl ?? null })
       await room.connect(this.lk.url, token, { autoSubscribe: false, dynacast: false })
-      const source = new AudioSource(SAMPLE_RATE, 1, 200)
+      source = new AudioSource(SAMPLE_RATE, 1, 200)
       const track = LocalAudioTrack.createAudioTrack('microphone', source)
       await room.localParticipant?.publishTrack(track, new TrackPublishOptions({ source: TrackSource.SOURCE_MICROPHONE }))
-      if (sp.state === 'closing') {
+      if (sp.state === 'closing' || this.stopped) {
+        sp.state = 'closing'
+        if (this.speakers.get(sp.identity) === sp) this.speakers.delete(sp.identity)
         await source.close().catch(() => {})
         await room.disconnect().catch(() => {})
         return
@@ -196,7 +207,10 @@ class LumenGroup {
         if (sp.state === 'live') {
           // dropped by the server: forget it, the next voiced frame connects again
           sp.state = 'closing'
-          this.speakers.delete(sp.identity)
+          if (this.speakers.get(sp.identity) === sp) this.speakers.delete(sp.identity)
+          const s = sp.source
+          sp.source = null
+          s?.close().catch(() => {})
           log.warn(`${this.group.key}: ${sp.identity} was disconnected`)
         }
       })
@@ -204,6 +218,7 @@ class LumenGroup {
     } catch (e) {
       log.error(`${this.group.key}: speaker ${sp.identity} connect failed`, e)
       sp.state = 'closing'
+      await source?.close().catch(() => {})
       await room.disconnect().catch(() => {})
       // keep the entry a moment so a failing server is not hammered every frame
       setTimeout(() => this.speakers.get(sp.identity) === sp && this.speakers.delete(sp.identity), 5000)
@@ -214,10 +229,10 @@ class LumenGroup {
   async closeSpeaker(sp, why) {
     const wasLive = sp.state === 'live'
     sp.state = 'closing'
+    if (!wasLive) return // still connecting: connectSpeaker sees 'closing', cleans up and removes the entry
     if (this.speakers.get(sp.identity) === sp) this.speakers.delete(sp.identity)
     const { room, source } = sp
     sp.source = null
-    if (!wasLive) return // connectSpeaker cleans up when it finishes
     try {
       await source?.close()
     } catch {

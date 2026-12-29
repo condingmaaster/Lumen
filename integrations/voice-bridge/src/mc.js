@@ -97,6 +97,7 @@ export class MinecraftLeg {
 
   /** @param {McServer} srv @param {string} text */
   onText(srv, text) {
+    if (!this.servers.has(srv)) return // replaced connection still closing
     const m = JSON.parse(text)
     if (m?.t === 'hello') {
       const name = typeof m.server === 'string' && m.server.trim() ? m.server.trim().slice(0, 64) : null
@@ -137,7 +138,7 @@ export class MinecraftLeg {
 
   /** @param {McServer} srv @param {Buffer} buf */
   onAudio(srv, buf) {
-    if (!srv.name) return
+    if (!srv.name || !this.servers.has(srv)) return
     const f = decodeMicFrame(buf)
     if (!f || !srv.groups.has(f.key)) return
     const mixer = this.mixers.get(f.key)
