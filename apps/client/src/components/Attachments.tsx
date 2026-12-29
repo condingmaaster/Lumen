@@ -18,7 +18,7 @@ import {
   Plus,
   X,
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   deliveryText,
   downloadAttachment,
@@ -42,20 +42,33 @@ import './attachments.css'
 /** Images as a grid (click = lightbox), other files as download cards. */
 export function AttachmentList({ attachments, pending, mine }: { attachments: Attachment[]; pending?: boolean; mine?: boolean }) {
   const [open, setOpen] = useState<number | null>(null)
+  const grid = useRef<HTMLDivElement>(null)
   const images = attachments.filter(isImage)
   const files = attachments.filter((a) => !isImage(a))
   if (!attachments.length) return null
   return (
     <div className={`mt-1 flex flex-col gap-1.5 ${pending ? 'opacity-60' : ''}`}>
       {images.length > 0 && (
-        <div className={images.length === 1 ? 'max-w-[min(100%,420px)]' : 'grid max-w-[min(100%,520px)] grid-cols-2 gap-1.5 sm:grid-cols-3'}>
+        <div ref={grid} className={images.length === 1 ? 'max-w-[min(100%,420px)]' : 'grid max-w-[min(100%,520px)] grid-cols-2 gap-1.5 sm:grid-cols-3'}>
           {images.map((a, i) => (
             <ImageTile key={a.id} a={a} single={images.length === 1} onOpen={() => setOpen(i)} />
           ))}
         </div>
       )}
       {files.map((a) => (a.large ? <LargeFileCard key={a.id} a={a} mine={!!mine} /> : <FileCard key={a.id} a={a} />))}
-      {open !== null && <Lightbox images={images} index={open} onIndex={setOpen} onClose={() => setOpen(null)} />}
+      {open !== null && (
+        <Lightbox
+          images={images}
+          index={open}
+          onIndex={setOpen}
+          onClose={() => setOpen(null)}
+          // Only real picture tiles (not the Bildarm button): the flight crops the picture to the tile.
+          tileOf={(i) => {
+            const el = grid.current?.children[i]
+            return el instanceof HTMLElement && el.classList.contains('lm-att-tile') ? el : null
+          }}
+        />
+      )}
     </div>
   )
 }
@@ -278,6 +291,30 @@ const PAN_STEP = 40
 const FIT = { z: 1, x: 0, y: 0 }
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 
+// Lightbox flight between the chat tile and the open picture.
+const FLIGHT_OPEN = { duration: 380, easing: 'cubic-bezier(0.2, 0.82, 0.22, 1)' }
+const FLIGHT_CLOSE = { duration: 260, easing: 'cubic-bezier(0.4, 0, 0.6, 1)', fill: 'forwards' as const }
+
+/** The element's box, or null when it is gone or scrolled out of view (then there is nothing to fly to). */
+function visibleRect(el: HTMLElement | null | undefined) {
+  const r = el?.getBoundingClientRect()
+  if (!r || !r.width || r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) return null
+  return r
+}
+
+/** Keyframes that move the picture at `at` onto `tile` (cropped like the tile's cover image) and back. */
+function flight(at: DOMRect, tile: DOMRect, toTile: boolean): Keyframe[] {
+  const s = Math.max(tile.width / at.width, tile.height / at.height)
+  const dx = tile.left + tile.width / 2 - (at.left + at.width / 2)
+  const dy = tile.top + tile.height / 2 - (at.top + at.height / 2)
+  // Crop to the tile in the picture's own (unscaled) pixels; the tile's 12 px corners scale along.
+  const ix = Math.max(0, (at.width - tile.width / s) / 2)
+  const iy = Math.max(0, (at.height - tile.height / s) / 2)
+  const onTile = { transform: `translate(${dx}px, ${dy}px) scale(${s})`, clipPath: `inset(${iy}px ${ix}px round ${12 / s}px)` }
+  const placed = { transform: 'none', clipPath: 'inset(0px 0px round 8px)' }
+  return toTile ? [placed, onTile] : [onTile, placed]
+}
+
 // Portal events still bubble through the React tree into the message; keep them inside the lightbox.
 const stop = (e: { stopPropagation: () => void }) => e.stopPropagation()
 
@@ -286,18 +323,35 @@ function Lightbox({
   index,
   onIndex,
   onClose,
+  tileOf,
 }: {
   images: Attachment[]
   index: number
   onIndex: (i: number) => void
   onClose: () => void
+  /** The chat tile of image `i`: the picture flies out of it on open and back into it on close. */
+  tileOf?: (i: number) => HTMLElement | null
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const stage = useRef<HTMLDivElement>(null)
   const frame = useRef<HTMLDivElement>(null)
   const img = useRef<HTMLImageElement>(null)
   const drag = useRef<{ id: number; dx: number; dy: number } | null>(null)
-  useLayer(ref, onClose, false)
+  // Where the opened picture flies from: the visible chat tile it was clicked on (none with reduced motion).
+  const [origin] = useState(() => (reducedMotion() ? null : visibleRect(tileOf?.(index))))
+  const closing = useRef(false)
+  const close = () => {
+    if (closing.current) return
+    closing.current = true
+    const el = img.current
+    const to = view.z === 1 && el && !reducedMotion() ? visibleRect(tileOf?.(index)) : null
+    if (!el || !to) return onClose()
+    const anim = el.animate(flight(el.getBoundingClientRect(), to, true), FLIGHT_CLOSE)
+    ref.current?.animate([{ backgroundColor: 'rgb(0 0 0 / 0)' }], { duration: FLIGHT_CLOSE.duration, easing: 'ease-out', fill: 'forwards' })
+    ref.current?.firstElementChild?.animate([{ opacity: 0 }], { duration: 150, fill: 'forwards' })
+    anim.onfinish = anim.oncancel = () => onClose()
+  }
+  useLayer(ref, close, false)
   const a = images[index]
   const src = useAttachmentSrc(a)
   const ready = src.state === 'ready'
@@ -340,17 +394,37 @@ function Lightbox({
       return bound(z, rx - ((rx - v.x) * z) / v.z, ry - ((ry - v.y) * z) / v.z)
     })
 
-  // Focus the picture right away, so keys work without a click, and open it with a growing mask.
+  // Focus the picture right away, so keys work without a click, and open it with a growing mask
+  // (unless it flies out of its chat tile, below).
   useEffect(() => {
     const s = stage.current
     if (!s) return
     s.focus({ preventScroll: true })
-    if (!reducedMotion())
+    if (!reducedMotion() && !origin)
       s.animate([{ clipPath: 'inset(12% 9% round 24px)' }, { clipPath: 'inset(0% 0% round 0px)' }], {
         duration: 420,
         easing: 'cubic-bezier(0.2, 0.82, 0.22, 1)',
       })
   }, [])
+
+  // The first picture flies from its tile to its place once it has a size (the tile's copy is cached, so at once).
+  // Before paint, so the picture never shows a frame at its final place first.
+  const flown = useRef(!origin)
+  useLayoutEffect(() => {
+    const el = img.current
+    if (!ready || !el || flown.current || !origin) return
+    el.style.animation = 'none'
+    const fly = () => {
+      if (flown.current) return
+      flown.current = true
+      el.style.opacity = ''
+      el.animate(flight(el.getBoundingClientRect(), origin, false), FLIGHT_OPEN)
+    }
+    if (el.complete && el.naturalWidth) return fly()
+    el.style.opacity = '0'
+    el.addEventListener('load', fly, { once: true })
+    return () => el.removeEventListener('load', fly)
+  }, [ready, origin])
 
   // Wheel zoom around the pointer. Native listener: React's onWheel is passive and can't stop page zoom.
   const zoomRef = useRef(zoom)
@@ -413,7 +487,7 @@ function Lightbox({
         aria-label={a.filename}
         tabIndex={-1}
         className="fixed inset-0 z-[70] flex flex-col bg-black/90 outline-none animate-in"
-        onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+        onMouseDown={(e) => e.target === e.currentTarget && close()}
         onClick={stop}
         onContextMenu={stop}
         onDoubleClick={stop}
@@ -432,7 +506,7 @@ function Lightbox({
           <button onClick={() => void downloadAttachment(a)} className="lm-att-dl rounded-full p-2 text-white/80 hover:bg-white/10 hover:text-white" title="Herunterladen">
             <Download size={20} />
           </button>
-          <button onClick={onClose} className="rounded-full p-2 text-white/80 hover:bg-white/10 hover:text-white" title="Schließen (Esc)">
+          <button onClick={close} className="rounded-full p-2 text-white/80 hover:bg-white/10 hover:text-white" title="Schließen (Esc)">
             <X size={22} />
           </button>
         </div>
@@ -441,7 +515,7 @@ function Lightbox({
           tabIndex={0}
           aria-label="Bild vergrößern und verschieben"
           className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden px-4 pb-6 outline-none"
-          onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+          onMouseDown={(e) => e.target === e.currentTarget && close()}
         >
           {ready ? (
             <div
@@ -449,7 +523,7 @@ function Lightbox({
               className={`lm-att-zoom flex h-full w-full items-center justify-center ${view.z > 1 ? 'is-zoomed' : ''} ${panning ? 'is-pan' : ''}`}
               style={{ transform: view.z > 1 ? `translate(${view.x}px, ${view.y}px) scale(${view.z})` : undefined }}
               // Pointer capture retargets the drag's compatibility mousedown to this frame: that is no backdrop click.
-              onMouseDown={(e) => e.target === e.currentTarget && !drag.current && onClose()}
+              onMouseDown={(e) => e.target === e.currentTarget && !drag.current && close()}
               onPointerDown={(e) => {
                 if (view.z <= 1 || drag.current || e.button !== 0 || e.target !== img.current) return
                 drag.current = { id: e.pointerId, dx: e.clientX - view.x, dy: e.clientY - view.y }
