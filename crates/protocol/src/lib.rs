@@ -187,6 +187,9 @@ pub struct PublicUser {
     /// Max [`MAX_PRONOUNS_LEN`] characters.
     #[serde(default)]
     pub pronouns: Option<String>,
+    /// Bot account (e.g. the Discord updates mirror): cannot log in, shown with a "BOT" badge.
+    #[serde(default)]
+    pub bot: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -694,6 +697,7 @@ mod tests {
             theme_primary: None,
             theme_secondary: None,
             pronouns: None,
+            bot: false,
         };
         let frame = ServerFrame::Ready(Box::new(Ready {
             protocol: 1,

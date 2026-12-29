@@ -29,6 +29,7 @@ interface PublicUser {            // what others see
   theme_primary: string | null      // "#rrggbb", profile theme (card gradient)
   theme_secondary: string | null    // "#rrggbb"
   pronouns: string | null           // max 40 chars
+  bot?: boolean                     // bot account (Discord updates mirror): cannot log in
 }
 interface Me extends PublicUser {
   email: string

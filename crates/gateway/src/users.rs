@@ -56,7 +56,7 @@ pub fn routes() -> Router<Arc<AppState>> {
 /// Columns for [`ProfileRow`]; prefix-free so it can be used in simple `SELECT ... FROM users`.
 pub const PROFILE_COLS: &str = "id, username, display_name, bio, accent_color, avatar_ext, avatar_version, banner_ext, \
      banner_version, created_at, avatar_decoration, profile_effect, nameplate, profile_frame, name_font, name_effect, \
-     name_color, name_color2, theme_primary, theme_secondary, pronouns";
+     name_color, name_color2, theme_primary, theme_secondary, pronouns, is_bot";
 
 #[derive(sqlx::FromRow, Clone)]
 pub struct ProfileRow {
@@ -81,6 +81,7 @@ pub struct ProfileRow {
     pub theme_primary: Option<String>,
     pub theme_secondary: Option<String>,
     pub pronouns: Option<String>,
+    pub is_bot: bool,
 }
 
 impl ProfileRow {
@@ -108,6 +109,7 @@ impl ProfileRow {
             theme_primary: self.theme_primary.clone(),
             theme_secondary: self.theme_secondary.clone(),
             pronouns: self.pronouns.clone(),
+            bot: self.is_bot,
         }
     }
 }
