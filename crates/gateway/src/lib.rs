@@ -2,6 +2,7 @@
 
 pub mod attachments;
 pub mod auth;
+pub mod bridge;
 pub mod config;
 pub mod db;
 pub mod discord_mirror;
@@ -86,6 +87,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/health", get(health))
         .route("/ws", get(realtime::upgrade))
         .route("/voice/token", post(voice::issue_token))
+        .merge(bridge::routes())
         .merge(auth::routes())
         .merge(users::routes())
         .merge(social::routes())

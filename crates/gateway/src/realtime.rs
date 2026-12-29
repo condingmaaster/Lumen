@@ -3,7 +3,7 @@
 //! All live state (connections, presence, voice, calls) is in memory only; a restart clears it.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{
         Arc, Mutex,
         atomic::{AtomicU64, Ordering},
@@ -20,7 +20,7 @@ use axum::{
 };
 use futures_util::{SinkExt, StreamExt};
 use lumen_protocol::{
-    Call, ChannelKind, ClientFrame, ErrorCode, MAX_CUSTOM_STATUS_LEN, OwnStatus, PROTOCOL_VERSION, Presence, Ready,
+    BridgeMember, Call, ChannelKind, ClientFrame, ErrorCode, MAX_CUSTOM_STATUS_LEN, OwnStatus, PROTOCOL_VERSION, Presence, Ready,
     ServerFrame, UserStatus, VoiceState,
 };
 use tokio::sync::{Notify, mpsc};
@@ -60,6 +60,9 @@ struct Conn {
     sid: String,
 }
 
+/// A voice state: a Lumen user, or (`state.bridge` set) someone the voice bridge reports from
+/// Discord/Minecraft. Bridge entries only come from `POST /bridge/voice`; their ids start with
+/// `bridge:`, which no user id does.
 struct VoiceEntry {
     state: VoiceState,
     audience: Audience,
@@ -81,6 +84,8 @@ struct Inner {
     status: HashMap<String, (OwnStatus, Option<String>)>,
     voice: HashMap<String, VoiceEntry>,
     calls: HashMap<String, CallEntry>,
+    /// Voice channel → generation of the bridge's last report (expiry timer).
+    bridge_gen: HashMap<String, u64>,
     generation: u64,
 }
 
@@ -144,8 +149,56 @@ impl Inner {
         }
     }
 
+    /// Lumen users in voice in this channel (bridge members not counted).
     fn voice_in(&self, channel_id: &str) -> usize {
-        self.voice.values().filter(|v| v.state.channel_id == channel_id).count()
+        self.voice.values().filter(|v| v.state.channel_id == channel_id && v.state.bridge.is_none()).count()
+    }
+
+    /// Makes `members` the bridge members of `channel_id`: updates for new or changed ones, removes
+    /// for the ones that are gone, nothing for unchanged ones.
+    fn bridge_replace(&mut self, channel_id: &str, members: Vec<(String, BridgeMember)>, audience: &Audience) {
+        let keep: HashSet<&str> = members.iter().map(|(id, _)| id.as_str()).collect();
+        let gone: Vec<String> = self
+            .voice
+            .iter()
+            .filter(|(id, v)| v.state.bridge.is_some() && v.state.channel_id == channel_id && !keep.contains(id.as_str()))
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in gone {
+            self.leave_voice(&id);
+        }
+        for (id, member) in members {
+            match self.voice.get_mut(&id) {
+                // Never let a report replace a real user's state (ids can't collide, but be strict).
+                Some(v) if v.state.bridge.is_none() => continue,
+                Some(v) if v.state.channel_id == channel_id => {
+                    if v.state.bridge.as_ref() == Some(&member) {
+                        continue;
+                    }
+                    v.state.bridge = Some(member);
+                    let state = v.state.clone();
+                    self.send(audience, &ServerFrame::VoiceStateUpdate { state });
+                }
+                existing => {
+                    // New, or reported in another channel before (moved there): leave that one first.
+                    if existing.is_some() {
+                        self.leave_voice(&id);
+                    }
+                    let state = VoiceState {
+                        user_id: id.clone(),
+                        channel_id: channel_id.to_owned(),
+                        self_mute: false,
+                        self_deaf: false,
+                        video: false,
+                        streaming: false,
+                        joined_at: now_millis(),
+                        bridge: Some(member),
+                    };
+                    self.send(audience, &ServerFrame::VoiceStateUpdate { state: state.clone() });
+                    self.voice.insert(id, VoiceEntry { state, audience: audience.clone(), dm: false, grace: None });
+                }
+            }
+        }
     }
 
     /// Removes the user's voice state (if any) and ends a DM call that became empty.
@@ -313,12 +366,39 @@ impl Hub {
             .collect()
     }
 
-    /// Voice states and calls visible to `user`.
-    /// True while anyone is connected to this voice channel.
+    /// True while any Lumen user is connected to this voice channel (bridge members don't count:
+    /// the bridge keeps them there around the clock).
     pub fn voice_occupied(&self, channel_id: &str) -> bool {
-        self.lock().voice.values().any(|v| v.state.channel_id == channel_id)
+        self.lock().voice_in(channel_id) > 0
     }
 
+    /// The voice bridge reported the full list of its members in `channel_id` (a space voice channel).
+    /// Returns the generation to expire them with if no newer report arrives.
+    pub fn bridge_set(&self, channel_id: &str, members: Vec<(String, BridgeMember)>, audience: &Audience) -> u64 {
+        let mut inner = self.lock();
+        let generation = inner.next_gen();
+        inner.bridge_gen.insert(channel_id.to_owned(), generation);
+        inner.bridge_replace(channel_id, members, audience);
+        generation
+    }
+
+    /// The bridge stopped reporting `channel_id`: its members leave.
+    pub fn bridge_expire(&self, channel_id: &str, generation: u64) {
+        let mut inner = self.lock();
+        if inner.bridge_gen.get(channel_id) == Some(&generation) {
+            inner.bridge_gen.remove(channel_id);
+            inner.bridge_replace(channel_id, Vec::new(), &Audience::All);
+        }
+    }
+
+    /// The channel is gone (deleted): drop its bridge members now.
+    pub fn bridge_clear(&self, channel_id: &str) {
+        let mut inner = self.lock();
+        inner.bridge_gen.remove(channel_id);
+        inner.bridge_replace(channel_id, Vec::new(), &Audience::All);
+    }
+
+    /// Voice states and calls visible to `user`.
     fn snapshot(&self, user: &str) -> (Vec<VoiceState>, Vec<Call>) {
         let inner = self.lock();
         let voice = inner.voice.values().filter(|v| v.audience.contains(user)).map(|v| v.state.clone()).collect();
@@ -331,13 +411,20 @@ impl Hub {
         (voice, calls)
     }
 
-    /// Everyone connected to `channel_id`, if `user` is connected to it too.
+    /// Lumen users connected to `channel_id`, if `user` is connected to it too.
     pub fn voice_peers(&self, user: &str, channel_id: &str) -> Option<Vec<String>> {
         let inner = self.lock();
         if !inner.voice.get(user).is_some_and(|v| v.state.channel_id == channel_id) {
             return None;
         }
-        Some(inner.voice.values().filter(|v| v.state.channel_id == channel_id).map(|v| v.state.user_id.clone()).collect())
+        Some(
+            inner
+                .voice
+                .values()
+                .filter(|v| v.state.channel_id == channel_id && v.state.bridge.is_none())
+                .map(|v| v.state.user_id.clone())
+                .collect(),
+        )
     }
 
     /// Returns true when the user newly joined the channel (not a re-announce after a reconnect).
@@ -362,6 +449,7 @@ impl Hub {
                 video: false,
                 streaming: false,
                 joined_at: now_millis(),
+                bridge: None,
             };
             inner.voice.insert(user.to_owned(), VoiceEntry { state, audience: audience.clone(), dm: scope.is_dm(), grace: None });
         }

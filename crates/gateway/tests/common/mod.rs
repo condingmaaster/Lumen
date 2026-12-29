@@ -50,6 +50,8 @@ pub fn test_config() -> Config {
         receipt_interval: std::time::Duration::from_millis(300),
         // No disk reserve: tests must pass on machines with little free space.
         large_files: lumen_gateway::config::LargeFileConfig { disk_reserve_bytes: 0, ..Default::default() },
+        bridge_token: None,
+        bridge_ttl: std::time::Duration::from_millis(400),
     }
 }
 

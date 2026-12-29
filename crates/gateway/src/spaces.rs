@@ -401,6 +401,7 @@ async fn delete_channel(
     sqlx::query("DELETE FROM messages WHERE channel_id = ?").bind(&channel_id).execute(&mut *tx).await?;
     sqlx::query("DELETE FROM channels WHERE id = ?").bind(&channel_id).execute(&mut *tx).await?;
     tx.commit().await?;
+    state.hub.bridge_clear(&channel_id);
     crate::attachments::purge_soon(&state);
     Ok(Json(publish_space(&state, &space_id).await?))
 }

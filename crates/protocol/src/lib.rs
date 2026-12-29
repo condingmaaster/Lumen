@@ -358,6 +358,24 @@ pub struct VoiceState {
     pub video: bool,
     pub streaming: bool,
     pub joined_at: i64,
+    /// Set for people the voice bridge carries in from Discord or Minecraft (`user_id` is then
+    /// `bridge:dc:<discord id>` / `bridge:mc:<uuid>`, not a Lumen account).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bridge: Option<BridgeMember>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct BridgeMember {
+    pub source: BridgeSource,
+    pub name: String,
+    pub avatar_url: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum BridgeSource {
+    Discord,
+    Minecraft,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

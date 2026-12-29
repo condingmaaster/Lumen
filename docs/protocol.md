@@ -78,6 +78,10 @@ interface VoiceState {
   user_id: string; channel_id: string   // a space voice channel OR a dm/group_dm channel (calls)
   self_mute: boolean; self_deaf: boolean; video: boolean; streaming: boolean
   joined_at: number
+  bridge?: {                      // only for people the voice bridge carries in (user_id `bridge:dc:<id>` /
+    source: 'discord' | 'minecraft'   //   `bridge:mc:<uuid>`, not a Lumen account; mute/deaf/video/streaming false)
+    name: string; avatar_url: string | null
+  }
 }
 interface Call {                  // a ringing/active call in a DM or group DM
   channel_id: string; started_by: string; started_at: number
@@ -151,6 +155,7 @@ Custom emoji are written `<:name:id>` / `<a:name:id>` (animated) in message text
 A sticker is a message whose whole content is `<sticker:id>` (checked against the stickers table when sent).
 `Reaction.burst_user_ids` lists the users (subset of `user_ids`) whose reaction is a super reaction.
 | POST | `/voice/token` | `{room}` → `{url, token}` — room = space voice channel id or a dm/group_dm id the caller is a member of; 403 otherwise |
+| POST | `/bridge/voice` | voice bridge hub only (`Authorization: Bearer <LUMEN_BRIDGE_TOKEN>`, 404 when unset): `{channel_id, members: [{id, name, source, avatar_url}]}` → 204. Replaces the bridge members of that space voice channel (max 100); they expire 90 s after the last report. See integrations/voice-bridge/PROTOCOL.md |
 
 Permissions (Phase 1, simple): every verified user is a member of the default space; the space owner
 (first registered user) is admin. Full roles come later.
