@@ -206,9 +206,12 @@ export class DiscordLeg {
    * @param {import('./config.js').GroupConfig[]} groups
    * @param {Map<string, import('./mixer.js').GroupMixer>} mixers
    * @param {string} nickname
+   * @param {(group: string, source: string, members: import('./membership.js').Member[]) => void} [onMembers]
+   *   people in a group's Discord voice channel changed (source `discord`)
    */
-  constructor(token, groups, mixers, nickname) {
+  constructor(token, groups, mixers, nickname, onMembers = () => {}) {
     this.token = token
+    this.onMembers = onMembers
     this.client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildVoiceStates] })
     /** @type {Map<string, DiscordGroup>} */
     this.groups = new Map()
@@ -222,7 +225,45 @@ export class DiscordLeg {
     this.client.once(Events.ClientReady, (c) => {
       log.info(`logged in as ${c.user.tag}`)
       for (const g of this.groups.values()) void g.join()
+      for (const g of this.groups.values()) this.reportMembers(g.group)
     })
+    // someone joined, left or moved between voice channels (cached voice states, GuildVoiceStates intent)
+    this.client.on(Events.VoiceStateUpdate, (before, after) => {
+      for (const g of this.groups.values()) {
+        if (before.channelId === g.group.discordChannel || after.channelId === g.group.discordChannel) this.reportMembers(g.group)
+      }
+    })
+    // voice events missed during a gateway outage: the cache is fresh again after a resume/reconnect
+    const resync = () => {
+      for (const g of this.groups.values()) this.reportMembers(g.group)
+    }
+    this.client.on(Events.ShardResume, resync)
+    this.client.on(Events.ShardReady, resync)
+  }
+
+  /** Everyone in the group's Discord voice channel except bots (the bridge bot itself included). @param {import('./config.js').GroupConfig} group */
+  reportMembers(group) {
+    try {
+      const channel = this.client.channels.cache.get(/** @type {string} */ (group.discordChannel))
+      const guild = channel && 'guild' in channel ? channel.guild : null
+      /** @type {import('./membership.js').Member[]} */
+      const members = []
+      for (const vs of guild?.voiceStates.cache.values() ?? []) {
+        if (vs.channelId !== group.discordChannel || vs.id === this.client.user?.id) continue
+        const member = vs.member
+        const user = member?.user ?? this.client.users.cache.get(vs.id)
+        if (user?.bot) continue
+        members.push({
+          id: `bridge:dc:${vs.id}`,
+          name: member?.displayName ?? user?.displayName ?? user?.username ?? vs.id,
+          source: 'discord',
+          avatar_url: (member ?? user)?.displayAvatarURL({ extension: 'png', size: 128 }) ?? null,
+        })
+      }
+      this.onMembers(group.key, 'discord', members)
+    } catch (e) {
+      log.error(`${group.key}: member report`, errText(e))
+    }
   }
 
   async start() {

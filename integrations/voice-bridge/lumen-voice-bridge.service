@@ -3,6 +3,8 @@
 #   LIVEKIT_URL=  LIVEKIT_API_KEY=  LIVEKIT_API_SECRET=
 #   DISCORD_TOKEN=  BRIDGE_PLUGIN_TOKEN=
 #   BRIDGE_PORT=8750  (BRIDGE_HOST=127.0.0.1)  BRIDGE_CONFIG=/opt/lumen/voice-bridge/bridge.json
+#   LUMEN_API_URL=http://127.0.0.1:8740  LUMEN_BRIDGE_TOKEN=  (same token as the gateway's LUMEN_BRIDGE_TOKEN;
+#     optional: without them Lumen only shows bridged people while they talk)
 [Unit]
 Description=Lumen voice bridge (Minecraft group <-> Lumen <-> Discord)
 After=network-online.target

@@ -16,7 +16,7 @@ import { load, save } from '../lib/storage'
 import { displayName } from '../lib/protocol'
 import { useStore, voiceIn } from '../lib/store'
 import { useUi } from '../lib/ui'
-import { bridgeLabel, useBridged, useSpeaking, useVoice } from '../lib/voice'
+import { bridgeLabel, bridgedOfState, useSpeaking, useVoice } from '../lib/voice'
 import type { BridgedParticipant } from '../lib/voice'
 import { Avatar, UserAvatar } from './Avatar'
 import { Badge, DmList } from './DmList'
@@ -493,9 +493,8 @@ function VoiceChannelRow({
   const voice = useVoice()
   const openSpace = useUi((s) => s.openSpace)
   const connected = voice.channelId === channel.id
-  const bridgedAll = useBridged()
-  const bridged = connected && voice.state === 'connected' ? bridgedAll : []
-  const count = states.length + bridged.length
+  // Bridged Discord/Minecraft people are voice states too (`state.bridge`), so they count like everyone.
+  const count = states.length
   const fav = useFavorites((s) => s.ids.includes(channel.id))
   const [error, setError] = useState<string | null>(null)
 
@@ -537,25 +536,24 @@ function VoiceChannelRow({
       {error && <div className="ml-7 text-xs text-danger">{error}</div>}
       {count > 0 && (
         <div className="mt-0.5 mb-1 ml-6 space-y-px">
-          {states.map((v) => (
-            <VoiceMember key={v.user_id} state={v} />
-          ))}
-          {bridged.map((b) => (
-            <BridgedMember key={b.identity} p={b} />
-          ))}
+          {states.map((v) => {
+            const b = bridgedOfState(v)
+            return b ? <BridgedMember key={v.user_id} p={b} /> : <VoiceMember key={v.user_id} state={v} />
+          })}
         </div>
       )}
     </div>
   )
 }
 
-/** Someone from Discord or Minecraft, carried in by the voice bridge (display only). */
+/** Someone from Discord or Minecraft, carried in by the voice bridge (display only: no profile, no DM).
+ * Speaking comes from their LiveKit participant, which has the same identity while they talk. */
 function BridgedMember({ p }: { p: BridgedParticipant }) {
   const speaking = useSpeaking(p.identity)
   return (
     <div className="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-sm text-muted animate-in">
       <span className="shrink-0">
-        <Avatar name={p.name} size={22} speaking={speaking} />
+        <Avatar name={p.name} src={p.avatarUrl} size={22} speaking={speaking} />
       </span>
       <span className="min-w-0 flex-1 truncate text-left">{p.name}</span>
       <span className="shrink-0 rounded bg-surface-2 px-1 text-[10px] font-semibold text-faint">{bridgeLabel(p.kind)}</span>

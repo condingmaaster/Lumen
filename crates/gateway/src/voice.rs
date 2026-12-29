@@ -102,6 +102,10 @@ pub async fn issue_token(
         }
         None => {
             let identity = req.identity.clone().ok_or_else(bad_input)?;
+            // `bridge:` identities belong to the voice bridge hub (it mints its own tokens).
+            if identity.starts_with("bridge:") {
+                return Err(bad_input());
+            }
             (identity.clone(), identity, None)
         }
     };

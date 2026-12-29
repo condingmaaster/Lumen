@@ -145,6 +145,14 @@ export interface VoiceState {
   video: boolean
   streaming: boolean
   joined_at: number
+  /** Set for people the voice bridge carries in from Discord/Minecraft: `user_id` is then
+   * `bridge:dc:<id>` / `bridge:mc:<uuid>` (also their LiveKit identity), not a Lumen account. */
+  bridge?: BridgeMember
+}
+export interface BridgeMember {
+  source: 'discord' | 'minecraft'
+  name: string
+  avatar_url: string | null
 }
 export interface Call {
   channel_id: string

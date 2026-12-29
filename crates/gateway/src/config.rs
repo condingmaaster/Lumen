@@ -40,6 +40,11 @@ pub struct Config {
     pub receipt_interval: Duration,
     /// Large files (chunked uploads above the normal attachment cap): see [`LargeFileConfig`].
     pub large_files: LargeFileConfig,
+    /// `LUMEN_BRIDGE_TOKEN`: shared secret of the voice bridge hub (integrations/voice-bridge), which
+    /// reports who is in its Discord channel / Minecraft group (`POST /bridge/voice`). Unset: endpoint off.
+    pub bridge_token: Option<String>,
+    /// Bridge members not reported again within this time disappear (the hub resends every 30 s).
+    pub bridge_ttl: Duration,
 }
 
 /// Limits for large files. Each can be set by an environment variable; the defaults suit a server
@@ -102,6 +107,7 @@ impl LargeFileConfig {
 pub const VOICE_GRACE: Duration = Duration::from_secs(15);
 pub const RING_TIMEOUT: Duration = Duration::from_secs(45);
 pub const RECEIPT_INTERVAL: Duration = Duration::from_secs(1);
+pub const BRIDGE_TTL: Duration = Duration::from_secs(90);
 
 pub struct MailConfig {
     pub url: String,
@@ -289,6 +295,8 @@ impl Config {
             ring_timeout: RING_TIMEOUT,
             receipt_interval: RECEIPT_INTERVAL,
             large_files: LargeFileConfig::from_env()?,
+            bridge_token: std::env::var("LUMEN_BRIDGE_TOKEN").ok().map(|t| t.trim().to_owned()).filter(|t| !t.is_empty()),
+            bridge_ttl: BRIDGE_TTL,
         })
     }
 }

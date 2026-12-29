@@ -23,7 +23,7 @@ import { configureSounds, playSound } from './sounds'
 import { pickScreenSource, screenBridge, startDesktopShare } from './screenshare'
 import type { ScreenShareHandle } from './screenshare'
 import { load, save } from './storage'
-import type { ClientFrame } from './protocol'
+import type { ClientFrame, VoiceState } from './protocol'
 import { useStore } from './store'
 
 type LiveKit = typeof import('livekit-client')
@@ -216,13 +216,19 @@ export interface ParticipantMedia {
 }
 export type ConnectionQualityLevel = 'excellent' | 'good' | 'poor' | 'lost' | 'unknown'
 
-/** Someone from Discord or Minecraft, brought into the room by the voice bridge (identity `bridge:dc:…`/`bridge:mc:…`). */
+/** Someone from Discord or Minecraft, brought in by the voice bridge (identity `bridge:dc:…`/`bridge:mc:…`).
+ * Normally they come as gateway voice states (`VoiceState.bridge`, also while silent); a bridge hub without
+ * membership reports only shows them as LiveKit participants while they talk. */
 export interface BridgedParticipant {
   identity: string
   name: string
   kind: 'discord' | 'minecraft'
+  avatarUrl?: string | null
 }
 export const bridgeLabel = (kind: BridgedParticipant['kind']) => (kind === 'discord' ? 'Discord' : 'Minecraft')
+/** The bridged person behind a gateway voice state, if it is one. */
+export const bridgedOfState = (v: VoiceState): BridgedParticipant | null =>
+  v.bridge ? { identity: v.user_id, name: v.bridge.name, kind: v.bridge.source, avatarUrl: v.bridge.avatar_url } : null
 
 interface VoiceLive {
   /** identity (= user id) → speaking */
@@ -727,7 +733,7 @@ function bridgedOf(p: Participant): BridgedParticipant | null {
   }
   if (meta.bridge === 'hub') return null
   const kind = meta.bridge === 'discord' || (meta.bridge !== 'minecraft' && id.indexOf('bridge:dc:') === 0) ? 'discord' : 'minecraft'
-  // no avatar image: it would load from a third-party host (Discord CDN) in every client
+  // no avatar here: only the gateway's voice state (validated https URL) carries one
   return { identity: id, name: p.name || id.slice(id.lastIndexOf(':') + 1), kind }
 }
 
@@ -1556,7 +1562,7 @@ export function useVoice() {
             .filter((v) => v.channel_id === core.channelId)
             .sort((a, b) => a.joined_at - b.joined_at)
             .map((v) => ({
-              identity: useStore.getState().users[v.user_id]?.username ?? v.user_id,
+              identity: v.bridge?.name ?? useStore.getState().users[v.user_id]?.username ?? v.user_id,
               speaking: !!useLive.getState().speaking[v.user_id],
               muted: v.self_mute || v.self_deaf,
               isLocal: v.user_id === me,

@@ -35,6 +35,7 @@ import { useStore, voiceIn } from '../../lib/store'
 import {
   attachTrack,
   bridgeLabel,
+  bridgedOfState,
   dismissVoiceNotice,
   getUserLevel,
   setUserLocalMute,
@@ -513,10 +514,10 @@ type Tile =
   | { key: string; kind: 'ring'; userId: string }
   | { key: string; kind: 'bridge'; p: BridgedParticipant }
 
-/** Someone who is being called but hasn't picked up yet: their avatar, breathing. */
-/** A Discord/Minecraft person carried in by the voice bridge: name + origin tag, no menu (display only). */
-function BridgeTile({ p, compact }: { p: BridgedParticipant; compact?: boolean }) {
-  const speaking = useSpeaking(p.identity)
+/** A Discord/Minecraft person carried in by the voice bridge: name + origin tag, no menu (display only).
+ * Talking lights up through their LiveKit participant (same identity), so only while I'm in the room. */
+function BridgeTile({ p, live, compact }: { p: BridgedParticipant; live: boolean; compact?: boolean }) {
+  const speaking = useSpeaking(p.identity) && live
   const avatarSize = compact ? 44 : 80
   return (
     <div
@@ -528,10 +529,10 @@ function BridgeTile({ p, compact }: { p: BridgedParticipant; compact?: boolean }
       <div className={`absolute inset-0 grid place-items-center ${compact ? '' : 'pb-8 pt-2'}`}>
         <div className="flex flex-col items-center">
           <div className={`lm-tile-av relative rounded-full transition-transform duration-300 ${speaking ? 'lm-speaking scale-105' : ''}`}>
-            <SpeakHalo read={() => getUserLevel(p.identity)} />
-            <Avatar name={p.name} size={avatarSize} />
+            {live && <SpeakHalo read={() => getUserLevel(p.identity)} />}
+            <Avatar name={p.name} src={p.avatarUrl} size={avatarSize} />
           </div>
-          {!compact && <VoiceWave read={() => getUserLevel(p.identity)} bars={34} className="lm-tile-wave" />}
+          {live && !compact && <VoiceWave read={() => getUserLevel(p.identity)} bars={34} className="lm-tile-wave" />}
         </div>
       </div>
       <div className="lm-tile-label absolute bottom-2 left-2 flex max-w-[calc(100%-16px)] items-center gap-1.5 rounded-lg bg-black/55 px-2 py-1 text-white backdrop-blur-sm">
@@ -542,6 +543,7 @@ function BridgeTile({ p, compact }: { p: BridgedParticipant; compact?: boolean }
   )
 }
 
+/** Someone who is being called but hasn't picked up yet: their avatar, breathing. */
 function RingTile({ userId }: { userId: string }) {
   const user = useStore((s) => s.users[userId])
   const name = user ? displayName(user) : 'Unbekannt'
@@ -630,9 +632,14 @@ export function VoiceStage({
     const screen = live ? media[s.user_id]?.screen : undefined
     if (screen) tiles.push({ key: `${s.user_id}:screen`, kind: 'screen', userId: s.user_id, track: screen })
   }
-  for (const s of states) tiles.push({ key: s.user_id, kind: 'user', state: s })
+  for (const s of states) {
+    const b = bridgedOfState(s)
+    tiles.push(b ? { key: s.user_id, kind: 'bridge', p: b } : { key: s.user_id, kind: 'user', state: s })
+  }
   for (const id of ringing) if (!states.some((s) => s.user_id === id)) tiles.push({ key: `${id}:ring`, kind: 'ring', userId: id })
-  for (const p of bridged) tiles.push({ key: p.identity, kind: 'bridge', p })
+  // Talking bridged people the gateway doesn't list (hub without membership reports): once, from LiveKit.
+  const extraBridged = bridged.filter((p) => !states.some((s) => s.user_id === p.identity))
+  for (const p of extraBridged) tiles.push({ key: p.identity, kind: 'bridge', p })
 
   const focused = focus ? tiles.find((t) => t.key === focus) : undefined
   const rest = focused ? tiles.filter((t) => t !== focused) : tiles
@@ -678,7 +685,7 @@ export function VoiceStage({
     t.kind === 'ring' ? (
       <RingTile userId={t.userId} />
     ) : t.kind === 'bridge' ? (
-      <BridgeTile p={t.p} compact={opts.compact} />
+      <BridgeTile p={t.p} live={live} compact={opts.compact} />
     ) : t.kind === 'screen' ? (
       <ScreenTile
         userId={t.userId}
@@ -720,9 +727,9 @@ export function VoiceStage({
           <Volume2 size={18} className="text-muted" />
         )}
         <span className="lm-stage-title truncate font-semibold">{compact ? 'Anruf' : (label?.name ?? 'Sprachkanal')}</span>
-        {states.length + bridged.length > 0 && (
+        {states.length + extraBridged.length > 0 && (
           <span className="flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-xs text-muted">
-            <Users size={12} /> {states.length + bridged.length}
+            <Users size={12} /> {states.length + extraBridged.length}
           </span>
         )}
         {live && <CallTimer since={states.find((s) => s.user_id === me)?.joined_at} />}
