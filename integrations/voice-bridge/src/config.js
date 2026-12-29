@@ -16,6 +16,7 @@ import { readFileSync } from 'node:fs'
  * @property {{ url: string, apiKey: string, apiSecret: string } | null} livekit
  * @property {string | null} discordToken
  * @property {string | null} pluginToken
+ * @property {{ url: string, token: string } | null} lumenApi gateway for membership reports (LUMEN_API_URL + LUMEN_BRIDGE_TOKEN)
  * @property {string} host
  * @property {number} port
  */
@@ -49,12 +50,16 @@ export function parseConfig(json, env) {
   const apiSecret = str(env.LIVEKIT_API_SECRET)
   const port = str(env.BRIDGE_PORT) === null ? 8750 : Number(env.BRIDGE_PORT)
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('BRIDGE_PORT is not a valid port')
+  const apiUrl = str(env.LUMEN_API_URL)
+  const bridgeToken = str(env.LUMEN_BRIDGE_TOKEN)
+  if (apiUrl && !/^https?:\/\//.test(apiUrl)) throw new Error('LUMEN_API_URL must start with http:// or https://')
   return {
     groups,
     discordNickname: str(raw.discordNickname) ?? '🔊 Lumen & Minecraft',
     livekit: url && apiKey && apiSecret ? { url, apiKey, apiSecret } : null,
     discordToken: str(env.DISCORD_TOKEN),
     pluginToken: str(env.BRIDGE_PLUGIN_TOKEN),
+    lumenApi: apiUrl && bridgeToken ? { url: apiUrl, token: bridgeToken } : null,
     host: str(env.BRIDGE_HOST) ?? '127.0.0.1',
     port,
   }

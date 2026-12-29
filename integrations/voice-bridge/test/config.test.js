@@ -12,6 +12,18 @@ test('config: legs are off without their secrets', () => {
   assert.equal(c.port, 8750)
   assert.equal(c.groups[0].discordChannel, null)
   assert.equal(c.groups[0].name, 'talk')
+  assert.equal(c.lumenApi, null)
+})
+
+test('config: membership reports need both LUMEN_API_URL and LUMEN_BRIDGE_TOKEN', () => {
+  const groups = { groups: [{ key: 'talk' }] }
+  assert.equal(parseConfig(groups, { LUMEN_API_URL: 'https://lumen.test' }).lumenApi, null)
+  assert.equal(parseConfig(groups, { LUMEN_BRIDGE_TOKEN: 'x' }).lumenApi, null)
+  assert.deepEqual(parseConfig(groups, { LUMEN_API_URL: ' https://lumen.test ', LUMEN_BRIDGE_TOKEN: 'x' }).lumenApi, {
+    url: 'https://lumen.test',
+    token: 'x',
+  })
+  assert.throws(() => parseConfig(groups, { LUMEN_API_URL: 'lumen.test', LUMEN_BRIDGE_TOKEN: 'x' }))
 })
 
 test('config: rejects bad groups', () => {

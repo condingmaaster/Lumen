@@ -35,12 +35,15 @@ export class MinecraftLeg {
    * @param {string} o.host
    * @param {number} o.port
    * @param {Map<string, import('./mixer.js').GroupMixer>} o.mixers group key → mixer
+   * @param {(group: string, source: string, members: import('./membership.js').Member[]) => void} [o.onMembers]
+   *   players in each group on one server changed (source `mc:<server>`)
    */
   constructor(o) {
     this.token = o.token
     this.host = o.host
     this.port = o.port
     this.mixers = o.mixers
+    this.onMembers = o.onMembers ?? (() => {})
     /** @type {Set<McServer>} */
     this.servers = new Set()
     this.http = null
@@ -123,10 +126,12 @@ export class MinecraftLeg {
       if (!uuid) return
       const name = typeof m.name === 'string' && m.name ? m.name.slice(0, 64) : uuid
       srv.names.set(`${m.group}\0${uuid}`, name)
+      this.reportMembers(srv, m.group)
     } else if (m?.t === 'leave' && srv.groups.has(m.group)) {
       const uuid = normalizeUuid(m.uuid)
       if (!uuid) return
       srv.names.delete(`${m.group}\0${uuid}`)
+      this.reportMembers(srv, m.group)
       this.mixers.get(m.group)?.remove(sourceId(srv.name, uuid))
       const stillIn = [...srv.names.keys()].some((k) => k.endsWith(`\0${uuid}`))
       if (!stillIn) {
@@ -213,6 +218,21 @@ export class MinecraftLeg {
     }
   }
 
+  /** Players of one group on this server, for Lumen's member list. @param {McServer} srv @param {string} group */
+  reportMembers(srv, group) {
+    if (!srv.name) return
+    const members = []
+    for (const [key, name] of srv.names) {
+      const [g, uuid] = key.split('\0')
+      if (g === group) members.push({ id: `bridge:mc:${uuid}`, name, source: /** @type {const} */ ('minecraft'), avatar_url: null })
+    }
+    try {
+      this.onMembers(group, place(srv.name), members)
+    } catch (e) {
+      log.error(`${srv.name}: member report`, errText(e))
+    }
+  }
+
   /** @param {McServer} srv */
   releaseCodecs(srv) {
     for (const d of srv.decoders.values()) d.close()
@@ -221,6 +241,8 @@ export class MinecraftLeg {
     srv.encoders.clear()
     srv.names.clear()
     srv.speakersSent.clear()
+    // nobody of this server is in any group any more (re-hello or disconnect)
+    for (const group of this.mixers.keys()) this.reportMembers(srv, group)
     if (srv.name) for (const m of this.mixers.values()) m.removePlace(place(srv.name))
   }
 

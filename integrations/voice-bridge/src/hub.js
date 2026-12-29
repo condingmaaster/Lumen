@@ -1,5 +1,6 @@
 // Wires the legs to one mixer per group and drives the 20 ms clock.
 import { errText, logger } from './log.js'
+import { MembershipReporter } from './membership.js'
 import { FRAME_MS, GroupMixer } from './mixer.js'
 
 const log = logger('hub')
@@ -43,9 +44,20 @@ export async function startHub(config) {
   let lumen = null
   let discord = null
 
+  // Who is in the Discord channels / Minecraft groups, for Lumen's voice member list.
+  let members = null
+  if (config.lumenApi) {
+    members = new MembershipReporter({ apiUrl: config.lumenApi.url, token: config.lumenApi.token, groups: config.groups })
+    members.start()
+  } else {
+    log.warn('membership reports off (LUMEN_API_URL / LUMEN_BRIDGE_TOKEN not set): Lumen only shows bridged people while they talk')
+  }
+  /** @type {(group: string, source: string, list: import('./membership.js').Member[]) => void} */
+  const onMembers = (group, source, list) => members?.set(group, source, list)
+
   if (config.pluginToken) {
     const { MinecraftLeg } = await import('./mc.js')
-    mc = new MinecraftLeg({ token: config.pluginToken, host: config.host, port: config.port, mixers })
+    mc = new MinecraftLeg({ token: config.pluginToken, host: config.host, port: config.port, mixers, onMembers })
     try {
       mcPort = await mc.start()
       legs.push({ name: 'minecraft', stop: () => mc.stop() })
@@ -68,7 +80,7 @@ export async function startHub(config) {
 
   if (config.discordToken) {
     const { DiscordLeg } = await import('./discord.js')
-    discord = new DiscordLeg(config.discordToken, config.groups, mixers, config.discordNickname)
+    discord = new DiscordLeg(config.discordToken, config.groups, mixers, config.discordNickname, onMembers)
     void discord.start()
     legs.push({ name: 'discord', stop: () => discord.stop() })
   } else {
@@ -98,6 +110,8 @@ export async function startHub(config) {
   return {
     mcPort,
     async stop() {
+      // first, so the legs tearing down can't report anyone after the final empty lists
+      await members?.stop()
       stopClock()
       await Promise.all(
         legs.map((l) =>
