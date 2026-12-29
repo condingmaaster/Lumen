@@ -207,7 +207,7 @@ pub async fn claim(
         sqlx::query(
             "INSERT INTO attachment_recipients (attachment_id, user_id) \
              SELECT ?, user_id FROM dm_members WHERE channel_id = ? AND user_id != ? \
-             UNION SELECT ?, id FROM users WHERE email_verified_at IS NOT NULL AND id != ? \
+             UNION SELECT ?, id FROM users WHERE email_verified_at IS NOT NULL AND is_bot = 0 AND id != ? \
                  AND EXISTS (SELECT 1 FROM channels WHERE id = ?)",
         )
         .bind(id)

@@ -242,6 +242,26 @@ pub async fn send(
     reply_to: Option<String>,
     attachment_ids: Vec<String>,
 ) -> Result<Message, ApiError> {
+    send_inner(state, user_id, channel_id, content, nonce, reply_to, attachment_ids, true).await
+}
+
+/// [`send`] for server-side authors (the Discord mirror bot): plain text, no per-user rate limit,
+/// so catching up on a batch of posts is not throttled.
+pub async fn send_as_bot(state: &AppState, bot_id: &str, channel_id: &str, content: String) -> Result<Message, ApiError> {
+    send_inner(state, bot_id, channel_id, content, None, None, vec![], false).await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn send_inner(
+    state: &AppState,
+    user_id: &str,
+    channel_id: &str,
+    content: String,
+    nonce: Option<String>,
+    reply_to: Option<String>,
+    attachment_ids: Vec<String>,
+    rate_limited: bool,
+) -> Result<Message, ApiError> {
     validate_content(&content, !attachment_ids.is_empty())?;
     if attachment_ids.len() > attachments::MAX_ATTACHMENTS_PER_MESSAGE {
         return Err(ApiError::bad_request("too_many_attachments", "Höchstens 10 Anhänge pro Nachricht."));
@@ -249,7 +269,9 @@ pub async fn send(
     if nonce.as_ref().is_some_and(|n| n.len() > 64) {
         return Err(ApiError::bad_request("invalid_nonce", "Die Nonce darf höchstens 64 Zeichen lang sein."));
     }
-    state.limiter.hit(MESSAGE_PER_USER, user_id)?;
+    if rate_limited {
+        state.limiter.hit(MESSAGE_PER_USER, user_id)?;
+    }
     let scope = writable(&state.db, user_id, channel_id).await?;
     if let Some(sticker) = emoji::sticker_marker(&content)
         && !emoji::sticker_exists(&state.db, sticker).await?

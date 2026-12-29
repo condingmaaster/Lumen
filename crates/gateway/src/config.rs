@@ -18,6 +18,8 @@ pub struct Config {
     pub livekit: Option<LiveKitConfig>,
     /// "Login with Discord" (`DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_REDIRECT_URI`).
     pub discord: Option<DiscordConfig>,
+    /// Discord -> Lumen channel mirror (`LUMEN_DISCORD_BOT_TOKEN`, `LUMEN_DISCORD_MIRRORS`, ...).
+    pub discord_mirror: Option<DiscordMirrorConfig>,
     /// Dev only (requires `dev`): hand out voice tokens without login. Never enable in production.
     pub insecure_dev_tokens: bool,
     /// Argon2id cost. Production uses the OWASP recommendation; tests use cheap params.
@@ -122,6 +124,77 @@ pub struct DiscordConfig {
     pub api_base: String,
 }
 
+/// Mirrors Discord channels (e.g. CousinSMP #updates) into Lumen text channels, posted by a bot
+/// account. Off unless `LUMEN_DISCORD_BOT_TOKEN` and `LUMEN_DISCORD_MIRRORS` are both set.
+pub struct DiscordMirrorConfig {
+    /// `LUMEN_DISCORD_BOT_TOKEN`: token of a Discord bot that can read the source channels (needs the
+    /// "Message Content" intent, View Channel and Read Message History). Never logged.
+    pub bot_token: String,
+    /// `LUMEN_DISCORD_MIRRORS`: `<discordChannelId>:<lumenChannelId>`, comma separated.
+    pub mirrors: Vec<Mirror>,
+    /// `LUMEN_DISCORD_MIRROR_NAME` (default "CousinSMP"): display name of the bot account.
+    pub bot_name: String,
+    /// `LUMEN_DISCORD_MIRROR_INTERVAL_SECS` (default 60, at least 10): how often Discord is polled.
+    pub interval: Duration,
+    /// `https://discord.com`; tests point this at a fake.
+    pub api_base: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Mirror {
+    pub discord_channel_id: String,
+    pub lumen_channel_id: String,
+}
+
+pub const DISCORD_MIRROR_INTERVAL: Duration = Duration::from_secs(60);
+
+impl DiscordMirrorConfig {
+    /// `None` when the feature is not configured. Malformed entries are skipped with a warning:
+    /// a typo in the mirror list must not keep the gateway from starting.
+    pub fn from_env() -> Option<Self> {
+        let bot_token = std::env::var("LUMEN_DISCORD_BOT_TOKEN").ok().map(|t| t.trim().to_owned()).filter(|t| !t.is_empty())?;
+        let mirrors = parse_mirrors(&std::env::var("LUMEN_DISCORD_MIRRORS").unwrap_or_default());
+        if mirrors.is_empty() {
+            tracing::warn!("LUMEN_DISCORD_BOT_TOKEN is set but LUMEN_DISCORD_MIRRORS has no valid entry; Discord mirror off");
+            return None;
+        }
+        let bot_name = std::env::var("LUMEN_DISCORD_MIRROR_NAME")
+            .ok()
+            .map(|n| n.chars().filter(|c| !c.is_control()).take(32).collect::<String>().trim().to_owned())
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(|| "CousinSMP".into());
+        let interval = match std::env::var("LUMEN_DISCORD_MIRROR_INTERVAL_SECS").ok().filter(|s| !s.trim().is_empty()) {
+            None => DISCORD_MIRROR_INTERVAL,
+            Some(v) => match v.trim().parse::<u64>() {
+                Ok(n) => Duration::from_secs(n.max(10)),
+                Err(_) => {
+                    tracing::warn!("LUMEN_DISCORD_MIRROR_INTERVAL_SECS is not a whole number; using 60");
+                    DISCORD_MIRROR_INTERVAL
+                }
+            },
+        };
+        Some(Self { bot_token, mirrors, bot_name, interval, api_base: "https://discord.com".into() })
+    }
+}
+
+/// `"123:abc, 456:def"` -> pairs; entries without both ids, or with a non-numeric Discord id, are skipped.
+pub fn parse_mirrors(raw: &str) -> Vec<Mirror> {
+    let mut out: Vec<Mirror> = Vec::new();
+    for entry in raw.split(',').map(str::trim).filter(|e| !e.is_empty()) {
+        let parsed = entry.split_once(':').map(|(d, l)| (d.trim(), l.trim()));
+        match parsed {
+            Some((d, l)) if !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()) && !l.is_empty() => {
+                let m = Mirror { discord_channel_id: d.into(), lumen_channel_id: l.into() };
+                if !out.contains(&m) {
+                    out.push(m);
+                }
+            }
+            _ => tracing::warn!(entry, "ignoring malformed LUMEN_DISCORD_MIRRORS entry (expected <discordChannelId>:<lumenChannelId>)"),
+        }
+    }
+    out
+}
+
 /// OWASP recommendation for Argon2id: m=19 MiB, t=2, p=1.
 pub fn owasp_argon2_params() -> argon2::Params {
     argon2::Params::new(19 * 1024, 2, 1, None).expect("valid argon2 params")
@@ -202,6 +275,7 @@ impl Config {
             trust_proxy: flag("LUMEN_TRUST_PROXY"),
             livekit,
             discord,
+            discord_mirror: DiscordMirrorConfig::from_env(),
             insecure_dev_tokens,
             argon2_params: owasp_argon2_params(),
             media_dir: std::env::var("LUMEN_MEDIA_DIR")

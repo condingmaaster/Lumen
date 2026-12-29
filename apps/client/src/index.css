@@ -1002,6 +1002,22 @@ body::before {
   font-size: 15px;
   font-weight: 720;
 }
+/* "BOT" next to a bot author's name. Solid colors only (Safari 15: no color-mix). */
+.lm-bot-tag {
+  display: inline-block;
+  flex-shrink: 0;
+  align-self: center;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: #5865f2;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 15px;
+  letter-spacing: 0.02em;
+  user-select: none;
+  -webkit-user-select: none;
+}
 [data-theme="nebula"] .lm-time {
   font-family: var(--lm-font-mono);
   font-size: 10.5px;

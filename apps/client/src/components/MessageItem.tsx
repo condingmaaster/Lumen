@@ -5,6 +5,7 @@ import { deleteMessage, editMessage, toggleReaction } from '../lib/actions'
 import { sendMessage } from '../lib/connection'
 import type { ReceiptStatus } from '../lib/receipts'
 import { AttachmentList } from './Attachments'
+import { BotTag } from './BotTag'
 import { ReceiptMark } from './Receipts'
 import { ReactionGlyph } from './CustomEmoji'
 import { StickerView } from './StickerPicker'
@@ -155,6 +156,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
           {!grouped && (
             <div className="flex items-baseline gap-2 leading-snug">
               {author}
+              {m.author.bot && <BotTag />}
               <span className="lm-time text-xs text-faint" title={fullStamp(m.created_at)}>
                 {stampOf(m.created_at)}
               </span>

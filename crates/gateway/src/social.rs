@@ -142,7 +142,7 @@ async fn request(
     state.limiter.hit(FRIEND_REQUEST_PER_USER, me)?;
     let _guard = state.social_lock.lock().await;
     let other: Option<String> =
-        sqlx::query_scalar("SELECT id FROM users WHERE username = ? AND email_verified_at IS NOT NULL")
+        sqlx::query_scalar("SELECT id FROM users WHERE username = ? AND email_verified_at IS NOT NULL AND is_bot = 0")
             .bind(req.username.trim())
             .fetch_optional(&state.db)
             .await?;

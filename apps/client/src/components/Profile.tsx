@@ -1,4 +1,4 @@
-import { Ban, Check, Clock, Crown, Link2, MessageCircle, MoreHorizontal, Pencil, UserMinus, UserPlus, UserX, Volume2 } from 'lucide-react'
+import { Ban, Bot, Check, Clock, Crown, Link2, MessageCircle, MoreHorizontal, Pencil, UserMinus, UserPlus, UserX, Volume2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import type { ReactNode } from 'react'
@@ -58,10 +58,16 @@ function Badges({ user }: { user: PublicUser }) {
       return null
     }),
   )
-  if (!owner && !discord && !voice) return null
+  if (!owner && !discord && !voice && !user.bot) return null
   const chip = 'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold'
   return (
     <div className="flex flex-wrap gap-1.5">
+      {user.bot && (
+        // 8-digit hex instead of /opacity modifiers: those compile to color-mix (not in Safari 15).
+        <span className={`${chip} border-[#5865f266] bg-[#5865f21a] text-[#8b93ff]`} title="Bot-Konto: Beiträge werden automatisch aus Discord übernommen">
+          <Bot size={12} /> BOT
+        </span>
+      )}
       {owner && (
         <span className={`${chip} border-warning/40 bg-warning/10 text-warning`} title="Besitzer des Servers">
           <Crown size={12} /> Server-Owner
