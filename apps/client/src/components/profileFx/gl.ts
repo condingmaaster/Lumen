@@ -33,7 +33,14 @@ function compile(gl: WebGLRenderingContext, type: number, src: string) {
 /** `ambient`: a big area layer, drawn coarser and at 30 frames per second to spare the GPU. */
 export function runGl(canvas: HTMLCanvasElement, fx: GlFx, k: (t: number) => number, ambient = false) {
   const gl = canvas.getContext('webgl', { premultipliedAlpha: true, alpha: true, antialias: false, powerPreference: 'low-power' })
-  if (!gl) return null
+  // A lost context (the browser ran out, or the GPU reset) shows as a white sheet: hide the canvas then.
+  const hide = () => (canvas.style.visibility = 'hidden')
+  if (!gl || gl.isContextLost()) {
+    hide()
+    return null
+  }
+  canvas.style.visibility = ''
+  canvas.addEventListener('webglcontextlost', hide)
   const vs = compile(gl, gl.VERTEX_SHADER, VERT)
   const fs = compile(gl, gl.FRAGMENT_SHADER, HEAD + fx.frag)
   if (!vs || !fs) return null
@@ -83,6 +90,15 @@ export function runGl(canvas: HTMLCanvasElement, fx: GlFx, k: (t: number) => num
   return () => {
     stop()
     ro.disconnect()
-    gl.getExtension('WEBGL_lose_context')?.loseContext()
+    canvas.removeEventListener('webglcontextlost', hide)
+    gl.deleteProgram(prog)
+    gl.deleteShader(vs)
+    gl.deleteShader(fs)
+    gl.deleteBuffer(buf)
+    // Free the context only once the canvas is really gone: the same canvas can start the effect again
+    // right away (React re-running the effect), and a context lost on purpose never comes back.
+    setTimeout(() => {
+      if (!canvas.isConnected) gl.getExtension('WEBGL_lose_context')?.loseContext()
+    })
   }
 }
