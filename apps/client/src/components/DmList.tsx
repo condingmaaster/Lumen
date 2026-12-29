@@ -7,6 +7,7 @@ import type { DmChannel, Me, PublicUser } from '../lib/protocol'
 import { displayName } from '../lib/protocol'
 import { movePin, togglePin, useDmPins } from '../lib/dmPins'
 import { EASE, motionOk, play, settled } from '../lib/anim'
+import { useBarTravel } from '../lib/barTravel'
 import { nowFrame, useFlipList } from '../lib/navFx'
 import { useReorder } from '../lib/reorder'
 import { load } from '../lib/storage'
@@ -128,11 +129,16 @@ function DmRow({ dm, active, pinned, sortProps }: { dm: DmChannel; active: boole
   const custom = useStore((s) => (other ? s.presences[other.id]?.custom_status : null))
   const openHome = useUi((s) => s.openHome)
   const [leaving, setLeaving] = useState(false)
+  const row = useRef<HTMLDivElement>(null)
+  useBarTravel(row, 'home', active)
 
   return (
     <div
       {...sortProps}
+      ref={row}
       data-dm-row
+      data-active={active || undefined}
+      aria-current={active ? 'page' : undefined}
       data-flip-id={dm.id}
       role="button"
       tabIndex={0}
@@ -141,8 +147,8 @@ function DmRow({ dm, active, pinned, sortProps }: { dm: DmChannel; active: boole
         sortProps?.onKeyDown?.(e)
         if (e.key === 'Enter') openHome(dm.id)
       }}
-      className={`group relative my-0.5 flex cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 transition-colors ${
-        active ? 'bg-accent-soft text-fg' : unread ? 'text-fg hover:bg-surface-2' : 'text-muted hover:bg-surface-2 hover:text-fg'
+      className={`lm-dmrow group relative my-0.5 flex cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 transition-colors ${
+        active ? 'bg-accent-soft text-fg shadow-[inset_2px_0_0_var(--lm-accent)]' : unread ? 'text-fg hover:bg-surface-2' : 'text-muted hover:bg-surface-2 hover:text-fg'
       } ${plated ? 'cz-plated' : ''}`}
     >
       {other ? <UserAvatar user={other} size={32} showStatus ring="border-app" /> : <GroupIcon dm={dm} size={32} />}

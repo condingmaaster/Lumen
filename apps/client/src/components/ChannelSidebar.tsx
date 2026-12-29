@@ -3,16 +3,15 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import type { HTMLAttributes } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { markRead, markUnread } from '../lib/actions'
+import { useBarTravel } from '../lib/barTravel'
 import { useDrafts } from '../lib/drafts'
 import { toggleFavorite, useFavorites } from '../lib/favorites'
 import { toggleMuted, useMuted } from '../lib/muted'
 import type { Category, Channel, Space, VoiceState } from '../lib/protocol'
 import { EASE, cancelEffect, height, motionOk, play, settled, springFrames, stagger } from '../lib/anim'
-import { reducedMotion } from '../lib/motion'
 import { angleOf, nowFrame } from '../lib/navFx'
 import { categoriesScope, channelsScope, moveInScope, sortedCategories, sortedChannels, useOrder } from '../lib/order'
 import { useReorder } from '../lib/reorder'
-import { saverOn } from '../lib/saver'
 import { load, save } from '../lib/storage'
 import { displayName } from '../lib/protocol'
 import { useStore, voiceIn } from '../lib/store'
@@ -391,27 +390,6 @@ function ChannelMenu({ channel, manage, close }: { channel: Channel; manage?: Ma
       <MenuItem icon={<Copy size={16} />} label="Kanal-ID kopieren" onClick={() => (close(), copyText(channel.id))} />
     </>
   )
-}
-
-// Where the gold bar last sat: the row that loses "active" leaves its position, the next active row slides in from it.
-let barFrom: { spaceId: string; top: number; at: number } | null = null
-const BAR_TRAVEL_MAX = 360
-
-/** Sets --from / data-travel on the active row so its bar glides in from the previous row (short distances only). */
-function useBarTravel(ref: React.RefObject<HTMLButtonElement | null>, spaceId: string, active: boolean) {
-  useLayoutEffect(() => {
-    const el = ref.current
-    if (!el || !active) return
-    const delta = barFrom && barFrom.spaceId === spaceId && Date.now() - barFrom.at < 1000 ? barFrom.top - el.getBoundingClientRect().top : 0
-    barFrom = null
-    if (delta && Math.abs(delta) <= BAR_TRAVEL_MAX && !reducedMotion() && !saverOn()) {
-      el.style.setProperty('--from', `${delta}px`)
-      el.setAttribute('data-travel', '')
-    } else el.removeAttribute('data-travel')
-    return () => {
-      barFrom = { spaceId, top: el.getBoundingClientRect().top, at: Date.now() }
-    }
-  }, [ref, spaceId, active])
 }
 
 type SortProps = HTMLAttributes<HTMLDivElement>
