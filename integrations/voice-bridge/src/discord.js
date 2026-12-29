@@ -257,7 +257,8 @@ export class DiscordLeg {
           id: `bridge:dc:${vs.id}`,
           name: member?.displayName ?? user?.displayName ?? user?.username ?? vs.id,
           source: 'discord',
-          avatar_url: (member ?? user)?.displayAvatarURL({ extension: 'png', size: 128 }) ?? null,
+          // No Discord avatar: every Lumen client would load it from Discord's servers and show Discord its IP.
+          avatar_url: null,
         })
       }
       this.onMembers(group.key, 'discord', members)
