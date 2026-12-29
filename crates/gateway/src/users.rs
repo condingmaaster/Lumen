@@ -28,19 +28,20 @@ use crate::{
     realtime::Audience,
 };
 
-const AVATAR_MAX_BYTES: usize = 8 * 1024 * 1024;
-const BANNER_MAX_BYTES: usize = 10 * 1024 * 1024;
+/// No limit of its own for profile pictures and banners: only the same safety ceiling as attachments, so
+/// a single request cannot fill the server's memory (the body is held in RAM until it is written).
+const MEDIA_MAX_BYTES: usize = crate::attachments::MAX_ATTACHMENT_BYTES;
 
 pub fn routes() -> Router<Arc<AppState>> {
     Router::new()
         .route("/me", get(get_me).patch(patch_me))
         .route(
             "/me/avatar",
-            put(put_avatar).delete(delete_avatar).layer(DefaultBodyLimit::max(AVATAR_MAX_BYTES + 1024)),
+            put(put_avatar).delete(delete_avatar).layer(DefaultBodyLimit::max(MEDIA_MAX_BYTES + 1024)),
         )
         .route(
             "/me/banner",
-            put(put_banner).delete(delete_banner).layer(DefaultBodyLimit::max(BANNER_MAX_BYTES + 1024)),
+            put(put_banner).delete(delete_banner).layer(DefaultBodyLimit::max(MEDIA_MAX_BYTES + 1024)),
         )
         .route("/me/password", post(change_password))
         .route("/me/sessions", get(list_sessions).delete(delete_other_sessions))
@@ -359,12 +360,6 @@ impl MediaKind {
             Self::Banner => "banner",
         }
     }
-    fn max_bytes(self) -> usize {
-        match self {
-            Self::Avatar => AVATAR_MAX_BYTES,
-            Self::Banner => BANNER_MAX_BYTES,
-        }
-    }
 }
 
 const EXTENSIONS: [&str; 4] = ["png", "jpg", "gif", "webp"];
@@ -405,16 +400,6 @@ async fn upload(state: &AppState, user_id: &str, kind: MediaKind, headers: &Head
             StatusCode::UNSUPPORTED_MEDIA_TYPE,
             "unsupported_media_type",
             "Nur PNG, JPEG, GIF und WebP werden unterstützt.",
-        ));
-    }
-    if body.len() > kind.max_bytes() {
-        return Err(ApiError::new(
-            StatusCode::PAYLOAD_TOO_LARGE,
-            "file_too_large",
-            match kind {
-                MediaKind::Avatar => "Das Bild darf höchstens 8 MB groß sein.",
-                MediaKind::Banner => "Das Bild darf höchstens 10 MB groß sein.",
-            },
         ));
     }
     // The bytes decide the type, not the header.

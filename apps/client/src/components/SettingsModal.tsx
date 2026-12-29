@@ -616,8 +616,6 @@ function SessionsSection() {
 // ---------- Profil ----------
 
 const ACCENTS = ['#8b5cf6', '#ec4899', '#f43f5e', '#f59e0b', '#22c55e', '#06b6d4', '#3b82f6', '#64748b']
-const MAX_AVATAR = 8 * 1024 * 1024
-const MAX_BANNER = 10 * 1024 * 1024
 const IMAGE_TYPES = 'image/png,image/jpeg,image/gif,image/webp'
 
 type ImageEdit = { file: File; url: string } | 'remove' | null
@@ -670,9 +668,7 @@ function ProfilePage() {
 
   const pick = (kind: 'avatar' | 'banner', file: File | undefined) => {
     if (!file) return
-    const max = kind === 'avatar' ? MAX_AVATAR : MAX_BANNER
     if (!IMAGE_TYPES.split(',').includes(file.type)) return setMsg({ ok: false, text: 'Nur PNG, JPEG, GIF oder WebP.' })
-    if (file.size > max) return setMsg({ ok: false, text: `Die Datei ist zu groß (max. ${max / 1024 / 1024} MB).` })
     setMsg(null)
     const edit = { file, url: URL.createObjectURL(file) }
     if (kind === 'avatar') setAvatar(edit)
@@ -741,7 +737,7 @@ function ProfilePage() {
                 </button>
               )}
             </div>
-            <p className="mt-1 text-xs text-faint">PNG, JPEG, WebP oder animiertes GIF, max. 8 MB.</p>
+            <p className="mt-1 text-xs text-faint">PNG, JPEG, WebP oder animiertes GIF.</p>
             <input ref={avatarInput} type="file" accept={IMAGE_TYPES} hidden onChange={(e) => (pick('avatar', e.target.files?.[0]), (e.target.value = ''))} />
           </div>
 
@@ -757,7 +753,7 @@ function ProfilePage() {
                 </button>
               )}
             </div>
-            <p className="mt-1 text-xs text-faint">Empfohlen 600 × 240, max. 10 MB.</p>
+            <p className="mt-1 text-xs text-faint">Empfohlen 600 × 240.</p>
             <input ref={bannerInput} type="file" accept={IMAGE_TYPES} hidden onChange={(e) => (pick('banner', e.target.files?.[0]), (e.target.value = ''))} />
           </div>
 

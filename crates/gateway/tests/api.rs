@@ -386,8 +386,9 @@ async fn media_upload_validates_bytes_and_serves_files() {
     assert!(String::from_utf8_lossy(&body).contains("invalid_image"));
     let (s, _, _) = app.raw("PUT", "/me/avatar", &[("authorization", &auth), ("content-type", "text/plain")], PNG.to_vec()).await;
     assert_eq!(s, StatusCode::UNSUPPORTED_MEDIA_TYPE);
-    let big = [PNG, &vec![0u8; 8 * 1024 * 1024]].concat();
-    let (s, _, _) = app.raw("PUT", "/me/avatar", &[("authorization", &auth), ("content-type", "image/png")], big).await;
+    // No profile picture limit of its own, only the attachment ceiling (100 MB).
+    let huge = [PNG, &vec![0u8; 101 * 1024 * 1024]].concat();
+    let (s, _, _) = app.raw("PUT", "/me/avatar", &[("authorization", &auth), ("content-type", "image/png")], huge).await;
     assert_eq!(s, StatusCode::PAYLOAD_TOO_LARGE);
     let (s, _, _) = app.raw("PUT", "/me/avatar", &[("content-type", "image/png")], PNG.to_vec()).await;
     assert_eq!(s, StatusCode::UNAUTHORIZED);
@@ -424,6 +425,13 @@ async fn media_upload_validates_bytes_and_serves_files() {
     let (s, me) = app.call("DELETE", "/me/avatar", None, Some(&a)).await;
     assert_eq!((s, &me["avatar_url"]), (StatusCode::OK, &Value::Null));
     let _ = std::fs::remove_dir_all(&app.state.config.media_dir);
+
+    // Big pictures and banners go through (the old 8 and 10 MB limits are gone).
+    let big = [PNG, &vec![0u8; 12 * 1024 * 1024]].concat();
+    for path in ["/me/avatar", "/me/banner"] {
+        let (s, _, _) = app.raw("PUT", path, &[("authorization", &auth), ("content-type", "image/png")], big.clone()).await;
+        assert_eq!(s, StatusCode::OK, "{path}");
+    }
 }
 
 #[tokio::test]
