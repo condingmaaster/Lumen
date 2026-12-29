@@ -1,0 +1,16 @@
+// Event cards ("Zusagen"): how the start time reads on the card.
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/** "Samstag · 19:00 Uhr" within the coming week, "Samstag, 04.01. · 19:00 Uhr" otherwise (with the year when it's not this one). */
+export function whenOf(t: number, now = Date.now()) {
+  const d = new Date(t)
+  const startOfToday = new Date(now).setHours(0, 0, 0, 0)
+  const weekday = d.toLocaleDateString('de-DE', { weekday: 'long' })
+  const near = t >= startOfToday && t < startOfToday + 7 * DAY_MS
+  const day = near
+    ? weekday
+    : `${weekday}, ${d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', ...(d.getFullYear() === new Date(now).getFullYear() ? {} : { year: 'numeric' }) })}`
+  const time = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })
+  return `${day} · ${time} Uhr`
+}

@@ -12,8 +12,8 @@ use axum::{
     routing::{delete, get, patch, put},
 };
 use lumen_protocol::{
-    AuthorPurge, ChannelKind, MAX_MESSAGE_LEN, Message, REPLY_PREVIEW_LEN, Reaction, ReplyPreview, ServerFrame,
-    Tombstone,
+    AuthorPurge, ChannelKind, MAX_MESSAGE_LEN, Message, NewEvent, REPLY_PREVIEW_LEN, Reaction, ReplyPreview,
+    ServerFrame, Tombstone,
 };
 use serde::Deserialize;
 use sqlx::SqlitePool;
@@ -24,6 +24,7 @@ use crate::{
     attachments,
     emoji,
     error::ApiError,
+    events,
     extract::{ApiJson, AuthUser},
     now_millis,
     ratelimit::{BURST_PER_USER, MESSAGE_ACTION_PER_USER, MESSAGE_PER_USER},
@@ -180,6 +181,7 @@ pub(crate) async fn hydrate(db: &SqlitePool, rows: Vec<MessageRow>) -> Result<Ve
     let mut reactions = reactions_for(db, &ids).await?;
     let mut files = attachments::for_messages(db, &ids).await?;
     let pinned = pinned_of(db, &ids).await?;
+    let mut event_cards = events::for_messages(db, &ids).await?;
 
     Ok(rows
         .into_iter()
@@ -196,6 +198,7 @@ pub(crate) async fn hydrate(db: &SqlitePool, rows: Vec<MessageRow>) -> Result<Ve
                 reactions: reactions.remove(&r.id).unwrap_or_default(),
                 attachments: files.remove(&r.id).unwrap_or_default(),
                 pinned: pinned.contains(&r.id),
+                event: event_cards.remove(&r.id),
                 id: r.id,
                 channel_id: r.channel_id,
                 author,
@@ -239,7 +242,7 @@ pub(crate) async fn may_manage(db: &SqlitePool, user_id: &str, scope: &Scope, ro
 
 // ---- shared operations (REST + WS) -----------------------------------------------------------
 
-/// `allow_empty`: the message carries attachments, so text is optional.
+/// `allow_empty`: the message carries attachments or an event, so text is optional.
 fn validate_content(content: &str, allow_empty: bool) -> Result<(), ApiError> {
     if content.trim().is_empty() && !allow_empty {
         return Err(ApiError::bad_request("empty_message", "Die Nachricht ist leer."));
@@ -271,14 +274,15 @@ pub async fn send(
     nonce: Option<String>,
     reply_to: Option<String>,
     attachment_ids: Vec<String>,
+    event: Option<NewEvent>,
 ) -> Result<Message, ApiError> {
-    send_inner(state, user_id, channel_id, content, nonce, reply_to, attachment_ids, true).await
+    send_inner(state, user_id, channel_id, content, nonce, reply_to, attachment_ids, event, true).await
 }
 
 /// [`send`] for server-side authors (the Discord mirror bot): plain text, no per-user rate limit,
 /// so catching up on a batch of posts is not throttled.
 pub async fn send_as_bot(state: &AppState, bot_id: &str, channel_id: &str, content: String) -> Result<Message, ApiError> {
-    send_inner(state, bot_id, channel_id, content, None, None, vec![], false).await
+    send_inner(state, bot_id, channel_id, content, None, None, vec![], None, false).await
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -290,9 +294,11 @@ async fn send_inner(
     nonce: Option<String>,
     reply_to: Option<String>,
     attachment_ids: Vec<String>,
+    event: Option<NewEvent>,
     rate_limited: bool,
 ) -> Result<Message, ApiError> {
-    validate_content(&content, !attachment_ids.is_empty())?;
+    validate_content(&content, !attachment_ids.is_empty() || event.is_some())?;
+    let event = event.map(events::validate).transpose()?;
     if attachment_ids.len() > attachments::MAX_ATTACHMENTS_PER_MESSAGE {
         return Err(ApiError::bad_request("too_many_attachments", "Höchstens 10 Anhänge pro Nachricht."));
     }
@@ -343,6 +349,9 @@ async fn send_inner(
     .execute(&mut *tx)
     .await?;
     attachments::claim(&mut tx, &attachment_ids, user_id, channel_id, &row.id, row.created_at).await?;
+    if let Some(event) = &event {
+        events::insert(&mut tx, &row.id, event).await?;
+    }
     tx.commit().await?;
     if scope.is_dm() {
         sqlx::query("UPDATE dm_channels SET last_message_at = ? WHERE id = ?")
@@ -410,6 +419,7 @@ struct CreateMessage {
     reply_to: Option<String>,
     #[serde(default)]
     attachments: Vec<String>,
+    event: Option<NewEvent>,
 }
 
 async fn create(
@@ -418,7 +428,7 @@ async fn create(
     Path(channel_id): Path<String>,
     ApiJson(req): ApiJson<CreateMessage>,
 ) -> Result<Json<Message>, ApiError> {
-    Ok(Json(send(&state, &claims.sub, &channel_id, req.content, req.nonce, req.reply_to, req.attachments).await?))
+    Ok(Json(send(&state, &claims.sub, &channel_id, req.content, req.nonce, req.reply_to, req.attachments, req.event).await?))
 }
 
 #[derive(Deserialize)]
@@ -438,7 +448,9 @@ async fn edit(
     if row.author_id != claims.sub {
         return Err(forbidden());
     }
-    let has_files: Option<i64> = sqlx::query_scalar("SELECT 1 FROM attachments WHERE message_id = ? LIMIT 1")
+    let has_files: Option<i64> = sqlx::query_scalar(
+        "SELECT 1 FROM attachments WHERE message_id = ?1 UNION ALL SELECT 1 FROM events WHERE message_id = ?1 LIMIT 1",
+    )
         .bind(&mid)
         .fetch_optional(&state.db)
         .await?;

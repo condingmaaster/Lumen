@@ -8,6 +8,7 @@ pub mod discord_mirror;
 pub mod dms;
 pub mod emoji;
 pub mod error;
+pub mod events;
 pub mod extract;
 pub mod large;
 pub mod mail;
@@ -96,6 +97,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .merge(emoji::routes())
         .merge(messages::routes())
         .merge(pins::routes())
+        .merge(events::routes())
         .merge(attachments::routes())
         .merge(large::routes());
     if let Some(web_app) = web_app {

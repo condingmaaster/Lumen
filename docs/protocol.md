@@ -58,6 +58,7 @@ interface Message {
   nonce: string | null            // echoed to the sender only
   reply_to: { id: string; author: PublicUser; content: string } | null   // content truncated to 200
   reactions: Reaction[]
+  event?: Event                   // an event card ("Zusagen"); absent on ordinary messages
   attachments: Attachment[]       // may be missing from older gateways; text may be "" when files are attached
   pinned: boolean                 // pinned in its channel; missing (= false) from older gateways
   created_at: number; edited_at: number | null
@@ -73,6 +74,12 @@ interface Attachment {
   gone?: true                     // no longer on the server (expired, deleted by the sender, or everyone has it)
   delivered?: number              // recipients who downloaded it completely (space channels: download count)
   recipients?: number             // DMs/groups: recipients when it was sent ("angekommen bei 2/3")
+}
+interface Event {
+  title: string                   // max 100 characters
+  starts_at: number               // unix ms
+  place: string | null            // max 100 characters
+  rsvp_user_ids: string[]         // who said yes, oldest first; count = length, "I said yes" = contains my id
 }
 interface Reaction { emoji: string; user_ids: string[] }   // emoji = unicode emoji (custom emoji later)
 interface VoiceState {
@@ -131,12 +138,13 @@ interface ReadState {             // one DM member's progress in one DM / group 
 | GET | `/attachments/large` | → `{files: {attachment, channel_id, message_id, created_at, delivered_to_all}[], uploads_in_progress, max_files}`: my large files on the server now |
 | DELETE | `/attachments/{id}` | my large file: delete it from the server now → 204 (the message gets a `message_update` with `gone: true`) |
 | POST | `/attachments/{id}/download` | large file I can read → `{url, expires_at}`: relative download link with a personal token, valid until the file expires; 404 once gone |
-| POST | `/channels/{id}/messages` | `{content, nonce?, reply_to?, attachments?: string[]}` → `Message` (same as WS send; used by bots later) |
+| POST | `/channels/{id}/messages` | `{content, nonce?, reply_to?, attachments?: string[], event?: {title, starts_at, place?}}` → `Message` (same as WS send; used by bots later) |
 | PATCH | `/channels/{id}/messages/{mid}` | `{content}` → `Message` (author only) |
 | DELETE | `/channels/{id}/messages/{mid}` | → 204 (author, or space admin) |
 | PUT/DELETE | `/channels/{id}/messages/{mid}/reactions/{emoji}` | (url-encoded emoji) → 204 |
 | GET | `/channels/{id}/pins` | → `Message[]`: the channel's pinned messages, newest pin first (max 50) |
 | PUT/DELETE | `/channels/{id}/pins/{mid}` | pin / unpin → 204 (DMs: any member; space channels: author or space owner). `400 pin_limit` when 50 are pinned |
+| PUT/DELETE | `/channels/{id}/messages/{mid}/rsvp` | say yes / withdraw (idempotent) → 204; 404 `event_not_found` if the message has no event |
 | GET | `/spaces/{id}/sounds` | → `Sound[]` (soundboard, max 48 per space) |
 | POST | `/spaces/{id}/sounds?name=&emoji=&volume=&duration_ms=` | raw MP3/OGG/WAV body (≤ 512 KB, ≤ 5200 ms, magic bytes checked) → 201 `Sound[]` (owner only) |
 | PATCH | `/spaces/{id}/sounds/{sid}` | `{name?, emoji?, volume?}` → `Sound[]` (owner only) |
@@ -193,7 +201,7 @@ Client → server:
 ```ts
 {op:'hello', protocol:1, token, since?: number}       // since = newest created_at the client has locally (for tombstones)
 {op:'ping'}
-{op:'send_message', channel_id, nonce, content, reply_to?: string, attachments?: string[]}   // ids of own pending uploads in this channel, max 10
+{op:'send_message', channel_id, nonce, content, reply_to?: string, attachments?: string[], event?: {title, starts_at, place?}}   // ids of own pending uploads in this channel, max 10
 {op:'typing', channel_id}
 {op:'set_presence', status: 'online'|'idle'|'dnd'|'invisible', custom_status?: string|null}
 {op:'voice_join', channel_id, self_mute, self_deaf}   // also used to join/start a DM call
@@ -218,6 +226,7 @@ Server → client:
 {op:'message_delete', channel_id, message_id}
 {op:'reaction_update', channel_id, message_id, reactions: Reaction[]}
 {op:'pin_update', channel_id, message_id, pinned: boolean}   // pinned or unpinned (message_delete also means unpinned)
+{op:'rsvp_update', channel_id, message_id, rsvp_user_ids: string[]}   // event "Zusagen" changed (full list)
 {op:'typing', channel_id, user_id}
 {op:'presence_update', presence}
 {op:'user_update', user: PublicUser}                   // profile changed
@@ -271,6 +280,10 @@ state in that DM leaves; ringing times out after 45 s.
   `pin_update` goes to the channel's audience. A pin lives as long as its message: deleting it, "delete all my
   messages", deleting the channel or group and the 7-day purge drop it without a `pin_update`, so clients treat
   `message_delete` and `messages_purged` as unpinned too. Edits keep the pin.
+- **Events.** `send_message` / `POST …/messages` take an optional `event` `{title, starts_at, place?}` (title 1–100 and
+  place ≤ 100 characters after trimming, `starts_at` in 2000–2100; `400 invalid_event`); the text may then be empty. One event
+  per message; it and its RSVPs are deleted with the message. Anyone who can write in the channel can say yes
+  (`rsvp_update` always carries the full list); withdrawing only needs membership.
 - **Blocks.** A block in either direction stops friend requests, creating/adding to DMs with that user, and in an
   existing 1:1 DM: sending, reacting, typing, voice/calls and voice tokens (`403 user_blocked`).
 - **DMs.** `dm_create` is sent to every member when a DM/group is created (also 1:1), and to a newly added
