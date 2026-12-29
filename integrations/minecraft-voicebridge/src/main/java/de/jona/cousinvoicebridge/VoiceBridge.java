@@ -127,7 +127,8 @@ final class VoiceBridge implements VoicechatPlugin, HubClient.Handler {
     @Override
     public void registerEvents(EventRegistration registration) {
         registration.registerEvent(VoicechatServerStartedEvent.class, this::onServerStarted);
-        registration.registerEvent(MicrophonePacketEvent.class, this::onMicrophone);
+        // Lowest priority: runs after mute plugins, so a muted player isn't heard over the bridge either.
+        registration.registerEvent(MicrophonePacketEvent.class, this::onMicrophone, Integer.MIN_VALUE);
         // Nur als Hinweis: Die Ereignisse kommen vor der Aenderung (abbrechbar); der naechste Tick gleicht ab.
         registration.registerEvent(JoinGroupEvent.class, e -> plugin.runNextTick(this::tick));
         registration.registerEvent(LeaveGroupEvent.class, e -> plugin.runNextTick(this::tick));
@@ -153,7 +154,7 @@ final class VoiceBridge implements VoicechatPlugin, HubClient.Handler {
     private void onMicrophone(MicrophonePacketEvent event) {
         try {
             HubClient h = hub;
-            if (h == null || !helloSent || !h.isConnected()) {
+            if (event.isCancelled() || h == null || !helloSent || !h.isConnected()) {
                 return;
             }
             VoicechatConnection sender = event.getSenderConnection();
