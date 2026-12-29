@@ -1,0 +1,29 @@
+# Example unit, not installed. Copy to /etc/systemd/system/ and adjust.
+# /etc/lumen/voice-bridge.env (mode 600, owner root) holds the secrets:
+#   LIVEKIT_URL=  LIVEKIT_API_KEY=  LIVEKIT_API_SECRET=
+#   DISCORD_TOKEN=  BRIDGE_PLUGIN_TOKEN=
+#   BRIDGE_PORT=8750  (BRIDGE_HOST=127.0.0.1)  BRIDGE_CONFIG=/opt/lumen/voice-bridge/bridge.json
+[Unit]
+Description=Lumen voice bridge (Minecraft group <-> Lumen <-> Discord)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=lumen
+Group=lumen
+WorkingDirectory=/opt/lumen/voice-bridge
+EnvironmentFile=/etc/lumen/voice-bridge.env
+ExecStart=/usr/bin/node src/main.js
+Restart=always
+RestartSec=5
+KillSignal=SIGTERM
+TimeoutStopSec=15
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadOnlyPaths=/opt/lumen/voice-bridge
+
+[Install]
+WantedBy=multi-user.target

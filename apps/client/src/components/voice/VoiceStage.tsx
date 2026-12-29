@@ -34,11 +34,13 @@ import type { VoiceState } from '../../lib/protocol'
 import { useStore, voiceIn } from '../../lib/store'
 import {
   attachTrack,
+  bridgeLabel,
   dismissVoiceNotice,
   getUserLevel,
   setUserLocalMute,
   setUserVolume,
   useAllMedia,
+  useBridged,
   useSpeaking,
   useUserAudioPref,
   useVoice,
@@ -46,6 +48,7 @@ import {
   useVoiceReconnecting,
   useVoiceSettings,
 } from '../../lib/voice'
+import type { BridgedParticipant } from '../../lib/voice'
 import { SoundboardButton } from './Soundboard'
 import { RoundButton, clamp, useChannelLabel } from './shared'
 import { useTileFlight } from './tileFlight'
@@ -502,12 +505,43 @@ function ScreenTile({
 
 /* ------------------------------------------------------------- stage */
 
+const NO_BRIDGED: BridgedParticipant[] = []
+
 type Tile =
   | { key: string; kind: 'user'; state: VoiceState }
   | { key: string; kind: 'screen'; userId: string; track: Track }
   | { key: string; kind: 'ring'; userId: string }
+  | { key: string; kind: 'bridge'; p: BridgedParticipant }
 
 /** Someone who is being called but hasn't picked up yet: their avatar, breathing. */
+/** A Discord/Minecraft person carried in by the voice bridge: name + origin tag, no menu (display only). */
+function BridgeTile({ p, compact }: { p: BridgedParticipant; compact?: boolean }) {
+  const speaking = useSpeaking(p.identity)
+  const avatarSize = compact ? 44 : 80
+  return (
+    <div
+      data-speak={speaking || undefined}
+      className={`lm-tile relative h-full w-full overflow-hidden rounded-card border transition-[box-shadow,border-color] duration-150 ${
+        speaking ? 'border-success shadow-[0_0_0_2px_var(--lm-success),0_0_24px_-4px_var(--lm-success)]' : 'border-line'
+      } bg-elevated`}
+    >
+      <div className={`absolute inset-0 grid place-items-center ${compact ? '' : 'pb-8 pt-2'}`}>
+        <div className="flex flex-col items-center">
+          <div className={`lm-tile-av relative rounded-full transition-transform duration-300 ${speaking ? 'lm-speaking scale-105' : ''}`}>
+            <SpeakHalo read={() => getUserLevel(p.identity)} />
+            <Avatar name={p.name} size={avatarSize} />
+          </div>
+          {!compact && <VoiceWave read={() => getUserLevel(p.identity)} bars={34} className="lm-tile-wave" />}
+        </div>
+      </div>
+      <div className="lm-tile-label absolute bottom-2 left-2 flex max-w-[calc(100%-16px)] items-center gap-1.5 rounded-lg bg-black/55 px-2 py-1 text-white backdrop-blur-sm">
+        <span className={`truncate font-medium ${compact ? 'text-[11px]' : 'text-xs'}`}>{p.name}</span>
+        <span className="shrink-0 rounded bg-white/15 px-1 text-[9px] font-semibold uppercase leading-4 tracking-wide">{bridgeLabel(p.kind)}</span>
+      </div>
+    </div>
+  )
+}
+
 function RingTile({ userId }: { userId: string }) {
   const user = useStore((s) => s.users[userId])
   const name = user ? displayName(user) : 'Unbekannt'
@@ -584,6 +618,8 @@ export function VoiceStage({
   const label = useChannelLabel(channelId)
   const here = v.channelId === channelId
   const live = here && v.state === 'connected'
+  const bridgedAll = useBridged()
+  const bridged = live ? bridgedAll : NO_BRIDGED
   const [focus, setFocus] = useState<string | null>(null)
   const [menu, setMenu] = useState<MenuState | null>(null)
   const gridRef = useRef<HTMLDivElement>(null)
@@ -596,6 +632,7 @@ export function VoiceStage({
   }
   for (const s of states) tiles.push({ key: s.user_id, kind: 'user', state: s })
   for (const id of ringing) if (!states.some((s) => s.user_id === id)) tiles.push({ key: `${id}:ring`, kind: 'ring', userId: id })
+  for (const p of bridged) tiles.push({ key: p.identity, kind: 'bridge', p })
 
   const focused = focus ? tiles.find((t) => t.key === focus) : undefined
   const rest = focused ? tiles.filter((t) => t !== focused) : tiles
@@ -640,6 +677,8 @@ export function VoiceStage({
   const renderTile = (t: Tile, opts: { compact?: boolean; focused?: boolean }) =>
     t.kind === 'ring' ? (
       <RingTile userId={t.userId} />
+    ) : t.kind === 'bridge' ? (
+      <BridgeTile p={t.p} compact={opts.compact} />
     ) : t.kind === 'screen' ? (
       <ScreenTile
         userId={t.userId}
@@ -681,9 +720,9 @@ export function VoiceStage({
           <Volume2 size={18} className="text-muted" />
         )}
         <span className="lm-stage-title truncate font-semibold">{compact ? 'Anruf' : (label?.name ?? 'Sprachkanal')}</span>
-        {states.length > 0 && (
+        {states.length + bridged.length > 0 && (
           <span className="flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-xs text-muted">
-            <Users size={12} /> {states.length}
+            <Users size={12} /> {states.length + bridged.length}
           </span>
         )}
         {live && <CallTimer since={states.find((s) => s.user_id === me)?.joined_at} />}

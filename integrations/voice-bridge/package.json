@@ -5,7 +5,8 @@
   "description": "Connects a Simple Voice Chat group (Minecraft), a Lumen voice channel and a Discord voice channel",
   "scripts": {
     "start": "node src/main.js",
-    "test": "node --test"
+    "test": "node --test",
+    "smoke": "node scripts/smoke.js"
   },
   "dependencies": {
     "@discordjs/voice": "0.19.2",
@@ -14,5 +15,8 @@
     "discord.js": "14.29.0",
     "opusscript": "0.1.1",
     "ws": "8.23.4"
+  },
+  "engines": {
+    "node": ">=22.12"
   }
 }
