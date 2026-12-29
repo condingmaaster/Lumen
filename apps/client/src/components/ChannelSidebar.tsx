@@ -561,16 +561,61 @@ function BridgedMember({ p }: { p: BridgedParticipant }) {
   )
 }
 
+// Joins whose avatar flight already ran (channel + join time), so remounting the list never replays it.
+const flown = new Set<string>()
+
+/** Your own avatar flies from the user bar into the voice channel you just joined. */
+function useJoinFlight(ref: React.RefObject<HTMLElement | null>, v: VoiceState, mine: boolean) {
+  useLayoutEffect(() => {
+    const el = ref.current
+    const key = `${v.channel_id}:${v.joined_at}`
+    // Only a fresh join (the gateway's clock may differ a little from ours).
+    if (!el || !mine || flown.has(key) || Math.abs(Date.now() - v.joined_at) > 4000) return
+    flown.add(key)
+    const src = document.querySelector<HTMLElement>('[data-self-avatar]')
+    const from = src?.getBoundingClientRect()
+    const to = el.getBoundingClientRect()
+    if (!src || !from?.width || !to.width || !motionOk()) return
+    // A fixed copy flies above everything; the sidebar's scroll box would clip the real one.
+    const ghost = src.cloneNode(true) as HTMLElement
+    Object.assign(ghost.style, { position: 'fixed', left: `${from.left}px`, top: `${from.top}px`, margin: '0', zIndex: '80', pointerEvents: 'none', transformOrigin: '0 0' })
+    document.body.append(ghost)
+    el.style.opacity = '0'
+    const dx = to.left - from.left
+    const dy = to.top - from.top
+    const s = to.width / from.width
+    const lift = Math.min(60, Math.abs(dy) / 4)
+    const anim = ghost.animate(
+      [
+        { transform: 'translate(0, 0) scale(1)' },
+        { transform: `translate(${dx * 0.5}px, ${dy * 0.5 - lift}px) scale(${(1 + s) / 2 + 0.08})`, offset: 0.5 },
+        { transform: `translate(${dx}px, ${dy}px) scale(${s})` },
+      ],
+      { duration: 560, easing: EASE.out },
+    )
+    const land = () => {
+      ghost.remove()
+      el.style.opacity = ''
+      play(el, [{ transform: 'scale(1.25)' }, { transform: 'scale(1)' }], { duration: 260, easing: EASE.glass, key: 'land' })
+    }
+    // No cancel on cleanup: a remount (StrictMode included) must not cut the flight short.
+    anim.onfinish = anim.oncancel = land
+  }, [ref, v.channel_id, v.joined_at, mine])
+}
+
 function VoiceMember({ state: v }: { state: VoiceState }) {
   const user = useStore((s) => s.users[v.user_id])
+  const mine = useStore((s) => s.me?.id === v.user_id)
   const openPopout = useUi((s) => s.openPopout)
+  const avatar = useRef<HTMLSpanElement>(null)
+  useJoinFlight(avatar, v, mine)
   if (!user) return null
   return (
     <button
       onClick={(e) => openPopout(user.id, e.currentTarget)}
       className="group/vm flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-sm text-muted animate-in hover:bg-surface-2 hover:text-fg"
     >
-      <span className="shrink-0 transition-transform duration-200 group-hover/vm:scale-[1.13]">
+      <span ref={avatar} className="shrink-0 transition-transform duration-200 group-hover/vm:scale-[1.13]">
         <UserAvatar user={user} size={22} />
       </span>
       <span className="min-w-0 flex-1 truncate text-left">{displayName(user)}</span>
