@@ -65,6 +65,17 @@ export function superBurst(el: Element) {
   }
 }
 
+/**
+ * The header pin button answering a pin (grows for a moment) or an unpin (contracts). Nothing with motion
+ * off, the saver on or the tab hidden.
+ */
+export function pinPulse(el: Element, pinned: boolean) {
+  if (reduced() || saverOn() || document.hidden) return
+  const fx = el.animate([{ transform: 'scale(1)' }, { transform: `scale(${pinned ? 1.13 : 0.88})`, offset: 0.46 }, { transform: 'scale(1)' }], { duration: 310, easing: 'ease-out' })
+  live.add(fx)
+  fx.onfinish = fx.oncancel = () => live.delete(fx)
+}
+
 /** A few check marks flying up out of an element (task done); in every theme, but not with motion off or the saver on. */
 export function checkBurst(el: Element) {
   if (reduced() || saverOn() || document.hidden) return

@@ -115,6 +115,8 @@ export interface Message {
   reactions: Reaction[]
   /** Missing from older gateways. */
   attachments?: Attachment[]
+  /** Pinned in its channel. Missing from older gateways. */
+  pinned?: boolean
   created_at: number
   edited_at: number | null
   /** Client-only: optimistic message not yet confirmed by the gateway. */
@@ -213,6 +215,8 @@ export type ServerFrame =
   | { op: 'message_delete'; channel_id: string; message_id: string }
   | { op: 'messages_purged'; user_id: string; purged_at: number }
   | { op: 'reaction_update'; channel_id: string; message_id: string; reactions: Reaction[] }
+  /** A deleted or purged message is unpinned without this frame. */
+  | { op: 'pin_update'; channel_id: string; message_id: string; pinned: boolean }
   | { op: 'typing'; channel_id: string; user_id: string }
   | { op: 'presence_update'; presence: Presence }
   | { op: 'user_update'; user: PublicUser }

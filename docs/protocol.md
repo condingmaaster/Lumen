@@ -59,6 +59,7 @@ interface Message {
   reply_to: { id: string; author: PublicUser; content: string } | null   // content truncated to 200
   reactions: Reaction[]
   attachments: Attachment[]       // may be missing from older gateways; text may be "" when files are attached
+  pinned: boolean                 // pinned in its channel; missing (= false) from older gateways
   created_at: number; edited_at: number | null
 }
 interface Attachment {
@@ -134,6 +135,8 @@ interface ReadState {             // one DM member's progress in one DM / group 
 | PATCH | `/channels/{id}/messages/{mid}` | `{content}` → `Message` (author only) |
 | DELETE | `/channels/{id}/messages/{mid}` | → 204 (author, or space admin) |
 | PUT/DELETE | `/channels/{id}/messages/{mid}/reactions/{emoji}` | (url-encoded emoji) → 204 |
+| GET | `/channels/{id}/pins` | → `Message[]`: the channel's pinned messages, newest pin first (max 50) |
+| PUT/DELETE | `/channels/{id}/pins/{mid}` | pin / unpin → 204 (DMs: any member; space channels: author or space owner). `400 pin_limit` when 50 are pinned |
 | GET | `/spaces/{id}/sounds` | → `Sound[]` (soundboard, max 48 per space) |
 | POST | `/spaces/{id}/sounds?name=&emoji=&volume=&duration_ms=` | raw MP3/OGG/WAV body (≤ 512 KB, ≤ 5200 ms, magic bytes checked) → 201 `Sound[]` (owner only) |
 | PATCH | `/spaces/{id}/sounds/{sid}` | `{name?, emoji?, volume?}` → `Sound[]` (owner only) |
@@ -214,6 +217,7 @@ Server → client:
 {op:'message_update', message}
 {op:'message_delete', channel_id, message_id}
 {op:'reaction_update', channel_id, message_id, reactions: Reaction[]}
+{op:'pin_update', channel_id, message_id, pinned: boolean}   // pinned or unpinned (message_delete also means unpinned)
 {op:'typing', channel_id, user_id}
 {op:'presence_update', presence}
 {op:'user_update', user: PublicUser}                   // profile changed
@@ -260,6 +264,13 @@ state in that DM leaves; ringing times out after 45 s.
   In DMs only the author may delete; in space channels the author or the space owner.
 - **Reactions.** Emoji = 1–16 chars, at least one non-ASCII char, no whitespace; max 20 distinct emojis per message.
   `reaction_update` always carries the full reaction list of the message.
+- **Pins.** At most 50 per channel (`400 pin_limit`, checked in the same statement as the insert). In DMs and group
+  DMs every member may pin and unpin; in space channels the message's author or the space owner, the same people who
+  may delete it (no roles yet). Pinning needs write access (a blocked 1:1 DM answers `403 user_blocked`), unpinning
+  only access. Pinning a pinned message or unpinning one that isn't pinned is a `204` without a frame; otherwise
+  `pin_update` goes to the channel's audience. A pin lives as long as its message: deleting it, "delete all my
+  messages", deleting the channel or group and the 7-day purge drop it without a `pin_update`, so clients treat
+  `message_delete` and `messages_purged` as unpinned too. Edits keep the pin.
 - **Blocks.** A block in either direction stops friend requests, creating/adding to DMs with that user, and in an
   existing 1:1 DM: sending, reacting, typing, voice/calls and voice tokens (`403 user_blocked`).
 - **DMs.** `dm_create` is sent to every member when a DM/group is created (also 1:1), and to a newly added

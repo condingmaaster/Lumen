@@ -302,6 +302,9 @@ pub struct Message {
     pub reactions: Vec<Reaction>,
     #[serde(default)]
     pub attachments: Vec<Attachment>,
+    /// Pinned in its channel ("Angeheftet"). Missing from older gateways.
+    #[serde(default)]
+    pub pinned: bool,
     pub created_at: i64,
     pub edited_at: Option<i64>,
 }
@@ -527,6 +530,8 @@ pub enum ServerFrame {
     MessageDelete { channel_id: String, message_id: String },
     MessagesPurged { user_id: String, purged_at: i64 },
     ReactionUpdate { channel_id: String, message_id: String, reactions: Vec<Reaction> },
+    /// A message was pinned or unpinned. A deleted message is unpinned without this frame.
+    PinUpdate { channel_id: String, message_id: String, pinned: bool },
     Typing { channel_id: String, user_id: String },
     PresenceUpdate { presence: Presence },
     UserUpdate { user: PublicUser },
@@ -738,6 +743,11 @@ mod tests {
         assert_eq!(f, ClientFrame::MarkRead { channel_id: "c".into(), message_id: "m".into() });
         let f: ClientFrame = serde_json::from_str(r#"{"op":"mark_delivered","channel_id":"c","message_id":"m"}"#).unwrap();
         assert_eq!(f, ClientFrame::MarkDelivered { channel_id: "c".into(), message_id: "m".into() });
+        let f = ServerFrame::PinUpdate { channel_id: "c".into(), message_id: "m".into(), pinned: true };
+        assert_eq!(
+            serde_json::to_string(&f).unwrap(),
+            r#"{"op":"pin_update","channel_id":"c","message_id":"m","pinned":true}"#
+        );
     }
 
     #[test]
@@ -762,6 +772,18 @@ mod tests {
         }))
         .unwrap();
         assert!(me.read_receipts);
+    }
+
+    #[test]
+    fn message_from_older_gateway_is_not_pinned() {
+        let m: Message = serde_json::from_value(serde_json::json!({
+            "id": "m", "channel_id": "c", "content": "hi", "nonce": null, "reply_to": null, "reactions": [],
+            "created_at": 1, "edited_at": null,
+            "author": { "id": "u", "username": "a", "display_name": null, "avatar_url": null, "banner_url": null,
+                "accent_color": null, "bio": null, "created_at": 1 }
+        }))
+        .unwrap();
+        assert!(!m.pinned && m.attachments.is_empty());
     }
 
     /// Every effect in the client's picker (profileFx/*.meta.ts) must be accepted here, or saving it fails.
