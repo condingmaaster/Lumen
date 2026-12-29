@@ -63,45 +63,50 @@ interface Sim {
 }
 
 /** Wraps a closure drawing as a canvas Fx driven only by backdrop(). */
-function sim(s: Sim): Fx {
-  let W = -1
-  let H = -1
-  let lastT = 0
-  let lastNow = 0
-  let lastReset = -1e9
-  const ensure = (w: number, h: number) => {
-    if (w === W && h === H) return
-    W = w
-    H = h
-    s.reset(w, h)
-    lastReset = performance.now()
-  }
+/** Marks a simulation definition (its state lives in the closure of the perCard factory). */
+const sim = (s: Sim) => s
+
+/**
+ * A closure simulation as a canvas Fx driven only by backdrop(). `make` builds a fresh closure per
+ * canvas, so a card and a background showing the same effect each keep their own state.
+ */
+function perCard(make: () => Sim): Fx {
+  const proto = make()
+  const runs = new WeakMap<CanvasRenderingContext2D, { s: Sim; W: number; H: number; lastT: number; lastNow: number; lastReset: number }>()
   return {
     rate: 0,
     max: 0,
     spawn: none,
     draw: noop,
-    layer: s.layer ?? 'back',
-    heavy: s.heavy,
-    trail: s.trail,
-    init: (w, h) => {
-      if (w > 0 && h > 0) ensure(w, h)
-    },
+    layer: proto.layer ?? 'back',
+    heavy: proto.heavy,
+    trail: proto.trail,
     backdrop: (c, w, h, t, k) => {
       if (w <= 0 || h <= 0) return
-      ensure(w, h)
+      let r = runs.get(c)
+      if (!r) {
+        r = { s: make(), W: -1, H: -1, lastT: 0, lastNow: 0, lastReset: -1e9 }
+        runs.set(c, r)
+      }
       const now = performance.now()
-      if (t < lastT && t < 400 && now - lastReset > 1500) {
-        s.reset(W, H)
-        lastReset = now
+      if (w !== r.W || h !== r.H) {
+        r.W = w
+        r.H = h
+        r.s.reset(w, h)
+        r.lastReset = now
       }
-      lastT = t
-      const dt = Math.min(0.05, (now - lastNow) / 1000)
+      // A freshly mounted card (its clock restarted): replay the intro.
+      if (t < r.lastT && t < 400 && now - r.lastReset > 1500) {
+        r.s.reset(w, h)
+        r.lastReset = now
+      }
+      r.lastT = t
+      const dt = Math.min(0.05, (now - r.lastNow) / 1000)
       if (dt > 0.003) {
-        lastNow = now
-        s.step(dt, t, k)
+        r.lastNow = now
+        r.s.step(dt, t, k)
       }
-      s.draw(c, t, k)
+      r.s.draw(c, t, k)
       c.globalCompositeOperation = 'source-over'
       c.globalAlpha = 1
       c.shadowBlur = 0
@@ -1153,7 +1158,7 @@ function vn(x: number, y: number) {
 const sec = (t: number) => t / 1000
 
 // Topographic map: marching-squares contour lines over a drifting noise terrain.
-const konturlinien = (() => {
+const konturlinien = perCard(() => {
   const GW = 44
   const GH = 62
   const f = new Float32Array((GW + 1) * (GH + 1))
@@ -1228,10 +1233,10 @@ const konturlinien = (() => {
       }
     },
   })
-})()
+})
 
 // Phyllotaxis: seeds placed at the golden angle, growing into a sunflower, spiral arms lighting up.
-const goldenerSchnitt = (() => {
+const goldenerSchnitt = perCard(() => {
   const N = 720
   let W = 0
   let H = 0
@@ -1268,10 +1273,10 @@ const goldenerSchnitt = (() => {
       }
     },
   })
-})()
+})
 
 // Spirograph: three pens drawing hypotrochoids in light, then fading for a new design.
-const spirograph = (() => {
+const spirograph = perCard(() => {
   let W = 0
   let H = 0
   let off: Off | null = null
@@ -1339,10 +1344,10 @@ const spirograph = (() => {
       if (off) c.drawImage(off.cv, 0, 0, W, H)
     },
   })
-})()
+})
 
 // Chaos game: random jumps towards polygon corners paint Sierpinski-like fractals, rule changes.
-const chaosSpiel = (() => {
+const chaosSpiel = perCard(() => {
   let W = 0
   let H = 0
   let gw = 0
@@ -1456,10 +1461,10 @@ const chaosSpiel = (() => {
       c.drawImage(cvs, 0, 0, W, H)
     },
   })
-})()
+})
 
 // Harmonograph: two damped pendulums per axis draw a decaying figure in ink, then a new one.
-const harmonograph = (() => {
+const harmonograph = perCard(() => {
   let W = 0
   let H = 0
   let off: Off | null = null
@@ -1527,10 +1532,10 @@ const harmonograph = (() => {
       if (off) c.drawImage(off.cv, 0, 0, W, H)
     },
   })
-})()
+})
 
 // Times-table circle: chords from i to i·m on a ring; m creeps upward, cardioids and nephroids bloom.
-const sehnenbilder = (() => {
+const sehnenbilder = perCard(() => {
   const N = 240
   let W = 0
   let H = 0
@@ -1568,10 +1573,10 @@ const sehnenbilder = (() => {
       c.stroke()
     },
   })
-})()
+})
 
 // Low-poly terrain: a jittered triangle mesh, flat-shaded by a light circling over a rolling height field.
-const lowPoly = (() => {
+const lowPoly = perCard(() => {
   const CX = 8
   const CY = 11
   let W = 0
@@ -1655,10 +1660,10 @@ const lowPoly = (() => {
         }
     },
   })
-})()
+})
 
 // Circle packing: circles sprout in free space and grow until they touch, until the card is full.
-const kreispackung = (() => {
+const kreispackung = perCard(() => {
   const MAX = 220
   const X = new Float32Array(MAX)
   const Y = new Float32Array(MAX)
@@ -1767,10 +1772,10 @@ const kreispackung = (() => {
       }
     },
   })
-})()
+})
 
 // Isometric block field: cubes rise and fall in a wave rolling through the grid.
-const isometrie = (() => {
+const isometrie = perCard(() => {
   const N = 8
   let W = 0
   let H = 0
@@ -1831,10 +1836,10 @@ const isometrie = (() => {
         }
     },
   })
-})()
+})
 
 // Mondrian: the card is split again and again by growing lines, blocks fill with primary colours.
-const mondrian = (() => {
+const mondrian = perCard(() => {
   type Rect = { x: number; y: number; w: number; h: number; col: string | null; born: number }
   type Line = { x1: number; y1: number; x2: number; y2: number; born: number }
   let W = 0
@@ -1929,10 +1934,10 @@ const mondrian = (() => {
       c.globalAlpha = 1
     },
   })
-})()
+})
 
 // Dragon curves: four paper-folding dragons drawn out from one point, tiling the plane between them.
-const drachenkurve = (() => {
+const drachenkurve = perCard(() => {
   const ORDER = 11
   const NS = 1 << ORDER
   const dirs = new Uint8Array(NS)
@@ -2026,10 +2031,10 @@ const drachenkurve = (() => {
       }
     },
   })
-})()
+})
 
 // Hilbert curve: a glowing snake runs along the space-filling curve forever, the path faintly behind it.
-const hilbertPfad = (() => {
+const hilbertPfad = perCard(() => {
   const ORDER = 5
   const S = 1 << ORDER
   const NP = S * S
@@ -2115,10 +2120,10 @@ const hilbertPfad = (() => {
       c.fillRect(gx - 16, gy - 16, 32, 32)
     },
   })
-})()
+})
 
 // Halftone op-art: a grid of dots swelling and shrinking where two wave fields interfere.
-const punktraster = (() => {
+const punktraster = perCard(() => {
   let W = 0
   let H = 0
   return sim({
@@ -2155,10 +2160,10 @@ const punktraster = (() => {
       }
     },
   })
-})()
+})
 
 // Moiré lines: two fans of hairlines from wandering centres beat into ghostly rosettes.
-const moireLinien = (() => {
+const moireLinien = perCard(() => {
   let W = 0
   let H = 0
   return sim({
@@ -2189,10 +2194,10 @@ const moireLinien = (() => {
       fan(W * (0.5 + 0.3 * Math.cos(s * 0.23 + 1)), H * (0.55 + 0.3 * Math.sin(s * 0.13)), -s * 0.025 + 0.01, `rgba(255,120,220,${A})`)
     },
   })
-})()
+})
 
 // Star polygons {n/m}: nested rings of stars, their step m gliding so they fold into new stars.
-const sternpolygone = (() => {
+const sternpolygone = perCard(() => {
   let W = 0
   let H = 0
   return sim({
@@ -2231,10 +2236,10 @@ const sternpolygone = (() => {
       }
     },
   })
-})()
+})
 
 // Differential growth: a closed line that keeps lengthening and repelling itself, folding like coral.
-const wachstum = (() => {
+const wachstum = perCard(() => {
   const MAX = 1100
   const X = new Float32Array(MAX)
   const Y = new Float32Array(MAX)
@@ -2353,10 +2358,10 @@ const wachstum = (() => {
       c.stroke()
     },
   })
-})()
+})
 
 // Substrate: straight cracks grow and branch at right angles, each painted with a soft sand stroke.
-const substrat = (() => {
+const substrat = perCard(() => {
   let W = 0
   let H = 0
   let gw = 0
@@ -2464,10 +2469,10 @@ const substrat = (() => {
       if (off) c.drawImage(off.cv, 0, 0, W, H)
     },
   })
-})()
+})
 
 // Watercolour: blots built from dozens of recursively deformed translucent polygon layers.
-const aquarell = (() => {
+const aquarell = perCard(() => {
   let W = 0
   let H = 0
   let off: Off | null = null
@@ -2552,10 +2557,10 @@ const aquarell = (() => {
       if (off) c.drawImage(off.cv, 0, 0, W, H)
     },
   })
-})()
+})
 
 // Chladni figures: sand on a vibrating plate jitters away from the antinodes and gathers on the nodal lines.
-const chladni = (() => {
+const chladni = perCard(() => {
   const N = 1300
   const X = new Float32Array(N)
   const Y = new Float32Array(N)
@@ -2619,10 +2624,10 @@ const chladni = (() => {
       for (let i = 0; i < N; i++) c.fillRect(X[i] * W - 0.8, Y[i] * H - 0.8, 1.6, 1.6)
     },
   })
-})()
+})
 
 // Clifford attractor: millions of orbit points per minute build a glowing density cloud that slowly morphs.
-const clifford = (() => {
+const clifford = perCard(() => {
   let W = 0
   let H = 0
   let gw = 0
@@ -2700,10 +2705,10 @@ const clifford = (() => {
       c.drawImage(cvs, 0, 0, W, H)
     },
   })
-})()
+})
 
 // Gear train: properly meshing gears snake around the card edge, spinning up in the intro.
-const zahnraeder = (() => {
+const zahnraeder = perCard(() => {
   type Gear = { x: number; y: number; n: number; r: number; ang: number; ratio: number; phase: number; hue: number }
   const MOD = 3.4
   let W = 0
@@ -2808,10 +2813,10 @@ const zahnraeder = (() => {
       }
     },
   })
-})()
+})
 
 // String art: threads stitched between pegs along the card edges, parabolic envelopes in every corner.
-const fadenkunst = (() => {
+const fadenkunst = perCard(() => {
   let W = 0
   let H = 0
   let shown = 0
@@ -2857,10 +2862,10 @@ const fadenkunst = (() => {
       })
     },
   })
-})()
+})
 
 // Mandala brush: two wandering brushes painted with twelvefold mirror symmetry, slowly fading.
-const mandala = (() => {
+const mandala = perCard(() => {
   let W = 0
   let H = 0
   let off: Off | null = null
@@ -2927,10 +2932,10 @@ const mandala = (() => {
       if (off) c.drawImage(off.cv, 0, 0, W, H)
     },
   })
-})()
+})
 
 // Tesseract: a 4D hypercube turning through the fourth dimension, inside and outside cubes swapping.
-const tesserakt = (() => {
+const tesserakt = perCard(() => {
   const V: number[][] = []
   for (let i = 0; i < 16; i++) V.push([i & 1 ? 1 : -1, i & 2 ? 1 : -1, i & 4 ? 1 : -1, i & 8 ? 1 : -1])
   const E: [number, number][] = []
@@ -3007,10 +3012,10 @@ const tesserakt = (() => {
       }
     },
   })
-})()
+})
 
 // Pulse ridges: stacked noise lines with peaks in the middle, each hiding the one behind it.
-const pulslinien = (() => {
+const pulslinien = perCard(() => {
   const L = 30
   const S = 64
   let W = 0
@@ -3053,7 +3058,7 @@ const pulslinien = (() => {
       }
     },
   })
-})()
+})
 
 const CANVAS: Record<string, Fx> = {
   konturlinien,

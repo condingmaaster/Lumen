@@ -76,46 +76,50 @@ interface Sim {
 }
 
 /** Wraps a closure simulation as a canvas Fx driven only by backdrop(); steps at most once per frame. */
-function sim(s: Sim): Fx {
-  let W = -1
-  let H = -1
-  let lastT = 0
-  let lastNow = 0
-  let lastReset = -1e9
-  const ensure = (w: number, h: number) => {
-    if (w === W && h === H) return
-    W = w
-    H = h
-    s.reset(w, h)
-    lastReset = performance.now()
-  }
+/** Marks a simulation definition (its state lives in the closure of the perCard factory). */
+const sim = (s: Sim) => s
+
+/**
+ * A closure simulation as a canvas Fx driven only by backdrop(). `make` builds a fresh closure per
+ * canvas, so a card and a background showing the same effect each keep their own state.
+ */
+function perCard(make: () => Sim): Fx {
+  const proto = make()
+  const runs = new WeakMap<CanvasRenderingContext2D, { s: Sim; W: number; H: number; lastT: number; lastNow: number; lastReset: number }>()
   return {
     rate: 0,
     max: 0,
     spawn: none,
     draw: noop,
-    layer: s.layer ?? 'back',
-    heavy: s.heavy,
-    trail: s.trail,
-    init: (w, h) => {
-      if (w > 0 && h > 0) ensure(w, h)
-    },
+    layer: proto.layer ?? 'back',
+    heavy: proto.heavy,
+    trail: proto.trail,
     backdrop: (c, w, h, t, k) => {
       if (w <= 0 || h <= 0) return
-      ensure(w, h)
+      let r = runs.get(c)
+      if (!r) {
+        r = { s: make(), W: -1, H: -1, lastT: 0, lastNow: 0, lastReset: -1e9 }
+        runs.set(c, r)
+      }
       const now = performance.now()
+      if (w !== r.W || h !== r.H) {
+        r.W = w
+        r.H = h
+        r.s.reset(w, h)
+        r.lastReset = now
+      }
       // A freshly mounted card (its clock restarted): replay the intro.
-      if (t < lastT && t < 400 && now - lastReset > 1500) {
-        s.reset(W, H)
-        lastReset = now
+      if (t < r.lastT && t < 400 && now - r.lastReset > 1500) {
+        r.s.reset(w, h)
+        r.lastReset = now
       }
-      lastT = t
-      const dt = Math.min(0.05, (now - lastNow) / 1000)
+      r.lastT = t
+      const dt = Math.min(0.05, (now - r.lastNow) / 1000)
       if (dt > 0.003) {
-        lastNow = now
-        s.step(dt, t / 1000, k)
+        r.lastNow = now
+        r.s.step(dt, t / 1000, k)
       }
-      s.draw(c, t / 1000, k)
+      r.s.draw(c, t / 1000, k)
       c.globalCompositeOperation = 'source-over'
       c.globalAlpha = 1
       c.setLineDash([])
@@ -177,7 +181,7 @@ function dimIdle(c: CanvasRenderingContext2D, w: number, h: number, s: number, m
 // ================================================================ batch 1
 
 // ---- Schweißroboter: two IK arms weld a seam, sparks bounce off the plate ----
-function weldBots(): Fx {
+function weldBots(): Sim {
   let W = 0
   let H = 0
   const N = 420
@@ -378,7 +382,7 @@ function weldBots(): Fx {
 }
 
 // ---- Drohnenshow: a swarm of light drones lifts off and flies tech pictograms ----
-function droneShow(): Fx {
+function droneShow(): Sim {
   const N = 150
   let W = 0
   let H = 0
@@ -537,7 +541,7 @@ function droneShow(): Fx {
 }
 
 // ---- Nixieröhren: six glowing tubes roll like a slot machine and lock to the clock ----
-function nixie(): Fx {
+function nixie(): Sim {
   let W = 0
   let H = 0
   let tw = 0
@@ -711,7 +715,7 @@ function nixie(): Fx {
 }
 
 // ---- Vitalmonitor: ECG, pleth and breath sweep across; starts flat, gets a shock, then a rhythm ----
-function vitals(): Fx {
+function vitals(): Sim {
   let W = 0
   let H = 0
   let cols = 0
@@ -847,7 +851,7 @@ function vitals(): Fx {
 }
 
 // ---- Blaupause: a drafting machine draws technical drawings on blueprint paper ----
-function blueprint(): Fx {
+function blueprint(): Sim {
   type Prim = { pts: number[]; dash?: number[]; wd: number; len: number; at: number; text?: string; tx?: number; ty?: number }
   let W = 0
   let H = 0
@@ -1081,7 +1085,7 @@ function blueprint(): Fx {
 // ================================================================ batch 2
 
 // ---- Fließband: boxes ride a conveyor, get stamped by a press and scanned ----
-function conveyor(): Fx {
+function conveyor(): Sim {
   let W = 0
   let H = 0
   let beltY = 0
@@ -1279,7 +1283,7 @@ function conveyor(): Fx {
 }
 
 // ---- Datenpakete: a server network boots node by node, then packets race along the links ----
-function packets(): Fx {
+function packets(): Sim {
   type Node = { x: number; y: number; d: number; pulse: number; boot: number }
   type Link = { a: number; b: number; len: number; cx: number; cy: number; at: number }
   let nodes: Node[] = []
@@ -1451,7 +1455,7 @@ function packets(): Fx {
 }
 
 // ---- 3D-Drucker: a printer builds a vase layer by layer, glows, then starts the next one ----
-function printer3d(): Fx {
+function printer3d(): Sim {
   let W = 0
   let H = 0
   let shape = 0
@@ -1604,7 +1608,7 @@ function shade(hex: string) {
 }
 
 // ---- Teilchenkollision: an event display, collisions spray curved tracks into the calorimeter ----
-function collider(): Fx {
+function collider(): Sim {
   let W = 0
   let H = 0
   let cx = 0
@@ -1746,7 +1750,7 @@ const MORSE: Record<string, string> = {
   A: '.-', B: '-...', C: '-.-.', D: '-..', E: '.', F: '..-.', G: '--.', H: '....', I: '..', J: '.---', K: '-.-', L: '.-..', M: '--',
   N: '-.', O: '---', P: '.--.', Q: '--.-', R: '.-.', S: '...', T: '-', U: '..-', V: '...-', W: '.--', X: '-..-', Y: '-.--', Z: '--..',
 }
-function morse(): Fx {
+function morse(): Sim {
   let W = 0
   let H = 0
   type Ev = { t0: number; t1: number }
@@ -1888,7 +1892,7 @@ function morse(): Fx {
 }
 
 // ---- Robo-Gesicht: a big LED face boots up, looks around, blinks and pulls faces ----
-function roboFace(): Fx {
+function roboFace(): Sim {
   let W = 0
   let H = 0
   let mood = 'open'
@@ -2028,7 +2032,7 @@ function roboFace(): Fx {
 }
 
 // ---- Neuronales Netz: activations flow forward through a layered net, errors pulse back ----
-function neuralNet(): Fx {
+function neuralNet(): Sim {
   const sizes = [3, 6, 8, 6, 2]
   let nodes: { x: number; y: number; l: number; a: number }[] = []
   let edges: { i: number; j: number; w: number; l: number }[] = []
@@ -2141,7 +2145,7 @@ function neuralNet(): Fx {
 }
 
 // ---- Windkanal: smoke streaks in exact potential flow (Joukowski) around a pitching airfoil ----
-function windTunnel(): Fx {
+function windTunnel(): Sim {
   let W = 0
   let H = 0
   const N = 1800
@@ -2298,7 +2302,7 @@ function windTunnel(): Fx {
 }
 
 // ---- LiDAR-Scan: a spinning sensor paints a 3D point cloud of a street scene, coloured by height ----
-function lidar(): Fx {
+function lidar(): Sim {
   let W = 0
   let H = 0
   let P: Float32Array = new Float32Array(0)
@@ -2436,7 +2440,7 @@ function lidar(): Fx {
 // ================================================================ batch 4
 
 // ---- Kontrollpult: a console powers up row by row; gauges swing, buttons chase, switches flip ----
-function controlPanel(): Fx {
+function controlPanel(): Sim {
   let x0 = 0
   let y0 = 0
   let pw = 0
@@ -2675,7 +2679,7 @@ function controlPanel(): Fx {
 }
 
 // ---- Fallblatt: a split-flap departure board clatters through letters until each row settles ----
-function splitFlap(): Fx {
+function splitFlap(): Sim {
   const C = 11
   const R = 4
   const CH = ' ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:-.%'
@@ -2807,7 +2811,7 @@ function splitFlap(): Fx {
 }
 
 // ---- Stiftplotter: a pen plotter's gantry draws a technical drawing stroke by stroke ----
-function penPlotter(): Fx {
+function penPlotter(): Sim {
   let sx = 0
   let sy = 0
   let sw = 0
@@ -3038,7 +3042,7 @@ function penPlotter(): Fx {
 }
 
 // ---- Rohrpost: capsules shoot through a pneumatic tube network and thump into stations ----
-function tubeMail(): Fx {
+function tubeMail(): Sim {
   let W = 0
   let H = 0
   const PATHS: number[][] = [
@@ -3208,7 +3212,7 @@ function tubeMail(): Fx {
 }
 
 // ---- Dampfmaschine: flywheel, crosshead and a fly-ball governor spin up in clouds of steam ----
-function steamEngine(): Fx {
+function steamEngine(): Sim {
   let W = 0
   let H = 0
   let th = 0
@@ -3425,7 +3429,7 @@ function steamEngine(): Fx {
 // ================================================================ batch 5
 
 // ---- Kugelbahn: glass marbles roll down zig-zag rails, ring bells at the turns, ride a paddle lift back up ----
-function marbleRun(): Fx {
+function marbleRun(): Sim {
   let W = 0
   let H = 0
   let pts: number[] = []
@@ -3620,7 +3624,7 @@ function marbleRun(): Fx {
 }
 
 // ---- Windpark: turbines on dusk hills start turning, nacelle lights blink in sync, power flows below ----
-function windFarm(): Fx {
+function windFarm(): Sim {
   let W = 0
   let H = 0
   interface Tb { x: number; y: number; s: number; a: number; w: number; layer: number }
@@ -3735,7 +3739,7 @@ function windFarm(): Fx {
 }
 
 // ---- Satellitenzug: a string of satellites crosses the night sky; a ground dish turns to track it ----
-function satTrain(): Fx {
+function satTrain(): Sim {
   let W = 0
   let H = 0
   const NS = 120
@@ -3857,7 +3861,7 @@ function satTrain(): Fx {
 }
 
 // ---- Defragmentierung: a block map is read and rewritten until it is tidy, then scrambled again ----
-function defrag(): Fx {
+function defrag(): Sim {
   let cols = 0
   let rows = 0
   let cs = 8
@@ -3976,7 +3980,7 @@ function defrag(): Fx {
 }
 
 // ---- Magnetbahn: a maglev train shoots along an elevated guideway; pylons blur past ----
-function maglev(): Fx {
+function maglev(): Sim {
   let W = 0
   let H = 0
   let gy = 0
@@ -4111,7 +4115,7 @@ function maglev(): Fx {
 }
 
 // ---- Lochstreifen: a punch head perforates paper tape; a reader shines through the holes and decodes it ----
-function punchTape(): Fx {
+function punchTape(): Sim {
   let W = 0
   let H = 0
   const TEXT = 'LUMEN TECHNIK ROBOTER 1101 SIGNAL OK DATEN LAEUFT '
@@ -4637,11 +4641,11 @@ void main() {
 }`,
   },
 
-  'schweissroboter': weldBots(),
-  drohnenshow: droneShow(),
-  nixieroehren: nixie(),
-  vitalmonitor: vitals(),
-  blaupause: blueprint(),
+  'schweissroboter': perCard(weldBots),
+  drohnenshow: perCard(droneShow),
+  nixieroehren: perCard(nixie),
+  vitalmonitor: perCard(vitals),
+  blaupause: perCard(blueprint),
   // Top-down circuit board: traces under green solder mask, vias, SMD parts and ICs, current pulses.
   platinenflug: {
     kind: 'gl',
@@ -4917,10 +4921,10 @@ void main() {
 }`,
   },
 
-  fliessband: conveyor(),
-  datenpakete: packets(),
-  '3d-drucker': printer3d(),
-  teilchenkollision: collider(),
+  fliessband: perCard(conveyor),
+  datenpakete: perCard(packets),
+  '3d-drucker': perCard(printer3d),
+  teilchenkollision: perCard(collider),
   // Mechanical camera eye: bolted housing, iris blades that snap open, a red lens that looks around.
   roboterauge: {
     kind: 'gl',
@@ -5296,11 +5300,11 @@ void main() {
 }`,
   },
 
-  morsefunk: morse(),
-  'robo-gesicht': roboFace(),
-  neuronetz: neuralNet(),
-  windkanal: windTunnel(),
-  'lidar-scan': lidar(),
+  morsefunk: perCard(morse),
+  'robo-gesicht': perCard(roboFace),
+  neuronetz: perCard(neuralNet),
+  windkanal: perCard(windTunnel),
+  'lidar-scan': perCard(lidar),
   // Cockpit HUD: speed and altitude tapes at the edges, heading tape, a reticle that locks on.
   zielvisier: {
     kind: 'gl',
@@ -5695,11 +5699,11 @@ void main() {
 }`,
   },
 
-  kontrollpult: controlPanel(),
-  fallblatt: splitFlap(),
-  stiftplotter: penPlotter(),
-  rohrpost: tubeMail(),
-  dampfmaschine: steamEngine(),
+  kontrollpult: perCard(controlPanel),
+  fallblatt: perCard(splitFlap),
+  stiftplotter: perCard(penPlotter),
+  rohrpost: perCard(tubeMail),
+  dampfmaschine: perCard(steamEngine),
   // Holographic terrain table: a wireframe landscape rises out of the projector, contour lines and a scan sweep.
   holokarte: {
     kind: 'gl',
@@ -6168,10 +6172,10 @@ void main() {
 }`,
   },
 
-  kugelbahn: marbleRun(),
-  windpark: windFarm(),
-  satellitenzug: satTrain(),
-  defragmentierung: defrag(),
-  magnetbahn: maglev(),
-  lochstreifen: punchTape(),
+  kugelbahn: perCard(marbleRun),
+  windpark: perCard(windFarm),
+  satellitenzug: perCard(satTrain),
+  defragmentierung: perCard(defrag),
+  magnetbahn: perCard(maglev),
+  lochstreifen: perCard(punchTape),
 }

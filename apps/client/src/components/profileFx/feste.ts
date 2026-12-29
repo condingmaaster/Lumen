@@ -76,46 +76,50 @@ interface Sim {
 }
 
 /** Wraps a closure simulation as a canvas Fx driven only by backdrop(). */
-function sim(s: Sim): Fx {
-  let W = -1
-  let H = -1
-  let lastT = 0
-  let lastNow = 0
-  let lastReset = -1e9
-  const ensure = (w: number, h: number) => {
-    if (w === W && h === H) return
-    W = w
-    H = h
-    s.reset(w, h)
-    lastReset = performance.now()
-  }
+/** Marks a simulation definition (its state lives in the closure of the perCard factory). */
+const sim = (s: Sim) => s
+
+/**
+ * A closure simulation as a canvas Fx driven only by backdrop(). `make` builds a fresh closure per
+ * canvas, so a card and a background showing the same effect each keep their own state.
+ */
+function perCard(make: () => Sim): Fx {
+  const proto = make()
+  const runs = new WeakMap<CanvasRenderingContext2D, { s: Sim; W: number; H: number; lastT: number; lastNow: number; lastReset: number }>()
   return {
     rate: 0,
     max: 0,
     spawn: none,
     draw: noop,
-    layer: s.layer ?? 'over',
-    heavy: s.heavy,
-    trail: s.trail,
-    init: (w, h) => {
-      if (w > 0 && h > 0) ensure(w, h)
-    },
+    layer: proto.layer ?? 'over',
+    heavy: proto.heavy,
+    trail: proto.trail,
     backdrop: (c, w, h, t, k) => {
       if (w <= 0 || h <= 0) return
-      ensure(w, h)
+      let r = runs.get(c)
+      if (!r) {
+        r = { s: make(), W: -1, H: -1, lastT: 0, lastNow: 0, lastReset: -1e9 }
+        runs.set(c, r)
+      }
       const now = performance.now()
+      if (w !== r.W || h !== r.H) {
+        r.W = w
+        r.H = h
+        r.s.reset(w, h)
+        r.lastReset = now
+      }
       // A freshly mounted card (its clock restarted): replay the intro.
-      if (t < lastT && t < 400 && now - lastReset > 1500) {
-        s.reset(W, H)
-        lastReset = now
+      if (t < r.lastT && t < 400 && now - r.lastReset > 1500) {
+        r.s.reset(w, h)
+        r.lastReset = now
       }
-      lastT = t
-      const dt = Math.min(0.05, (now - lastNow) / 1000)
+      r.lastT = t
+      const dt = Math.min(0.05, (now - r.lastNow) / 1000)
       if (dt > 0.003) {
-        lastNow = now
-        s.step(dt, t, k)
+        r.lastNow = now
+        r.s.step(dt, t, k)
       }
-      s.draw(c, t, k)
+      r.s.draw(c, t, k)
       c.globalCompositeOperation = 'source-over'
       c.globalAlpha = 1
     },
@@ -1896,7 +1900,7 @@ function drawBits(c: CanvasRenderingContext2D, bs: Bit[], H: number) {
 }
 
 // Balloons in a bunch float up past the card, wobbling on their strings; some pop into confetti.
-FX['luftballons'] = (() => {
+FX['luftballons'] = perCard(() => {
   let W = 300
   let H = 420
   type B = { x: number; y: number; vy: number; r: number; hue: number; ph: number; pop: number }
@@ -1996,10 +2000,10 @@ FX['luftballons'] = (() => {
       }
     },
   })
-})()
+})
 
 // Two party poppers in the bottom corners fire volleys of tumbling paper and curly streamers.
-FX['konfettikanone'] = (() => {
+FX['konfettikanone'] = perCard(() => {
   let W = 300
   let H = 420
   let bits: Bit[] = []
@@ -2100,10 +2104,10 @@ FX['konfettikanone'] = (() => {
       }
     },
   })
-})()
+})
 
 // Paper streamers unroll from the top edge, twisting as they fall and sway.
-FX['luftschlangen'] = (() => {
+FX['luftschlangen'] = perCard(() => {
   let W = 300
   let H = 420
   type R = { x: number; len: number; speed: number; amp: number; freq: number; ph: number; hue: number; age: number; life: number; w: number }
@@ -2158,10 +2162,10 @@ FX['luftschlangen'] = (() => {
       }
     },
   })
-})()
+})
 
 // A sparkler draws a glowing heart in the air, crackling branched sparks the whole time.
-FX['wunderkerzen'] = (() => {
+FX['wunderkerzen'] = perCard(() => {
   let W = 300
   let H = 420
   type Sp = { x: number; y: number; vx: number; vy: number; life: number; gen: number }
@@ -2246,10 +2250,10 @@ FX['wunderkerzen'] = (() => {
       c.stroke()
     },
   })
-})()
+})
 
 // New Year countdown: 3 – 2 – 1 slam in with shock rings, then a golden greeting and glitter rain.
-FX['neujahrs-countdown'] = (() => {
+FX['neujahrs-countdown'] = perCard(() => {
   let W = 300
   let H = 420
   let bits: Bit[] = []
@@ -2365,10 +2369,10 @@ FX['neujahrs-countdown'] = (() => {
       drawBits(c, bits, H)
     },
   })
-})()
+})
 
 // Bats pour out from below like from a cave, then flutter around the card in a loose swarm.
-FX['fledermaeuse'] = (() => {
+FX['fledermaeuse'] = perCard(() => {
   let W = 300
   let H = 420
   type Bat = { x: number; y: number; vx: number; vy: number; ph: number; s: number; out: boolean }
@@ -2459,7 +2463,7 @@ FX['fledermaeuse'] = (() => {
       }
     },
   })
-})()
+})
 
 // Sheet ghosts drift through the card, waving hems, fading in and out; one swooshes past.
 FX['geisterspuk'] = {
@@ -2518,7 +2522,7 @@ FX['geisterspuk'] = {
 }
 
 // Webs spin themselves in two corners, dew drops glint, and a spider abseils down and back.
-FX['spinnennetz'] = (() => {
+FX['spinnennetz'] = perCard(() => {
   let W = 300
   let H = 420
   type Web = { x: number; y: number; a0: number; a1: number; R: number; spokes: number[] }
@@ -2620,10 +2624,10 @@ FX['spinnennetz'] = (() => {
       c.fillRect(sx + 0.6, sy - 2.6, 1, 1)
     },
   })
-})()
+})
 
 // Gloomy mood that clears: a sulking rain cloud drizzles, then the sun breaks through with a rainbow.
-FX['trauerwolke'] = (() => {
+FX['trauerwolke'] = perCard(() => {
   let W = 300
   let H = 420
   const N = 120
@@ -2746,10 +2750,10 @@ FX['trauerwolke'] = (() => {
       }
     },
   })
-})()
+})
 
 // Fairy lights strung in sagging garlands along the edges, twinkling in changing patterns.
-FX['lichterkette'] = (() => {
+FX['lichterkette'] = perCard(() => {
   type L = { x: number; y: number; hue: number; i: number }
   let strands: { pts: { x: number; y: number }[]; bulbs: L[]; ph: number }[] = []
   const strand = (x0: number, y0: number, x1: number, y1: number, sag: number, n: number, off: number) => {
@@ -2813,10 +2817,10 @@ FX['lichterkette'] = (() => {
       })
     },
   })
-})()
+})
 
 // Wrapped presents tumble down, bounce on the bottom edge, pop their lids and let a star fly out.
-FX['geschenkregen'] = (() => {
+FX['geschenkregen'] = perCard(() => {
   let W = 300
   let H = 420
   type G = { x: number; y: number; vy: number; rot: number; vr: number; s: number; hue: number; rib: number; open: number; bounces: number }
@@ -2934,10 +2938,10 @@ FX['geschenkregen'] = (() => {
       }
     },
   })
-})()
+})
 
 // Easter: eggs at the bottom wobble, crack and hatch fluffy chicks that blink and hop away.
-FX['kuekenschlupf'] = (() => {
+FX['kuekenschlupf'] = perCard(() => {
   let W = 300
   let H = 420
   type E = { x: number; t0: number; hue: number; dir: number; hop: number; cx: number }
@@ -3077,10 +3081,10 @@ FX['kuekenschlupf'] = (() => {
       }
     },
   })
-})()
+})
 
 // Hearts float up, flipping in 3D and glowing; now and then one bursts into tiny hearts.
-FX['herzregen'] = (() => {
+FX['herzregen'] = perCard(() => {
   let W = 300
   let H = 420
   type Hh = { x: number; y: number; vy: number; s: number; ph: number; hue: number; flip: number; vf: number; life: number; small: boolean; vx: number }
@@ -3147,10 +3151,10 @@ FX['herzregen'] = (() => {
       }
     },
   })
-})()
+})
 
 // Cupid's arrows arc across the card and pierce floating hearts, which burst into sparkles.
-FX['amors-pfeile'] = (() => {
+FX['amors-pfeile'] = perCard(() => {
   let W = 300
   let H = 420
   type T = { x: number; y: number; s: number; ph: number; hit: number }
@@ -3276,10 +3280,10 @@ FX['amors-pfeile'] = (() => {
       c.globalCompositeOperation = 'source-over'
     },
   })
-})()
+})
 
 // Anger: steam blasts out of the bottom corners and cartoon anger marks throb around the edges.
-FX['wutanfall'] = (() => {
+FX['wutanfall'] = perCard(() => {
   let W = 300
   let H = 420
   type Puff = { x: number; y: number; vx: number; vy: number; r: number; life: number; max: number }
@@ -3370,10 +3374,10 @@ FX['wutanfall'] = (() => {
       }
     },
   })
-})()
+})
 
 // Love letters flutter in like paper birds, unfold mid-air and release a little puff of hearts.
-FX['liebesbriefe'] = (() => {
+FX['liebesbriefe'] = perCard(() => {
   let W = 300
   let H = 420
   type L = { x: number; y: number; vx: number; ph: number; s: number; open: number; t0: number; hue: number }
@@ -3484,7 +3488,7 @@ FX['liebesbriefe'] = (() => {
       }
     },
   })
-})()
+})
 
 // Livestream reactions: emoji pop up from the right edge and wobble upwards in a stream.
 FX['reaktionsflut'] = {
@@ -3507,7 +3511,7 @@ FX['reaktionsflut'] = {
 }
 
 // Music notes ride a five-line staff that waves across the card, bouncing to the beat.
-FX['notenwirbel'] = (() => {
+FX['notenwirbel'] = perCard(() => {
   let W = 300
   let H = 420
   type N = { u: number; line: number; glyph: string; hue: number; speed: number; s: number }
@@ -3566,10 +3570,10 @@ FX['notenwirbel'] = (() => {
       })
     },
   })
-})()
+})
 
 // Bass drop: kick-drum shock waves pulse out from the bottom, dust and confetti jump on every beat.
-FX['bassdrop'] = (() => {
+FX['bassdrop'] = perCard(() => {
   let W = 300
   let H = 420
   const N = 140
@@ -3651,10 +3655,10 @@ FX['bassdrop'] = (() => {
       c.fillRect(0, H * 0.5, W, H * 0.5)
     },
   })
-})()
+})
 
 // Glow sticks get tossed through the dark, spinning and leaving neon trails.
-FX['knicklichter'] = (() => {
+FX['knicklichter'] = perCard(() => {
   let W = 300
   let H = 420
   type S = { x: number; y: number; vx: number; vy: number; rot: number; vr: number; hue: number; life: number }
@@ -3717,10 +3721,10 @@ FX['knicklichter'] = (() => {
       c.globalCompositeOperation = 'source-over'
     },
   })
-})()
+})
 
 // Victory: LEVEL UP! slams in with light rays and pixel stars, then +XP numbers keep floating up.
-FX['level-up'] = (() => {
+FX['level-up'] = perCard(() => {
   let W = 300
   let H = 420
   type Px = { x: number; y: number; vx: number; vy: number; life: number; hue: number; s: number }
@@ -3824,10 +3828,10 @@ FX['level-up'] = (() => {
       }
     },
   })
-})()
+})
 
 // Jackpot: spinning gold coins pour down, bounce and glint along the bottom edge.
-FX['muenzregen'] = (() => {
+FX['muenzregen'] = perCard(() => {
   let W = 300
   let H = 420
   type C = { x: number; y: number; vx: number; vy: number; spin: number; vs: number; r: number; rest: number }
@@ -3919,10 +3923,10 @@ FX['muenzregen'] = (() => {
       c.globalCompositeOperation = 'source-over'
     },
   })
-})()
+})
 
 // Carnival: wrapped sweets are thrown from the parade floats in wide arcs, twirling as they fly.
-FX['kamelle'] = (() => {
+FX['kamelle'] = perCard(() => {
   let W = 300
   let H = 420
   type K = { x: number; y: number; vx: number; vy: number; rot: number; vr: number; hue: number; kind: number; s: number }
@@ -4014,10 +4018,10 @@ FX['kamelle'] = (() => {
       }
     },
   })
-})()
+})
 
 // Sky lanterns drift up slowly, paper glowing and flickering, getting smaller as they rise.
-FX['himmelslaternen'] = (() => {
+FX['himmelslaternen'] = perCard(() => {
   let W = 300
   let H = 420
   type L = { x: number; y: number; vy: number; d: number; ph: number }
@@ -4080,10 +4084,10 @@ FX['himmelslaternen'] = (() => {
       veil(c, W, H, 0.35)
     },
   })
-})()
+})
 
 // A star piñata swings in the banner, takes a few whacks and bursts into sweets and confetti.
-FX['pinata'] = (() => {
+FX['pinata'] = perCard(() => {
   let W = 300
   let H = 420
   let cyc = 0
@@ -4220,4 +4224,4 @@ FX['pinata'] = (() => {
       }
     },
   })
-})()
+})
