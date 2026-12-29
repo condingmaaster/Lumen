@@ -233,6 +233,12 @@ export class DiscordLeg {
         if (before.channelId === g.group.discordChannel || after.channelId === g.group.discordChannel) this.reportMembers(g.group)
       }
     })
+    // voice events missed during a gateway outage: the cache is fresh again after a resume/reconnect
+    const resync = () => {
+      for (const g of this.groups.values()) this.reportMembers(g.group)
+    }
+    this.client.on(Events.ShardResume, resync)
+    this.client.on(Events.ShardReady, resync)
   }
 
   /** Everyone in the group's Discord voice channel except bots (the bridge bot itself included). @param {import('./config.js').GroupConfig} group */

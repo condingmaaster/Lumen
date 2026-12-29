@@ -10,7 +10,16 @@ const DC: &str = "bridge:dc:123456789012345678";
 const MC: &str = "bridge:mc:0f0e0d0c-0b0a-4908-8706-050403020100";
 
 async fn app() -> TestApp {
-    TestApp::with_config(lumen_gateway::config::Config { bridge_token: Some(TOKEN.into()), ..test_config() }).await
+    app_with_ttl(400).await
+}
+
+async fn app_with_ttl(ms: u64) -> TestApp {
+    TestApp::with_config(lumen_gateway::config::Config {
+        bridge_token: Some(TOKEN.into()),
+        bridge_ttl: std::time::Duration::from_millis(ms),
+        ..test_config()
+    })
+    .await
 }
 
 fn dc(name: &str) -> Value {
@@ -120,17 +129,17 @@ async fn members_show_up_change_and_leave() {
 
 #[tokio::test]
 async fn members_expire_without_reports_and_dont_count_as_users() {
-    let app = app().await;
+    let app = app_with_ttl(1000).await;
     let addr = app.serve().await;
     let (user_id, token) = app.user("watcher").await;
     let (mut ws, _) = Ws::identify(addr, &token).await;
 
     report(&app, Some(TOKEN), SPACE_VOICE, vec![mc()]).await;
     ws.expect("voice_state_update").await;
-    // A heartbeat before the TTL (400 ms in tests) keeps them.
-    tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+    // A heartbeat before the TTL (1 s here) keeps them past the first report's expiry.
+    tokio::time::sleep(std::time::Duration::from_millis(600)).await;
     report(&app, Some(TOKEN), SPACE_VOICE, vec![mc()]).await;
-    ws.expect_none("voice_state_remove", 300).await;
+    ws.expect_none("voice_state_remove", 700).await;
     let r = ws.expect("voice_state_remove").await;
     assert_eq!(r["user_id"], MC);
 
