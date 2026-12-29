@@ -2,7 +2,9 @@ import { ArrowLeft, Eye, Loader2, MailCheck, Sparkles } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { ApiError, api, deviceName } from '../lib/api'
+import { EASE, play, settled } from '../lib/anim'
 import { discordErrorMessage, runDiscordFlow, takeDiscordReturn } from '../lib/discord'
+import { armIntro } from '../lib/navFx'
 import { useSession } from '../lib/session'
 
 type Mode = 'login' | 'register' | 'check-mail' | 'forgot' | 'forgot-sent' | 'reset' | 'reset-done' | 'verify'
@@ -21,7 +23,23 @@ function clearUrl() {
 }
 
 export function AuthScreen() {
-  const { signIn, enterDemo } = useSession()
+  const { signIn: enterSession, enterDemo: enterPreview } = useSession()
+  // A new session plays the app start again (A1).
+  useEffect(armIntro, [])
+  // Login → app (A2): the card shrinks to 96 % and fades, then the app builds up. Only on success: an
+  // error never gets here, so the card stays. With motion off the session starts at once.
+  const card = useRef<HTMLDivElement>(null)
+  const leaving = useRef(false)
+  const leave = async (then: () => void) => {
+    if (leaving.current) return
+    leaving.current = true
+    await settled(
+      play(card.current, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.96)' }], { duration: 240, easing: EASE.in, fill: 'forwards', key: 'leave' }),
+    )
+    then()
+  }
+  const signIn = (r: Parameters<typeof enterSession>[0]) => leave(() => enterSession(r))
+  const enterDemo = () => void leave(enterPreview)
   const [{ mode, token }, setState] = useState(initialMode)
   const go = (m: Mode) => {
     setError(null)
@@ -71,7 +89,7 @@ export function AuthScreen() {
       try {
         const r = await runDiscordFlow(api.discordStart, ctrl.signal)
         if (!r.code) throw new Error(discordErrorMessage(''))
-        signIn(await api.discordExchange(r.code, deviceName()))
+        await signIn(await api.discordExchange(r.code, deviceName()))
       } finally {
         setWaiting(false)
       }
@@ -82,7 +100,7 @@ export function AuthScreen() {
     void run(async () => {
       const r = await api.verify(token)
       clearUrl()
-      signIn(r)
+      await signIn(r)
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -113,7 +131,7 @@ export function AuthScreen() {
 
   return (
     <div className="grid h-full place-items-center overflow-y-auto p-4">
-      <div className="glass w-full max-w-md rounded-[22px] border border-line bg-elevated p-8 shadow-2xl animate-in">
+      <div ref={card} className="glass w-full max-w-md rounded-[22px] border border-line bg-elevated p-8 shadow-2xl animate-in">
         <div className="mb-6 flex items-center gap-3">
           <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="h-11 w-11" />
           <div>

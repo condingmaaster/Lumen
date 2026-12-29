@@ -216,15 +216,26 @@ export interface ParticipantMedia {
 }
 export type ConnectionQualityLevel = 'excellent' | 'good' | 'poor' | 'lost' | 'unknown'
 
+/** Someone from Discord or Minecraft, brought into the room by the voice bridge (identity `bridge:dc:…`/`bridge:mc:…`). */
+export interface BridgedParticipant {
+  identity: string
+  name: string
+  kind: 'discord' | 'minecraft'
+}
+export const bridgeLabel = (kind: BridgedParticipant['kind']) => (kind === 'discord' ? 'Discord' : 'Minecraft')
+
 interface VoiceLive {
   /** identity (= user id) → speaking */
   speaking: Record<string, boolean>
   media: Record<string, ParticipantMedia>
+  /** bridged Discord/Minecraft people in the current room (the bridge's own hub participant is left out) */
+  bridged: BridgedParticipant[]
   quality: ConnectionQualityLevel
   /** signal round-trip time in ms */
   rtt: number | null
 }
-const useLive = create<VoiceLive>(() => ({ speaking: {}, media: {}, quality: 'unknown', rtt: null }))
+const NO_BRIDGED: BridgedParticipant[] = []
+const useLive = create<VoiceLive>(() => ({ speaking: {}, media: {}, bridged: NO_BRIDGED, quality: 'unknown', rtt: null }))
 
 export const useSpeaking = (userId: string) => useLive((s) => !!s.speaking[userId])
 /** Someone other than `self` is speaking in the current voice channel (for the keyboard light). */
@@ -232,6 +243,8 @@ export const someoneSpeaking = (self?: string) => Object.entries(useLive.getStat
 const NO_MEDIA: ParticipantMedia = {}
 export const useParticipantMedia = (userId: string) => useLive((s) => s.media[userId] ?? NO_MEDIA)
 export const useAllMedia = () => useLive((s) => s.media)
+/** Bridged Discord/Minecraft participants of the room I'm connected to. */
+export const useBridged = () => useLive((s) => s.bridged)
 export const useConnectionStats = () => useLive(useShallow((s) => ({ quality: s.quality, rtt: s.rtt })))
 export const useVoiceNotice = () => useCore((s) => s.notice)
 export const useVoiceReconnecting = () => useCore((s) => s.reconnecting)
@@ -700,6 +713,37 @@ function syncMedia() {
     if (camera || screen) media[p.identity] = { camera, screen }
   }
   useLive.setState({ media })
+  syncBridged()
+}
+
+function bridgedOf(p: Participant): BridgedParticipant | null {
+  const id = p.identity
+  if (id.indexOf('bridge:') !== 0 || id.indexOf('bridge:hub:') === 0) return null
+  let meta: { bridge?: unknown } = {}
+  try {
+    meta = p.metadata ? JSON.parse(p.metadata) : {}
+  } catch {
+    meta = {}
+  }
+  if (meta.bridge === 'hub') return null
+  const kind = meta.bridge === 'discord' || (meta.bridge !== 'minecraft' && id.indexOf('bridge:dc:') === 0) ? 'discord' : 'minecraft'
+  // no avatar image: it would load from a third-party host (Discord CDN) in every client
+  return { identity: id, name: p.name || id.slice(id.lastIndexOf(':') + 1), kind }
+}
+
+function syncBridged() {
+  if (!room) return
+  const list: BridgedParticipant[] = []
+  for (const p of room.remoteParticipants.values()) {
+    const b = bridgedOf(p)
+    if (b) list.push(b)
+  }
+  list.sort((a, b) => a.name.localeCompare(b.name))
+  const prev = useLive.getState().bridged
+  const same =
+    prev.length === list.length &&
+    prev.every((b, i) => b.identity === list[i].identity && b.name === list[i].name && b.kind === list[i].kind)
+  if (!same) useLive.setState({ bridged: list.length ? list : NO_BRIDGED })
 }
 
 function syncSpeakers(speakers: Participant[]) {
@@ -880,7 +924,7 @@ function teardownRoom() {
   for (const key of [...levelTaps.keys()]) untapLevel(key)
   micLevelDb = -100
   micGateOpen = null
-  useLive.setState({ speaking: {}, media: {}, quality: 'unknown', rtt: null })
+  useLive.setState({ speaking: {}, media: {}, bridged: NO_BRIDGED, quality: 'unknown', rtt: null })
 }
 
 function wire(r: Room, L: LiveKit) {
@@ -923,6 +967,8 @@ function wire(r: Room, L: LiveKit) {
       syncMedia()
     })
     .on(E.ParticipantDisconnected, onMedia)
+    .on(E.ParticipantNameChanged, () => mine() && syncBridged())
+    .on(E.ParticipantMetadataChanged, () => mine() && syncBridged())
     .on(E.LocalTrackUnpublished, (pub: LocalTrackPublication) => {
       if (!mine()) return
       syncMedia()

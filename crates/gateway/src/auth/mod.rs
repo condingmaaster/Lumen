@@ -121,6 +121,8 @@ struct UserRow {
     password_hash: String,
     email_verified_at: Option<i64>,
     created_at: i64,
+    /// Bot accounts never get a session (no password, no reset, no Discord login).
+    is_bot: bool,
 }
 
 impl UserRow {
@@ -136,7 +138,7 @@ impl UserRow {
 
 async fn user_by_email(state: &AppState, email: &str) -> Result<Option<UserRow>, ApiError> {
     Ok(sqlx::query_as::<_, UserRow>(
-        "SELECT id, email, username, password_hash, email_verified_at, created_at FROM users WHERE email = ?",
+        "SELECT id, email, username, password_hash, email_verified_at, created_at, is_bot FROM users WHERE email = ?",
     )
         .bind(email)
         .fetch_optional(&state.db)
@@ -145,7 +147,7 @@ async fn user_by_email(state: &AppState, email: &str) -> Result<Option<UserRow>,
 
 async fn user_by_id(state: &AppState, id: &str) -> Result<Option<UserRow>, ApiError> {
     Ok(sqlx::query_as::<_, UserRow>(
-        "SELECT id, email, username, password_hash, email_verified_at, created_at FROM users WHERE id = ?",
+        "SELECT id, email, username, password_hash, email_verified_at, created_at, is_bot FROM users WHERE id = ?",
     )
         .bind(id)
         .fetch_optional(&state.db)
@@ -209,6 +211,10 @@ async fn create_session(
     device_name: String,
     ip: &str,
 ) -> Result<(String, String), ApiError> {
+    // Last line of defence for every login path (password, verify link, Discord).
+    if user.is_bot {
+        return Err(ApiError::unauthorized());
+    }
     let session_id = Uuid::now_v7().to_string();
     let (refresh, hash) = tokens::new_token();
     let now = now_millis();
@@ -282,6 +288,7 @@ async fn register(
         password_hash,
         email_verified_at: None,
         created_at: now_millis(),
+        is_bot: false,
     };
     let inserted = sqlx::query(
         "INSERT INTO users (id, email, username, password_hash, created_at) VALUES (?, ?, ?, ?, ?)",
@@ -380,7 +387,12 @@ async fn login(
 
     let user = user_by_email(&state, &email).await?;
     // Discord-only accounts have no password yet: verify against the dummy so it simply fails.
-    let hash = user.as_ref().map(|u| u.password_hash.clone()).filter(|h| h != discord::NO_PASSWORD);
+    // Bot accounts never log in: same dummy check, so they look like a wrong password.
+    let hash = user
+        .as_ref()
+        .filter(|u| !u.is_bot)
+        .map(|u| u.password_hash.clone())
+        .filter(|h| h != discord::NO_PASSWORD);
     let ok = state.passwords.verify(req.password, hash).await?;
     let user = match user {
         Some(u) if ok => u,
@@ -450,7 +462,7 @@ async fn refresh(
         .await?;
     tx.commit().await?;
 
-    let user = user_by_id(&state, &user_id).await?.ok_or_else(invalid_refresh_token)?;
+    let user = user_by_id(&state, &user_id).await?.filter(|u| !u.is_bot).ok_or_else(invalid_refresh_token)?;
     let access_token = state.jwt.issue(&user.id, &user.username, &session_id)?;
     Ok(Json(RefreshResponse { access_token, refresh_token: new_token }))
 }
@@ -479,7 +491,9 @@ async fn forgot(
         return Ok(StatusCode::ACCEPTED);
     };
     mail_limits(&state, &ip, &email)?;
-    if let Some(user) = user_by_email(&state, &email).await? {
+    if let Some(user) = user_by_email(&state, &email).await?
+        && !user.is_bot
+    {
         // Only the newest reset link stays valid.
         sqlx::query(
             "UPDATE one_time_tokens SET used_at = ? WHERE user_id = ? AND purpose = ? AND used_at IS NULL",
@@ -514,7 +528,10 @@ async fn reset(
     .bind(now)
     .fetch_optional(&state.db)
     .await?;
-    if valid.is_none() {
+    let Some(valid_user) = valid else {
+        return Err(invalid_token());
+    };
+    if user_by_id(&state, &valid_user).await?.is_none_or(|u| u.is_bot) {
         return Err(invalid_token());
     }
     let password_hash = state.passwords.hash(req.new_password).await?;

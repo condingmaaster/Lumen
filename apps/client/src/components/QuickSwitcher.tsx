@@ -1,7 +1,8 @@
 import { Hash, Search, Volume2 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { openDm } from '../lib/actions'
+import { EASE, play, springFrames, stagger } from '../lib/anim'
 import { displayName } from '../lib/protocol'
 import { useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
@@ -173,6 +174,37 @@ function QuickSwitcher({ onClose, recent }: { onClose: () => void; recent: boole
     list.current?.querySelector(`[data-idx="${sel}"]`)?.scrollIntoView({ block: 'nearest' })
   }, [sel])
 
+  // The selection is one marker that glides from row to row (FLIP), instead of a background per row.
+  const marker = useRef<HTMLDivElement>(null)
+  const lastBox = useRef<{ y: number; h: number } | null>(null)
+  useLayoutEffect(() => {
+    const row = list.current?.querySelector<HTMLElement>(`[data-idx="${sel}"]`)
+    const m = marker.current
+    if (!m) return
+    if (!row) {
+      m.style.opacity = '0'
+      lastBox.current = null
+      return
+    }
+    const y = row.offsetTop
+    const h = row.offsetHeight
+    const prev = lastBox.current
+    lastBox.current = { y, h }
+    m.style.opacity = '1'
+    m.style.transform = `translateY(${y}px)`
+    m.style.height = `${h}px`
+    if (prev && (prev.y !== y || prev.h !== h)) {
+      const { frames, duration } = springFrames((t) => ({ transform: `translateY(${prev.y + (y - prev.y) * t}px)`, height: `${prev.h + (h - prev.h) * t}px` }), { stiffness: 520, damping: 34 })
+      play(m, frames, { duration, easing: 'linear', key: 'marker' })
+    }
+  }, [sel, results])
+
+  // The hits at opening fall into place one after the other.
+  useEffect(() => {
+    const rows = list.current?.querySelectorAll('[data-idx]')
+    if (rows) stagger(rows, [{ opacity: 0, transform: 'translateY(-8px)' }, { opacity: 1, transform: 'none' }], { step: 22, max: 9, delay: 90, duration: 300, easing: EASE.out })
+  }, [])
+
   const choose = (item: Item | undefined) => {
     if (!item) return
     onClose()
@@ -180,7 +212,7 @@ function QuickSwitcher({ onClose, recent }: { onClose: () => void; recent: boole
   }
 
   return (
-    <Modal onClose={onClose} label="Schnellwechsel" className="max-w-xl">
+    <Modal onClose={onClose} label="Schnellwechsel" className="max-w-xl" fx="drop">
       <div className="p-4">
         <div className="mb-1 text-center font-display text-lg font-bold">{recent ? 'Zuletzt geöffnet' : 'Wohin soll es gehen?'}</div>
         <p className="mb-3 text-center text-xs text-muted">
@@ -206,7 +238,8 @@ function QuickSwitcher({ onClose, recent }: { onClose: () => void; recent: boole
             className="w-full rounded-xl border border-line bg-app/70 py-3 pr-3 pl-11 text-[16px] outline-none transition-[border-color,box-shadow] placeholder:text-faint focus:border-accent/60 focus:shadow-glow"
           />
         </div>
-        <div ref={list} className="mt-3 max-h-[min(50vh,420px)] overflow-y-auto">
+        <div ref={list} className="relative mt-3 max-h-[min(50vh,420px)] overflow-y-auto">
+          <div ref={marker} aria-hidden className="pointer-events-none absolute right-0 left-0 rounded-lg bg-accent-soft opacity-0" style={{ top: 0, height: 0 }} />
           {results.length === 0 && (
             <p className="py-8 text-center text-sm text-muted">
               {recent && !q.trim() ? 'Wechsle den Kanal, um ihn hier wiederzufinden.' : 'Nichts gefunden.'}
@@ -218,8 +251,8 @@ function QuickSwitcher({ onClose, recent }: { onClose: () => void; recent: boole
               data-idx={i}
               onMouseMove={() => setSel(i)}
               onClick={() => choose(r)}
-              className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors ${
-                i === sel ? 'bg-accent-soft text-fg' : 'text-muted'
+              className={`relative flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors ${
+                i === sel ? 'text-fg' : 'text-muted'
               }`}
             >
               <span className={`grid w-6 shrink-0 place-items-center ${i === sel ? 'text-accent' : 'text-faint'}`}>{r.icon}</span>

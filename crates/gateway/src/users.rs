@@ -28,19 +28,20 @@ use crate::{
     realtime::Audience,
 };
 
-const AVATAR_MAX_BYTES: usize = 8 * 1024 * 1024;
-const BANNER_MAX_BYTES: usize = 10 * 1024 * 1024;
+/// No limit of its own for profile pictures and banners: only the same safety ceiling as attachments, so
+/// a single request cannot fill the server's memory (the body is held in RAM until it is written).
+const MEDIA_MAX_BYTES: usize = crate::attachments::MAX_ATTACHMENT_BYTES;
 
 pub fn routes() -> Router<Arc<AppState>> {
     Router::new()
         .route("/me", get(get_me).patch(patch_me))
         .route(
             "/me/avatar",
-            put(put_avatar).delete(delete_avatar).layer(DefaultBodyLimit::max(AVATAR_MAX_BYTES + 1024)),
+            put(put_avatar).delete(delete_avatar).layer(DefaultBodyLimit::max(MEDIA_MAX_BYTES + 1024)),
         )
         .route(
             "/me/banner",
-            put(put_banner).delete(delete_banner).layer(DefaultBodyLimit::max(BANNER_MAX_BYTES + 1024)),
+            put(put_banner).delete(delete_banner).layer(DefaultBodyLimit::max(MEDIA_MAX_BYTES + 1024)),
         )
         .route("/me/password", post(change_password))
         .route("/me/sessions", get(list_sessions).delete(delete_other_sessions))
@@ -55,7 +56,7 @@ pub fn routes() -> Router<Arc<AppState>> {
 /// Columns for [`ProfileRow`]; prefix-free so it can be used in simple `SELECT ... FROM users`.
 pub const PROFILE_COLS: &str = "id, username, display_name, bio, accent_color, avatar_ext, avatar_version, banner_ext, \
      banner_version, created_at, avatar_decoration, profile_effect, nameplate, profile_frame, name_font, name_effect, \
-     name_color, name_color2, theme_primary, theme_secondary, pronouns";
+     name_color, name_color2, theme_primary, theme_secondary, pronouns, is_bot";
 
 #[derive(sqlx::FromRow, Clone)]
 pub struct ProfileRow {
@@ -80,6 +81,7 @@ pub struct ProfileRow {
     pub theme_primary: Option<String>,
     pub theme_secondary: Option<String>,
     pub pronouns: Option<String>,
+    pub is_bot: bool,
 }
 
 impl ProfileRow {
@@ -107,6 +109,7 @@ impl ProfileRow {
             theme_primary: self.theme_primary.clone(),
             theme_secondary: self.theme_secondary.clone(),
             pronouns: self.pronouns.clone(),
+            bot: self.is_bot,
         }
     }
 }
@@ -247,6 +250,19 @@ fn pick_id(raw: Patch, allowed: &[&str], code: &'static str) -> Result<Patch, Ap
     Ok(v)
 }
 
+/// A name effect: one color style, one `fx-…` text effect, or both as "style+fx-…".
+fn pick_name_effect(raw: Patch) -> Result<Patch, ApiError> {
+    let v = raw.map(|v| clean_text(v, false));
+    let ok = |s: &str| match s.split_once('+') {
+        Some((style, fx)) => !style.starts_with("fx-") && fx.starts_with("fx-") && NAME_EFFECTS.contains(&style) && NAME_EFFECTS.contains(&fx),
+        None => NAME_EFFECTS.contains(&s),
+    };
+    if v.as_ref().is_some_and(|v| v.as_deref().is_some_and(|s| !ok(s))) {
+        return Err(ApiError::bad_request("invalid_name_effect", "Diese Profil-Deko gibt es nicht."));
+    }
+    Ok(v)
+}
+
 /// A `#rrggbb` color, stored lowercase.
 fn pick_color(raw: Patch, code: &'static str) -> Result<Patch, ApiError> {
     let v = raw.map(|v| clean_text(v, false).map(|s| s.to_ascii_lowercase()));
@@ -290,7 +306,7 @@ async fn patch_me(
         ("nameplate", pick_id(req.nameplate, NAMEPLATES, "invalid_nameplate")?),
         ("profile_frame", pick_id(req.profile_frame, PROFILE_FRAMES, "invalid_profile_frame")?),
         ("name_font", pick_id(req.name_font, NAME_FONTS, "invalid_name_font")?),
-        ("name_effect", pick_id(req.name_effect, NAME_EFFECTS, "invalid_name_effect")?),
+        ("name_effect", pick_name_effect(req.name_effect)?),
         ("name_color", pick_color(req.name_color, "invalid_name_color")?),
         ("name_color2", pick_color(req.name_color2, "invalid_name_color")?),
         ("theme_primary", pick_color(req.theme_primary, "invalid_theme_color")?),
@@ -346,12 +362,6 @@ impl MediaKind {
             Self::Banner => "banner",
         }
     }
-    fn max_bytes(self) -> usize {
-        match self {
-            Self::Avatar => AVATAR_MAX_BYTES,
-            Self::Banner => BANNER_MAX_BYTES,
-        }
-    }
 }
 
 const EXTENSIONS: [&str; 4] = ["png", "jpg", "gif", "webp"];
@@ -392,16 +402,6 @@ async fn upload(state: &AppState, user_id: &str, kind: MediaKind, headers: &Head
             StatusCode::UNSUPPORTED_MEDIA_TYPE,
             "unsupported_media_type",
             "Nur PNG, JPEG, GIF und WebP werden unterstützt.",
-        ));
-    }
-    if body.len() > kind.max_bytes() {
-        return Err(ApiError::new(
-            StatusCode::PAYLOAD_TOO_LARGE,
-            "file_too_large",
-            match kind {
-                MediaKind::Avatar => "Das Bild darf höchstens 8 MB groß sein.",
-                MediaKind::Banner => "Das Bild darf höchstens 10 MB groß sein.",
-            },
         ));
     }
     // The bytes decide the type, not the header.

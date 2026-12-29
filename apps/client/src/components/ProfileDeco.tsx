@@ -1,11 +1,13 @@
 // Settings → Profil → Profil-Deko: pickers for every profile cosmetic (lib/cosmetics.ts). All free.
 
-import { Ban, Check, Palette } from 'lucide-react'
+import { Ban, Check, Palette, Search } from 'lucide-react'
+import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { DECORATIONS, EFFECTS, FONTS, FRAMES, MAX_PRONOUNS, NAMEPLATES, NAME_EFFECTS, NAME_TEXT_FX, TWO_COLOR_EFFECTS, nameStyleProps, nameTextFx } from '../lib/cosmetics'
+import { DECORATIONS, EFFECTS, FONTS, FRAMES, MAX_PRONOUNS, NAMEPLATES, NAME_EFFECTS, NAME_TEXT_FX, TWO_COLOR_EFFECTS, joinNameEffect, nameColorFx, nameStyleProps, nameTextFx } from '../lib/cosmetics'
 import type { Cosmetics } from '../lib/cosmetics'
 import { fxById } from '../lib/textfx'
 import { Avatar } from './Avatar'
+import { ProfileEffect } from './ProfileEffect'
 import { TextFxRun } from './TextFx'
 import './cosmetics.css'
 
@@ -60,9 +62,80 @@ function ColorInput({ value, onChange, label }: { value: string | null; onChange
   )
 }
 
+/** Profile effects by picker section, in list order; the original ten are "Klassiker". */
+function effectGroups() {
+  const out = new Map<string, typeof EFFECTS>()
+  for (const e of EFFECTS) {
+    const g = e.group ?? 'Klassiker'
+    out.set(g, [...(out.get(g) ?? []), e])
+  }
+  return [...out]
+}
+
+/** Fold umlauts and case, so "gluh" finds "Glühwürmchen". */
+const fold = (s: string) => s.toLowerCase().replace(/ä/g, 'a').replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ß/g, 'ss')
+
+/** Hundreds of effects: a search plus one section at a time (the current effect's section first). */
+function EffectPicker({ value, onPick }: { value: string | null; onPick: (id: string | null) => void }) {
+  const groups = effectGroups()
+  const current = groups.find(([, list]) => list.some((e) => e.id === value))?.[0]
+  const [group, setGroup] = useState(current ?? groups[0][0])
+  const [query, setQuery] = useState('')
+  const q = fold(query.trim())
+  const list = q ? EFFECTS.filter((e) => fold(`${e.label} ${e.id} ${e.group ?? 'Klassiker'}`).includes(q)) : (groups.find(([g]) => g === group)?.[1] ?? [])
+  const chip = (on: boolean) => `rounded-full border px-2.5 py-1 text-xs transition-colors ${on ? 'border-accent bg-accent/15 text-fg' : 'border-line text-muted hover:text-fg'}`
+  const picked = EFFECTS.find((e) => e.id === value)
+  return (
+    <div className="space-y-2.5">
+      {/* Stays in view while scrolling through hundreds of tiles; a new pick replays the intro. */}
+      <div className="sticky top-0 z-10 bg-elevated pb-1">
+        <div className="pf-card relative h-36 overflow-hidden rounded-card border border-line bg-surface-2/60">
+          {value && <ProfileEffect id={value} />}
+          <div className="absolute inset-x-0 top-0 h-12 bg-gradient-to-r from-accent/30 to-accent/5" />
+          <div className="absolute top-7 left-4 flex items-end gap-2.5">
+            <div className="h-14 w-14 rounded-full border-4 border-elevated bg-surface-2" />
+            <div className="mb-1 space-y-1.5">
+              <div className="h-2.5 w-24 rounded-full bg-fg/30" />
+              <div className="h-2 w-16 rounded-full bg-fg/15" />
+            </div>
+          </div>
+          <div className="absolute top-2 right-2 z-[5] rounded-full bg-black/45 px-2.5 py-1 text-xs text-white">{picked ? `${picked.icon} ${picked.label}` : 'Kein Effekt – tipp unten einen an.'}</div>
+        </div>
+      </div>
+      <label className="flex items-center gap-2 rounded-md border border-line bg-app/60 px-2.5 py-1.5 focus-within:border-accent">
+        <Search size={15} className="shrink-0 text-muted" />
+        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={`${EFFECTS.length} Effekte durchsuchen …`} className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
+      </label>
+      {!q && (
+        <div className="flex flex-wrap gap-1.5">
+          {groups.map(([g, l]) => (
+            <button key={g} type="button" onClick={() => setGroup(g)} className={chip(g === group)}>
+              {g} <span className="opacity-60">{l.length}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(84px,1fr))] gap-2">
+        <NoneTile on={!value} onClick={() => onPick(null)} />
+        {list.map((e) => (
+          <button key={e.id} onClick={() => onPick(e.id)} className={tile(value === e.id)}>
+            <span className="grid h-12 w-12 place-items-center text-2xl">{e.icon}</span>
+            {e.label}
+          </button>
+        ))}
+      </div>
+      {q && !list.length && <p className="text-xs text-muted">Kein Effekt gefunden.</p>}
+    </div>
+  )
+}
+
 /** Picker grids for all cosmetics; `name` is the preview name for the name-style chips. */
 export function ProfileDecoPickers({ value, onChange, name }: { value: Cosmetics; onChange: (patch: Partial<Cosmetics>) => void; name: string }) {
-  const effect = value.name_effect
+  // Color style and text effect are picked independently and combine ("gradient+fx-welle").
+  const style = nameColorFx(value.name_effect)
+  const textFx = nameTextFx(value.name_effect)
+  const c1 = value.name_color ?? '#a78bfa'
+  const c2 = value.name_color2 ?? '#f472b6'
   return (
     <div className="space-y-6">
       <Group title="Pronomen">
@@ -78,7 +151,7 @@ export function ProfileDecoPickers({ value, onChange, name }: { value: Cosmetics
         </div>
       </Group>
 
-      <Group title="Avatar-Deko" hint="Ein animierter Rahmen um deinen Avatar – in Listen bewegt er sich beim Drüberfahren.">
+      <Group title="Avatar-Deko" hint="Ein animierter Rahmen um deinen Avatar, der überall läuft – auch in Listen und im Chat.">
         <div className="grid grid-cols-[repeat(auto-fill,minmax(84px,1fr))] gap-2">
           <NoneTile on={!value.avatar_decoration} onClick={() => onChange({ avatar_decoration: null })} />
           {DECORATIONS.map((d) => (
@@ -93,15 +166,7 @@ export function ProfileDecoPickers({ value, onChange, name }: { value: Cosmetics
       </Group>
 
       <Group title="Profil-Effekt" hint="Spielt beim Öffnen deines Profils und läuft dann ruhig weiter.">
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(84px,1fr))] gap-2">
-          <NoneTile on={!value.profile_effect} onClick={() => onChange({ profile_effect: null })} />
-          {EFFECTS.map((e) => (
-            <button key={e.id} onClick={() => onChange({ profile_effect: e.id })} className={tile(value.profile_effect === e.id)}>
-              <span className="grid h-12 w-12 place-items-center text-2xl">{e.icon}</span>
-              {e.label}
-            </button>
-          ))}
-        </div>
+        <EffectPicker value={value.profile_effect ?? null} onPick={(id) => onChange({ profile_effect: id })} />
       </Group>
 
       <Group title="Namensschild" hint="Hintergrund hinter deinem Namen in der Mitglieder- und DM-Liste.">
@@ -147,25 +212,29 @@ export function ProfileDecoPickers({ value, onChange, name }: { value: Cosmetics
             ))}
           </div>
           <div className="flex flex-wrap gap-1.5">
-            <Chip on={!effect} onClick={() => onChange({ name_effect: null })}>
+            <Chip on={!style} onClick={() => onChange({ name_effect: joinNameEffect(null, textFx) })}>
               Ohne
             </Chip>
             {NAME_EFFECTS.map((e) => (
-              <Chip key={e.id} on={effect === e.id} onClick={() => onChange({ name_effect: e.id, name_color: value.name_color ?? '#a78bfa', name_color2: value.name_color2 ?? '#f472b6' })}>
-                <span className="cz-name font-semibold" data-anim="loop" {...nameStyleProps({ name_effect: e.id, name_color: value.name_color ?? '#a78bfa', name_color2: value.name_color2 ?? '#f472b6' })}>
+              <Chip key={e.id} on={style === e.id} onClick={() => onChange({ name_effect: joinNameEffect(e.id, textFx), name_color: c1, name_color2: c2 })}>
+                <span className="cz-name font-semibold" data-anim="loop" {...nameStyleProps({ name_effect: e.id, name_color: c1, name_color2: c2 })}>
                   {e.label}
                 </span>
               </Chip>
             ))}
           </div>
-          <p className="text-xs text-muted">Texteffekte – wie in Nachrichten, bringen ihre eigenen Farben mit:</p>
+          <p className="text-xs text-muted">Dazu ein Texteffekt – lässt sich mit jedem Stil oben kombinieren:</p>
           <div className="flex flex-wrap gap-1.5">
+            <Chip on={!textFx} onClick={() => onChange({ name_effect: joinNameEffect(style, null) })}>
+              Ohne
+            </Chip>
             {NAME_TEXT_FX.map((id) => {
               const fx = fxById(id)
+              const combined = joinNameEffect(style, id)
               return (
                 fx && (
-                  <Chip key={id} on={effect === `fx-${id}`} onClick={() => onChange({ name_effect: `fx-${id}` })}>
-                    <span className="cz-name font-semibold" data-anim="loop">
+                  <Chip key={id} on={textFx === id} onClick={() => onChange({ name_effect: combined })}>
+                    <span className="cz-name font-semibold" data-anim="loop" {...nameStyleProps({ name_effect: combined, name_color: c1, name_color2: c2 })}>
                       <TextFxRun fx={fx} text={fx.name}>
                         {fx.name}
                       </TextFxRun>
@@ -175,12 +244,21 @@ export function ProfileDecoPickers({ value, onChange, name }: { value: Cosmetics
               )
             })}
           </div>
-          {effect && !nameTextFx(effect) && (
+          {style && (
             <div className="flex flex-wrap gap-2">
               <ColorInput label="Farbe 1" value={value.name_color} onChange={(c) => onChange({ name_color: c })} />
-              {(TWO_COLOR_EFFECTS.has(effect) || effect === 'pop') && (
-                <ColorInput label={effect === 'pop' ? 'Schatten' : 'Farbe 2'} value={value.name_color2} onChange={(c) => onChange({ name_color2: c })} />
+              {(TWO_COLOR_EFFECTS.has(style) || style === 'pop') && (
+                <ColorInput label={style === 'pop' ? 'Schatten' : 'Farbe 2'} value={value.name_color2} onChange={(c) => onChange({ name_color2: c })} />
               )}
+            </div>
+          )}
+          {style && textFx && (
+            <div className="rounded-lg bg-surface-2/50 px-3 py-2 text-lg">
+              <span className="cz-name font-semibold" data-anim="loop" {...nameStyleProps({ ...value, name_color: c1, name_color2: c2 })}>
+                <TextFxRun fx={fxById(textFx)!} text={name}>
+                  {name}
+                </TextFxRun>
+              </span>
             </div>
           )}
         </div>

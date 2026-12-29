@@ -102,12 +102,6 @@
     0 0 0 4px var(--pf-top),
     0 0 0 5px #fff3;
   margin: 6px 0 0 6px;
-  animation: pf-appear 0.72s cubic-bezier(0.16, 1, 0.3, 1);
-  /* Waits until the card knows where the clicked face was (--pf-dx / --pf-dy, set in Identity). */
-  animation-play-state: paused;
-}
-[data-theme="nebula"] .pf-av[data-aimed] {
-  animation-play-state: running;
 }
 [data-theme="nebula"] .pf-av > div > img,
 [data-theme="nebula"] .pf-av > div > div:first-child {
@@ -121,38 +115,10 @@
   color: #d5cfe4;
   line-height: 1.6;
 }
-/* The name tightens its tracking after 90 ms, the bio rises 7 px after 140 ms. */
-[data-theme="nebula"] .pf-name {
-  animation: pf-name 0.6s 90ms cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-[data-theme="nebula"] .pf-bio {
-  animation: pf-bio 0.55s 140ms cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-@keyframes pf-name {
-  from {
-    letter-spacing: 0.4px;
-  }
-}
-@keyframes pf-bio {
-  from {
-    transform: translateY(7px);
-    opacity: 0;
-  }
-}
-@keyframes pf-appear {
-  from {
-    transform: translate(var(--pf-dx, 0px), calc(var(--pf-dy, 0px) + 10px)) scale(0.8);
-    opacity: 0;
-  }
-}
+/* Banner, portrait, name and rows enter through useCardIntro (Profile.tsx). */
 
 [data-motion="reduced"][data-theme="nebula"] .pf-clouds {
   display: none;
-}
-[data-motion="reduced"][data-theme="nebula"] .pf-av,
-[data-motion="reduced"][data-theme="nebula"] .pf-name,
-[data-motion="reduced"][data-theme="nebula"] .pf-bio {
-  animation: none;
 }
 
 /* Sparmodus: no mist layers, solid card base instead of the blurred glass. */

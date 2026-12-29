@@ -4,6 +4,7 @@ pub mod attachments;
 pub mod auth;
 pub mod config;
 pub mod db;
+pub mod discord_mirror;
 pub mod dms;
 pub mod emoji;
 pub mod error;

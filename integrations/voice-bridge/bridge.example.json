@@ -1,0 +1,11 @@
+{
+  "discordNickname": "🔊 Lumen & Minecraft",
+  "groups": [
+    {
+      "key": "talk",
+      "name": "CousinSMP Talk",
+      "lumenChannel": "<lumen voice channel id>",
+      "discordChannel": "<discord voice channel id>"
+    }
+  ]
+}

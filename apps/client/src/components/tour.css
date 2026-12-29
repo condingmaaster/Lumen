@@ -1,0 +1,88 @@
+/* First-run tour (components/Tour.tsx): a dimmed screen with a glowing hole around the explained spot. */
+
+.lm-tour {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+}
+
+/* The hole: its huge shadow is the dimmed screen. Safari 15 safe (no mask, no color-mix). */
+.lm-tour-hole {
+  position: fixed;
+  border-radius: 14px;
+  pointer-events: none;
+  box-shadow: 0 0 0 200vmax rgba(6, 5, 14, 0.64);
+}
+[data-mode="light"] .lm-tour-hole {
+  box-shadow: 0 0 0 200vmax rgba(18, 14, 32, 0.5);
+}
+
+.lm-tour-ring {
+  position: absolute;
+  inset: -3px;
+  border-radius: inherit;
+  border: 2px solid var(--lm-accent);
+  box-shadow: 0 0 22px 2px var(--lm-accent);
+  transition: opacity 0.25s ease;
+}
+@keyframes lm-tour-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.55;
+    transform: scale(1.012);
+  }
+}
+html[data-motion="full"]:not([data-saver="on"]) .lm-tour-ring[data-on] {
+  animation: lm-tour-pulse 2.6s ease-in-out infinite;
+}
+html[data-saver="on"] .lm-tour-ring {
+  box-shadow: none;
+}
+
+.lm-tour-card {
+  position: fixed;
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Phones: the card is a sheet at the bottom (or at the top when the explained spot sits low). */
+.lm-tour-card[data-sheet] {
+  max-height: 86vh;
+  border-left-width: 0;
+  border-right-width: 0;
+}
+.lm-tour-card[data-sheet="bottom"] {
+  border-bottom-width: 0;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  padding-bottom: calc(1.25rem + env(safe-area-inset-bottom));
+}
+.lm-tour-card[data-sheet="top"] {
+  border-top-width: 0;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+  padding-top: calc(1.25rem + env(safe-area-inset-top));
+}
+
+.lm-tour-dot {
+  height: 6px;
+  width: 6px;
+  border-radius: 999px;
+  background: var(--lm-border);
+  transition:
+    width 0.3s cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 0.3s ease;
+}
+.lm-tour-dot[data-on] {
+  width: 18px;
+  background: var(--lm-accent);
+}
+html[data-motion="reduced"] .lm-tour-dot,
+html[data-motion="reduced"] .lm-tour-ring {
+  transition: none;
+}

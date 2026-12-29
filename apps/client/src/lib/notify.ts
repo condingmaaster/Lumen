@@ -1,5 +1,6 @@
 // Desktop notifications, message sounds, window title and desktop badge for new messages.
 
+import { auraBloom } from './aura'
 import { plainText } from './customEmoji'
 import { useEffect } from 'react'
 import { mentions } from '../components/Markdown'
@@ -44,6 +45,7 @@ function handle(m: Message) {
   const mentioned = mentions(m.content, me.username) || m.reply_to?.author.id === me.id
   // Muted channels stay silent, except when someone means you (as in Discord: an @mention still gets through).
   if (isMuted(m.channel_id) && !mentioned) return
+  if (mentioned && usePrefs.getState().status !== 'dnd') auraBloom()
   if (mentioned && !info.isDm && s.activeChannelId !== m.channel_id) {
     mentionCounts[m.channel_id] = (mentionCounts[m.channel_id] ?? 0) + 1
     updateBadge()

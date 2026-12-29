@@ -44,6 +44,9 @@ async fn main() -> anyhow::Result<()> {
         }
     });
 
+    // Discord #updates -> Lumen mirror (only when LUMEN_DISCORD_BOT_TOKEN/LUMEN_DISCORD_MIRRORS are set).
+    lumen_gateway::discord_mirror::spawn(state.clone());
+
     let listener = tokio::net::TcpListener::bind(addr).await?;
     tracing::info!("Lumen gateway listening on http://{addr}");
     axum::serve(listener, router(state).into_make_service_with_connect_info::<SocketAddr>()).await?;

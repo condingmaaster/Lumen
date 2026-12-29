@@ -26,6 +26,8 @@ export interface PublicUser {
   theme_secondary?: string | null
   /** Max 40 characters. */
   pronouns?: string | null
+  /** Bot account (Discord updates mirror): cannot log in; shown with a "BOT" badge. */
+  bot?: boolean
 }
 export interface Me extends PublicUser {
   email: string

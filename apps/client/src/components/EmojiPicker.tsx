@@ -1,6 +1,7 @@
 import { Apple, Car, Clock, Flag, Gamepad2, Heart, Lightbulb, PawPrint, Search, Smile, User, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { EASE, motionOk, play, springFrames } from '../lib/anim'
 import { reactionKey, useEmojiIndex } from '../lib/customEmoji'
 import { CATEGORIES, findEmoji, getRecent, pushRecent, searchEmojis, shortName } from '../lib/emoji'
 import type { Emoji } from '../lib/emoji'
@@ -23,6 +24,37 @@ const ICONS: Record<string, LucideIcon> = {
 }
 
 const COLS = 9
+
+/** A picked emoji hops out of the grid and flies into the message field (text mode only). */
+function fly(from: Element | undefined | null) {
+  if (!from || !motionOk()) return
+  const field = [...document.querySelectorAll('textarea')].find((t) => t.getClientRects().length && !t.closest('[role="dialog"]'))
+  if (!field) return
+  const r = from.getBoundingClientRect()
+  const t = field.getBoundingClientRect()
+  const g = document.createElement('div')
+  g.className = 'lm-ghost'
+  g.setAttribute('aria-hidden', 'true')
+  g.style.cssText = `position:fixed;z-index:130;pointer-events:none;display:grid;place-items:center;line-height:1;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;font-size:${getComputedStyle(from).fontSize}`
+  g.innerHTML = from.innerHTML
+  document.body.appendChild(g)
+  const dx = t.left + Math.min(40, t.width / 2) - (r.left + r.width / 2)
+  const dy = t.top + t.height / 2 - (r.top + r.height / 2)
+  const done = () => g.remove()
+  const a = play(
+    g,
+    [
+      { transform: 'translate(0, 0) scale(1)', opacity: 1 },
+      { transform: `translate(${dx * 0.45}px, ${dy * 0.45 - 46}px) scale(1.35)`, opacity: 1, offset: 0.42 },
+      { transform: `translate(${dx}px, ${dy}px) scale(.55)`, opacity: 0.1 },
+    ],
+    { duration: 520, easing: EASE.out },
+  )
+  if (!a) return done()
+  a.addEventListener('finish', done)
+  a.addEventListener('cancel', done)
+  setTimeout(done, 1200)
+}
 
 interface Props {
   /** A unicode emoji; a custom one as `:name:` (text, resolved when sending) or as the reaction key `c:<id>` (mode "reaction"). */
@@ -64,8 +96,9 @@ export function EmojiPicker({ onPick, onClose, mode = 'text', bare, className = 
   )
   const navSections = [sections[0], ...spaceSections, ...sections.slice(1)]
 
-  const pick = (e: Emoji, keepOpen: boolean) => {
+  const pick = (e: Emoji, keepOpen: boolean, el?: Element) => {
     pushRecent(e.char)
+    if (mode === 'text') fly(el)
     onPick(e.char)
     if (!keepOpen) onClose?.()
   }
@@ -73,22 +106,58 @@ export function EmojiPicker({ onPick, onClose, mode = 'text', bare, className = 
     setHoverCustom(null)
     setHover(e)
   }
-  const pickCustom = (e: CustomEmoji, keepOpen: boolean) => {
+  const pickCustom = (e: CustomEmoji, keepOpen: boolean, el?: Element) => {
+    if (mode === 'text') fly(el)
     onPick(mode === 'reaction' ? reactionKey(e) : `:${e.name}:`)
     if (!keepOpen) onClose?.()
   }
+
+  // Category jumps scroll softly; the target is re-read every frame, since lazy sections change size on the way.
+  const tween = useRef(0)
+  const gliding = useRef(false)
+  const glideTo = (target: () => number) => {
+    const sc = scroller.current
+    if (!sc) return
+    cancelAnimationFrame(tween.current)
+    if (!motionOk()) {
+      sc.scrollTop = target()
+      return
+    }
+    const from = sc.scrollTop
+    const t0 = performance.now()
+    gliding.current = true
+    const stop = () => {
+      gliding.current = false
+      cancelAnimationFrame(tween.current)
+      sc.removeEventListener('wheel', stop)
+      sc.removeEventListener('touchstart', stop)
+    }
+    sc.addEventListener('wheel', stop, { passive: true })
+    sc.addEventListener('touchstart', stop, { passive: true })
+    const step = (now: number) => {
+      const p = Math.min(1, (now - t0) / 440)
+      sc.scrollTop = from + (target() - from) * (1 - Math.pow(1 - p, 4))
+      if (p < 1) tween.current = requestAnimationFrame(step)
+      else stop()
+    }
+    tween.current = requestAnimationFrame(step)
+  }
+  useEffect(() => () => cancelAnimationFrame(tween.current), [])
 
   const jump = (id: string) => {
     setQuery('')
     setActiveCat(id)
     requestAnimationFrame(() => {
-      const el = sectionRefs.current[id]
-      if (el && scroller.current) scroller.current.scrollTop = el.offsetTop - 4
+      if (sectionRefs.current[id]) glideTo(() => (sectionRefs.current[id]?.offsetTop ?? 4) - 4)
     })
   }
 
+  // The category marker is one element that glides to the active button.
+  const nav = useRef<HTMLElement>(null)
+  const marker = useRef<HTMLSpanElement>(null)
+  const markerAt = useRef<number | null>(null)
   const onScroll = () => {
-    if (results || !scroller.current) return
+    if (results || gliding.current || !scroller.current) return
     const top = scroller.current.scrollTop + 24
     let current = sections[0].id
     for (const s of navSections) {
@@ -97,6 +166,27 @@ export function EmojiPicker({ onPick, onClose, mode = 'text', bare, className = 
     }
     if (current !== activeCat) setActiveCat(current)
   }
+
+  const showMarker = !results
+  useLayoutEffect(() => {
+    const m = marker.current
+    const btn = nav.current?.querySelector<HTMLElement>(`[data-cat="${activeCat}"]`)
+    if (!m) return
+    if (!showMarker || !btn) {
+      m.style.opacity = '0'
+      markerAt.current = null
+      return
+    }
+    const y = btn.offsetTop
+    const prev = markerAt.current
+    markerAt.current = y
+    m.style.opacity = '1'
+    m.style.transform = `translateY(${y}px)`
+    if (prev !== null && prev !== y) {
+      const { frames, duration } = springFrames((t) => ({ transform: `translateY(${prev + (y - prev) * t}px)` }), { stiffness: 480, damping: 28 })
+      play(m, frames, { duration, easing: 'linear', key: 'marker' })
+    }
+  }, [activeCat, showMarker, spaceSections.length])
 
   const preview = hoverCustom ? null : (hover ?? (results?.[0] || null))
 
@@ -133,7 +223,8 @@ export function EmojiPicker({ onPick, onClose, mode = 'text', bare, className = 
       </div>
 
       <div className="flex min-h-0 flex-1">
-        <nav className="flex w-11 shrink-0 flex-col items-center gap-0.5 overflow-y-auto border-r border-line py-2">
+        <nav ref={nav} className="relative flex w-11 shrink-0 flex-col items-center gap-0.5 overflow-y-auto border-r border-line py-2">
+          <span ref={marker} aria-hidden className="pointer-events-none absolute top-0 left-1.5 h-8 w-8 rounded-lg bg-accent-soft opacity-0" />
           {navSections.map((s) => {
             const Icon = ICONS[s.id] ?? Smile
             const active = !results && activeCat === s.id
@@ -141,10 +232,11 @@ export function EmojiPicker({ onPick, onClose, mode = 'text', bare, className = 
             return (
               <button
                 key={s.id}
+                data-cat={s.id}
                 title={s.label}
                 onClick={() => jump(s.id)}
-                className={`grid h-8 w-8 place-items-center rounded-lg transition-colors ${
-                  active ? 'bg-accent-soft text-accent' : 'text-faint hover:bg-surface-2 hover:text-fg'
+                className={`relative grid h-8 w-8 place-items-center rounded-lg transition-colors ${
+                  active ? 'text-accent' : 'text-faint hover:bg-surface-2 hover:text-fg'
                 }`}
               >
                 {custom ? <span className="text-sm font-bold">{s.label.slice(0, 1).toUpperCase()}</span> : <Icon size={17} />}
@@ -221,7 +313,7 @@ const CustomSection = memo(function CustomSection({
 }: {
   label: string
   emojis: CustomEmoji[]
-  onPick: (e: CustomEmoji, keepOpen: boolean) => void
+  onPick: (e: CustomEmoji, keepOpen: boolean, el?: Element) => void
   onHover: (e: CustomEmoji | null) => void
 }) {
   return (
@@ -231,7 +323,7 @@ const CustomSection = memo(function CustomSection({
         {emojis.map((e) => (
           <button
             key={e.id}
-            onClick={(ev) => onPick(e, ev.shiftKey)}
+            onClick={(ev) => onPick(e, ev.shiftKey, ev.currentTarget)}
             onMouseEnter={() => onHover(e)}
             onMouseLeave={() => onHover(null)}
             className="grid aspect-square place-items-center rounded-lg p-1 transition-transform hover:scale-110 hover:bg-surface-2"
@@ -254,7 +346,7 @@ const Section = memo(function Section({
 }: {
   label: string
   emojis: Emoji[]
-  onPick: (e: Emoji, keepOpen: boolean) => void
+  onPick: (e: Emoji, keepOpen: boolean, el?: Element) => void
   onHover: (e: Emoji | null) => void
   lazy?: boolean
 }) {
@@ -273,7 +365,7 @@ const Section = memo(function Section({
         {emojis.map((e, i) => (
           <button
             key={e.char}
-            onClick={(ev) => onPick(e, ev.shiftKey)}
+            onClick={(ev) => onPick(e, ev.shiftKey, ev.currentTarget)}
             onMouseEnter={() => onHover(e)}
             // The rows on screen at opening unfold diagonally; later ones just appear.
             style={!lazy && i < COLS * 6 ? ({ '--lm-d': Math.floor(i / COLS) + (i % COLS) } as React.CSSProperties) : undefined}

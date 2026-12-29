@@ -39,6 +39,7 @@ pub fn test_config() -> Config {
         trust_proxy: false,
         livekit: None,
         discord: None,
+        discord_mirror: None,
         insecure_dev_tokens: false,
         argon2_params: argon2::Params::new(8, 1, 1, None).unwrap(),
         media_dir: std::env::temp_dir().join(format!("lumen-test-media-{}", uuid::Uuid::now_v7())),

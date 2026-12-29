@@ -1,8 +1,9 @@
-import { Ban, Check, Clock, Crown, Link2, MessageCircle, MoreHorizontal, Pencil, UserMinus, UserPlus, UserX, Volume2 } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Ban, Bot, Check, Clock, Crown, Link2, MessageCircle, MoreHorizontal, Pencil, UserMinus, UserPlus, UserX, Volume2 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import type { ReactNode } from 'react'
 import { acceptFriend, addFriend, blockUser, ensureUser, openDm, removeFriend, unblockUser } from '../lib/actions'
+import { EASE, play, springFrames, stagger } from '../lib/anim'
 import { mediaUrl } from '../lib/connection'
 import { decorationOf, effectOf, themeProps } from '../lib/cosmetics'
 import type { PublicUser } from '../lib/protocol'
@@ -20,7 +21,7 @@ import type { Anchor } from './Overlay'
 
 const memberSince = (t: number) => new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'short', year: 'numeric' })
 
-function Banner({ user, height }: { user: PublicUser; height: number }) {
+export function Banner({ user, height }: { user: PublicUser; height: number }) {
   const url = mediaUrl(user.banner_url)
   const accent = user.accent_color ?? 'var(--lm-accent)'
   const mist = useMist()
@@ -57,10 +58,16 @@ function Badges({ user }: { user: PublicUser }) {
       return null
     }),
   )
-  if (!owner && !discord && !voice) return null
+  if (!owner && !discord && !voice && !user.bot) return null
   const chip = 'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold'
   return (
     <div className="flex flex-wrap gap-1.5">
+      {user.bot && (
+        // 8-digit hex instead of /opacity modifiers: those compile to color-mix (not in Safari 15).
+        <span className={`${chip} border-[#5865f266] bg-[#5865f21a] text-[#8b93ff]`} title="Bot-Konto: Beiträge werden automatisch aus Discord übernommen">
+          <Bot size={12} /> BOT
+        </span>
+      )}
       {owner && (
         <span className={`${chip} border-warning/40 bg-warning/10 text-warning`} title="Besitzer des Servers">
           <Crown size={12} /> Server-Owner
@@ -259,36 +266,47 @@ function StatusLine({ userId }: { userId: string }) {
 }
 
 /** The user's profile effect over the whole card. */
-function CardEffect({ user }: { user: PublicUser }) {
+export function CardEffect({ user }: { user: PublicUser }) {
   const id = effectOf(user)
   return id ? <ProfileEffect id={id} /> : null
 }
 
 const clamp = (v: number, max: number) => Math.max(-max, Math.min(max, v))
 
-/** `from`: centre of the face that was clicked; the portrait then rises in from that direction (capped at 112 x 96 px). */
-function Identity({ user, size, from }: { user: PublicUser; size: 'sm' | 'lg'; from?: { x: number; y: number } }) {
-  const status = useStore((s) => s.presences[user.id]?.status ?? 'offline')
-  const av = useRef<HTMLDivElement>(null)
-  // The card is placed next to its anchor one frame after mounting, so the direction is measured then; the animation waits for it.
-  useLayoutEffect(() => {
-    const el = av.current
-    if (!el) return
-    if (!from) {
-      el.dataset.aimed = ''
-      return
-    }
+/**
+ * Entrance of a profile card's content, after the card itself has opened: the banner settles, the
+ * portrait rises in from the clicked face (`from`, capped at 112 x 96 px), the name and then the rows
+ * follow one after the other. Plays again whenever `key` (the person) changes.
+ */
+function useCardIntro(ref: { current: HTMLElement | null }, key: string | undefined, from?: { x: number; y: number }) {
+  useEffect(() => {
+    if (!key) return
+    // One frame later: the card is placed next to its anchor by then, so the direction can be measured.
     const id = requestAnimationFrame(() => {
-      const r = el.getBoundingClientRect()
-      el.style.setProperty('--pf-dx', `${clamp(from.x - (r.left + r.width / 2), 112)}px`)
-      el.style.setProperty('--pf-dy', `${clamp(from.y - (r.top + r.height / 2), 96)}px`)
-      el.dataset.aimed = ''
+      const card = ref.current
+      if (!card) return
+      const av = card.querySelector<HTMLElement>('.pf-av')
+      const avBox = av?.getBoundingClientRect()
+      play(card.querySelector('.pf-banner'), [{ transform: 'scale(1.16)', opacity: 0.4 }, { transform: 'none', opacity: 1 }], { duration: 620, easing: EASE.out, key: 'intro' })
+      if (av && avBox) {
+        const dx = from ? clamp(from.x - (avBox.left + avBox.width / 2), 112) : 0
+        const dy = from ? clamp(from.y - (avBox.top + avBox.height / 2), 96) : 14
+        const { frames, duration } = springFrames((t) => ({ opacity: Math.min(1, t * 3), transform: `translate(${dx * (1 - t)}px, ${dy * (1 - t)}px) scale(${0.5 + 0.5 * t})` }), { stiffness: 300, damping: 20 })
+        play(av, frames, { duration, easing: 'linear', delay: 80, fill: 'backwards', key: 'intro' })
+      }
+      play(card.querySelector('.pf-name'), [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 440, delay: 150, fill: 'backwards', easing: EASE.out, key: 'intro' })
+      stagger(card.querySelectorAll('[data-pf-rows] > *'), [{ opacity: 0, transform: 'translateY(9px)' }, { opacity: 1, transform: 'none' }], { step: 34, max: 8, delay: 200, duration: 400 })
     })
     return () => cancelAnimationFrame(id)
-  }, [])
+  }, [key, from?.x, from?.y]) // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+/** The portrait, name and status line of a profile card. */
+function Identity({ user, size }: { user: PublicUser; size: 'sm' | 'lg' }) {
+  const status = useStore((s) => s.presences[user.id]?.status ?? 'offline')
   return (
     <div className={`relative ${size === 'lg' ? '-mt-14 px-5' : '-mt-10 px-4'}`}>
-      <div ref={av} className="pf-av inline-block rounded-full border-[6px] border-[color:var(--pf-top,var(--lm-elevated))] bg-[var(--pf-top,var(--lm-elevated))]">
+      <div className="pf-av inline-block rounded-full border-[6px] border-[color:var(--pf-top,var(--lm-elevated))] bg-[var(--pf-top,var(--lm-elevated))]">
         <Avatar
           name={displayName(user)}
           src={user.avatar_url}
@@ -317,17 +335,19 @@ export function UserPopoutHost() {
   const popout = useUi((s) => s.popout)
   const close = useUi((s) => s.closePopout)
   const user = useUser(popout?.userId ?? null)
+  const card = useRef<HTMLDivElement>(null)
+  useCardIntro(card, user?.id, popout ? { x: popout.x + popout.w / 2, y: popout.y + popout.h / 2 } : undefined)
   if (!popout) return null
   return (
-    <Floating anchor={popout} side={popout.side ?? 'right'} onClose={close} gap={10}>
-      <div className="pf-card pf-popout glass relative w-[300px] overflow-hidden rounded-card border border-line bg-elevated shadow-2xl animate-pop" {...(user ? themeProps(user) : {})}>
+    <Floating anchor={popout} side={popout.side ?? 'right'} onClose={close} gap={10} fx="card">
+      <div ref={card} className="pf-card pf-popout glass relative w-[300px] overflow-hidden rounded-card border border-line bg-elevated shadow-2xl" {...(user ? themeProps(user) : {})}>
         {user ? (
           <>
             <ProfileFrame user={user} />
             <CardEffect user={user} />
             <Banner user={user} height={96} />
-            <Identity user={user} size="sm" from={{ x: popout.x + popout.w / 2, y: popout.y + popout.h / 2 }} />
-            <div className="space-y-3 px-4 pt-1 pb-4">
+            <Identity user={user} size="sm" />
+            <div data-pf-rows className="space-y-3 px-4 pt-1 pb-4">
               <Badges user={user} />
               <StatusLine userId={user.id} />
               <div className="h-px bg-line" />
@@ -360,17 +380,19 @@ export function ProfileModalHost() {
     userId ? Object.values(s.dms).filter((d) => d.kind === 'group_dm' && d.recipients.some((r) => r.id === userId)).length : 0,
   )
   const friend = useStore((s) => (userId ? s.friends[userId] : undefined))
+  const card = useRef<HTMLDivElement>(null)
+  useCardIntro(card, userId && user ? user.id : undefined)
   if (!userId) return null
   return (
     <Modal onClose={close} label="Profil" className="max-w-xl">
       {user ? (
-        <div className="pf-card pf-modal relative border-0" {...themeProps(user)}>
+        <div ref={card} className="pf-card pf-modal relative border-0" {...themeProps(user)}>
           <ProfileFrame user={user} />
           <CardEffect user={user} />
           <Banner user={user} height={150} />
           <Identity user={user} size="lg" />
           <div className="grid gap-5 px-5 pt-3 pb-5 sm:grid-cols-[1fr_200px]">
-            <div className="space-y-4">
+            <div data-pf-rows className="space-y-4">
               <Badges user={user} />
               <StatusLine userId={user.id} />
               <Section title="Über mich">
@@ -406,13 +428,15 @@ export function ProfileModalHost() {
 export function DmProfilePanel({ userId }: { userId: string }) {
   const user = useUser(userId)
   const sharedGroups = useStore(useShallow((s) => Object.values(s.dms).filter((d) => d.kind === 'group_dm' && d.recipients.some((r) => r.id === userId))))
+  const panel = useRef<HTMLElement>(null)
+  useCardIntro(panel, user?.id)
   if (!user) return null
   return (
-    <aside className="lm-side-panel glass relative hidden w-[300px] shrink-0 overflow-y-auto border-l border-line bg-sidebar min-[1061px]:block" {...themeProps(user)}>
+    <aside ref={panel} className="lm-side-panel glass relative hidden w-[300px] shrink-0 overflow-y-auto border-l border-line bg-sidebar min-[1061px]:block" {...themeProps(user)}>
       <CardEffect user={user} key={user.id} />
       <Banner user={user} height={120} />
       <Identity user={user} size="sm" />
-      <div className="space-y-4 px-4 pt-2 pb-6">
+      <div data-pf-rows className="space-y-4 px-4 pt-2 pb-6">
         <Badges user={user} />
         <StatusLine userId={user.id} />
         <div className="space-y-3 rounded-card bg-surface-2/70 p-3">

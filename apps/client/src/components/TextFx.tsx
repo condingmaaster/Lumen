@@ -6,7 +6,7 @@ import './textfx.css'
 export function TextFxRun({ fx, text, children }: { fx: TextFx; text: string; children: ReactNode }) {
   if (fx.letters)
     return (
-      <span className={`lm-tfx lm-tfx-${fx.id}`} aria-label={text}>
+      <span className={`lm-tfx lm-tfx-${fx.id}`} aria-label={text} style={{ '--n': [...text].length } as CSSProperties}>
         {[...text].map((ch, i) => (
           <span key={i} aria-hidden="true" style={{ '--i': i } as CSSProperties}>
             {ch === ' ' ? ' ' : ch}

@@ -1,6 +1,6 @@
-import { Bell, Check, ChevronLeft, ImagePlus, Keyboard, Laptop, Lightbulb, LockKeyhole, LogOut, Monitor, Moon, Palette, Shield, Smile, Sticker, Sun, Trash2, User, UserCircle, Volume2, X } from 'lucide-react'
+import { Bell, Check, ChevronLeft, ImagePlus, Keyboard, Laptop, Lightbulb, LockKeyhole, LogOut, Monitor, Moon, Palette, Shield, Smile, Sparkles, Sticker, Sun, Trash2, User, UserCircle, Volume2, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { updateProfile, uploadImage } from '../lib/actions'
 import { api } from '../lib/api'
@@ -22,6 +22,7 @@ import type { MotionPref } from '../lib/motion'
 import { COLOR_PRESETS, MAX_CUSTOM, colorGradient, setColorTheme, setCustomAngle, setCustomColors, useColorTheme } from '../lib/colorTheme'
 import { LINE_RANGE, SIZE_RANGE, setContrast, setReadLine, setReadSize, useReading } from '../lib/reading'
 import { setSaver, useSaver } from '../lib/saver'
+import { restartTour } from '../lib/tour'
 import { setFewImages, useFewImages } from '../lib/fewImages'
 import type { ModePref } from '../lib/theme'
 import { buildLabel } from '../build'
@@ -35,7 +36,10 @@ import { Avatar } from './Avatar'
 import { ProfileFrame, StyledName } from './Cosmetics'
 import { ProfileDecoPickers } from './ProfileDeco'
 import { ProfileEffect } from './ProfileEffect'
-import { ConfirmDialog, Portal, useLayer } from './Overlay'
+import { AreaFxPicker } from './AreaFxPicker'
+import { IDLE_CHOICES, setSleepPrefs, useSleepPrefs } from '../lib/fxSleep'
+import { EASE, play } from '../lib/anim'
+import { ConfirmDialog, Portal, useLayer, useOpenFx } from './Overlay'
 import { DataPage, ShortcutsPage } from './SettingsExtra'
 import { UpdateSettings } from './UpdateSettings'
 import { LightSettings } from './LightSettings'
@@ -88,10 +92,40 @@ function Settings({ page }: { page: SettingsPage }) {
   const mobile = useIsMobile()
   const [menu, setMenu] = useState(page === 'account')
   useLayer(ref, close, false)
+  useOpenFx(ref, ref, 'full')
+
+  // Switching pages: the content slides in from the side of the new entry (an entry further down comes
+  // from below), and the marker in the list glides to it.
+  const pane = useRef<HTMLDivElement>(null)
+  const body = useRef<HTMLDivElement>(null)
+  const navBox = useRef<HTMLDivElement>(null)
+  const marker = useRef<HTMLSpanElement>(null)
+  const was = useRef<{ page: SettingsPage; y: number; h: number } | null>(null)
+  useLayoutEffect(() => {
+    const order = NAV.flatMap((g) => g.items.map((i) => i[0]))
+    const prev = was.current
+    const btn = mobile ? null : navBox.current?.querySelector<HTMLElement>(`[data-page="${page}"]`)
+    const m = marker.current
+    let y = 0
+    let h = 0
+    if (btn && m) {
+      y = btn.offsetTop
+      h = btn.offsetHeight
+      m.style.transform = `translateY(${y}px)`
+      m.style.height = `${h}px`
+      m.style.opacity = '1'
+      if (prev && prev.h) play(m, [{ transform: `translateY(${prev.y}px)`, height: `${prev.h}px` }, { transform: `translateY(${y}px)`, height: `${h}px` }], { duration: 400, easing: EASE.glass, key: 'marker' })
+    } else if (m) m.style.opacity = '0'
+    was.current = { page, y, h }
+    if (!prev || prev.page === page) return
+    const dir = order.indexOf(page) >= order.indexOf(prev.page) ? 1 : -1
+    play(body.current, [{ opacity: 0, transform: `translateY(${dir * 24}px)` }, { opacity: 1, transform: 'none' }], { duration: 380, easing: EASE.out, key: 'tab' })
+    if (pane.current) pane.current.scrollTop = 0
+  }, [page, mobile])
 
   return (
     <Portal>
-      <div ref={ref} role="dialog" aria-label="Einstellungen" className="lm-safe fixed inset-0 z-[55] flex bg-app animate-pop" style={{ backgroundImage: 'var(--lm-bg-art)' }}>
+      <div ref={ref} role="dialog" aria-label="Einstellungen" data-fx="" className="lm-safe fixed inset-0 z-[55] flex bg-app" style={{ backgroundImage: 'var(--lm-bg-art)' }}>
         <nav
           className={`glass flex shrink-0 overflow-y-auto border-line bg-sidebar ${
             mobile ? (menu ? 'w-full flex-col px-3 pt-3 pb-8' : 'hidden') : 'w-[min(30%,280px)] justify-end border-r py-14 pr-2 pl-4'
@@ -105,7 +139,8 @@ function Settings({ page }: { page: SettingsPage }) {
               </button>
             </div>
           )}
-          <div className={mobile ? 'w-full' : 'w-[200px]'}>
+          <div ref={navBox} className={`relative ${mobile ? 'w-full' : 'w-[200px]'}`}>
+            {!mobile && <span ref={marker} aria-hidden className="pointer-events-none absolute right-0 left-0 rounded-lg bg-accent-soft opacity-0" style={{ top: 0, height: 0 }} />}
             {NAV.map((g) => (
               <div key={g.group} className="mb-4">
                 <div className="mb-1 px-2.5 text-[11px] font-bold uppercase tracking-wider text-faint">{g.group}</div>
@@ -114,12 +149,13 @@ function Settings({ page }: { page: SettingsPage }) {
                 {g.items.filter(([id]) => !(mobile && id === 'shortcuts') && (id !== 'light' || (!mobile && rgbBridge()))).map(([id, label, Icon]) => (
                   <button
                     key={id}
+                    data-page={id}
                     onClick={() => {
                       open(id)
                       setMenu(false)
                     }}
-                    className={`mb-0.5 flex w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[15px] transition-colors ${mobile ? 'py-2.5' : 'py-1.5'} ${
-                      page === id && !mobile ? 'bg-accent-soft font-medium text-fg' : 'text-muted hover:bg-surface-2 hover:text-fg'
+                    className={`relative mb-0.5 flex w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[15px] transition-colors ${mobile ? 'py-2.5' : 'py-1.5'} ${
+                      page === id && !mobile ? 'font-medium text-fg' : 'text-muted hover:bg-surface-2 hover:text-fg'
                     }`}
                   >
                     <Icon size={17} />
@@ -139,7 +175,7 @@ function Settings({ page }: { page: SettingsPage }) {
           </div>
         </nav>
 
-        <div className={`relative min-w-0 flex-1 overflow-y-auto ${mobile && menu ? 'hidden' : ''}`}>
+        <div ref={pane} className={`relative min-w-0 flex-1 overflow-y-auto ${mobile && menu ? 'hidden' : ''}`}>
           {mobile && (
             <div className="glass sticky top-0 z-10 flex h-12 items-center gap-1 border-b border-line bg-app/80 px-2">
               <button onClick={() => setMenu(true)} aria-label="Zurück" className="grid h-9 w-9 place-items-center rounded-lg text-muted active:bg-surface-2">
@@ -151,7 +187,7 @@ function Settings({ page }: { page: SettingsPage }) {
               </button>
             </div>
           )}
-          <div className={mobile ? 'px-4 pt-5 pb-16' : 'max-w-[740px] px-10 pt-14 pb-24'}>
+          <div ref={body} className={mobile ? 'px-4 pt-5 pb-16' : 'max-w-[740px] px-10 pt-14 pb-24'}>
             {page === 'account' && <AccountPage onLogout={() => setConfirmLogout(true)} />}
             {page === 'profile' && <ProfilePage />}
             {page === 'appearance' && <AppearancePage />}
@@ -580,8 +616,6 @@ function SessionsSection() {
 // ---------- Profil ----------
 
 const ACCENTS = ['#8b5cf6', '#ec4899', '#f43f5e', '#f59e0b', '#22c55e', '#06b6d4', '#3b82f6', '#64748b']
-const MAX_AVATAR = 8 * 1024 * 1024
-const MAX_BANNER = 10 * 1024 * 1024
 const IMAGE_TYPES = 'image/png,image/jpeg,image/gif,image/webp'
 
 type ImageEdit = { file: File; url: string } | 'remove' | null
@@ -634,9 +668,7 @@ function ProfilePage() {
 
   const pick = (kind: 'avatar' | 'banner', file: File | undefined) => {
     if (!file) return
-    const max = kind === 'avatar' ? MAX_AVATAR : MAX_BANNER
     if (!IMAGE_TYPES.split(',').includes(file.type)) return setMsg({ ok: false, text: 'Nur PNG, JPEG, GIF oder WebP.' })
-    if (file.size > max) return setMsg({ ok: false, text: `Die Datei ist zu groß (max. ${max / 1024 / 1024} MB).` })
     setMsg(null)
     const edit = { file, url: URL.createObjectURL(file) }
     if (kind === 'avatar') setAvatar(edit)
@@ -705,7 +737,7 @@ function ProfilePage() {
                 </button>
               )}
             </div>
-            <p className="mt-1 text-xs text-faint">PNG, JPEG, WebP oder animiertes GIF, max. 8 MB.</p>
+            <p className="mt-1 text-xs text-faint">PNG, JPEG, WebP oder animiertes GIF.</p>
             <input ref={avatarInput} type="file" accept={IMAGE_TYPES} hidden onChange={(e) => (pick('avatar', e.target.files?.[0]), (e.target.value = ''))} />
           </div>
 
@@ -721,7 +753,7 @@ function ProfilePage() {
                 </button>
               )}
             </div>
-            <p className="mt-1 text-xs text-faint">Empfohlen 600 × 240, max. 10 MB.</p>
+            <p className="mt-1 text-xs text-faint">Empfohlen 600 × 240.</p>
             <input ref={bannerInput} type="file" accept={IMAGE_TYPES} hidden onChange={(e) => (pick('banner', e.target.files?.[0]), (e.target.value = ''))} />
           </div>
 
@@ -828,6 +860,34 @@ function ProfilePage() {
 
 // ---------- Darstellung ----------
 
+/** When profile, area and name effects pause to spare the GPU (lib/fxSleep.ts). */
+function FxSleepRows() {
+  const { idle, background } = useSleepPrefs()
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-4 border-b border-line py-4">
+        <div className="min-w-0 flex-1">
+          <div className="font-medium">Effekte pausieren</div>
+          <div className="text-sm text-muted">Wenn du so lange nichts machst, halten Profil-, Bereichs- und Namenseffekte an. Schont Akku und Grafikkarte. Jede Bewegung startet sie wieder.</div>
+        </div>
+        <select
+          value={idle}
+          onChange={(e) => setSleepPrefs({ idle: Number(e.target.value) })}
+          className="rounded-md border border-line bg-app/60 px-2 py-1.5 text-sm outline-none focus:border-accent"
+          aria-label="Effekte pausieren nach"
+        >
+          {IDLE_CHOICES.map((c) => (
+            <option key={c.value} value={c.value}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+      </div>
+      <ToggleRow title="Im Hintergrund pausieren" desc="Effekte halten an, solange ein anderes Fenster vorne ist oder Lumen minimiert ist." on={background} onChange={(v) => setSleepPrefs({ background: v })} />
+    </>
+  )
+}
+
 const SWATCH: Record<string, string> = {
   nebula: 'radial-gradient(circle at 75% 30%,#ffce6d 0 14%,transparent 15%),linear-gradient(160deg,#2a1c41,#633b9e 60%,#16141f)',
   'glass-dark': 'linear-gradient(135deg,#1b1530,#7c3aed 140%)',
@@ -890,6 +950,10 @@ function AppearancePage() {
       <MotionPicker />
       <SaverRow />
       <FewImagesRow />
+      <FxSleepRows />
+
+      <SectionTitle className="mt-8">Bereichs-Effekte</SectionTitle>
+      <AreaFxPicker />
 
       <SectionTitle className="mt-8">Lesbarkeit</SectionTitle>
       <ReadingControls />
@@ -899,6 +963,12 @@ function AppearancePage() {
 
       <SectionTitle className="mt-8">App-Symbol</SectionTitle>
       <AppIconPicker />
+
+      <SectionTitle className="mt-8">Einführung</SectionTitle>
+      <button type="button" onClick={restartTour} className="flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-sm font-medium hover:border-accent hover:text-fg">
+        <Sparkles size={16} className="text-accent" /> Einführung nochmal ansehen
+      </button>
+      <p className="mt-2 text-xs text-faint">Zeigt dir nochmal, wo alles ist, und lässt dich einen Effekt wählen.</p>
     </>
   )
 }

@@ -1,10 +1,11 @@
 import { Bookmark, Copy, CornerUpLeft, Hash, Pencil, Plus, SmilePlus, Trash2, Zap } from 'lucide-react'
-import { memo, useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { deleteMessage, editMessage, toggleReaction } from '../lib/actions'
 import { sendMessage } from '../lib/connection'
 import type { ReceiptStatus } from '../lib/receipts'
 import { AttachmentList } from './Attachments'
+import { BotTag } from './BotTag'
 import { EventCardView } from './EventCard'
 import { ReceiptMark } from './Receipts'
 import { ReactionGlyph } from './CustomEmoji'
@@ -15,6 +16,8 @@ import type { Message, PublicUser } from '../lib/protocol'
 import { displayName } from '../lib/protocol'
 import { toggleBookmark, useBookmarks } from '../lib/bookmarks'
 import { burst, replay, superBurst } from '../lib/fx'
+import { EASE, flip, height, motionOk, play, settled, springFrames } from '../lib/anim'
+import { takeSlot } from './chatFx'
 import { useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { UserAvatar } from './Avatar'
@@ -67,6 +70,31 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
   const actionable = !editing && !m.pending && !m.failed
   const saved = useBookmarks((s) => Object.hasOwn(s.items, m.id))
 
+  // B5: the edit box grows out of the text and folds back into it; a saved (or remote) edit fades in.
+  const slot = useRef<HTMLDivElement>(null)
+  const wasEditing = useRef(editing)
+  const editFrom = useRef(m.content)
+  const shownContent = useRef(m.content)
+  useLayoutEffect(() => {
+    const el = slot.current
+    const contentChanged = shownContent.current !== m.content
+    shownContent.current = m.content
+    if (wasEditing.current === editing) {
+      // Edited elsewhere (or on another device) while the text was showing.
+      if (contentChanged && !editing && el) showEdited(el)
+      return
+    }
+    wasEditing.current = editing
+    if (!el) return
+    const from = takeSlot(m.id)
+    if (from !== undefined) height(el, from, { duration: editing ? 300 : 260, easing: EASE.out })
+    if (editing) {
+      editFrom.current = m.content
+      play(el.firstElementChild, [{ opacity: 0, transform: 'translateY(-4px) scale(.99)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: EASE.out, key: 'edit' })
+    } else if (m.content !== editFrom.current) showEdited(el)
+    else play(el.querySelector('.lm-body'), [{ opacity: 0, transform: 'translateY(3px)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: EASE.out, key: 'edit' })
+  }, [editing, m.content, m.id])
+
   // A fresh save lights the message up for a moment (the CSS keeps still with motion off or the saver on).
   const remember = () => {
     if (!toggleBookmark(m)) return
@@ -107,6 +135,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
         onReply(m.id)
       }}
       data-mention={mentioned || undefined}
+      data-grouped={grouped || undefined}
       className={`lm-msg group relative -mx-4 px-4 transition-colors ${menu.isOpen ? 'bg-surface-2/70' : ''} ${grouped ? 'py-0.5' : 'mt-[17px] pt-0.5 pb-0.5'} ${
         mentioned ? 'border-l-2 border-accent/70 bg-accent/[0.07] pl-[14px] hover:bg-accent/[0.11]' : 'hover:bg-surface-2/70'
       } ${editing ? 'bg-surface-2/70' : ''}`}
@@ -128,11 +157,13 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
           {!grouped && (
             <div className="flex items-baseline gap-2 leading-snug">
               {author}
+              {m.author.bot && <BotTag />}
               <span className="lm-time text-xs text-faint" title={fullStamp(m.created_at)}>
                 {stampOf(m.created_at)}
               </span>
             </div>
           )}
+          <div ref={slot} className="lm-slot">
           {editing ? (
             <EditBox message={m} onDone={() => onEdit(null)} />
           ) : sticker ? (
@@ -153,12 +184,13 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
                 }}
               />
               {m.edited_at && (
-                <span className="ml-1 align-baseline text-[10px] text-faint select-none" title={`Bearbeitet: ${fullStamp(m.edited_at)}`}>
+                <span className="lm-edited ml-1 inline-block align-baseline text-[10px] text-faint select-none" title={`Bearbeitet: ${fullStamp(m.edited_at)}`}>
                   (bearbeitet)
                 </span>
               )}
             </div>
           )}
+          </div>
           {!editing && m.event && <EventCardView message={m} event={m.event} meId={me?.id} />}
           {!editing && m.attachments && <AttachmentList attachments={m.attachments} pending={m.pending} mine={mine} />}
           {m.failed && (
@@ -179,7 +211,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
               </button>
             </div>
           )}
-          {m.reactions.length > 0 && <Reactions message={m} meId={me?.id} onToggle={react} onAdd={(a) => setReactAnchor(a)} />}
+          <Reactions message={m} meId={me?.id} onToggle={react} onAdd={(a) => setReactAnchor(a)} />
           {error && (
             <div className="text-xs text-danger">
               {error}{' '}
@@ -335,36 +367,65 @@ function Reactions({
   onToggle: (emoji: string, burst?: boolean) => void
   onAdd: (a: Anchor) => void
 }) {
-  const users = useStore((s) => s.users)
+  // Mounted for every row (so the first reaction can animate too); only rows with reactions follow the users.
+  const users = useStore((s) => (message.reactions.length ? s.users : NO_USERS))
   const { emojiById } = useEmojiIndex()
-  // Pop + sparks when one of my reactions appears (chip click, quick bar or picker); a super reaction bursts for everyone.
+  // B6: a new chip springs open (peak 119 %), mine gets a bump and sparks, a super reaction bursts for
+  // everyone; a removed chip shrinks away and the others slide over (FLIP). Positions are kept relative
+  // to the message, so scrolling in between doesn't matter.
   const row = useRef<HTMLDivElement>(null)
   const mineBefore = useRef<Set<string> | null>(null)
   const burstBefore = useRef<Map<string, number>>(new Map())
-  useEffect(() => {
+  const chipsBefore = useRef<Map<string, ChipSnap> | null>(null)
+  useLayoutEffect(() => {
+    const box = row.current
+    const msg = box?.closest('.lm-msg')
+    if (!box || !msg) return
+    // Read every rect first, then animate.
+    const base = msg.getBoundingClientRect()
+    const chips = new Map<string, ChipSnap>()
+    for (const el of box.querySelectorAll<HTMLElement>('[data-emoji], [data-react-add]')) {
+      const r = el.getBoundingClientRect()
+      // The row is hidden while there are no reactions: nothing to slide from.
+      if (!r.width) continue
+      chips.set(el.dataset.emoji ?? '+', { el, left: r.left - base.left, top: r.top - base.top, width: r.width, height: r.height })
+    }
+    const chipsOld = chipsBefore.current
+    chipsBefore.current = chips
     const now = new Set(message.reactions.filter((r) => !!meId && r.user_ids.includes(meId)).map((r) => r.emoji))
     const before = mineBefore.current
     mineBefore.current = now
     const supers = new Map(message.reactions.map((r) => [r.emoji, r.burst_user_ids?.length ?? 0]))
     const supersBefore = burstBefore.current
     burstBefore.current = supers
-    if (!before) return
-    const chipOf = (emoji: string) => row.current?.querySelector(`[data-emoji="${CSS.escape(emoji)}"]`)
+    if (!before || !chipsOld) return
+    for (const [emoji, old] of chipsOld) if (emoji !== '+' && !chips.has(emoji)) leaveChip(old, base)
+    const moved = new Set<string>()
+    for (const [emoji, cur] of chips) {
+      const old = chipsOld.get(emoji)
+      if (!old) {
+        if (emoji !== '+') popChip(cur.el)
+      } else if (Math.abs(old.left - cur.left) > 0.5 || Math.abs(old.top - cur.top) > 0.5) {
+        moved.add(emoji)
+        flip(cur.el, { left: base.left + old.left, top: base.top + old.top, width: cur.width, height: cur.height }, { duration: 320, easing: EASE.out })
+      }
+    }
     for (const emoji of now) {
       if (before.has(emoji)) continue
-      const chip = chipOf(emoji)
+      const chip = chips.get(emoji)?.el
       if (!chip) continue
-      replay(chip, 'lm-pop')
+      // A chip that also slides keeps its slide (both would fight over the transform).
+      if (chipsOld.has(emoji) && !moved.has(emoji)) bumpChip(chip)
       if (!supers.get(emoji)) burst(chip, emoji)
     }
     for (const [emoji, n] of supers) {
       if (n <= (supersBefore.get(emoji) ?? 0)) continue
-      const chip = chipOf(emoji)
+      const chip = chips.get(emoji)?.el
       if (chip) superBurst(chip)
     }
   }, [message.reactions, meId])
   return (
-    <div ref={row} className="mt-1 flex flex-wrap items-center gap-1">
+    <div ref={row} className={message.reactions.length ? 'mt-1 flex flex-wrap items-center gap-1' : 'hidden'}>
       {message.reactions.map((r) => {
         const custom = customIdOf(r.emoji)
         // A deleted custom emoji has nothing left to show.
@@ -382,23 +443,96 @@ function Reactions({
             data-mine={mine || undefined}
             data-super={supers > 0 || undefined}
             data-emoji={r.emoji}
-            className={`lm-react flex h-7 items-center gap-1.5 rounded-lg border px-2 text-sm transition-colors animate-in ${
+            className={`lm-react flex h-7 items-center gap-1.5 rounded-lg border px-2 text-sm transition-colors ${
               mine ? 'border-accent/70 bg-accent-soft text-fg' : 'border-transparent bg-surface-2 text-muted hover:border-line'
             }`}
           >
             <ReactionGlyph emoji={r.emoji} />
-            <span className={`text-xs font-semibold tabular-nums ${mine ? 'text-accent' : ''}`}>{r.user_ids.length}</span>
+            <RollingCount n={r.user_ids.length} className={`text-xs font-semibold tabular-nums ${mine ? 'text-accent' : ''}`} />
           </button>
         )
       })}
       <button
         onClick={(e) => onAdd(anchorOf(e.currentTarget))}
+        data-react-add
         title="Reaktion hinzufügen"
-        className="lm-react grid h-7 w-8 place-items-center rounded-lg bg-surface-2 text-faint opacity-0 transition-opacity group-hover:opacity-100 hover:text-fg"
+        className="lm-react grid h-7 w-8 place-items-center rounded-lg bg-surface-2 text-faint opacity-50 transition-opacity group-hover:opacity-100 hover:text-fg"
       >
         <SmilePlus size={16} />
       </button>
     </div>
+  )
+}
+
+const NO_USERS: Record<string, PublicUser> = {}
+
+interface ChipSnap {
+  el: HTMLElement
+  /** Relative to the message row. */
+  left: number
+  top: number
+  width: number
+  height: number
+}
+
+/** Spring from nothing to full size with a 119 % peak. */
+function popChip(el: HTMLElement) {
+  const { frames } = springFrames((t) => ({ transform: `scale(${Math.max(0, t)})`, opacity: Math.min(1, t * 2) }), { stiffness: 400, damping: 18.7 })
+  play(el, frames, { duration: 560, easing: 'linear', key: 'pop' })
+}
+
+/** My reaction joined an existing chip: a short bump to 119 % at 40 % (350 ms E). */
+function bumpChip(el: HTMLElement) {
+  play(el, [{ transform: 'none' }, { transform: 'scale(1.19)', offset: 0.4 }, { transform: 'none' }], { duration: 350, easing: EASE.out, key: 'pop' })
+}
+
+/** A removed chip: a copy at its last place on <body> shrinks away (the real one is already gone). */
+function leaveChip(old: ChipSnap, base: DOMRect) {
+  if (!motionOk()) return
+  const ghost = old.el.cloneNode(true) as HTMLElement
+  ghost.setAttribute('aria-hidden', 'true')
+  ghost.removeAttribute('data-emoji')
+  Object.assign(ghost.style, {
+    position: 'fixed',
+    left: `${base.left + old.left}px`,
+    top: `${base.top + old.top}px`,
+    width: `${old.width}px`,
+    height: `${old.height}px`,
+    margin: '0',
+    pointerEvents: 'none',
+    zIndex: '5',
+  })
+  document.body.append(ghost)
+  const a = play(ghost, [{ transform: 'none', opacity: 1 }, { transform: 'scale(.35)', opacity: 0 }], { duration: 220, easing: EASE.in, fill: 'forwards' })
+  void settled(a).then(() => ghost.remove())
+}
+
+/** A count that rolls like a counter: the old number leaves upward (or downward when it shrinks). */
+function RollingCount({ n, className }: { n: number; className: string }) {
+  const [state, setState] = useState<{ n: number; old: number | null; dir: number }>({ n, old: null, dir: 1 })
+  if (state.n !== n) setState({ n, old: motionOk() ? state.n : null, dir: n > state.n ? 1 : -1 })
+  const cur = useRef<HTMLSpanElement>(null)
+  const prev = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    if (state.old === null) return
+    const d = state.dir
+    play(cur.current, [{ transform: `translateY(${d * 100}%)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 280, easing: EASE.out, key: 'roll' })
+    const a = play(prev.current, [{ transform: 'none', opacity: 1 }, { transform: `translateY(${-d * 100}%)`, opacity: 0 }], { duration: 280, easing: EASE.out, fill: 'forwards', key: 'roll' })
+    let stale = false
+    void settled(a).then(() => !stale && setState((s) => (s.old === null ? s : { ...s, old: null })))
+    return () => {
+      stale = true
+    }
+  }, [state])
+  return (
+    <span className={`lm-count ${className}`}>
+      <span ref={cur}>{n}</span>
+      {state.old !== null && (
+        <span ref={prev} aria-hidden>
+          {state.old}
+        </span>
+      )}
+    </span>
   )
 }
 
@@ -452,6 +586,28 @@ export function ReactionPopover({ anchor, onPick, onClose }: { anchor: Anchor; o
   )
 }
 
+/** A saved or remote edit: the new text fades in from the accent, "(bearbeitet)" flashes up. */
+function showEdited(slot: HTMLElement) {
+  const body = slot.querySelector<HTMLElement>('.lm-body')
+  if (!body || !motionOk()) return
+  const accent = getComputedStyle(document.documentElement).getPropertyValue('--lm-accent').trim() || '#8b5cf6'
+  const color = getComputedStyle(body).color
+  play(body, [{ opacity: 0.15, color: accent }, { opacity: 1, color: accent, offset: 0.35 }, { opacity: 1, color }], { duration: 760, easing: EASE.appear, key: 'edit' })
+  const tag = slot.querySelector('.lm-edited')
+  if (!tag) return
+  const faint = getComputedStyle(tag).color
+  play(
+    tag,
+    [
+      { opacity: 0, transform: 'scale(.6)', color: accent },
+      { opacity: 1, transform: 'scale(1.2)', color: accent, offset: 0.3 },
+      { opacity: 1, transform: 'none', color: accent, offset: 0.55 },
+      { opacity: 1, transform: 'none', color: faint },
+    ],
+    { duration: 1100, easing: EASE.out, key: 'edit' },
+  )
+}
+
 function EditBox({ message, onDone }: { message: Message; onDone: () => void }) {
   const [text, setText] = useState(message.content)
   const [busy, setBusy] = useState(false)
@@ -464,7 +620,8 @@ function EditBox({ message, onDone }: { message: Message; onDone: () => void }) 
     el.focus()
     el.setSelectionRange(el.value.length, el.value.length)
   }, [])
-  useEffect(() => {
+  // Before paint (and before the row measures its grow-open target).
+  useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
     el.style.height = 'auto'

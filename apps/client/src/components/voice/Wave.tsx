@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { reducedMotion } from '../../lib/motion'
 import { useSaverOn } from '../../lib/saver'
 
 /** The design's bar shape: gives every bar its own character on top of the live level. */
@@ -56,4 +57,38 @@ function LiveWave({ read, bars = 78, className }: { read: () => number; bars?: n
       ))}
     </svg>
   )
+}
+
+/**
+ * D3: a soft halo behind a tile's avatar that swells and settles with the speaker's level, so the
+ * speaking state breathes in and out instead of switching hard. Only reads the existing level; off
+ * in the power saver and with motion off (the speaking ring alone remains).
+ */
+export function SpeakHalo({ read }: { read: () => number }) {
+  const saver = useSaverOn()
+  return saver || reducedMotion() ? null : <LiveHalo read={read} />
+}
+
+function LiveHalo({ read }: { read: () => number }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const readRef = useRef(read)
+  useEffect(() => {
+    readRef.current = read
+  })
+  useEffect(() => {
+    let smooth = 0
+    let last = 0
+    let raf = 0
+    const tick = (t: number) => {
+      raf = requestAnimationFrame(tick)
+      if (t - last < 33) return
+      last = t
+      const level = Math.min(1, readRef.current() * 1.6)
+      smooth = level > smooth ? smooth + (level - smooth) * 0.45 : smooth + (level - smooth) * 0.08
+      ref.current?.style.setProperty('--lm-lv', smooth.toFixed(3))
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [])
+  return <div ref={ref} className="lm-halo" aria-hidden />
 }
