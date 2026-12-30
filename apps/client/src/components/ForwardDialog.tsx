@@ -1,0 +1,143 @@
+// "Weiterleiten": a message goes to another channel, thread or DM as a quote with a "Weitergeleitet aus" line whose
+// message link becomes a chip back to the original. A new ordinary message, so nothing new on the gateway; files
+// stay with the original (the quote says how many there were).
+
+import { Hash, MessageCircle, MessagesSquare, Send } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import type { FormEvent, ReactNode } from 'react'
+import { create } from 'zustand'
+import { useShallow } from 'zustand/react/shallow'
+import { sendMessage } from '../lib/connection'
+import { messageLink } from '../lib/links'
+import { memberName } from '../lib/nicknames'
+import type { Message } from '../lib/protocol'
+import { useStore } from '../lib/store'
+import type { LumenState } from '../lib/store'
+import { isActiveThread } from '../lib/threads'
+import { inputClass } from './ChannelDialog'
+import { dmTitle } from './DmList'
+import { Modal, ModalHeader } from './Overlay'
+
+/** Same limit as the composer and the gateway. */
+const MAX_MESSAGE_LEN = 4000
+
+const useForward = create<{ message: Message | null }>(() => ({ message: null }))
+
+export const openForward = (m: Message) => useForward.setState({ message: m })
+const closeForward = () => useForward.setState({ message: null })
+
+export function ForwardDialogHost() {
+  const message = useForward((s) => s.message)
+  if (!message) return null
+  return <ForwardDialog key={message.id} message={message} onClose={closeForward} />
+}
+
+interface Target {
+  id: string
+  name: string
+  hint: string
+  icon: ReactNode
+}
+
+/** Every text channel, active thread and DM, in sidebar-ish order (spaces first). */
+function targetsOf(s: Pick<LumenState, 'spaces' | 'threads' | 'dms' | 'me'>): Target[] {
+  const out: Target[] = []
+  for (const sp of s.spaces) {
+    for (const cat of sp.categories)
+      for (const ch of cat.channels) {
+        if (ch.kind !== 'text') continue
+        out.push({ id: ch.id, name: ch.name, hint: sp.name, icon: <Hash size={16} /> })
+        for (const t of Object.values(s.threads))
+          if (t.parent_id === ch.id && isActiveThread(t)) out.push({ id: t.id, name: t.name, hint: `${sp.name} · #${ch.name}`, icon: <MessagesSquare size={16} /> })
+      }
+  }
+  for (const dm of Object.values(s.dms)) out.push({ id: dm.id, name: dmTitle(dm, s.me), hint: 'Direktnachricht', icon: <MessageCircle size={16} /> })
+  return out
+}
+
+/** The forwarded text: my comment, the original as a quote, then where it came from. */
+export function forwardText(m: Message, author: string, comment: string): string {
+  const source = `-# Weitergeleitet von ${author} aus ${messageLink(m.channel_id, m.id)}`
+  let original = m.content.trim()
+  if (!original && m.poll) original = `Umfrage: ${m.poll.question}`
+  if (!original && m.event) original = `Event: ${m.event.title}`
+  const files = m.attachments?.length ?? 0
+  const head = comment.trim() ? `${comment.trim()}\n` : ''
+  const tail = `${files ? `\n> 📎 ${files === 1 ? '1 Anhang' : `${files} Anhänge`} (in der Originalnachricht)` : ''}\n${source}`
+  // Too long for one message: the quote gets shortened, the comment and the source line stay.
+  const room = MAX_MESSAGE_LEN - [...head].length - [...tail].length - 4
+  let chars = [...original]
+  if (chars.length > room) chars = [...chars.slice(0, Math.max(0, room - 1)), '…']
+  const quote = chars
+    .join('')
+    .split('\n')
+    .map((l) => `> ${l}`)
+    .join('\n')
+  return `${head}${quote}${tail}`
+}
+
+function ForwardDialog({ message, onClose }: { message: Message; onClose: () => void }) {
+  const state = useStore(useShallow((s) => ({ spaces: s.spaces, threads: s.threads, dms: s.dms, me: s.me })))
+  const targets = useMemo(() => targetsOf(state), [state])
+  const [query, setQuery] = useState('')
+  const [picked, setPicked] = useState<string | null>(null)
+  const [comment, setComment] = useState('')
+  const q = query.trim().toLowerCase()
+  const shown = q ? targets.filter((t) => t.name.toLowerCase().includes(q) || t.hint.toLowerCase().includes(q)) : targets
+  const spaceId =
+    state.spaces.find((sp) => sp.categories.some((c) => c.channels.some((ch) => ch.id === message.channel_id)))?.id ??
+    state.threads[message.channel_id]?.space_id
+  const author = memberName(spaceId, message.author, state.spaces)
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    if (!picked) return
+    sendMessage(picked, forwardText(message, author, comment))
+    onClose()
+  }
+
+  return (
+    <Modal onClose={onClose} label="Weiterleiten">
+      <ModalHeader title="Weiterleiten" subtitle="Wohin soll die Nachricht?" onClose={onClose} />
+      <form onSubmit={submit} className="space-y-3 px-5 pb-5">
+        <input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Kanal oder Person suchen" className={inputClass} />
+        <div role="listbox" aria-label="Ziel" className="max-h-[38vh] space-y-0.5 overflow-y-auto rounded-xl border border-line p-1">
+          {shown.length === 0 ? (
+            <p className="px-3 py-6 text-center text-sm text-muted">Nichts gefunden.</p>
+          ) : (
+            shown.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="option"
+                aria-selected={picked === t.id}
+                onClick={() => setPicked(t.id)}
+                onDoubleClick={() => {
+                  sendMessage(t.id, forwardText(message, author, comment))
+                  onClose()
+                }}
+                className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors ${
+                  picked === t.id ? 'bg-accent-soft text-fg' : 'text-muted hover:bg-surface-2 hover:text-fg'
+                }`}
+              >
+                <span className="shrink-0 text-faint">{t.icon}</span>
+                <span className="min-w-0 flex-1 truncate font-medium">{t.name}</span>
+                <span className="max-w-[45%] shrink-0 truncate text-xs text-faint">{t.hint}</span>
+              </button>
+            ))
+          )}
+        </div>
+        <div className="lm-blockquote max-h-24 overflow-hidden text-sm whitespace-pre-line text-muted">{message.content.trim() || (message.poll ? `Umfrage: ${message.poll.question}` : message.event ? `Event: ${message.event.title}` : 'Anhang')}</div>
+        <input value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Eigene Nachricht dazu (optional)" maxLength={500} className={inputClass} />
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onClose} className="rounded-lg px-4 py-2 text-sm font-medium text-muted hover:text-fg">
+            Abbrechen
+          </button>
+          <button type="submit" disabled={!picked} className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent shadow-glow transition-colors hover:bg-accent-hover disabled:opacity-40">
+            <Send size={15} /> Weiterleiten
+          </button>
+        </div>
+      </form>
+    </Modal>
+  )
+}

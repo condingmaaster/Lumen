@@ -5,6 +5,7 @@ import { Column, ColumnStub } from './components/Columns'
 import { useShellUp, widthIn, widthOut } from './lib/columnFx'
 import { HomeSidebar, SpaceSidebar } from './components/ChannelSidebar'
 import { GroupDialogHost } from './components/DmList'
+import { ForwardDialogHost } from './components/ForwardDialog'
 import { FriendsPage } from './components/FriendsPage'
 import { GroupMemberList, SpaceMemberList } from './components/MemberList'
 import { useLayer } from './components/Overlay'
@@ -94,6 +95,7 @@ function Client() {
       <ProfileModalHost />
       <NicknameDialogHost />
       <ThreadDialogHost />
+      <ForwardDialogHost />
       <GroupDialogHost />
       <CallOverlay />
       <CallHost />

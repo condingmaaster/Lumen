@@ -1,4 +1,4 @@
-import { Bookmark, ChevronRight, Copy, CornerUpLeft, Hash, Link, MailOpen, MessagesSquare, Pencil, Pin, PinOff, Plus, SmilePlus, Trash2, Zap } from 'lucide-react'
+import { Bookmark, ChevronRight, Copy, CornerUpLeft, Forward, Hash, Link, MailOpen, MessagesSquare, Pencil, Pin, PinOff, Plus, SmilePlus, Trash2, Zap } from 'lucide-react'
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { deleteMessage, editMessage, markUnreadFrom, togglePin, toggleReaction } from '../lib/actions'
@@ -21,6 +21,7 @@ import { burst, replay, superBurst } from '../lib/fx'
 import { EASE, flip, height, motionOk, play, settled, springFrames } from '../lib/anim'
 import { takeSlot } from './chatFx'
 import { messageLink } from '../lib/links'
+import { openForward } from './ForwardDialog'
 import { useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { memberName, useChannelSpaceId, useMemberName } from '../lib/nicknames'
@@ -324,6 +325,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
           <MenuItem icon={<CornerUpLeft size={16} />} label="Antworten" onClick={() => (close(), onReply(m.id))} />
           {threadable && <MenuItem icon={<MessagesSquare size={16} />} label={threadLabel} onClick={() => (close(), startThreadFrom(m))} />}
           {mine && <MenuItem icon={<Pencil size={16} />} label="Nachricht bearbeiten" onClick={() => (close(), onEdit(m.id))} />}
+          {!m.pending && !m.failed && <MenuItem icon={<Forward size={16} />} label="Weiterleiten" onClick={() => (close(), openForward(m))} />}
           <MenuItem icon={<Bookmark size={16} />} label={saved ? 'Aus Gemerkt entfernen' : 'Merken'} onClick={() => (close(), remember())} />
           {pinnable && <MenuItem icon={m.pinned ? <PinOff size={16} /> : <Pin size={16} />} label={m.pinned ? 'Lösen' : 'Anheften'} onClick={() => (close(), pin())} />}
           <MenuItem icon={<Copy size={16} />} label="Text kopieren" onClick={() => (close(), copyText(m.content))} />

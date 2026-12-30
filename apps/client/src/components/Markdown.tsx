@@ -59,7 +59,7 @@ export function Markdown({ text, self, onMention, known, jumbo, taskId }: Props)
               </TaskLine>
             ) : b.quote ? (
               <blockquote key={`${i}.${j}`} className="lm-blockquote">
-                <Inline text={b.text} self={self} onMention={onMention} known={known} />
+                <QuoteBody text={b.text} self={self} onMention={onMention} known={known} />
               </blockquote>
             ) : (
               <Inline key={`${i}.${j}`} text={b.text} self={self} onMention={onMention} known={known} />
@@ -95,12 +95,13 @@ const BLOCK_START = /^(?:> |#{1,3} |-# |\s*[-*] |\s*\d{1,3}\. )|\[/m
 
 /** Splits text into plain runs, "> quote" blocks (consecutive quoted lines), headings, small text, lists and task
  *  lines. Block boundaries swallow their newline. */
-function quoteBlocks(text: string, firstLine: number): Block[] {
+function quoteBlocks(text: string, firstLine: number, inQuote = false): Block[] {
   if (!BLOCK_START.test(text)) return [{ quote: false, text, line: firstLine }]
   const out: Block[] = []
   text.split('\n').forEach((line, n) => {
-    const q = /^> (.*)$/.exec(line)
-    const task = q ? null : taskOf(line)
+    // Inside a quote: no nested quotes and no task boxes (a tick there would belong to someone else's list).
+    const q = inQuote ? null : /^> (.*)$/.exec(line)
+    const task = q || inQuote ? null : taskOf(line)
     const h = q || task ? null : /^(#{1,3}) (.*\S.*)$/.exec(line)
     const sub = q || task || h ? null : /^-# (.*\S.*)$/.exec(line)
     const li = q || task || h || sub ? null : /^( *)(?:([-*])|(\d{1,3})\.) (.*\S.*)$/.exec(line)
@@ -118,6 +119,29 @@ function quoteBlocks(text: string, firstLine: number): Block[] {
     else out.push({ quote: !!q, text: q ? q[1] : line, line: firstLine + n })
   })
   return out
+}
+
+/** A quote's text: headings, small text and lists work inside it too. */
+function QuoteBody({ text, ...inline }: Omit<Props, 'jumbo' | 'taskId'>) {
+  return (
+    <>
+      {quoteBlocks(text, 0, true).map((b, k) =>
+        b.heading ? (
+          <div key={k} role="heading" aria-level={b.heading} className={`lm-h lm-h${b.heading}`}>
+            <Inline text={b.text} {...inline} />
+          </div>
+        ) : b.sub ? (
+          <div key={k} className="lm-subtext">
+            <Inline text={b.text} {...inline} />
+          </div>
+        ) : b.list ? (
+          <List key={k} list={b.list} {...inline} />
+        ) : (
+          <Inline key={k} text={b.text} {...inline} />
+        ),
+      )}
+    </>
+  )
 }
 
 function List({ list, ...inline }: { list: NonNullable<Block['list']> } & Omit<Props, 'text' | 'jumbo' | 'taskId'>) {
