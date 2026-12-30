@@ -40,6 +40,8 @@ const away = () => useSleepPrefs.getState().background && (document.hidden || !d
 const held = new Set<Animation>()
 function holdLoops() {
   if (!document.getAnimations) return
+  // Loops of elements removed meanwhile are cancelled: let go of them (and their elements).
+  for (const a of held) if (a.playState !== 'paused') held.delete(a)
   for (const a of document.getAnimations()) {
     if (a.playState !== 'running' || held.has(a) || a.effect?.getComputedTiming().iterations !== Infinity) continue
     const target = (a.effect as KeyframeEffect | null)?.target

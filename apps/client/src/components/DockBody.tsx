@@ -36,6 +36,6 @@ function MembersPanel({ id }: { id: string }) {
     if (dm.kind === 'group_dm') return <GroupMemberList dm={dm} fill />
     return dm.recipients[0] ? <DmProfilePanel key={dm.recipients[0].id} userId={dm.recipients[0].id} fill /> : null
   }
-  if (!space) return <p className="flex-1 bg-surface p-6 text-center text-sm text-muted">Diesen Server gibt es hier nicht mehr.</p>
+  if (!space) return <p className="flex-1 bg-surface p-6 text-center text-sm text-muted">Das gibt es hier nicht mehr.</p>
   return <SpaceMemberList space={space} fill />
 }

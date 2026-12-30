@@ -1,10 +1,10 @@
-// Docked panels and floating windows of things that are gone: a deleted channel, a server you left, a group
-// you left. They leave the dock as soon as the store drops them (live or with the next "ready"), instead
-// of staying behind as an empty "gibt es nicht mehr" panel. Only removals are acted on, so a docked chat
-// never disappears just because the app is still starting. Threads are left alone: archived ones are not
-// always in the store.
+// Docked panels and floating windows of things that are gone: a deleted channel (with its threads), a
+// server you left, a group you left. They leave the dock as soon as the store drops them, live or with
+// the first "ready" after a start (gone while Lumen was closed), instead of staying behind as an empty
+// "gibt es nicht mehr" panel.
 
 import { parsePanel, useDock } from './dock'
+import type { DockedChat } from './dock'
 import type { Space } from './protocol'
 import { useStore } from './store'
 
@@ -17,20 +17,38 @@ function idsOf(spaces: Space[]) {
   return ids
 }
 
+function drop(gone: (c: { channelId: string; thread?: boolean }) => boolean) {
+  const d = useDock.getState()
+  if (!d.chats.some(gone) && !d.pops.some(gone)) return
+  useDock.setState({ chats: d.chats.filter((c) => !gone(c)), pops: d.pops.filter((c) => !gone(c)) })
+}
+
 useStore.subscribe((s, p) => {
-  // A logout or an account switch empties the store: nothing was deleted.
-  if (!s.me || !p.me || s.me.id !== p.me.id) return
+  if (!s.me) return
+  // First "ready" after a start: whatever the dock points at must be there now. DMs are never dropped
+  // from the store, so a missing one is gone too. Threads stay: archived ones are not always loaded.
+  if (!p.me) {
+    const known = idsOf(s.spaces)
+    for (const id of Object.keys(s.dms)) known.add(id)
+    for (const id of Object.keys(s.threads)) known.add(id)
+    drop((c: Pick<DockedChat, 'channelId' | 'thread'>) => {
+      if (c.thread) return false
+      const panel = parsePanel(c.channelId)
+      if (panel?.kind === 'friends' || panel?.kind === 'quick') return false
+      return !known.has(panel?.id ?? c.channelId)
+    })
+    return
+  }
+  // An account switch: nothing was deleted.
+  if (s.me.id !== p.me.id) return
   if (s.spaces === p.spaces && s.dms === p.dms) return
   const gone = new Set<string>()
   if (s.spaces !== p.spaces) {
     const now = idsOf(s.spaces)
     for (const id of idsOf(p.spaces)) if (!now.has(id)) gone.add(id)
+    // The threads of a deleted channel go with it.
+    for (const t of Object.values(p.threads)) if (gone.has(t.parent_id)) gone.add(t.id)
   }
-  // A closed DM can be opened again; a group you left is gone.
-  for (const [id, d] of Object.entries(p.dms)) if (d.kind === 'group_dm' && !s.dms[id]) gone.add(id)
-  if (!gone.size) return
-  const keep = (c: { channelId: string }) => !gone.has(parsePanel(c.channelId)?.id ?? c.channelId)
-  const d = useDock.getState()
-  if (d.chats.every(keep) && d.pops.every(keep)) return
-  useDock.setState({ chats: d.chats.filter(keep), pops: d.pops.filter(keep) })
+  for (const id of Object.keys(p.dms)) if (!s.dms[id]) gone.add(id)
+  if (gone.size) drop((c) => gone.has(parsePanel(c.channelId)?.id ?? c.channelId))
 })
