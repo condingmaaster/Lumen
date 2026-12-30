@@ -1,4 +1,4 @@
-import { Ban, Check, MessageCircle, MoreVertical, Search, UserMinus, UserPlus, Users, Volume2, X } from 'lucide-react'
+import { Ban, Check, MessageCircle, MoreVertical, PanelRight, PictureInPicture2, Search, UserMinus, UserPlus, Users, Volume2, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
@@ -8,6 +8,7 @@ import type { Friend } from '../lib/protocol'
 import { displayName } from '../lib/protocol'
 import { useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
+import { FRIENDS_PANEL, dockChat, popChat } from '../lib/dock'
 import { foldText } from '../lib/search'
 import { STATUS_LABEL, UserAvatar } from './Avatar'
 import { Badge } from './DmList'
@@ -26,7 +27,8 @@ const TABS: [Tab, string][] = [
   ['blocked', 'Blockiert'],
 ]
 
-export function FriendsPage() {
+/** The friends page; docked or in a window (lib/dock "friends:all") it drops its own title and the side column. */
+export function FriendsPage({ docked }: { docked?: boolean }) {
   const [tab, setTab] = useState<Tab>('online')
   const [query, setQuery] = useState('')
   const friends = useStore(useShallow((s) => Object.values(s.friends)))
@@ -52,11 +54,15 @@ export function FriendsPage() {
     tab === 'online' ? 'Online' : tab === 'offline' ? 'Offline' : tab === 'all' ? 'Alle Freunde' : tab === 'pending' ? 'Ausstehend' : 'Blockiert'
 
   return (
-    <main className="flex min-w-0 flex-1 flex-col bg-surface">
-      <header className="glass flex h-12 shrink-0 items-center gap-3 border-b border-line px-4 shadow-sm">
-        <MobileBack />
-        <Users size={20} className="shrink-0 text-faint" />
-        <h1 className="font-display font-semibold">Freunde</h1>
+    <main className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface">
+      <header className={`glass flex shrink-0 items-center border-b border-line shadow-sm ${docked ? 'h-11 gap-2 px-2' : 'h-12 gap-3 px-4'}`}>
+        {!docked && (
+          <>
+            <MobileBack />
+            <Users size={20} className="shrink-0 text-faint" />
+            <h1 className="font-display font-semibold">Freunde</h1>
+          </>
+        )}
         <nav className="flex min-w-0 items-center gap-0.5 overflow-x-auto rounded-xl bg-app/50 p-0.5 [scrollbar-width:none]">
           {TABS.map(([id, label]) => (
             <button
@@ -79,16 +85,26 @@ export function FriendsPage() {
           }`}
         >
           <UserPlus size={16} />
-          <span className="hidden lg:inline">Freund hinzufügen</span>
+          <span className={docked ? 'hidden' : 'hidden lg:inline'}>Freund hinzufügen</span>
         </button>
+        {!docked && (
+          <div className="lm-members-dock hidden shrink-0 gap-0.5 md:flex">
+            <button type="button" className="lm-win-btn" title="Freunde rechts andocken" aria-label="Freunde rechts andocken" onClick={() => dockChat(FRIENDS_PANEL, 'right')}>
+              <PanelRight size={14} />
+            </button>
+            <button type="button" className="lm-win-btn" title="Freunde als Fenster öffnen" aria-label="Freunde als Fenster öffnen" onClick={() => popChat(FRIENDS_PANEL)}>
+              <PictureInPicture2 size={14} />
+            </button>
+          </div>
+        )}
       </header>
 
       <div className="flex min-h-0 flex-1">
         {tab === 'add' ? (
           <AddFriend />
         ) : (
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col px-6 pt-5">
-            {tab === 'online' && !query && <HereNow friends={list} />}
+          <div className={`flex min-h-0 min-w-0 flex-1 flex-col ${docked ? 'px-3 pt-3' : 'px-6 pt-5'}`}>
+            {tab === 'online' && !query && !docked && <HereNow friends={list} />}
             <div className="flex items-center gap-2 rounded-xl border border-line bg-app/40 px-3 py-2 transition-[border-color,box-shadow] focus-within:border-accent/60 focus-within:shadow-glow">
               <Search size={17} className="text-faint" />
               <input
@@ -119,7 +135,7 @@ export function FriendsPage() {
             </div>
           </div>
         )}
-        <ActiveNow />
+        {!docked && <ActiveNow />}
       </div>
     </main>
   )

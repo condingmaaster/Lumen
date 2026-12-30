@@ -85,7 +85,7 @@ export function useButtonDock(key: string, after?: () => void): HTMLAttributes<H
   return isMobile() ? {} : { ...props, ...({ 'data-dock-button': key } as HTMLAttributes<HTMLElement>) }
 }
 
-export type ChatKind = 'thread' | 'dm' | 'channel' | 'members' | 'pins' | 'threads' | 'media' | 'quick'
+export type ChatKind = 'thread' | 'dm' | 'channel' | 'members' | 'pins' | 'threads' | 'media' | 'quick' | 'friends'
 
 export function useChatName(chat: { channelId: string; thread?: boolean }): { name: string; kind: ChatKind } {
   return useStore(
@@ -97,6 +97,7 @@ export function useChatName(chat: { channelId: string; thread?: boolean }): { na
         const where = dm ? dm.name || dm.recipients.map(displayName).join(', ') || 'Gruppe' : (s.spaces.find((x) => x.id === panel.id)?.name ?? 'Server')
         return { name: `Mitglieder · ${where}`, kind: 'members' as ChatKind }
       }
+      if (panel?.kind === 'friends') return { name: 'Freunde', kind: 'friends' as ChatKind }
       if (panel?.kind === 'quick') return { name: isQuickKind(panel.id) ? QUICK_TITLES[panel.id] : 'Liste', kind: 'quick' as ChatKind }
       if (panel) {
         // Pins, threads and media belong to a channel, a DM or a thread.
@@ -115,7 +116,7 @@ export function useChatName(chat: { channelId: string; thread?: boolean }): { na
 }
 
 export function chatIcon(kind: ChatKind) {
-  return kind === 'thread' ? MessagesSquare : kind === 'dm' ? AtSign : kind === 'members' ? Users : kind === 'pins' ? Pin : kind === 'threads' ? ListTree : kind === 'media' ? Images : kind === 'quick' ? ListChecks : Hash
+  return kind === 'thread' ? MessagesSquare : kind === 'dm' ? AtSign : kind === 'members' || kind === 'friends' ? Users : kind === 'pins' ? Pin : kind === 'threads' ? ListTree : kind === 'media' ? Images : kind === 'quick' ? ListChecks : Hash
 }
 
 /** "Als Hauptansicht öffnen" for a docked or floating chat or list (the caller removes it from the dock first). */
@@ -129,6 +130,7 @@ export function openInMain(chat: { channelId: string; thread?: boolean }) {
     useUi.setState(isMidWidth() ? { membersDrawer: true } : { showMembers: true })
     return
   }
+  if (panel?.kind === 'friends') return ui.openHome(null)
   if (panel?.kind === 'quick') return isQuickKind(panel.id) ? openQuickList(panel.id) : undefined
   const id = panel ? panel.id : chat.channelId
   if (chat.thread || useStore.getState().threads[id]) return openThread(id)

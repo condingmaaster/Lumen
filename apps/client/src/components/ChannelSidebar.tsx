@@ -21,6 +21,7 @@ import { toast } from '../lib/toast'
 import { useChannelSpaceId, useMemberName } from '../lib/nicknames'
 import { useStore, voiceIn } from '../lib/store'
 import { useUi } from '../lib/ui'
+import { useButtonDock } from './dockParts'
 import { isActiveThread, lastActivity, openThread } from '../lib/threads'
 import { bridgeLabel, bridgedOfState, useSpeaking, useUserAudioPref, useVoice } from '../lib/voice'
 import type { BridgedParticipant } from '../lib/voice'
@@ -33,7 +34,7 @@ import { VoiceStatusEditor, VoiceStatusLine } from './voice/VoiceStatus'
 import { VoiceAudioMenuItems } from './voice/VoiceAudioMenu'
 import { UserMenuItems } from './UserMenu'
 import { DockChatChoice, DockChatItem, DockSideItems } from './DockMenu'
-import { dockCall, dockChat, popChat, undockCall, useDock } from '../lib/dock'
+import { FRIENDS_PANEL, dockCall, dockChat, popChat, undockCall, useDock } from '../lib/dock'
 import { useCallWindow } from '../lib/callWindow'
 import { ChannelDialog, DeleteChannelDialog } from './ChannelDialog'
 import { useSwitcher } from './QuickSwitcher'
@@ -57,6 +58,8 @@ export function HomeSidebar() {
   const openHome = useUi((s) => s.openHome)
   const incoming = useStore((s) => Object.values(s.friends).filter((f) => f.kind === 'incoming').length)
   const friendsActive = view.kind === 'home' && view.dmId === null
+  // Pulled to an edge of the window, the friends page docks there (or opens as a window where it is let go).
+  const friendsDrag = useButtonDock(FRIENDS_PANEL)
   return (
     <SidebarFrame
       header={
@@ -73,6 +76,7 @@ export function HomeSidebar() {
       }
     >
       <button
+        {...friendsDrag}
         onClick={() => {
           openHome(null)
           useUi.getState().setMobileMain(true)
