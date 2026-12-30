@@ -555,6 +555,8 @@ export function ChatView({ channelId, thread: inThread = false }: { channelId: s
               const key = keyOf(m)
               const run = blockRuns.get(key)
               const open = !run || shownBlocked.has(run.start)
+              // The bar sits on the first shown message of a run: older ones may be outside the window.
+              const firstShown = !!run && (i === start || blockRuns.get(keyOf(prev)) !== run)
               return [
                 <div key={key} data-row>
                   {m.id === firstUnread && <NewDivider />}
@@ -565,7 +567,7 @@ export function ChatView({ channelId, thread: inThread = false }: { channelId: s
                       <div className="h-px flex-1 bg-line" />
                     </div>
                   )}
-                  {run?.start === key && (
+                  {run && firstShown && (
                     <BlockedBar
                       count={run.count}
                       open={open}
@@ -696,7 +698,6 @@ function morphTitle(h1: Element | null, prev: typeof lastTitle, dir: number) {
   )
 }
 
-/** "Neu" divider (B9): the line grows from its middle, then the label drops in. */
 function BlockedBar({ count, open, onToggle }: { count: number; open: boolean; onToggle: () => void }) {
   return (
     <div className="my-1 flex items-center gap-2 py-1 pl-14 text-sm text-faint">
@@ -710,6 +711,7 @@ function BlockedBar({ count, open, onToggle }: { count: number; open: boolean; o
   )
 }
 
+/** "Neu" divider (B9): the line grows from its middle, then the label drops in. */
 function NewDivider() {
   const line = useRef<HTMLDivElement>(null)
   const label = useRef<HTMLSpanElement>(null)

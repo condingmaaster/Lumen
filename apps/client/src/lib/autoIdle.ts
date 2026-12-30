@@ -17,15 +17,11 @@ export function startAutoIdle() {
   }
   for (const ev of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart']) addEventListener(ev, active, { capture: true, passive: true })
   const desktop = (window as unknown as { lumenDesktop?: { systemIdle?: () => Promise<number> } }).lumenDesktop
-  // Some Linux sessions (Wayland) can't tell and always answer 0: the system's answer counts once it was above 0.
-  let systemWorks = false
   setInterval(async () => {
     let idle = Date.now() - last
     if (desktop?.systemIdle)
       try {
-        const sys = (await desktop.systemIdle()) * 1000
-        if (sys > 0) systemWorks = true
-        if (systemWorks) idle = sys
+        idle = (await desktop.systemIdle()) * 1000
       } catch {
         /* older desktop app: the page's own clock */
       }
