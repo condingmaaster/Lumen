@@ -92,7 +92,14 @@ export function ChatView({ channelId, thread: inThread = false }: { channelId: s
     const runs = new Map<string, { start: string; count: number }>()
     if (!blockedIds.length) return runs
     let run: { start: string; count: number } | null = null
+    let day = ''
     for (const m of messages) {
+      // A new day starts a new run, so no date line stands alone between hidden messages.
+      const d = new Date(m.created_at).toDateString()
+      if (d !== day) {
+        day = d
+        run = null
+      }
       if (!blockedIds.includes(m.author.id)) {
         run = null
         continue
