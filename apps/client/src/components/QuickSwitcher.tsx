@@ -2,6 +2,9 @@ import { Hash, Search, Volume2 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { openDm } from '../lib/actions'
+import { dockChat, popChat } from '../lib/dock'
+import type { DockSide } from '../lib/dock'
+import { isMobile } from '../lib/mobile'
 import { EASE, play, springFrames, stagger } from '../lib/anim'
 import { displayName } from '../lib/protocol'
 import { foldText } from '../lib/search'
@@ -32,6 +35,8 @@ interface Item {
   unread: number
   kind: 'channel' | 'dm' | 'user'
   go: () => void
+  /** Opens it docked at a side, or as a window for null (text channels and conversations only). */
+  dock?: (side: DockSide | null) => void
 }
 
 /** Lower is better; null = no match. Prefix beats word start beats substring. */
@@ -112,6 +117,7 @@ function QuickSwitcher({ onClose, recent }: { onClose: () => void; recent: boole
             unread: unread[ch.id] ?? 0,
             kind: 'channel',
             go: () => ui.openSpace(sp.id, ch.id),
+            dock: ch.kind === 'text' ? (side) => (side ? dockChat(ch.id, side) : popChat(ch.id)) : undefined,
           })
     const dmUsers = new Set<string>()
     for (const dm of Object.values(dms).sort((a, b) => (b.last_message_at ?? 0) - (a.last_message_at ?? 0))) {
@@ -126,6 +132,7 @@ function QuickSwitcher({ onClose, recent }: { onClose: () => void; recent: boole
         unread: unread[dm.id] ?? 0,
         kind: 'dm',
         go: () => ui.openHome(dm.id),
+        dock: (side) => (side ? dockChat(dm.id, side) : popChat(dm.id)),
       })
     }
     for (const f of Object.values(friends)) {
@@ -141,6 +148,10 @@ function QuickSwitcher({ onClose, recent }: { onClose: () => void; recent: boole
         go: () =>
           void openDm([f.user.id])
             .then((dm) => useUi.getState().openHome(dm.id))
+            .catch(() => {}),
+        dock: (side) =>
+          void openDm([f.user.id])
+            .then((dm) => (side ? dockChat(dm.id, side) : popChat(dm.id)))
             .catch(() => {}),
       })
     }
@@ -210,10 +221,12 @@ function QuickSwitcher({ onClose, recent }: { onClose: () => void; recent: boole
     if (rows) stagger(rows, [{ opacity: 0, transform: 'translateY(-8px)' }, { opacity: 1, transform: 'none' }], { step: 22, max: 9, delay: 90, duration: 300, easing: EASE.out })
   }, [])
 
-  const choose = (item: Item | undefined) => {
+  const choose = (item: Item | undefined, side?: DockSide | null) => {
     if (!item) return
     onClose()
-    item.go()
+    // Shift+Enter or middle click: as a window; Ctrl+Enter: docked on the right (not on phones).
+    if (side !== undefined && item.dock && !isMobile()) item.dock(side)
+    else item.go()
   }
 
   return (
@@ -222,6 +235,10 @@ function QuickSwitcher({ onClose, recent }: { onClose: () => void; recent: boole
         <div className="mb-1 text-center font-display text-lg font-bold">{recent ? 'Zuletzt geöffnet' : 'Wohin soll es gehen?'}</div>
         <p className="mb-3 text-center text-xs text-muted">
           Tipp: <span className="lm-kbd">#</span> nur Kanäle, <span className="lm-kbd">@</span> nur Personen
+          <span className="hidden md:inline">
+            {' · '}
+            <span className="lm-kbd">Shift ↵</span> als Fenster, <span className="lm-kbd">Strg ↵</span> angedockt
+          </span>
         </p>
         <div className="relative">
           <Search size={18} className="absolute top-1/2 left-3.5 -translate-y-1/2 text-faint" />
@@ -237,7 +254,7 @@ function QuickSwitcher({ onClose, recent }: { onClose: () => void; recent: boole
                 setSel((sel + (e.key === 'ArrowDown' ? 1 : -1) + results.length) % results.length)
               } else if (e.key === 'Enter') {
                 e.preventDefault()
-                choose(results[sel])
+                choose(results[sel], e.shiftKey ? null : e.ctrlKey || e.metaKey ? 'right' : undefined)
               }
             }}
             placeholder="Kanal, Unterhaltung oder Freund suchen"
@@ -257,6 +274,8 @@ function QuickSwitcher({ onClose, recent }: { onClose: () => void; recent: boole
               data-idx={i}
               onMouseMove={() => setSel(i)}
               onClick={() => choose(r)}
+              onMouseDown={(e) => e.button === 1 && e.preventDefault()}
+              onAuxClick={(e) => e.button === 1 && (e.preventDefault(), choose(r, null))}
               className={`relative flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors ${
                 i === sel ? 'text-fg' : 'text-muted'
               }`}
