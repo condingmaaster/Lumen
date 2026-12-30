@@ -287,7 +287,8 @@ export function FloatFrame({
     const el = ref.current
     if (el) delete el.dataset.drag
     if (!d.moved || !el) return
-    const zone = onDock && !d.resize ? useDock.getState().hover : null
+    // Only a real let-go docks; a cancelled pointer leaves the window where it was dragged to.
+    const zone = onDock && !d.resize && e?.type === 'pointerup' ? useDock.getState().hover : null
     setDockHover(null)
     delete el.dataset.docking
     if (zone && onDock) {

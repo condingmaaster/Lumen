@@ -53,11 +53,15 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
     [],
   )
   // A smaller screen keeps the window reachable.
+  const id = pop.channelId
   useEffect(() => {
-    const onResize = () => placePop(pop.channelId, pop)
+    const onResize = () => {
+      const me = useDock.getState().pops.find((p) => p.channelId === id)
+      if (me) placePop(id, me)
+    }
     addEventListener('resize', onResize)
     return () => removeEventListener('resize', onResize)
-  }, [pop])
+  }, [id])
 
   const open = () => {
     closePop(pop.channelId)
@@ -107,7 +111,8 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
     document.body.classList.remove('lm-moving')
     delete el.dataset.drag
     delete el.dataset.docking
-    const zone = d.resize ? null : useDock.getState().hover
+    // A cancelled pointer (system gesture, pen lifted away) never docks; the window stays where it is.
+    const zone = d.resize || e.type !== 'pointerup' ? null : useDock.getState().hover
     setDockHover(null)
     if (zone) {
       dockChat(pop.channelId, zone, pop.thread)

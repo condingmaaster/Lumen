@@ -256,3 +256,8 @@
     animation: none;
   }
 }
+/* A list item over the middle of the chat: it opens as a window there. */
+.lm-dock-float {
+  border-style: dotted;
+  border-radius: 16px;
+}

@@ -63,6 +63,8 @@ interface DockState {
   active: Partial<Record<DockSide, string>>
   /** Floating chat windows, the last one on top. */
   pops: PoppedChat[]
+  /** While a list item is dragged over the chat column away from its edges: it would open as a window. */
+  floatHover: boolean
 }
 
 const isSide = (v: unknown): v is DockSide => typeof v === 'string' && (DOCK_SIDES as string[]).includes(v)
@@ -131,13 +133,15 @@ const stored = load<Record<string, unknown>>('lumen.dock', {}) ?? {}
 
 export const useDock = create<DockState>(() => ({
   chats: validChats(stored.chats),
+  // A chat is docked or floating, never both (only hand-edited data could have it twice).
   call: null,
   lastCall: isSide(stored.lastCall) ? stored.lastCall : 'top',
   sizes: validSizes(stored.sizes),
   hover: null,
   tabs: validTabs(stored.tabs),
   active: {},
-  pops: validPops(stored.pops),
+  pops: validPops(stored.pops).filter((p) => !validChats(stored.chats).some((c) => c.channelId === p.channelId)),
+  floatHover: false,
 }))
 
 useDock.subscribe((s, prev) => {
@@ -222,9 +226,12 @@ export function raisePop(channelId: string) {
 }
 
 export function placePop(channelId: string, box: { left: number; top: number; width: number; height: number }) {
-  useDock.setState((s) => ({
-    pops: s.pops.map((p) => (p.channelId === channelId ? { ...p, ...fitPop(box.left, box.top, box.width, box.height) } : p)),
-  }))
+  const { pops } = useDock.getState()
+  const me = pops.find((p) => p.channelId === channelId)
+  if (!me) return
+  const next = fitPop(box.left, box.top, box.width, box.height)
+  if (next.left === me.left && next.top === me.top && next.width === me.width && next.height === me.height) return
+  useDock.setState({ pops: pops.map((p) => (p === me ? { ...p, ...next } : p)) })
 }
 
 /** Tabs on or off for a zone. */
@@ -232,6 +239,10 @@ export const setDockTabs = (side: DockSide, on: boolean) => useDock.setState((s)
 
 /** Shows one tab of a zone (a channel id, or 'call'). */
 export const showDockTab = (side: DockSide, key: string) => useDock.setState((s) => ({ active: { ...s.active, [side]: key } }))
+
+export const setFloatHover = (on: boolean) => {
+  if (useDock.getState().floatHover !== on) useDock.setState({ floatHover: on })
+}
 
 /** Settings: every docked chat leaves and the zones get their default sizes. */
 export const resetDock = () => useDock.setState({ chats: [], sizes: {}, call: null, lastCall: 'top', tabs: {}, active: {}, pops: [] })

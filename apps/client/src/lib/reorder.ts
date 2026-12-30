@@ -7,6 +7,9 @@
 import { useEffect, useRef } from 'react'
 import type { DragEvent, KeyboardEvent, PointerEvent, RefObject } from 'react'
 import type { Target } from './order'
+import { chatRect } from './callWindow'
+import { setDockHover, setFloatHover, snapZone } from './dock'
+import type { DockSide } from './dock'
 
 /** "y": a vertical list. "x": a row (the columns). "grid": tiles that wrap. */
 export type Axis = 'y' | 'x' | 'grid'
@@ -19,6 +22,12 @@ export interface ReorderOptions {
   onMove: (id: string, target: Target) => void
   axis?: Axis
   disabled?: boolean
+  /**
+   * Andocken from the list: an item dragged into the chat column docks at the edge it is let go at
+   * (side), or opens as a floating window anywhere else there (null). Only for items dockable() allows.
+   */
+  onDock?: (id: string, side: DockSide | null, x: number, y: number) => void
+  dockable?: (id: string) => boolean
 }
 
 type Opts = RefObject<ReorderOptions>
@@ -40,6 +49,8 @@ interface Session {
   scroller: HTMLElement | null
   frame: number
   line: HTMLDivElement | null
+  /** Over the chat column: the dock side, or 'float' for a window; null while over the list. */
+  dock: DockSide | 'float' | null
 }
 
 let session: Session | null = null
@@ -81,6 +92,19 @@ function announce(text: string) {
 /** Finds the drop target under the pointer and moves the drop line there. */
 function pick(s: Session) {
   const o = s.opts.current
+  if (o.onDock && (!o.dockable || o.dockable(s.id))) {
+    const c = chatRect()
+    if (c && s.x >= c.left && s.x <= c.left + c.width && s.y >= c.top && s.y <= c.top + c.height) {
+      const side = snapZone(s.x, s.y, c)
+      s.dock = side ?? 'float'
+      s.target = null
+      if (s.line) s.line.style.opacity = '0'
+      setDockHover(side)
+      setFloatHover(!side)
+      return
+    }
+  }
+  if (s.dock) clearDock(s)
   const axis = o.axis ?? 'y'
   const items = itemsOf(o)
   const from = items.findIndex((it) => it.id === s.id)
@@ -141,6 +165,12 @@ function pick(s: Session) {
     const x = Math.min(Math.max(t.after ? r.right : r.left, 2), innerWidth - 2)
     Object.assign(line.style, { left: `${x}px`, top: `${r.top}px`, height: `${r.height}px`, width: '' })
   }
+}
+
+function clearDock(s: Session) {
+  s.dock = null
+  setDockHover(null)
+  setFloatHover(false)
 }
 
 /** Scrolls the list while the pointer rests near its edge. */
@@ -222,6 +252,8 @@ function end(commit: boolean) {
   removeEventListener('keydown', onKey, true)
   cancelAnimationFrame(s.frame)
   s.line?.remove()
+  const dock = s.dock
+  if (dock) clearDock(s)
   if (!s.started) return
   delete s.el.dataset.dragging
   delete document.documentElement.dataset.sorting
@@ -231,7 +263,10 @@ function end(commit: boolean) {
     // Already released.
   }
   swallowClick()
-  if (commit && s.target) {
+  if (commit && dock) {
+    s.opts.current.onDock?.(s.id, dock === 'float' ? null : dock, s.x, s.y)
+    announce(dock === 'float' ? 'Als Fenster geöffnet.' : 'Angedockt.')
+  } else if (commit && s.target) {
     const o = s.opts.current
     o.onMove(s.id, s.target)
     const items = o.ids.filter((id) => id !== s.id)
@@ -246,7 +281,7 @@ function down(e: PointerEvent<HTMLElement>, id: string, opts: Opts) {
   if ((e.target as Element).closest('input, textarea, select, [contenteditable="true"], [data-no-sort]')) return
   const el = elementOf(o.group, id)
   if (!el) return
-  session = { opts, id, el, pointer: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, started: false, target: null, scroller: null, frame: 0, line: null }
+  session = { opts, id, el, pointer: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, started: false, target: null, scroller: null, frame: 0, line: null, dock: null }
   addEventListener('pointermove', onMove)
   addEventListener('pointerup', onUp)
   addEventListener('pointercancel', onUp)

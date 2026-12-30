@@ -10,6 +10,8 @@ import { EASE, motionOk, play, settled } from '../lib/anim'
 import { useBarTravel } from '../lib/barTravel'
 import { nowFrame, useFlipList } from '../lib/navFx'
 import { useReorder } from '../lib/reorder'
+import { dockChat, popChat } from '../lib/dock'
+import { isMobile } from '../lib/mobile'
 import { load } from '../lib/storage'
 import { muteFor, unmute, useMuted } from '../lib/muted'
 import { useStore } from '../lib/store'
@@ -71,7 +73,13 @@ export function DmList() {
   const pinIds = useDmPins((s) => s.ids)
   const pinned = pinIds.map((id) => shown.find((dm) => dm.id === id)).filter((dm): dm is DmChannel => !!dm)
   const rest = shown.filter((dm) => !pinIds.includes(dm.id))
-  const sort = useReorder({ group: 'dms-pinned', ids: pinned.map((dm) => dm.id), onMove: movePin })
+  const sort = useReorder({
+    group: 'dms-pinned',
+    ids: pinned.map((dm) => dm.id),
+    onMove: movePin,
+    dockable: () => !isMobile(),
+    onDock: (id, side, x, y) => (side ? dockChat(id, side) : popChat(id, false, { x, y })),
+  })
   // The conversation with the new message glides to the top, the others move down softly (A9).
   const box = useRef<HTMLDivElement>(null)
   useFlipList(box, [...pinned, ...rest].map((dm) => dm.id).join(), beforeDms)

@@ -13,6 +13,7 @@ import { EASE, cancelEffect, height, motionOk, play, settled, springFrames, stag
 import { angleOf, nowFrame } from '../lib/navFx'
 import { categoriesScope, channelsScope, moveInScope, sortedCategories, sortedChannels, useOrder } from '../lib/order'
 import { useReorder } from '../lib/reorder'
+import { isMobile } from '../lib/mobile'
 import { load, save } from '../lib/storage'
 import { channelLink, inviteLink } from '../lib/links'
 import { toast } from '../lib/toast'
@@ -31,7 +32,7 @@ import { VoiceStatusEditor, VoiceStatusLine } from './voice/VoiceStatus'
 import { VoiceAudioMenuItems } from './voice/VoiceAudioMenu'
 import { UserMenuItems } from './UserMenu'
 import { DockChatChoice, DockChatItem, DockSideItems } from './DockMenu'
-import { dockCall, undockCall, useDock } from '../lib/dock'
+import { dockCall, dockChat, popChat, undockCall, useDock } from '../lib/dock'
 import { useCallWindow } from '../lib/callWindow'
 import { ChannelDialog, DeleteChannelDialog } from './ChannelDialog'
 import { useSwitcher } from './QuickSwitcher'
@@ -264,7 +265,14 @@ function CategorySection({
   const allMuted = useMuted((s) => textIds.length > 0 && textIds.every((id) => s.ids.includes(id)))
   const [muteChoice, setMuteChoice] = useState(false)
   const unreadHere = useStore((s) => ids.some((id) => (s.unread[id] ?? 0) > 0) || Object.values(s.threads).some((t) => ids.includes(t.parent_id) && (s.unread[t.id] ?? 0) > 0))
-  const rows = useReorder({ group: `chans:${cat.id}`, ids, onMove: (id, target) => moveInScope(channelsScope(cat.id), ids, id, target) })
+  const rows = useReorder({
+    group: `chans:${cat.id}`,
+    ids,
+    onMove: (id, target) => moveInScope(channelsScope(cat.id), ids, id, target),
+    // A text channel dragged into the chat docks at that edge or opens as a window (lib/dock).
+    dockable: (id) => !isMobile() && textIds.includes(id),
+    onDock: (id, side, x, y) => (side ? dockChat(id, side) : popChat(id, false, { x, y })),
+  })
 
   // Open/close (A5): the rows' box changes height from wherever it is now, the rows stagger, the arrow
   // turns on a spring. Closing keeps the leaving rows (inert) until the box has shut; motion off hides

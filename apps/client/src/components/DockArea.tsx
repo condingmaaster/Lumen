@@ -92,10 +92,22 @@ export function DockArea({ children }: { children: ReactNode }) {
 /** The lit zone while something is dragged towards an edge. */
 function DropPreview() {
   const hover = useDock((s) => s.hover)
+  const float = useDock((s) => s.floatHover)
   const size = useDock((s) => (s.hover ? dockSize(s, s.hover) : 0))
   // Read at render: the preview only shows while dragging, when the middle doesn't move.
   const c = hover ? chatRect() : null
   const rect: Rect | null = hover && c ? zoneRect(hover, c, size) : null
+  if (float && !hover) {
+    const m = chatRect()
+    if (!m) return null
+    return (
+      <div className="lm-dock-drop lm-dock-float" style={{ left: m.left + m.width / 2 - 150, top: m.top + m.height / 2 - 110, width: 300, height: 220 }} aria-hidden="true">
+        <span className="lm-dock-drop-label">
+          <PictureInPicture2 size={18} /> Als Fenster öffnen
+        </span>
+      </div>
+    )
+  }
   if (!hover || !rect) return null
   const Icon = SIDE_ICONS[hover]
   return (
@@ -135,6 +147,13 @@ function DockZone({ side, tabs }: { side: DockSide; tabs: ZoneTab[] }) {
     ro.observe(el)
     return () => ro.disconnect()
   }, [vertical])
+  // Unmounted mid-resize (the docked call ended): don't leave the grab cursor behind.
+  useEffect(
+    () => () => {
+      if (drag.current) document.body.classList.remove('lm-moving')
+    },
+    [],
+  )
   const cramped = tabs.length > 1 && length > 0 && length / tabs.length < (vertical ? CRAMPED.vertical : CRAMPED.horizontal)
   const tabbed = tabs.length > 1 && (wantTabs || cramped)
   const active = tabs.find((t) => t.key === activeKey) ?? tabs[tabs.length - 1]
@@ -271,6 +290,8 @@ function DockedChatPanel({ chat, first, last }: { chat: DockedChat; first: boole
   }
   // Let go at an edge: dock there; anywhere else: pop out as a window right there.
   const drag = useDockDrag((side, x, y) => {
+    // Its own side again: it stays where it is in the zone (the menu moves it within the zone).
+    if (side === chat.side) return
     if (side) dockChat(chat.channelId, side, chat.thread)
     else popChat(chat.channelId, chat.thread, { x, y })
   })
