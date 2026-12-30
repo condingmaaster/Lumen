@@ -11,6 +11,7 @@ import { useBarTravel } from '../lib/barTravel'
 import { nowFrame, useFlipList } from '../lib/navFx'
 import { useReorder } from '../lib/reorder'
 import { dockChat, popChat } from '../lib/dock'
+import { chatRect } from '../lib/callWindow'
 import { isMobile } from '../lib/mobile'
 import { load } from '../lib/storage'
 import { muteFor, unmute, useMuted } from '../lib/muted'
@@ -154,6 +155,13 @@ function DmRow({ dm, active, pinned, sortProps }: { dm: DmChannel; active: boole
 
   return (
     <div
+      // Middle click opens it as a window next to the list (pinned rows get the same from their sort list).
+      onMouseDown={(e) => e.button === 1 && !isMobile() && e.preventDefault()}
+      onAuxClick={(e) => {
+        if (e.button !== 1 || isMobile()) return
+        e.preventDefault()
+        popChat(dm.id, false, { x: (chatRect()?.left ?? e.clientX) + 140, y: e.clientY })
+      }}
       {...sortProps}
       ref={row}
       data-dm-row

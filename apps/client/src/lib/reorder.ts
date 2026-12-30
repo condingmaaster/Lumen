@@ -5,7 +5,7 @@
 // already opens the context menus there); the keyboard and mouse ways stay.
 
 import { useEffect, useRef } from 'react'
-import type { DragEvent, KeyboardEvent, PointerEvent, RefObject } from 'react'
+import type { DragEvent, KeyboardEvent, MouseEvent as ReactMouseEvent, PointerEvent, RefObject } from 'react'
 import type { Target } from './order'
 import { chatRect } from './callWindow'
 import { setDockHover, setFloatHover, snapZone } from './dock'
@@ -334,7 +334,16 @@ export function useReorder(o: ReorderOptions) {
     onPointerDown: (e: PointerEvent<HTMLElement>) => down(e, id, opts),
     onKeyDown: (e: KeyboardEvent<HTMLElement>) => key(e, id, opts),
     onDragStart: (e: DragEvent<HTMLElement>) => !o.disabled && e.preventDefault(),
+    // Middle click, like a new browser tab: the item opens as a window right next to the list, at its row.
+    onMouseDown: (e: ReactMouseEvent<HTMLElement>) => e.button === 1 && middle(id) && e.preventDefault(),
+    onAuxClick: (e: ReactMouseEvent<HTMLElement>) => {
+      if (e.button !== 1 || !middle(id)) return
+      e.preventDefault()
+      const c = chatRect()
+      opts.current.onDock?.(id, null, (c?.left ?? e.clientX) + 140, e.clientY)
+    },
   })
+  const middle = (id: string) => !!opts.current.onDock && (!opts.current.dockable || opts.current.dockable(id))
   return { frame, handle, item: (id: string) => ({ ...frame(id), ...handle(id) }) }
 }
 
