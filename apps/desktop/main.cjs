@@ -1,5 +1,5 @@
 // Lumen desktop shell: a hardened Electron window around the web client in apps/client.
-const { app, BrowserWindow, desktopCapturer, ipcMain, nativeImage, screen, session, shell } = require('electron')
+const { app, BrowserWindow, Menu, clipboard, desktopCapturer, ipcMain, nativeImage, screen, session, shell } = require('electron')
 const { randomUUID } = require('node:crypto')
 const http = require('node:http')
 const net = require('node:net')
@@ -58,6 +58,30 @@ function createWindow() {
       event.preventDefault()
       if (/^https?:\/\//.test(url)) shell.openExternal(url)
     }
+  })
+
+  // Electron has no right-click menu of its own: text fields, selected text and links get the usual one.
+  // Lumen's own menus (messages, channels …) cancel the event in the page, so this only shows where they don't.
+  win.webContents.on('context-menu', (_event, p) => {
+    const items = []
+    if (p.isEditable && p.misspelledWord) {
+      for (const word of p.dictionarySuggestions.slice(0, 4)) items.push({ label: word, click: () => win.webContents.replaceMisspelling(word) })
+      items.push({ label: 'Zum Wörterbuch hinzufügen', click: () => win.webContents.session.addWordToSpellCheckerDictionary(p.misspelledWord) }, { type: 'separator' })
+    }
+    if (p.isEditable)
+      items.push(
+        { label: 'Ausschneiden', role: 'cut', enabled: p.editFlags.canCut },
+        { label: 'Kopieren', role: 'copy', enabled: p.editFlags.canCopy },
+        { label: 'Einfügen', role: 'paste', enabled: p.editFlags.canPaste },
+        { type: 'separator' },
+        { label: 'Alles auswählen', role: 'selectAll' },
+      )
+    else if (p.selectionText.trim()) items.push({ label: 'Kopieren', role: 'copy' })
+    if (/^https?:\/\//.test(p.linkURL)) {
+      if (items.length) items.push({ type: 'separator' })
+      items.push({ label: 'Link im Browser öffnen', click: () => shell.openExternal(p.linkURL) }, { label: 'Link kopieren', click: () => clipboard.writeText(p.linkURL) })
+    }
+    if (items.length) Menu.buildFromTemplate(items).popup({ window: win })
   })
 
   rgb.attach(win)
