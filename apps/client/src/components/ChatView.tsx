@@ -205,6 +205,8 @@ export function ChatView({
 
   // ---------- scrolling ----------
   const scroller = useRef<HTMLDivElement>(null)
+  /** The document this chat is shown in (a chat pulled out into its own window has its own, lib/osWindows). */
+  const docOf = () => scroller.current?.ownerDocument ?? document
   const atBottom = useRef(true)
   const [showJump, setShowJump] = useState(false)
   const [unseen, setUnseen] = useState(0)
@@ -250,14 +252,14 @@ export function ChatView({
       entered.current = true
       // The very first message of an empty chat is my own send: it flies in instead.
       const only = messages[messages.length - 1]
-      if (!awaitsLanding(only.nonce) || !landSend(only.nonce!, document.getElementById(`msg-${only.id}`))) enterRows()
+      if (!awaitsLanding(only.nonce) || !landSend(only.nonce!, docOf().getElementById(`msg-${only.id}`))) enterRows()
       return
     }
     // B2/B3: only a few rows appended at the end are news (a resync after reconnect is not).
     if (added <= 0 || added > 4) return
     for (let i = messages.length - added; i < messages.length; i++) {
       const m = messages[i]
-      const row = document.getElementById(`msg-${m.id}`)
+      const row = docOf().getElementById(`msg-${m.id}`)
       if (m.author.id === me?.id && m.nonce && landSend(m.nonce, row)) continue
       // Scrolled far up: it's counted in the jump button instead.
       if (!justLoaded && (wasBottom || m.author.id === me?.id)) arrive(row?.parentElement ?? null, isGrouped(messages[i - 1], m))
@@ -329,14 +331,14 @@ export function ChatView({
     readCheck.current = requestAnimationFrame(() => {
       readCheck.current = 0
       const el = scroller.current
-      if (!el || document.hidden || !document.hasFocus()) return
+      if (!el || el.ownerDocument.hidden || !el.ownerDocument.hasFocus()) return
       const view = el.getBoundingClientRect()
       const s = useStore.getState()
       const list = s.messages[channelId] ?? []
       for (let i = list.length - 1; i >= 0; i--) {
         const m = list[i]
         if (m.pending || m.failed || m.author.id === s.me?.id) continue
-        const r = document.getElementById(`msg-${m.id}`)?.getBoundingClientRect()
+        const r = docOf().getElementById(`msg-${m.id}`)?.getBoundingClientRect()
         // Not rendered or above the view (also a hidden chat has an empty rect): nothing newer is in view.
         if (!r || r.bottom <= view.top) return
         if (r.top < view.bottom) return markRead(channelId, m.id)
@@ -345,11 +347,13 @@ export function ChatView({
   }, [isDm, channelId])
   useEffect(checkRead, [messages, checkRead])
   useEffect(() => {
-    addEventListener('focus', checkRead)
-    document.addEventListener('visibilitychange', checkRead)
+    const doc = docOf()
+    const win = doc.defaultView ?? window
+    win.addEventListener('focus', checkRead)
+    doc.addEventListener('visibilitychange', checkRead)
     return () => {
-      removeEventListener('focus', checkRead)
-      document.removeEventListener('visibilitychange', checkRead)
+      win.removeEventListener('focus', checkRead)
+      doc.removeEventListener('visibilitychange', checkRead)
       cancelAnimationFrame(readCheck.current)
       readCheck.current = 0
     }
@@ -395,7 +399,7 @@ export function ChatView({
   }, [channelId])
 
   const jumpTo = useCallback((id: string) => {
-    const el = document.getElementById(`msg-${id}`)
+    const el = docOf().getElementById(`msg-${id}`)
     if (!el) {
       // Not rendered yet: widen the window, then try again once it is on screen.
       const list = useStore.getState().messages[channelId] ?? []
@@ -405,7 +409,7 @@ export function ChatView({
       const run = blockRunsRef.current.get(keyOf(list[i]))
       if (run) setShownBlocked((s) => (s.has(run.start) ? s : new Set(s).add(run.start)))
       setLimit((l) => Math.max(l, list.length - i + 20))
-      requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById(`msg-${id}`) && jumpToRef.current(id)))
+      requestAnimationFrame(() => requestAnimationFrame(() => docOf().getElementById(`msg-${id}`) && jumpToRef.current(id)))
       return
     }
     el.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' })

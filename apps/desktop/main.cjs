@@ -53,6 +53,24 @@ function createWindow() {
   win.webContents.setWindowOpenHandler(({ url, frameName }) => {
     // Multi-screen: a chat pulled out into a window of its own (client lib/osWindows). An empty page the
     // client draws the chat into itself; nothing is ever loaded into it.
+    // Einblendung über anderen Apps (client lib/overlay): frameless, see-through, over everything, hidden until asked.
+    if (frameName === 'lumen-overlay' && (url === '' || url === 'about:blank'))
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: {
+          frame: false,
+          transparent: true,
+          backgroundColor: '#00000000',
+          hasShadow: false,
+          alwaysOnTop: true,
+          skipTaskbar: true,
+          resizable: false,
+          minimizable: false,
+          maximizable: false,
+          fullscreenable: false,
+          show: false,
+        },
+      }
     if (/^lumen-pop-[\w-]+$/.test(frameName) && (url === '' || url === 'about:blank'))
       return {
         action: 'allow',
@@ -61,7 +79,20 @@ function createWindow() {
     if (/^https?:\/\//.test(url)) shell.openExternal(url)
     return { action: 'deny' }
   })
-  win.webContents.on('did-create-window', (child) => {
+  win.webContents.on('did-create-window', (child, { frameName }) => {
+    if (frameName === 'lumen-overlay') overlay.adopt(child, win)
+    // They live off Lumen's page: when it reloads or its window goes, they go too (an empty one left over
+    // would also keep the app from quitting).
+    const drop = () => !child.isDestroyed() && child.destroy()
+    win.webContents.once('did-navigate', drop)
+    win.webContents.once('render-process-gone', drop)
+    win.once('closed', drop)
+    child.once('closed', () => {
+      if (win.isDestroyed()) return
+      win.webContents.removeListener('did-navigate', drop)
+      win.webContents.removeListener('render-process-gone', drop)
+      win.removeListener('closed', drop)
+    })
     // It stays the empty page: links open in the browser, nothing navigates it, nothing opens from it.
     child.webContents.setWindowOpenHandler(({ url }) => {
       if (/^https?:\/\//.test(url)) shell.openExternal(url)
@@ -114,6 +145,40 @@ function createWindow() {
 /* ------------------------------------------------------------- screenshare */
 
 // Source picked in the client's ScreenPicker; consumed by the next getDisplayMedia() call.
+// Einblendung über anderen Apps: the one overlay window (opened by the page, see setWindowOpenHandler).
+// Clicks go through it to the app below, except while the mouse is over it: Linux can't pass mouse moves
+// through a click-through window, so the cursor is looked at here instead.
+const overlay = {
+  win: null,
+  adopt(child, owner) {
+    this.win = child
+    child.setAlwaysOnTop(true, 'screen-saver')
+    child.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+    child.setIgnoreMouseEvents(true, { forward: true })
+    let inside = false
+    const timer = setInterval(() => {
+      if (child.isDestroyed()) return
+      const p = screen.getCursorScreenPoint()
+      const b = child.getBounds()
+      const now = child.isVisible() && p.x >= b.x && p.x < b.x + b.width && p.y >= b.y && p.y < b.y + b.height
+      if (now === inside) return
+      inside = now
+      child.setIgnoreMouseEvents(!now, { forward: true })
+      if (!owner.isDestroyed()) owner.webContents.send('overlay:hover', now)
+    }, 120)
+    child.on('closed', () => {
+      clearInterval(timer)
+      if (this.win === child) this.win = null
+    })
+  },
+}
+ipcMain.on('overlay:show', (_event, on) => {
+  const w = overlay.win
+  if (!w || w.isDestroyed()) return
+  if (on && !w.isVisible()) w.showInactive()
+  else if (!on && w.isVisible()) w.hide()
+})
+
 let screenSelection = null // { id, audio, at }
 const SELECTION_TTL_MS = 10_000
 

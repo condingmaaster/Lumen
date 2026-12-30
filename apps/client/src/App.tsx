@@ -22,6 +22,7 @@ import { SettingsModal } from './components/SettingsModal'
 import { TourHost } from './components/Tour'
 import { CallOverlay } from './components/voice/CallOverlay'
 import { CallHost } from './components/voice/CallWindow'
+import { GameOverlay } from './components/GameOverlay'
 import { VoiceStage } from './components/voice/VoiceStage'
 import { applyOwnPresence } from './lib/actions'
 import { onFrame, useConnection } from './lib/connection'
@@ -104,6 +105,7 @@ function Client() {
       <ForwardDialogHost />
       <GroupDialogHost />
       <CallOverlay />
+      <GameOverlay />
       <CallHost />
       <QuickSwitcherHost />
       <QuickListHost />

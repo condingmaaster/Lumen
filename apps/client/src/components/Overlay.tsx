@@ -31,8 +31,11 @@ export function Portal({ children }: { children: ReactNode }) {
 // Escape, and an outside click never closes a layer when it lands in a layer opened above it.
 const layers: HTMLElement[] = []
 
-/** Whether a modal, popout or menu is open (those get Escape before any floating window). */
-export const hasOpenLayer = () => layers.length > 0
+/** Whether a modal, popout or menu is open in Lumen's window (those get Escape before any floating window). */
+export const hasOpenLayer = () => layers.some((l) => l.ownerDocument === document)
+
+/** The topmost layer in the same window as `el` (each window has its own keys). */
+const topIn = (el: HTMLElement) => layers.findLast((l) => l.ownerDocument === el.ownerDocument)
 
 export function useLayer(ref: { current: HTMLElement | null }, onClose: () => void, closeOnOutside = true) {
   const cb = useRef(onClose)
@@ -45,7 +48,7 @@ export function useLayer(ref: { current: HTMLElement | null }, onClose: () => vo
     layers.push(el)
     const onKey = (e: KeyboardEvent) => {
       // A running drag (lib/reorder) takes Escape for itself: it cancels the drag, not the layer.
-      if (e.key !== 'Escape' || layers[layers.length - 1] !== el || sorting()) return
+      if (e.key !== 'Escape' || topIn(el) !== el || sorting()) return
       e.stopPropagation()
       e.preventDefault()
       cb.current()
@@ -61,7 +64,12 @@ export function useLayer(ref: { current: HTMLElement | null }, onClose: () => vo
     win.addEventListener('keydown', onKey, true)
     // Defer so the click that opened the layer doesn't close it right away.
     const timer = closeOnOutside ? setTimeout(() => win.addEventListener('mousedown', onDown), 0) : undefined
+    // In a window of its own, a click back in Lumen never reaches it: leaving that window closes it instead.
+    const away = () => cb.current()
+    const other = closeOnOutside && win !== window
+    if (other) win.addEventListener('blur', away)
     return () => {
+      if (other) win.removeEventListener('blur', away)
       layers.splice(layers.indexOf(el), 1)
       win.removeEventListener('keydown', onKey, true)
       clearTimeout(timer)

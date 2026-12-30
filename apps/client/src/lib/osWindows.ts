@@ -85,9 +85,52 @@ export function popOut(channelId: string, box: { left: number; top: number; widt
   return true
 }
 
+/** Lumen's stylesheets and theme into the other window, kept in step with theme changes. */
+export function dress(doc: Document) {
+  const sync = () => {
+    const html = document.documentElement
+    for (const a of [...doc.documentElement.attributes]) if (!html.hasAttribute(a.name)) doc.documentElement.removeAttribute(a.name)
+    for (const a of [...html.attributes]) doc.documentElement.setAttribute(a.name, a.value)
+    doc.body.className = document.body.className
+  }
+  doc.head.replaceChildren(
+    ...[...document.querySelectorAll('style, link[rel="stylesheet"]')].map((n) => {
+      const c = n.cloneNode(true) as HTMLElement
+      // Relative stylesheet links would resolve against about:blank.
+      if (n instanceof HTMLLinkElement) c.setAttribute('href', n.href)
+      return c
+    }),
+  )
+  const meta = doc.createElement('meta')
+  meta.setAttribute('charset', 'utf-8')
+  doc.head.prepend(meta)
+  sync()
+  const watch = new MutationObserver(sync)
+  watch.observe(document.documentElement, { attributes: true })
+  watch.observe(document.body, { attributes: true, attributeFilter: ['class'] })
+  // Stylesheets added later (a lazily loaded part of Lumen) come along too.
+  const sheets = new MutationObserver((records) => {
+    for (const r of records)
+      for (const n of r.addedNodes)
+        if (n instanceof HTMLStyleElement || (n instanceof HTMLLinkElement && n.rel === 'stylesheet')) {
+          const c = n.cloneNode(true) as HTMLElement
+          if (n instanceof HTMLLinkElement) c.setAttribute('href', n.href)
+          doc.head.append(c)
+        }
+  })
+  sheets.observe(document.head, { childList: true })
+  return () => {
+    watch.disconnect()
+    sheets.disconnect()
+  }
+}
+
 if (typeof window !== 'undefined') {
-  // Lumen reloads or closes: its windows would stay behind empty.
+  // Lumen reloads or closes: its windows would stay behind empty. Their chats float in Lumen next time.
   addEventListener('pagehide', () => {
-    for (const w of useOsWindows.getState().wins) if (!w.win.closed) w.win.close()
+    for (const w of useOsWindows.getState().wins) {
+      popChat(w.channelId, w.thread)
+      if (!w.win.closed) w.win.close()
+    }
   })
 }

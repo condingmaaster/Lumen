@@ -4,7 +4,7 @@
 
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { backIntoLumen, dropOsWindow, useOsWindows } from '../lib/osWindows'
+import { backIntoLumen, dress, dropOsWindow, useOsWindows } from '../lib/osWindows'
 import type { OsWindow } from '../lib/osWindows'
 import { useStore } from '../lib/store'
 import { DockBody } from './DockBody'
@@ -20,42 +20,6 @@ export function OsWindowLayer() {
       ))}
     </>
   )
-}
-
-/** Lumen's stylesheets and theme into the other window, kept in step with theme changes. */
-function dress(doc: Document) {
-  const sync = () => {
-    const html = document.documentElement
-    for (const a of [...doc.documentElement.attributes]) if (!html.hasAttribute(a.name)) doc.documentElement.removeAttribute(a.name)
-    for (const a of [...html.attributes]) doc.documentElement.setAttribute(a.name, a.value)
-    doc.body.className = document.body.className
-  }
-  doc.head.replaceChildren(
-    ...[...document.querySelectorAll('style, link[rel="stylesheet"]')].map((n) => {
-      const c = n.cloneNode(true) as HTMLElement
-      // Relative stylesheet links would resolve against about:blank.
-      if (n instanceof HTMLLinkElement) c.setAttribute('href', n.href)
-      return c
-    }),
-  )
-  const meta = doc.createElement('meta')
-  meta.setAttribute('charset', 'utf-8')
-  doc.head.prepend(meta)
-  sync()
-  const watch = new MutationObserver(sync)
-  watch.observe(document.documentElement, { attributes: true })
-  watch.observe(document.body, { attributes: true, attributeFilter: ['class'] })
-  // Stylesheets added later (a lazily loaded part of Lumen) come along too.
-  const sheets = new MutationObserver((records) => {
-    for (const r of records)
-      for (const n of r.addedNodes)
-        if (n instanceof HTMLStyleElement || (n instanceof HTMLLinkElement && n.rel === 'stylesheet')) doc.head.append(n.cloneNode(true))
-  })
-  sheets.observe(document.head, { childList: true })
-  return () => {
-    watch.disconnect()
-    sheets.disconnect()
-  }
 }
 
 /** How much of `a` lies inside `b` (0 … 1). */
@@ -100,8 +64,9 @@ function OsWindowBody({ w }: { w: OsWindow }) {
       const me = { x: now.x, y: now.y, w: win.outerWidth, h: win.outerHeight }
       const lumen = { x: window.screenX, y: window.screenY, w: window.outerWidth, h: window.outerHeight }
       if (overlap(me, lumen) < 0.6) return
-      // Where it is now, in Lumen's page (the title bar's offset roughly cancels out).
-      backIntoLumen(w.channelId, { x: now.x - window.screenX + 120, y: Math.max(8, now.y - window.screenY + (window.outerHeight - window.innerHeight)) })
+      // Where it is now, in Lumen's page (popChat takes the point it is held at: 120 in, 18 down its title bar).
+      const bars = Math.max(0, window.outerHeight - window.innerHeight)
+      backIntoLumen(w.channelId, { x: now.x - window.screenX + 120, y: Math.max(26, now.y - window.screenY - bars + 18) })
     }, 200)
 
     return () => {

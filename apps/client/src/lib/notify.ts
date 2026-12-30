@@ -6,6 +6,7 @@ import type { Bookmark } from './bookmarks'
 import { plainText } from './customEmoji'
 import { useEffect } from 'react'
 import { mentions } from '../components/Markdown'
+import { noteForOverlay } from './overlay'
 import { mediaUrl, onFrame } from './connection'
 import { linkTarget, openMessageLink } from './links'
 import { recordMention } from './mentionsInbox'
@@ -84,6 +85,18 @@ function handle(m: Message) {
   if (viewing) return
 
   playMessageSound(mentioned)
+
+  if (!focused && !streamerHides('notifications')) {
+    const said = plainFx(plainText(m.content)) || (m.event ? `Termin: ${m.event.title}` : m.poll ? `Umfrage: ${m.poll.question}` : '')
+    noteForOverlay({
+      id: m.id,
+      channelId: m.channel_id,
+      author: info.isDm ? displayName(m.author) : memberName(spaceOfChannel(s.spaces, m.channel_id), m.author, s.spaces),
+      avatar: m.author.avatar_url ?? null,
+      where: info.isDm ? '' : info.title,
+      text: prefs.hidePreview ? 'Neue Nachricht' : said.length > 140 ? `${[...said].slice(0, 140).join('')}…` : said,
+    })
+  }
 
   if (focused || !prefs.desktopNotifications || streamerHides('notifications') || typeof Notification === 'undefined' || Notification.permission !== 'granted') return
   const text = plainFx(plainText(m.content)) || (m.event ? `Termin: ${m.event.title}` : m.poll ? `Umfrage: ${m.poll.question}` : '')

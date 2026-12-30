@@ -366,3 +366,89 @@ main.lm-drop-hit {
   outline: 2px dashed var(--lm-accent);
   outline-offset: 2px;
 }
+
+/* Einblendung über anderen Apps (GameOverlay): the window itself is see-through, only the card shows. */
+.lm-overlay {
+  /* Fixed: a chat scrolling to its newest message must not scroll the little window itself. */
+  position: fixed;
+  top: 0;
+  left: 0;
+  padding: 4px;
+}
+.lm-overlay-card {
+  display: flex;
+  gap: 6px;
+  width: 280px;
+  user-select: none;
+}
+.lm-overlay-card[data-hover='yes'] {
+  width: 340px;
+}
+.lm-overlay-voice,
+.lm-overlay-note,
+.lm-overlay-chat {
+  border: 1px solid color-mix(in srgb, var(--lm-border) 70%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--lm-elevated) 88%, transparent);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+  color: var(--lm-text);
+}
+.lm-overlay-voice {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+}
+.lm-overlay-voice:not(:has(.lm-overlay-speaker, .lm-overlay-controls)) {
+  display: none;
+}
+.lm-overlay-speaker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 4px;
+  font-size: 13px;
+  color: var(--lm-text-muted);
+}
+.lm-overlay-speaker[data-speaking='yes'] {
+  color: var(--lm-text);
+  font-weight: 600;
+}
+.lm-overlay-controls {
+  display: flex;
+  gap: 6px;
+  padding: 6px 4px 2px;
+}
+.lm-overlay-controls button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--lm-surface-2);
+}
+.lm-overlay-controls button[data-on='yes'] {
+  color: var(--lm-danger);
+}
+.lm-overlay-controls .lm-overlay-leave {
+  margin-left: auto;
+  background: var(--lm-danger);
+  color: white;
+}
+.lm-overlay-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px;
+  text-align: left;
+  animation: lm-pop-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.lm-overlay-note[data-picked='yes'] {
+  border-color: var(--lm-accent);
+}
+.lm-overlay-chat {
+  height: 380px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}

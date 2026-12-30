@@ -21,6 +21,15 @@ contextBridge.exposeInMainWorld('lumenDesktop', {
   },
   // A picture dragged out of the window: handed to the system as a real file.
   startDrag: (name, bytes) => ipcRenderer.send('share:drag', String(name), bytes),
+  // Einblendung über anderen Apps (client lib/overlay): show/hide it, and hear when the mouse is over it.
+  overlay: {
+    show: (on) => ipcRenderer.send('overlay:show', !!on),
+    onHover: (cb) => {
+      const h = (_e, inside) => cb(!!inside)
+      ipcRenderer.on('overlay:hover', h)
+      return () => ipcRenderer.removeListener('overlay:hover', h)
+    },
+  },
   // Write localStorage to disk now (see main.cjs); used after the login is saved.
   flushStorage: () => ipcRenderer.send('storage:flush'),
   // Rich Presence: { enabled, activity: { details, state, start } | null }.

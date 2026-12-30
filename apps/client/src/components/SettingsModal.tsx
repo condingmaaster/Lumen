@@ -10,6 +10,8 @@ import { hasDiscordActivity } from '../lib/discord-activity'
 import type { DiscordReturn } from '../lib/discord'
 import { isDemoMode, mediaUrl, rest } from '../lib/connection'
 import { inQuietHours, usePrefs } from '../lib/prefs'
+import { overlayBridge, setOverlay, useOverlaySettings } from '../lib/overlay'
+import type { OverlayCorner } from '../lib/overlay'
 import { useNow } from '../lib/timestamps'
 import { MESSAGE_TONES, messageTone, previewTone, setMessageTone } from '../lib/sounds'
 import { ToggleRow } from './Toggle'
@@ -1215,6 +1217,41 @@ function QuietNow() {
   return <span className="text-faint">Uhr{inQuietHours() ? ' · gerade aktiv' : ''}</span>
 }
 
+/** Einblendung über anderen Apps (lib/overlay); only the desktop app can lay a window over games. */
+function OverlayRows() {
+  const { on, corner } = useOverlaySettings()
+  if (!overlayBridge()) return null
+  const corners: [OverlayCorner, string][] = [
+    ['top-left', 'Oben links'],
+    ['top-right', 'Oben rechts'],
+    ['bottom-left', 'Unten links'],
+    ['bottom-right', 'Unten rechts'],
+  ]
+  return (
+    <ToggleRow
+      title="Einblendung über anderen Apps"
+      desc="Während Lumen im Hintergrund ist (z. B. beim Spielen): wer gerade spricht und neue Nachrichten. Mit der Maus drüber kommen Anrufsteuerung und ein kleiner Chat dazu, sonst gehen Klicks durch."
+      on={on}
+      onChange={(v) => setOverlay({ on: v })}
+    >
+      {on && (
+        <div className="mt-3 flex flex-wrap gap-2 text-sm">
+          {corners.map(([c, label]) => (
+            <button
+              key={c}
+              type="button"
+              onClick={() => setOverlay({ corner: c })}
+              className={`rounded-md border px-3 py-1 ${corner === c ? 'border-accent bg-accent-soft text-fg' : 'border-line text-muted hover:text-fg'}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+    </ToggleRow>
+  )
+}
+
 function NotificationsPage() {
   const prefs = usePrefs()
   const supported = typeof Notification !== 'undefined'
@@ -1249,6 +1286,7 @@ function NotificationsPage() {
         {permission === 'denied' && <p className="mt-2 text-sm text-danger">Benachrichtigungen sind blockiert. Erlaube sie in den Browser- bzw. Systemeinstellungen.</p>}
         {permission === 'unsupported' && <p className="mt-2 text-sm text-faint">Diese Umgebung unterstützt keine Desktop-Benachrichtigungen.</p>}
       </ToggleRow>
+      <OverlayRows />
       <ToggleRow
         title="Nachrichtentext verbergen"
         desc="Desktop-Benachrichtigungen zeigen nur, wer geschrieben hat – praktisch beim Bildschirm-Teilen oder Streamen."
