@@ -52,7 +52,11 @@ function MediaList({ channelId, anchor, onClose }: { channelId: string; anchor: 
     return { images, files }
   }, [messages])
   const [tab, setTab] = useState<'images' | 'files'>(images.length || !files.length ? 'images' : 'files')
-  const [open, setOpen] = useState<number | null>(null)
+  // The open picture by id: a new picture arriving puts itself in front and would shift a plain index.
+  const [openId, setOpenId] = useState<string | null>(null)
+  const found = openId === null ? -1 : images.findIndex((x) => x.a.id === openId)
+  const open = found < 0 ? null : found
+  const setOpen = (i: number | null) => setOpenId(i === null ? null : (images[i]?.a.id ?? null))
   const grid = useRef<HTMLDivElement>(null)
   const jump = (m: Message) => {
     onClose()

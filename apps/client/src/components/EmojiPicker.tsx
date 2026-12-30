@@ -206,7 +206,12 @@ export function EmojiPicker({ onPick, onClose, mode = 'text', bare, className = 
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && results?.[0]) {
+              // Enter takes the first tile shown: the server's own emojis come before the standard ones.
+              if (e.key !== 'Enter') return
+              if (customResults?.[0]) {
+                e.preventDefault()
+                pickCustom(customResults[0], e.shiftKey)
+              } else if (results?.[0]) {
                 e.preventDefault()
                 pick(results[0], e.shiftKey)
               }

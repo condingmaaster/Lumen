@@ -49,7 +49,8 @@ export const emojiByCode = (code: string) => BY_CODE.get(code.toLowerCase())
 export function searchEmojis(query: string, limit = 120): Emoji[] {
   const q = query.trim().toLowerCase().replace(/^:|:$/g, '')
   if (!q) return []
-  const terms = q.split(/\s+/)
+  // The haystack has "_" as spaces, so "thumbs_up" has to be looked up as "thumbs up".
+  const terms = q.replace(/_/g, ' ').trim().split(/\s+/)
   const scored: [number, Emoji][] = []
   for (const e of ALL_EMOJIS) {
     if (!terms.every((t) => e.search.includes(t))) continue

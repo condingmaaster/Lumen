@@ -21,8 +21,20 @@ import type { TimeStyle } from '../lib/timestamps'
 // links and [masked](https://…) links, "# / ## / ###" headings, "-# " small text, "- " and "1. " lists, @mentions, #channel links, <:name:id> custom emoji, {effect:text} text effects (lib/textfx.ts), "XYZ 80 64 -30" coordinates and "[ ] task" lines. Builds React nodes, never HTML strings.
 // The coordinate alternative has to stay in step with XYZ in lib/search.ts.
 const BASE_TOKEN =
-  /([xX][yY][zZ](?:\s*:)?\s+-?\d{1,8}[,\s]+-?\d{1,4}[,\s]+-?\d{1,8}(?=\s|$)|<a?:[a-z0-9_]{2,32}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}>|\*\*\*[^*]+\*\*\*|\*\*[^*]+\*\*|__[^_]+__|~~[^~]+~~|\*[^*\s][^*]*\*|`[^`]+`|\|\|[^|]+\|\||\[[^\]\n]{1,200}\]\(https?:\/\/(?:[^\s()<]|\([^\s()<]*\))+\)|<https?:\/\/[^\s<>]+>|https?:\/\/[^\s<]+|@[a-zA-Z0-9_.-]{2,32}|#[\wäöüß-]{1,32})/
+  /([xX][yY][zZ](?:\s*:)?\s+-?\d{1,8}[,\s]+-?\d{1,4}[,\s]+-?\d{1,8}(?=\s|$)|<a?:[a-z0-9_]{2,32}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}>|\*\*\*[^*]+\*\*\*|\*\*[^*]+\*\*|__[^_]+__|~~[^~]+~~|\*[^*\s][^*]*\*|`[^`]+`|\|\|[^|]+\|\||\[[^\]\n]{1,200}\]\(https?:\/\/(?:[^\s()<]|\([^\s()<]*\))+\)|<https?:\/\/[^\s<>]+>|https?:\/\/[^\s<]+|@[a-zA-Z0-9_.-]{2,32}|#[\wäöüÄÖÜß-]{1,32})/
 const TOKEN = new RegExp(`(${FX_TOKEN}|${TIME_TOKEN}|${BASE_TOKEN.source.slice(1)}`, 'g')
+
+/** A bare link ends before trailing punctuation and an unmatched ")": in "(siehe https://x.de/a)." only https://x.de/a is the link. */
+function trimUrl(t: string): [string, string] {
+  let end = t.length
+  const count = (ch: string) => t.slice(0, end).split(ch).length - 1
+  while (end > 0) {
+    const c = t[end - 1]
+    if (/[.,;:!?'"]/.test(c) || (c === ')' && count(')') > count('('))) end--
+    else break
+  }
+  return [t.slice(0, end), t.slice(end)]
+}
 
 interface Props {
   text: string
@@ -266,13 +278,17 @@ function Inline({ text, self, onMention, known }: Omit<Props, 'jumbo' | 'taskId'
           {t.slice(1, -1)}
         </a>,
       )
-    else if (t.startsWith('http') && parseMessageLink(t)) out.push(<MessageLink key={i} url={t} />)
-    else if (t.startsWith('http'))
-      out.push(
-        <a key={i} href={t} target="_blank" rel="noreferrer" className="text-accent hover:underline">
-          {t}
-        </a>,
-      )
+    else if (t.startsWith('http')) {
+      const [url, after] = trimUrl(t)
+      if (parseMessageLink(url)) out.push(<MessageLink key={i} url={url} />)
+      else
+        out.push(
+          <a key={i} href={url} target="_blank" rel="noreferrer" className="text-accent hover:underline">
+            {url}
+          </a>,
+        )
+      if (after) out.push(after)
+    }
     else if (t.startsWith('#')) out.push(startsWord(text, i) ? <ChannelRef key={i} name={t.slice(1)} /> : t)
     else if (t.startsWith('@')) {
       // Only treat as a mention at a word boundary (not inside e-mail addresses).
@@ -289,6 +305,11 @@ function Inline({ text, self, onMention, known }: Omit<Props, 'jumbo' | 'taskId'
               role="button"
               tabIndex={0}
               onClick={(e) => onMention?.(name, e.currentTarget)}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter' && e.key !== ' ') return
+                e.preventDefault()
+                onMention?.(name, e.currentTarget)
+              }}
               className={`cursor-pointer rounded px-0.5 font-medium transition-colors ${
                 isSelf ? 'bg-warning/25 text-warning hover:bg-warning/35' : 'bg-accent-soft text-accent hover:bg-accent hover:text-on-accent'
               }`}
