@@ -158,6 +158,11 @@ export function startLoop(name: SoundName): () => void {
     next = c.currentTime + 0.02
     // Schedule slightly ahead so timer jitter never causes gaps.
     const pump = () => {
+      // Streamer-Modus switched on while it rings (a screen share started): quiet until it is off again.
+      if (streamerHides('sounds')) {
+        next = c.currentTime + 0.02
+        return
+      }
       while (next < c.currentTime + 1.2) {
         const src = start(c, bus, buf, cue, next)
         playing.add(src)

@@ -193,7 +193,10 @@ export function useNavShortcuts() {
         flash(`${space.name}: alles als gelesen markiert.`)
         return
       }
-      const docked = t?.closest?.<HTMLElement>('[data-chat-id]')?.dataset.chatId
+      // A docked list (members, pins …) has nothing to read; the main view stays as it is.
+      const holder = t?.closest?.<HTMLElement>('[data-dock-key]')
+      if (holder && !holder.dataset.chatId) return
+      const docked = holder?.dataset.chatId
       const open = docked ?? (ui.thread && t?.closest?.('.lm-thread-main') ? ui.thread : view.kind === 'space' ? view.channelId : view.kind === 'home' ? view.dmId : null)
       if (!open || replyTo[open]) return
       markRead(open)

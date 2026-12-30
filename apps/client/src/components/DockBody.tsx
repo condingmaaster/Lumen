@@ -20,6 +20,9 @@ export function DockBody({ chat }: { chat: { channelId: string; thread?: boolean
 
 function MembersPanel({ spaceId }: { spaceId: string }) {
   const space = useStore((s) => s.spaces.find((x) => x.id === spaceId))
+  // Right after the start the server list isn't there yet: empty, not "gone".
+  const loaded = useStore((s) => s.spaces.length > 0)
+  if (!space && !loaded) return <div className="flex-1 bg-surface" />
   if (!space) return <p className="flex-1 bg-surface p-6 text-center text-sm text-muted">Diesen Server gibt es hier nicht mehr.</p>
   return <SpaceMemberList space={space} fill />
 }

@@ -79,7 +79,7 @@ function Grouped({ users, ownerId, dm, spaceId, fill }: { users: PublicUser[]; o
 /** The member list at the side docks or pops out like a chat (it then leaves the side column). */
 function MembersDockButtons({ spaceId }: { spaceId: string }) {
   const key = panelKey('members', spaceId)
-  const away = () => useUi.setState({ showMembers: false })
+  const away = () => useUi.setState({ showMembers: false, membersDrawer: false })
   return (
     <div className="lm-members-dock -mt-2 mb-1 flex justify-end gap-0.5">
       <button type="button" className="lm-win-btn" title="Mitgliederliste rechts andocken" aria-label="Mitgliederliste rechts andocken" onClick={() => (dockChat(key, 'right'), away())}>

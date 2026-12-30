@@ -12,6 +12,7 @@ import { displayName } from '../lib/protocol'
 import { useStore } from '../lib/store'
 import { openThread } from '../lib/threads'
 import { useUi } from '../lib/ui'
+import { isMidWidth } from '../lib/mobile'
 import { findChannel } from './ChatView'
 
 /**
@@ -94,7 +95,7 @@ export function openInMain(chat: { channelId: string; thread?: boolean }) {
   if (panel?.kind === 'members') {
     const space = useStore.getState().spaces.find((x) => x.id === panel.id)
     if (space) ui.openSpace(space.id)
-    if (!ui.showMembers) useUi.setState({ showMembers: true })
+    useUi.setState(isMidWidth() ? { membersDrawer: true } : { showMembers: true })
     return
   }
   const id = panel ? panel.id : chat.channelId
