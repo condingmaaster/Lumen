@@ -74,11 +74,15 @@ const HISTORY_PAGE = 100
 const historyDone = new Set<string>()
 // One page request per channel at a time; a chat opened again meanwhile waits for the same one.
 const olderLoading = new Map<string, Promise<boolean>>()
+// Bumped on sign-out: a page that arrives later belongs to the old session and is dropped.
+let session = 0
 
 /** Load the newest server history for a channel once (again after every reconnect). */
 export async function loadHistory(channelId: string) {
   if (useStore.getState().historyLoaded[channelId]) return
+  const mine = session
   const msgs = await rest<Message[]>('GET', `/channels/${channelId}/messages?limit=${HISTORY_PAGE}`)
+  if (mine !== session) return
   if (msgs.length < HISTORY_PAGE) historyDone.add(channelId)
   useStore.getState().setHistory(channelId, msgs)
 }
@@ -99,14 +103,16 @@ export function loadOlder(channelId: string): Promise<boolean> {
 
 async function fetchOlder(channelId: string): Promise<boolean> {
   const oldest = useStore.getState().messages[channelId]?.find((m) => !m.pending && !m.failed)
+  const mine = session
   try {
     const q = oldest ? `&before=${oldest.id}` : ''
     const msgs = await rest<Message[]>('GET', `/channels/${channelId}/messages?limit=${HISTORY_PAGE}${q}`)
+    if (mine !== session) return false
     if (msgs.length < HISTORY_PAGE) historyDone.add(channelId)
     if (msgs.length) useStore.getState().setHistory(channelId, msgs)
     return msgs.length > 0
   } finally {
-    olderLoading.delete(channelId)
+    if (mine === session) olderLoading.delete(channelId)
   }
 }
 
@@ -188,8 +194,11 @@ export function useConnection() {
       }
       const ws = new WebSocket(GATEWAY_WS_URL)
       socket = ws
+      // Every frame (the pong too) shows the line is alive.
+      let heard = Date.now()
       ws.onopen = () => ws.send(JSON.stringify({ op: 'hello', protocol: PROTOCOL_VERSION, token, since: newestLocal() }))
       ws.onmessage = (ev) => {
+        heard = Date.now()
         let frame: ServerFrame
         try {
           frame = JSON.parse(ev.data) as ServerFrame
@@ -208,7 +217,7 @@ export function useConnection() {
         }
         frameListeners.forEach((cb) => cb(frame))
       }
-      ws.onclose = () => {
+      const lost = () => {
         clearInterval(ping)
         if (socket === ws) socket = null
         if (closed) return
@@ -216,7 +225,19 @@ export function useConnection() {
         retry = Math.min(retry + 1, 6)
         timer = setTimeout(connect, 500 * 2 ** retry)
       }
-      ping = setInterval(() => send({ op: 'ping' }), 30_000)
+      ws.onclose = lost
+      // A line that died silently (sleep, Wi-Fi switch) stays "open" without ever closing: no answer to
+      // the pings for a while means it is gone, so reconnect instead of waiting for a close that never comes.
+      ping = setInterval(() => {
+        if (Date.now() - heard > 90_000) {
+          ws.onclose = null
+          ws.onmessage = null
+          ws.close()
+          lost()
+          return
+        }
+        send({ op: 'ping' })
+      }, 30_000)
     }
     void connect()
     return () => {
@@ -225,6 +246,9 @@ export function useConnection() {
       clearInterval(ping)
       socket?.close()
       socket = null
+      session++
+      historyDone.clear()
+      olderLoading.clear()
       stopHistory()
       useStore.getState().reset()
     }
