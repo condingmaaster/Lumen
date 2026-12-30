@@ -27,6 +27,7 @@ import { AreaEffects } from './components/AreaEffects'
 import { setPendingDiscord, takeDiscordReturn } from './lib/discord'
 import { useDiscordActivity } from './lib/discord-activity'
 import { startDemo, stopDemo } from './lib/demo'
+import { useMessageLinkOnStart } from './lib/links'
 import { useNavShortcuts } from './lib/navKeys'
 import { useNotifications } from './lib/notify'
 import { setReading, useReading } from './lib/reading'
@@ -57,6 +58,7 @@ function Client() {
   useNotifications()
   useDiscordActivity(!demo)
   useNavShortcuts()
+  useMessageLinkOnStart()
 
   useEffect(() => {
     if (!demo || !user) return

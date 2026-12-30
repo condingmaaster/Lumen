@@ -1,9 +1,12 @@
-import { Check, Copy } from 'lucide-react'
+import { Check, Copy, Hash, MessageCircle, MessagesSquare } from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { checkBurst } from '../lib/fx'
 import { XYZ, startsWord } from '../lib/search'
 import { fenceParts, taskDone, taskKey, taskOf, toggleTask, useTasks } from '../lib/tasks'
+import { linkTarget, openMessageLink, parseMessageLink } from '../lib/links'
+import { useStore } from '../lib/store'
 import { copyText } from './Overlay'
 import { CustomEmojiImg, JumboText } from './CustomEmoji'
 import { TextFxRun } from './TextFx'
@@ -150,6 +153,7 @@ function Inline({ text, self, onMention, known }: Omit<Props, 'jumbo' | 'taskId'
         </code>,
       )
     else if (t.startsWith('||')) out.push(<Spoiler key={i}>{t.slice(2, -2)}</Spoiler>)
+    else if (t.startsWith('http') && parseMessageLink(t)) out.push(<MessageLink key={i} url={t} />)
     else if (t.startsWith('http'))
       out.push(
         <a key={i} href={t} target="_blank" rel="noreferrer" className="text-accent hover:underline">
@@ -226,6 +230,36 @@ function Coords({ x, y, z }: { x: number; y: number; z: number }) {
         />
       )}
     </span>
+  )
+}
+
+/** A link to a message here: a chip with the chat's name that jumps there; an unknown chat keeps the plain link. */
+function MessageLink({ url }: { url: string }) {
+  const { channelId, messageId } = parseMessageLink(url)!
+  const target = useStore(useShallow((s) => linkTarget(s, channelId)))
+  if (!target)
+    return (
+      <a href={url} target="_blank" rel="noreferrer" className="text-accent hover:underline">
+        {url}
+      </a>
+    )
+  const Icon = target.kind === 'thread' ? MessagesSquare : target.kind === 'dm' ? MessageCircle : Hash
+  return (
+    <a
+      href={url}
+      onClick={(e) => {
+        if (e.ctrlKey || e.metaKey || e.shiftKey) return
+        e.preventDefault()
+        openMessageLink(channelId, messageId)
+      }}
+      title="Zur Nachricht springen"
+      className="lm-msglink inline-flex items-center gap-1 rounded-md bg-accent-soft px-1.5 py-px align-baseline text-[0.92em] font-medium text-accent no-underline hover:underline"
+    >
+      <Icon size={13} className="shrink-0" />
+      {target.name}
+      <span className="text-faint">›</span>
+      Nachricht
+    </a>
   )
 }
 
