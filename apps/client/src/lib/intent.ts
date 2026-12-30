@@ -133,7 +133,7 @@ function look() {
 let still = 0
 
 function onMove(e: PointerEvent) {
-  if (e.pointerType !== 'mouse') return
+  if (off || e.pointerType !== 'mouse') return
   const t = e.timeStamp
   const x = e.clientX
   const y = e.clientY
@@ -198,6 +198,14 @@ function usualNext(from: string): string | null {
 
 if (typeof window !== 'undefined') {
   addEventListener('pointermove', onMove, { passive: true })
+  // Switched off or habits forgotten in another tab: this one follows, and never writes the old habits back.
+  addEventListener('storage', (e) => {
+    if (e.key === OFF_KEY || e.key === null) off = load<boolean>(OFF_KEY, false) === true
+    if (e.key === KEY || e.key === null) {
+      const v = load<unknown>(KEY, {})
+      habits = valid(v) ? v : {}
+    }
+  })
   // A reconnect forgets loaded history (READY): the chats can be fetched ahead again.
   let conn = useStore.getState().conn
   useStore.subscribe((s) => {
