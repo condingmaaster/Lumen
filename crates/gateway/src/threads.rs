@@ -159,7 +159,7 @@ pub async fn purge(db: &SqlitePool) -> anyhow::Result<()> {
 
 /// Control characters stripped, whitespace runs collapsed; `None` when blank.
 fn clean_name(raw: &str) -> Result<Option<String>, ApiError> {
-    let clean: String = raw.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    let clean: String = raw.chars().map(|c| if crate::auth::validate::is_hidden(c) { ' ' } else { c }).collect();
     let name = clean.split_whitespace().collect::<Vec<_>>().join(" ");
     if name.chars().count() > MAX_THREAD_NAME_LEN {
         return Err(ApiError::bad_request("invalid_name", "Der Thread-Name darf höchstens 60 Zeichen lang sein."));
@@ -169,7 +169,7 @@ fn clean_name(raw: &str) -> Result<Option<String>, ApiError> {
 
 /// Default name: the start of the root message's text, else "Thread".
 fn name_from_root(content: &str) -> String {
-    let clean: String = content.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    let clean: String = content.chars().map(|c| if crate::auth::validate::is_hidden(c) { ' ' } else { c }).collect();
     let words = clean.split_whitespace().collect::<Vec<_>>().join(" ");
     let short: String = words.chars().take(THREAD_NAME_FROM_ROOT_LEN).collect();
     let short = short.trim();

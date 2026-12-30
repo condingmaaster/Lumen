@@ -109,7 +109,15 @@ const initials = (name: string) =>
 function SpaceButton({ space, active, sortProps }: { space: Space; active: boolean; sortProps: HTMLAttributes<HTMLDivElement> }) {
   const channelIds = space.categories.flatMap((c) => c.channels.filter((ch) => ch.kind === 'text').map((ch) => ch.id))
   const muted = useMuted((s) => s.ids)
-  const unread = useStore((s) => channelIds.reduce((n, id) => n + (muted.includes(id) ? 0 : (s.unread[id] ?? 0)), 0))
+  const unread = useStore(
+    (s) =>
+      channelIds.reduce((n, id) => n + (muted.includes(id) ? 0 : (s.unread[id] ?? 0)), 0) +
+      // Threads follow their channel's mute.
+      Object.values(s.threads).reduce(
+        (n, t) => n + (t.space_id !== space.id || muted.includes(t.parent_id) ? 0 : (s.unread[t.id] ?? 0)),
+        0,
+      ),
+  )
   const openSpace = useUi((s) => s.openSpace)
   const icon = mediaUrl(space.icon_url)
   return (
