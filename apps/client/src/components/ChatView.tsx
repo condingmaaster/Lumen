@@ -910,12 +910,31 @@ function SearchField({ channelId, value, onChange }: { channelId: string; value:
 }
 
 /** Local search over the messages on this device: free words plus von:, hat:…, am:/vor:/nach: and #channel (see lib/search.ts). */
-/** What a search docked or popped out from a chat ("search:<channelId>") starts with. */
-const searchSeeds = new Map<string, string>()
+/** What a search docked or popped out from a chat ("search:<channelId>") starts with; kept on this device so a reload or layout brings it back. */
+const SEEDS_KEY = 'lumen.dockSearch'
+const searchSeeds = new Map<string, string>(
+  (() => {
+    try {
+      const v: unknown = JSON.parse(localStorage.getItem(SEEDS_KEY) ?? '[]')
+      return Array.isArray(v) ? v.filter((e): e is [string, string] => Array.isArray(e) && typeof e[0] === 'string' && typeof e[1] === 'string') : []
+    } catch {
+      return []
+    }
+  })(),
+)
+const keepSeed = (channelId: string, query: string) => {
+  searchSeeds.delete(channelId)
+  if (query) searchSeeds.set(channelId, query)
+  try {
+    localStorage.setItem(SEEDS_KEY, JSON.stringify([...searchSeeds].slice(-20)))
+  } catch {
+    // storage full or blocked: the search just starts empty next time
+  }
+}
 /** Searches just docked from the search field: they take the cursor (one put back by a layout doesn't). */
 const searchFocus = new Set<string>()
 const seedSearch = (channelId: string, query: string) => {
-  searchSeeds.set(channelId, query)
+  keepSeed(channelId, query)
   searchFocus.add(channelId)
 }
 
@@ -927,7 +946,7 @@ export function SearchPanel({ channelId }: { channelId: string }) {
   const [query, setQuery] = useState(() => searchSeeds.get(channelId) ?? '')
   const [focus] = useState(() => searchFocus.has(channelId))
   useEffect(() => void searchFocus.delete(channelId), [channelId])
-  useEffect(() => void searchSeeds.set(channelId, query), [channelId, query])
+  useEffect(() => keepSeed(channelId, query), [channelId, query])
   const jump = (hitChannel: string, id: string) => {
     const st = useStore.getState()
     if (st.activeChannelId !== hitChannel && !st.shownChats[hitChannel]) openInMain({ channelId: hitChannel })
