@@ -242,6 +242,22 @@
 .lm-pop-head {
   touch-action: none;
 }
+/* Another window dragged over its title bar: the half it would take, shown. */
+.lm-pop[data-pair]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 50%;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--lm-accent) 22%, transparent);
+  outline: 2px solid var(--lm-accent);
+  outline-offset: -2px;
+  pointer-events: none;
+  z-index: 5;
+}
+.lm-pop[data-pair='right']::after {
+  left: 50%;
+}
 .lm-pop > .lm-dockpanel[hidden] {
   display: none;
 }
@@ -250,7 +266,10 @@
   transition: opacity 0.2s;
 }
 .lm-pop[data-faded='yes']:not(:hover, :focus-within, [data-drag='yes']) {
-  opacity: 0.4;
+  opacity: var(--lm-pop-fade, 0.4);
+}
+.lm-pop[data-faded='yes'][data-peek='yes'] {
+  opacity: var(--lm-pop-fade, 0.4);
 }
 .lm-pop > .lm-dockpanel {
   animation: none;

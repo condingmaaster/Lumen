@@ -4,9 +4,9 @@
 
 import { AppWindow, ChevronDown, ChevronUp, Droplet, ExternalLink, GripVertical, Layers, LayoutGrid, Maximize2, Minimize2, Minus, PanelRight, Pin, PinOff, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react'
+import type { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, WheelEvent as ReactWheelEvent } from 'react'
 import { chatRect } from '../lib/callWindow'
-import { MAX_POPS, POP_BASE, POP_MIN, arrangePops, restorePop, toggleMaxPop, closePop, dockChat, placePop, raisePop, setDockHover, setPopFlag, shakePop, snapBox, snapPop, snapZone, useDock, parsePanel } from '../lib/dock'
+import { MAX_POPS, POP_BASE, POP_MIN, arrangePops, restorePop, toggleMaxPop, closePop, dockChat, placePop, raisePop, setDockHover, setPopFlag, shakePop, stepPopFade, snapBox, snapPop, snapZone, useDock, parsePanel } from '../lib/dock'
 import type { PoppedChat, SnapSpot } from '../lib/dock'
 import { lastBox, onScreen, osWindowsPossible, popOut } from '../lib/osWindows'
 import { toast } from '../lib/toast'
@@ -156,6 +156,8 @@ interface Drag {
   edge?: Edge | null
   /** Pulled out over the edge of Lumen: let go there, it becomes a window of its own (multi-screen). */
   out?: boolean
+  /** Over another window's title bar: let go, the two share that window's place (which half this one takes). */
+  pair?: { key: string; side: 'left' | 'right' }
   /** Shaking it: the way it goes across, where it last turned, and when the recent turns were. */
   shake?: { dir: number; at: number; turns: number[] }
 }
@@ -164,6 +166,25 @@ interface Drag {
 const SHAKE_TURNS = 4
 const SHAKE_PX = 24
 const SHAKE_MS = 900
+
+/** The other window whose title bar is under the pointer, and which half of it the pointer is on. */
+function pairAt(el: HTMLElement, x: number, y: number): Drag['pair'] {
+  for (const hit of document.elementsFromPoint(x, y)) {
+    const head = hit.closest<HTMLElement>('.lm-pop-head')
+    const other = head?.closest<HTMLElement>('.lm-pop')
+    if (!head || !other || other === el || !other.dataset.dockKey) continue
+    const r = other.getBoundingClientRect()
+    return { key: other.dataset.dockKey, side: x < r.left + r.width / 2 ? 'left' : 'right' }
+  }
+  return undefined
+}
+
+const markPair = (p: Drag['pair'] | undefined, on: boolean) => {
+  const other = p && document.querySelector<HTMLElement>(`.lm-pop[data-dock-key="${CSS.escape(p.key)}"]`)
+  if (!other) return
+  if (on) other.dataset.pair = p.side
+  else delete other.dataset.pair
+}
 
 /** Counts a turn of a shake; true when it adds up to one. */
 function shook(d: Drag, x: number) {
@@ -294,12 +315,19 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
       d.edge = near
       setEdge(near)
     }
+    const pair = e.altKey || near || zone || out ? undefined : pairAt(el, e.clientX, e.clientY)
+    if (pair?.key !== d.pair?.key || pair?.side !== d.pair?.side) {
+      markPair(d.pair, false)
+      markPair(pair, true)
+      d.pair = pair
+    }
   }
   const finish = (e: ReactPointerEvent<HTMLElement>) => {
     const d = drag.current
     const el = ref.current
     if (!d || d.id !== e.pointerId) return
     drag.current = null
+    markPair(d.pair, false)
     if (!d.moved || !el) return
     document.body.classList.remove('lm-moving')
     delete el.dataset.drag
@@ -325,6 +353,19 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
       dockChat(pop.channelId, zone, pop.thread)
       return
     }
+    const other = d.resize || e.type !== 'pointerup' || !d.pair ? null : useDock.getState().pops.find((p) => p.channelId === d.pair!.key)
+    if (other) {
+      // Dropped on another window's title bar: side by side in that window's place, at least each its smallest.
+      const w = Math.max(POP_MIN.width, Math.round(other.width / 2))
+      const left = Math.min(other.left, innerWidth - 2 * w - 8)
+      const mine = d.pair!.side === 'left' ? left : left + w
+      placePop(other.channelId, { left: d.pair!.side === 'left' ? left + w : left, top: other.top, width: w, height: other.height })
+      if (other.collapsed) setPopFlag(other.channelId, 'collapsed', false)
+      // The drag moved it by hand: back to where React has it first, so the new box always lands.
+      Object.assign(el.style, { left: `${pop.left}px`, top: `${pop.top}px`, width: `${pop.width}px`, height: pop.collapsed ? 'auto' : `${pop.height}px` })
+      placePop(pop.channelId, { left: mine, top: other.top, width: w, height: other.height })
+      return
+    }
     if (snap) {
       // The drag moved it by hand: put it back where React has it, then snap.
       Object.assign(el.style, { left: `${pop.left}px`, top: `${pop.top}px` })
@@ -334,6 +375,17 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
     const r = el.getBoundingClientRect()
     // Folded up, the window keeps the height it unfolds to.
     placePop(pop.channelId, { left: r.left, top: r.top, width: r.width, height: pop.collapsed ? pop.height : r.height })
+  }
+  // Alt + mouse wheel: a step more or less see-through, shown for a moment although the pointer is over it.
+  const peek = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(peek.current), [])
+  const wheel = (e: ReactWheelEvent) => {
+    if (!e.altKey || !e.deltaY || !ref.current) return
+    stepPopFade(pop.channelId, e.deltaY > 0 ? -0.15 : 0.15)
+    const el = ref.current
+    el.dataset.peek = 'yes'
+    clearTimeout(peek.current)
+    peek.current = setTimeout(() => delete el.dataset.peek, 900)
   }
   const ownWindow = () => {
     const r = ref.current?.getBoundingClientRect()
@@ -385,7 +437,7 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
       data-collapsed={pop.collapsed ? 'yes' : undefined}
       data-faded={pop.faded ? 'yes' : undefined}
       data-pinned={pop.pinned ? 'yes' : undefined}
-      style={{ left: pop.left, top: pop.top, width: pop.width, height: pop.collapsed ? 'auto' : pop.height, zIndex: 40 + z + (pop.pinned ? MAX_POPS : 0) }}
+      style={{ left: pop.left, top: pop.top, width: pop.width, height: pop.collapsed ? 'auto' : pop.height, zIndex: 40 + z + (pop.pinned ? MAX_POPS : 0), ...(pop.fade ? { '--lm-pop-fade': pop.fade } : {}) } as CSSProperties}
       onPointerDownCapture={() => raisePop(pop.channelId)}
       onKeyDown={(e) => {
         if (e.key === 'Escape' && e.target === e.currentTarget) closePop(pop.channelId)
@@ -417,7 +469,7 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
         }
       }}
     >
-      <div className="lm-dockpanel-head lm-pop-head" {...pointer(false)} onContextMenu={(e: ReactMouseEvent) => menu.open(e)} onDoubleClick={(e) => !(e.target as Element).closest('button') && open()} title="Ziehen zum Verschieben (rastet an Rändern ein, Alt: frei), an einen Rand des Chats zum Andocken, an den Bildschirmrand für halben oder ganzen Bildschirm · Doppelklick öffnet groß">
+      <div className="lm-dockpanel-head lm-pop-head" {...pointer(false)} onContextMenu={(e: ReactMouseEvent) => menu.open(e)} onDoubleClick={(e) => !(e.target as Element).closest('button') && open()} onWheel={wheel} title="Ziehen zum Verschieben (rastet an Rändern ein, Alt: frei), an einen Rand des Chats zum Andocken, an den Bildschirmrand für halben oder ganzen Bildschirm · Doppelklick öffnet groß · Alt+Mausrad: durchsichtiger">
         <span className="lm-dockpanel-grip" aria-hidden="true">
           <GripVertical size={14} />
         </span>

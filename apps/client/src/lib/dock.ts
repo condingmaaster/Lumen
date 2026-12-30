@@ -54,6 +54,8 @@ export interface PoppedChat {
   collapsed?: boolean
   /** See-through while the pointer is elsewhere. */
   faded?: boolean
+  /** How much of it shows then (Alt + mouse wheel on its title bar), 0.4 when not set. */
+  fade?: number
   /** Always in front of the windows that aren't. */
   pinned?: boolean
   /** Put away into the bar at the bottom (PopWindows), keeping its place for when it comes back. */
@@ -121,7 +123,7 @@ function validPops(v: unknown): PoppedChat[] {
   const out: PoppedChat[] = []
   for (const c of v) {
     if (!c || typeof c !== 'object') continue
-    const { channelId, thread, left, top, width, height, collapsed, faded, pinned, minimized, restore, snap } = c as Record<string, unknown>
+    const { channelId, thread, left, top, width, height, collapsed, faded, fade, pinned, minimized, restore, snap } = c as Record<string, unknown>
     const nums = [left, top, width, height]
     if (typeof channelId !== 'string' || !nums.every((n) => typeof n === 'number' && Number.isFinite(n)) || out.some((x) => x.channelId === channelId)) continue
     out.push({
@@ -130,7 +132,7 @@ function validPops(v: unknown): PoppedChat[] {
       ...fitPop(left as number, top as number, width as number, height as number),
       // A folded window may sit lower than its full height allows.
       ...(collapsed === true ? { collapsed: true, top: Math.round(Math.max(8, Math.min(top as number, (typeof innerHeight === 'number' ? innerHeight : 800) - 48))) } : {}),
-      ...(faded === true ? { faded: true } : {}),
+      ...(faded === true ? { faded: true, ...(typeof fade === 'number' && Number.isFinite(fade) ? { fade: clampFade(fade) } : {}) } : {}),
       ...(pinned === true ? { pinned: true } : {}),
       ...(minimized === true ? { minimized: true } : {}),
       ...(validBox(restore) ? { restore: fitPop(restore.left, restore.top, restore.width, restore.height) } : {}),
@@ -369,6 +371,21 @@ export function setPopFlag(channelId: string, flag: 'collapsed' | 'faded' | 'pin
   // Unfolded near the bottom: it moves up until it fits again.
   const me = useDock.getState().pops.find((p) => p.channelId === channelId)
   if (flag === 'collapsed' && !on && me) placePop(channelId, me)
+}
+
+export const FADE_MIN = 0.15
+const clampFade = (v: number) => Math.round(Math.min(1, Math.max(FADE_MIN, v)) * 100) / 100
+
+/** A step more or less see-through (Alt + mouse wheel on the title bar); all the way solid it stops fading. */
+export function stepPopFade(channelId: string, step: number) {
+  useDock.setState((s) => ({
+    pops: s.pops.map((p) => {
+      if (p.channelId !== channelId) return p
+      const now = p.faded ? (p.fade ?? 0.4) : 1
+      const fade = clampFade(now + step)
+      return fade >= 1 ? { ...p, faded: undefined, fade: undefined } : { ...p, faded: true, fade }
+    }),
+  }))
 }
 
 /** The windows the last shake put away, to bring back on the next one. */
