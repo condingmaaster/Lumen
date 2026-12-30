@@ -1,8 +1,8 @@
 // Menu entries for Andocken (lib/dock), shared by the dock panels, the call window and the right-click
 // menus of channels, DMs and threads.
 
-import { LayoutTemplate, PanelBottom, PanelLeft, PanelRight, PanelTop, PanelTopClose, PictureInPicture2, Save } from 'lucide-react'
-import { MAX_LAYOUTS, applyDockLayoutId, saveDockLayout, useDockLayouts } from '../lib/dockLayouts'
+import { EyeOff, LayoutTemplate, PanelBottom, PanelLeft, PanelRight, PanelTop, PanelTopClose, PictureInPicture2, Save } from 'lucide-react'
+import { MAX_LAYOUTS, applyDockLayoutId, saveDockLayout, toggleDockFocus, useDockLayouts } from '../lib/dockLayouts'
 import { DOCK_SIDES, SIDE_NAMES, closePop, dockChat, popChat, undockChat, useDock } from '../lib/dock'
 import type { DockSide } from '../lib/dock'
 import { MenuItem, MenuSeparator } from './Overlay'
@@ -40,6 +40,7 @@ export function DockLayoutItems({ close }: { close: () => void }) {
       {layouts.length < MAX_LAYOUTS && (
         <MenuItem icon={<Save size={16} />} label="Anordnung als Layout speichern" onClick={() => (close(), saveDockLayout(''))} />
       )}
+      <MenuItem icon={<EyeOff size={16} />} label="Alles kurz ausblenden" hint={<span className="text-xs text-faint">Strg+Shift+0</span>} onClick={() => (close(), toggleDockFocus())} />
     </>
   )
 }

@@ -204,6 +204,7 @@ const SHORTCUTS: [string, [string, string[]][]][] = [
       ['Andock-Fläche auf Standardgröße', ['Doppelklick']],
       ['Reiter schließen', ['Mittlere Maustaste']],
       ['Gespeichertes Andock-Layout laden', [mod, 'Shift', '1 … 9']],
+      ['Alles Angedockte kurz ausblenden / zurückholen', [mod, 'Shift', '0']],
     ],
   ],
   [

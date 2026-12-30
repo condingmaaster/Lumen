@@ -73,6 +73,27 @@ export function applyDockLayout(n: number): string | null {
   return l.name
 }
 
+const FOCUS_KEY = 'lumen.dockFocus'
+
+/**
+ * Ctrl+Shift+0: everything docked and floating goes away for a moment (kept on this device) and comes back
+ * the same way on the next press. True when it just went away, false when it came back, null for nothing to do.
+ */
+export function toggleDockFocus(): boolean | null {
+  const now = dockSnapshot()
+  const kept = load<DockSnapshot | null>(FOCUS_KEY, null)
+  if (now.chats.length || now.pops.length) {
+    save(FOCUS_KEY, now)
+    restoreDock({ ...now, chats: [], pops: [] })
+    return true
+  }
+  if (!kept) return null
+  save(FOCUS_KEY, null)
+  restoreDock(kept)
+  dropUnknown()
+  return false
+}
+
 export const applyDockLayoutId = (id: string) => {
   const l = useDockLayouts.getState().layouts.find((x) => x.id === id)
   if (!l) return

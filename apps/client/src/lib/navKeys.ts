@@ -6,7 +6,7 @@
 import { useEffect } from 'react'
 import { markRead } from './actions'
 import { SIDE_NAMES, dockChat, popChat } from './dock'
-import { applyDockLayout } from './dockLayouts'
+import { applyDockLayout, toggleDockFocus } from './dockLayouts'
 import type { DockSide } from './dock'
 import { hasOpenLayer } from '../components/Overlay'
 import type { Space } from './protocol'
@@ -121,6 +121,12 @@ export function useNavShortcuts() {
       const ui = useUi.getState()
       const mod = e.ctrlKey || e.metaKey
       // Ctrl+Shift+1…9: a saved dock layout (lib/dockLayouts). By key position, as Shift turns the digits into !"§ …
+      if (mod && e.shiftKey && e.code === 'Digit0' && !ui.settings && !hasOpenLayer() && !isMobile()) {
+        e.preventDefault()
+        const away = toggleDockFocus()
+        flash(away === null ? 'Nichts angedockt.' : away ? 'Alles ausgeblendet. Strg+Shift+0 holt es zurück.' : 'Wieder da.')
+        return
+      }
       const digit = /^Digit([1-9])$/.exec(e.code)
       if (mod && e.shiftKey && digit && !ui.settings && !hasOpenLayer() && !isMobile()) {
         e.preventDefault()
