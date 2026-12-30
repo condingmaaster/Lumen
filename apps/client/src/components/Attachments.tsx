@@ -153,7 +153,42 @@ function fileIcon(name: string) {
   return File
 }
 
-export function FileCard({ a }: { a: Attachment }) {
+const TEXT_EXT = /\.(txt|log|md|json|ya?ml|toml|cfg|conf|ini|properties|csv|js|ts|py|java|kt|rs|sh|lua|mcfunction|sk)$/i
+/** Small text files get a preview in the chat, like Discord's "message.txt". */
+const previewable = (a: Attachment) => a.size > 0 && a.size <= 64 * 1024 && (a.content_type.startsWith('text/') || TEXT_EXT.test(a.filename))
+
+function TextPreview({ a }: { a: Attachment }) {
+  const src = useAttachmentSrc(a)
+  const [text, setText] = useState<string | null>(null)
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    if (src.state !== 'ready') return
+    let live = true
+    fetch(src.url)
+      .then((r) => r.text())
+      .then((t) => live && setText(t.replace(/\r\n?/g, '\n').trimEnd()), () => {})
+    return () => {
+      live = false
+    }
+  }, [src])
+  if (text === null || !text) return null
+  const lines = text.split('\n')
+  const long = lines.length > 8 || text.length > 900
+  return (
+    <div className="border-t border-line">
+      <pre className={`overflow-x-auto px-3 py-2 font-mono text-[12px] leading-snug whitespace-pre-wrap break-words text-fg/90 ${open ? 'max-h-[420px] overflow-y-auto' : ''}`}>
+        {open || !long ? text : `${lines.slice(0, 8).join('\n').slice(0, 900)}…`}
+      </pre>
+      {long && (
+        <button onClick={() => setOpen(!open)} className="w-full border-t border-line px-3 py-1 text-left text-[11px] font-semibold text-accent hover:bg-surface">
+          {open ? 'Weniger anzeigen' : `Ganzen Text anzeigen (${lines.length} Zeilen)`}
+        </button>
+      )}
+    </div>
+  )
+}
+
+export function FileCard({ a, preview = true }: { a: Attachment; preview?: boolean }) {
   const [state, setState] = useState<'idle' | 'busy' | 'expired' | 'offline'>('idle')
   const Icon = fileIcon(a.filename)
   const download = async () => {
@@ -162,28 +197,31 @@ export function FileCard({ a }: { a: Attachment }) {
     setState(r === 'ok' ? 'idle' : r)
   }
   return (
-    <div className="lm-card flex w-full max-w-[420px] items-center gap-3 rounded-xl border border-line bg-surface-2/70 px-3 py-2.5">
-      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent">
-        <Icon size={22} />
-      </span>
-      <span className="min-w-0 flex-1">
-        <button onClick={download} className="block max-w-full truncate text-left font-medium text-accent hover:underline" title={a.filename}>
-          {a.filename}
+    <div className="lm-card w-full max-w-[420px] overflow-hidden rounded-xl border border-line bg-surface-2/70">
+      <div className="flex items-center gap-3 px-3 py-2.5">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent">
+          <Icon size={22} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <button onClick={download} className="block max-w-full truncate text-left font-medium text-accent hover:underline" title={a.filename}>
+            {a.filename}
+          </button>
+          <span className="block text-xs text-faint">{state === 'expired'
+              ? 'Nicht auf diesem Gerät – vom Server schon abgeholt'
+              : state === 'offline'
+                ? 'Server nicht erreichbar – versuch es gleich nochmal'
+                : formatSize(a.size)}</span>
+        </span>
+        <button
+          onClick={download}
+          disabled={state === 'busy'}
+          className="lm-att-dl rounded-lg p-2 text-muted transition-colors hover:bg-surface hover:text-fg disabled:opacity-50"
+          title="Herunterladen"
+        >
+          {state === 'busy' ? <Loader2 size={20} className="animate-spin" /> : <Download size={20} />}
         </button>
-        <span className="block text-xs text-faint">{state === 'expired'
-            ? 'Nicht auf diesem Gerät – vom Server schon abgeholt'
-            : state === 'offline'
-              ? 'Server nicht erreichbar – versuch es gleich nochmal'
-              : formatSize(a.size)}</span>
-      </span>
-      <button
-        onClick={download}
-        disabled={state === 'busy'}
-        className="lm-att-dl rounded-lg p-2 text-muted transition-colors hover:bg-surface hover:text-fg disabled:opacity-50"
-        title="Herunterladen"
-      >
-        {state === 'busy' ? <Loader2 size={20} className="animate-spin" /> : <Download size={20} />}
-      </button>
+      </div>
+      {preview && previewable(a) && <TextPreview a={a} />}
     </div>
   )
 }

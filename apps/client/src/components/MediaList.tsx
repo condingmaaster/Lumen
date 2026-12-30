@@ -97,7 +97,7 @@ function MediaList({ channelId, anchor, onClose }: { channelId: string; anchor: 
               <div className="space-y-2">
                 {files.map(({ a, m }) => (
                   <div key={a.id}>
-                    {a.large ? <LargeFileCard a={a} mine={m.author.id === me} /> : <FileCard a={a} />}
+                    {a.large ? <LargeFileCard a={a} mine={m.author.id === me} /> : <FileCard a={a} preview={false} />}
                     <button onClick={() => jump(m)} className="mt-0.5 px-1 text-[11px] text-faint hover:text-accent hover:underline">
                       {stampOf(m.created_at)} · Zur Nachricht
                     </button>
