@@ -1,7 +1,9 @@
 // Effects sleep while nobody looks: after a while without input, or while Lumen is not the window in
 // front. Laptops would otherwise keep the GPU busy with profile and area effects all day. Local, per
 // device (localStorage `lumen.fxSleep`); the first move, key or tap wakes everything at once.
-// CSS reads <html data-fx-asleep> to pause decorative CSS animations too.
+// Decorative CSS loops (infinite animations) hold still too; one-shot animations still play, or anything
+// that fades in while asleep (an incoming call, a friend row, the offline bar) would stay invisible.
+// <html data-fx-asleep> stays as a hook for CSS.
 
 import { create } from 'zustand'
 import { load, save } from './storage'
@@ -34,17 +36,39 @@ const wakers = new Set<() => void>()
 
 const away = () => useSleepPrefs.getState().background && (document.hidden || !document.hasFocus())
 
+/** Loops paused by the sleep, played again on wake. Spinners keep turning, so loading still shows. */
+const held = new Set<Animation>()
+function holdLoops() {
+  if (!document.getAnimations) return
+  for (const a of document.getAnimations()) {
+    if (a.playState !== 'running' || held.has(a) || a.effect?.getComputedTiming().iterations !== Infinity) continue
+    const target = (a.effect as KeyframeEffect | null)?.target
+    if (target?.classList.contains('animate-spin')) continue
+    a.pause()
+    held.add(a)
+  }
+}
+function releaseLoops() {
+  for (const a of held) if (a.playState === 'paused') a.play()
+  held.clear()
+}
+
 function setAwake(next: boolean) {
   if (next === awake) return
   awake = next
   if (awake) document.documentElement.removeAttribute('data-fx-asleep')
   else document.documentElement.setAttribute('data-fx-asleep', '')
-  if (awake) for (const w of [...wakers]) w()
+  if (awake) {
+    releaseLoops()
+    for (const w of [...wakers]) w()
+  }
 }
 
 function check() {
   const { idle } = useSleepPrefs.getState()
   setAwake(!away() && !(idle > 0 && performance.now() - lastInput > idle * 1000))
+  // Loops that start while asleep (a list opened by a message, a new effect) hold still as well.
+  if (!awake) holdLoops()
 }
 
 function poke() {

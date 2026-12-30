@@ -1954,10 +1954,5 @@ html[data-compact="on"] .lm-quote {
   inset: 0;
   z-index: 50;
 }
-/* Effects asleep (lib/fxSleep.ts: idle or Lumen in the background): decorative CSS loops hold still.
-   Spinners keep turning, so loading still shows. */
-html[data-fx-asleep] *:not(.animate-spin),
-html[data-fx-asleep] *::before,
-html[data-fx-asleep] *::after {
-  animation-play-state: paused !important;
-}
+/* Effects asleep (lib/fxSleep.ts: idle or Lumen in the background): fxSleep pauses the decorative CSS
+   loops itself, so one-shot animations (fade-ins) still finish. */
