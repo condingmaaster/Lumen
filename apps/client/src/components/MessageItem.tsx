@@ -1,4 +1,4 @@
-import { AlarmClock, Bookmark, ChevronRight, Copy, CornerUpLeft, Forward, Hash, Link, MailOpen, MessagesSquare, Pencil, Pin, PinOff, Plus, SmilePlus, TextQuote, Trash2, Volume2, Zap } from 'lucide-react'
+import { AlarmClock, Bookmark, ChevronRight, Copy, CornerUpLeft, Forward, Hash, Link, MailOpen, MessagesSquare, Pencil, Pin, PinOff, Plus, SmilePlus, TextQuote, Trash2, Users, Volume2, Zap } from 'lucide-react'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { deleteMessage, editMessage, markUnreadFrom, togglePin, toggleReaction } from '../lib/actions'
@@ -32,7 +32,7 @@ import { UserAvatar } from './Avatar'
 import { StyledName } from './Cosmetics'
 import { EmojiPicker } from './EmojiPicker'
 import { Markdown, mentions } from './Markdown'
-import { ConfirmDialog, Floating, MenuItem, MenuSeparator, anchorOf, copyText, useContextMenu } from './Overlay'
+import { ConfirmDialog, Floating, MenuItem, MenuSeparator, Modal, ModalHeader, anchorOf, copyText, useContextMenu } from './Overlay'
 import { UserMenuItems } from './UserMenu'
 import { VideoEmbeds } from './VideoEmbed'
 import { swipeReply } from '../lib/swipeReply'
@@ -117,6 +117,8 @@ interface Props {
 
 export const MessageItem = memo(function MessageItem({ message: m, grouped, me, canModerate, editing, onEdit, onReply, onJump, status }: Props) {
   const [reactAnchor, setReactAnchor] = useState<Anchor | null>(null)
+  // "Reaktionen ansehen": the emoji whose list is open first.
+  const [whoReacted, setWhoReacted] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const mine = m.author.id === me?.id
@@ -297,7 +299,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
               </button>
             </div>
           )}
-          <Reactions message={m} meId={me?.id} onToggle={react} onAdd={(a) => setReactAnchor(a)} />
+          <Reactions message={m} meId={me?.id} onToggle={react} onAdd={(a) => setReactAnchor(a)} onView={setWhoReacted} />
           {thread && <ThreadChip thread={thread} />}
           {error && (
             <div className="text-xs text-danger">
@@ -380,6 +382,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
               ))}
           </div>
           <MenuItem icon={<SmilePlus size={16} />} label="Reaktion hinzufügen" onClick={() => (close(), setReactAnchor(anchorOf(document.getElementById(`msg-${m.id}`)!)))} />
+          {m.reactions.length > 0 && <MenuItem icon={<Users size={16} />} label="Reaktionen ansehen" onClick={() => (close(), setWhoReacted(m.reactions[0].emoji))} />}
           <MenuItem icon={<CornerUpLeft size={16} />} label="Antworten" onClick={() => (close(), onReply(m.id))} />
           {m.content.trim() && <MenuItem icon={<TextQuote size={16} />} label="Zitieren" onClick={() => (close(), quoteInComposer(m.channel_id, m.content))} />}
           {threadable && <MenuItem icon={<MessagesSquare size={16} />} label={threadLabel} onClick={() => (close(), startThreadFrom(m))} />}
@@ -402,6 +405,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
       {authorMenu.render((close) => (
         <UserMenuItems user={m.author} close={close} />
       ))}
+      {whoReacted !== null && <ReactionsDialog message={m} initial={whoReacted} onClose={() => setWhoReacted(null)} />}
       {reactAnchor && <ReactionPopover anchor={reactAnchor} onPick={react} onClose={() => setReactAnchor(null)} />}
       {confirmDelete && (
         <ConfirmDialog title="Nachricht löschen" confirmLabel="Löschen" onConfirm={() => deleteMessage(m)} onClose={() => setConfirmDelete(false)}>
@@ -494,11 +498,14 @@ function Reactions({
   meId,
   onToggle,
   onAdd,
+  onView,
 }: {
   message: Message
   meId?: string
   onToggle: (emoji: string, burst?: boolean) => void
   onAdd: (a: Anchor) => void
+  /** Right click on a chip: everyone who reacted with it. */
+  onView: (emoji: string) => void
 }) {
   // Mounted for every row (so the first reaction can animate too); only rows with reactions follow the users.
   const users = useStore((s) => (message.reactions.length ? s.users : NO_USERS))
@@ -573,7 +580,12 @@ function Reactions({
           <button
             key={r.emoji}
             onClick={(ev) => onToggle(r.emoji, ev.shiftKey)}
-            title={`${names.slice(0, 6).join(', ')}${names.length > 6 ? ` und ${names.length - 6} weitere` : ''} ${names.length === 1 && names[0] !== 'Du' ? 'hat' : 'haben'} mit ${label} reagiert${supers ? ` (${supers} Super)` : ''} · Shift+Klick: Super-Reaktion`}
+            onContextMenu={(ev) => {
+              ev.preventDefault()
+              ev.stopPropagation()
+              onView(r.emoji)
+            }}
+            title={`${names.slice(0, 6).join(', ')}${names.length > 6 ? ` und ${names.length - 6} weitere` : ''} ${names.length === 1 && names[0] !== 'Du' ? 'hat' : 'haben'} mit ${label} reagiert${supers ? ` (${supers} Super)` : ''} · Shift+Klick: Super-Reaktion · Rechtsklick: alle ansehen`}
             data-mine={mine || undefined}
             data-super={supers > 0 || undefined}
             data-emoji={r.emoji}
@@ -599,6 +611,54 @@ function Reactions({
 }
 
 const NO_USERS: Record<string, PublicUser> = {}
+
+/** Everyone who reacted, emoji by emoji (Discord's "Reaktionen ansehen"); the hover text only names six. */
+function ReactionsDialog({ message, initial, onClose }: { message: Message; initial: string; onClose: () => void }) {
+  const users = useStore((s) => s.users)
+  const spaceId = useChannelSpaceId(message.channel_id)
+  const { emojiById } = useEmojiIndex()
+  const [pick, setPick] = useState(initial)
+  const shown = message.reactions.filter((r) => !customIdOf(r.emoji) || emojiById.has(customIdOf(r.emoji)!))
+  const cur = shown.find((r) => r.emoji === pick) ?? shown[0]
+  useEffect(() => {
+    if (!cur) onClose()
+  }, [cur, onClose])
+  if (!cur) return null
+  return (
+    <Modal onClose={onClose} label="Reaktionen" className="max-w-md">
+      <ModalHeader title="Reaktionen" onClose={onClose} />
+      <div className="flex gap-1 overflow-x-auto px-5 pb-2" role="tablist">
+        {shown.map((r) => (
+          <button
+            key={r.emoji}
+            role="tab"
+            aria-selected={r === cur}
+            onClick={() => setPick(r.emoji)}
+            className={`flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2 text-sm ${r === cur ? 'border-accent/70 bg-accent-soft text-fg' : 'border-transparent bg-surface-2 text-muted hover:border-line'}`}
+          >
+            <ReactionGlyph emoji={r.emoji} />
+            <span className="text-xs font-semibold tabular-nums">{r.user_ids.length}</span>
+          </button>
+        ))}
+      </div>
+      <ul className="max-h-[50vh] overflow-y-auto px-3 pb-4">
+        {cur.user_ids.map((id) => {
+          const u = users[id]
+          return (
+            <li key={id} className="flex items-center gap-3 rounded-lg px-2 py-1.5">
+              {u ? <UserAvatar user={u} size={32} /> : <span className="h-8 w-8 rounded-full bg-surface-2" />}
+              <span className="min-w-0 flex-1 leading-tight">
+                <span className="block truncate font-medium">{u ? memberName(spaceId, u) : 'Jemand'}</span>
+                {u && <span className="block truncate text-xs text-faint">@{u.username}</span>}
+              </span>
+              {cur.burst_user_ids?.includes(id) && <span className="text-xs font-semibold text-accent">Super</span>}
+            </li>
+          )
+        })}
+      </ul>
+    </Modal>
+  )
+}
 
 interface ChipSnap {
   el: HTMLElement
