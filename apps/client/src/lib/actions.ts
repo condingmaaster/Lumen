@@ -307,6 +307,17 @@ export async function deleteChannel(ch: Channel) {
   useStore.getState().apply({ op: 'space_update', space })
 }
 
+/** Sets (or with an empty text clears) the status of the voice channel I'm connected to. */
+export async function setVoiceStatus(channelId: string, status: string) {
+  const clean = status.trim()
+  if (isDemoMode()) {
+    dispatchLocal({ op: 'voice_status_update', channel_id: channelId, status: clean || null, user_id: useStore.getState().me?.id ?? null })
+    return
+  }
+  const res = await rest<{ channel_id: string; status: string | null }>('PUT', `/channels/${enc(channelId)}/voice-status`, { status: clean })
+  useStore.getState().apply({ op: 'voice_status_update', channel_id: channelId, status: res.status, user_id: useStore.getState().me?.id ?? null })
+}
+
 /** Clears the unread badge of a channel without opening it. */
 export const markRead = (channelId: string) => useStore.setState((s) => ({ unread: { ...s.unread, [channelId]: 0 } }))
 

@@ -320,6 +320,21 @@ export const useStore = create<LumenState>((set, get) => ({
         set({ voice })
         break
       }
+      case 'voice_status_update':
+        set({
+          spaces: s.spaces.map((sp) =>
+            sp.categories.some((c) => c.channels.some((ch) => ch.id === f.channel_id))
+              ? {
+                  ...sp,
+                  categories: sp.categories.map((c) => ({
+                    ...c,
+                    channels: c.channels.map((ch) => (ch.id === f.channel_id ? { ...ch, voice_status: f.status } : ch)),
+                  })),
+                }
+              : sp,
+          ),
+        })
+        break
       case 'call_update':
         set({ calls: { ...s.calls, [f.call.channel_id]: f.call } })
         break
