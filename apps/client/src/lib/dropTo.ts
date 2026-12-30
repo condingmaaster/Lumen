@@ -31,6 +31,7 @@ interface FileRef extends MsgRef {
 
 /** Starts dragging a message: in Lumen it forwards, elsewhere it is its text. */
 export function dragMessage(e: ReactDragEvent<HTMLElement>, m: Message) {
+  source = m.channel_id
   const dt = e.dataTransfer
   dt.effectAllowed = 'copy'
   dt.setData(MSG_TYPE, JSON.stringify({ channelId: m.channel_id, id: m.id } satisfies MsgRef))
@@ -41,6 +42,7 @@ export function dragMessage(e: ReactDragEvent<HTMLElement>, m: Message) {
 
 /** Starts dragging a picture or file of a message: in Lumen it forwards, onto the desktop it is the file. */
 export function dragAttachment(e: ReactDragEvent<HTMLElement>, m: Message | { channel_id: string; id: string }, a: Attachment, url: string | null) {
+  source = m.channel_id
   // Desktop app: the system's own drag with a real file. Dropped back into Lumen it is a file like any other
   // (sent where it lands, or into that chat's input).
   const desk = (window as unknown as { lumenDesktop?: { startDrag?: (name: string, bytes: Uint8Array) => void } }).lumenDesktop
@@ -269,9 +271,10 @@ const clear = () => show(null, null, 0, 0)
 export const leftWindow = (e: DragEvent) => !e.relatedTarget && (e.clientX <= 0 || e.clientY <= 0 || e.clientX >= innerWidth || e.clientY >= innerHeight)
 
 if (typeof window !== 'undefined') {
+  // Any other drag (text, from outside) has no source chat; ours set it in dragMessage / dragAttachment.
   addEventListener('dragstart', (e) => {
-    const dt = e.dataTransfer
-    source = dt && (dt.types.includes(MSG_TYPE) || dt.types.includes(FILE_TYPE)) ? ((e.target as Element | null)?.closest?.<HTMLElement>('[data-drop-chat]')?.dataset.dropChat ?? null) : null
+    const t = e.dataTransfer?.types ?? []
+    if (!t.includes(MSG_TYPE) && !t.includes(FILE_TYPE)) source = null
   })
   addEventListener(
     'dragover',

@@ -17,8 +17,13 @@ import { bootLight } from './lib/rgb/engine'
 import { enableLongPress } from './lib/longPress'
 import { startAutoIdle } from './lib/autoIdle'
 
-// Files dropped where nothing takes them don't open in the window; text and links still drop into inputs.
-for (const type of ['dragover', 'drop'] as const) addEventListener(type, (e) => e.dataTransfer?.types.includes('Files') && e.preventDefault())
+// A file or link dropped where nothing takes it would make the window open it (navigate away, mid-call).
+// Text and links still drop into inputs.
+for (const type of ['dragover', 'drop'] as const)
+  addEventListener(type, (e) => {
+    const editable = (e.target as Element | null)?.closest?.('textarea, input, [contenteditable="true"]')
+    if (!editable || e.dataTransfer?.types.includes('Files')) e.preventDefault()
+  })
 // The installed web app receives shares from the phone's share menu (public/sw.js). Only over https: the
 // desktop app (file://) and the dev server have no use for it.
 if ('serviceWorker' in navigator && location.protocol === 'https:') void navigator.serviceWorker.register('./sw.js').catch(() => {})

@@ -41,7 +41,8 @@ function register({ ipcMain, nativeImage, iconPath }) {
   // The client takes what came before it was ready, and from then on gets new ones pushed.
   ipcMain.handle('share:take', (event) => {
     target = event.sender
-    target.once('did-start-navigation', () => (target = null))
+    // A reload or new page (not an in-page navigation or an embed): the client asks again once it is ready.
+    target.once('did-navigate', () => (target = null))
     target.once('destroyed', () => (target = null))
     return queue.splice(0)
   })
