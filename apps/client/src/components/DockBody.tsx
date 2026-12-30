@@ -7,7 +7,8 @@ import { ChatView } from './ChatView'
 import { SpaceMemberList } from './MemberList'
 import { MediaPanel } from './MediaList'
 import { PinsPanel } from './Pins'
-import { QuickPanel, isQuickKind } from './QuickLists'
+import { QuickPanel } from './QuickLists'
+import { isQuickKind } from '../lib/quickList'
 import { ThreadsPanel } from './ThreadList'
 
 export function DockBody({ chat }: { chat: { channelId: string; thread?: boolean } }) {

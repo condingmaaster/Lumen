@@ -13,8 +13,7 @@ import { useStore } from '../lib/store'
 import { openThread } from '../lib/threads'
 import { useUi } from '../lib/ui'
 import { isMidWidth } from '../lib/mobile'
-import { openQuickList } from '../lib/quickList'
-import type { QuickKind } from '../lib/quickList'
+import { QUICK_TITLES, isQuickKind, openQuickList } from '../lib/quickList'
 import { findChannel } from './ChatView'
 
 /**
@@ -64,9 +63,6 @@ export function useDockDrag(onDrop: (side: DockSide | null, x: number, y: number
   }
 }
 
-// Names of the quick lists (components/QuickLists), here so this file needs nothing from there.
-const QUICK_NAMES: Record<string, string> = { favorites: 'Favoriten', drafts: 'Entwürfe', activity: 'Ungelesen', bookmarks: 'Gemerkt', tasks: 'Offene Aufgaben', mentions: 'Erwähnungen' }
-
 export type ChatKind = 'thread' | 'dm' | 'channel' | 'members' | 'pins' | 'threads' | 'media' | 'quick'
 
 export function useChatName(chat: { channelId: string; thread?: boolean }): { name: string; kind: ChatKind } {
@@ -74,14 +70,15 @@ export function useChatName(chat: { channelId: string; thread?: boolean }): { na
     useShallow((s) => {
       const panel = parsePanel(chat.channelId)
       if (panel?.kind === 'members') return { name: `Mitglieder · ${s.spaces.find((x) => x.id === panel.id)?.name ?? 'Server'}`, kind: 'members' as ChatKind }
-      if (panel?.kind === 'quick') return { name: QUICK_NAMES[panel.id] ?? 'Liste', kind: 'quick' as ChatKind }
-      if (panel?.kind === 'media') {
+      if (panel?.kind === 'quick') return { name: isQuickKind(panel.id) ? QUICK_TITLES[panel.id] : 'Liste', kind: 'quick' as ChatKind }
+      if (panel) {
+        // Pins, threads and media belong to a channel, a DM or a thread.
         const dm = s.dms[panel.id]
-        const where = dm ? dm.name || dm.recipients.map(displayName).join(', ') || 'Gruppe' : `#${findChannel(s.spaces, panel.id)?.name ?? 'Kanal'}`
-        return { name: `Medien · ${where}`, kind: 'media' as ChatKind }
+        const th = s.threads[panel.id]
+        const where = th ? th.name : dm ? dm.name || dm.recipients.map(displayName).join(', ') || 'Gruppe' : `#${findChannel(s.spaces, panel.id)?.name ?? 'Kanal'}`
+        const label = { pins: 'Angeheftet', threads: 'Threads', media: 'Medien' }[panel.kind]
+        return { name: `${label} · ${where}`, kind: panel.kind as ChatKind }
       }
-      if (panel?.kind === 'threads') return { name: `Threads · #${findChannel(s.spaces, panel.id)?.name ?? 'Kanal'}`, kind: 'threads' as ChatKind }
-      if (panel?.kind === 'pins') return { name: `Angeheftet · #${findChannel(s.spaces, panel.id)?.name ?? 'Kanal'}`, kind: 'pins' as ChatKind }
       if (chat.thread) return { name: s.threads[chat.channelId]?.name ?? 'Thread', kind: 'thread' as ChatKind }
       const dm = s.dms[chat.channelId]
       if (dm) return { name: dm.name || dm.recipients.map(displayName).join(', ') || 'Gruppe', kind: 'dm' as ChatKind }
@@ -104,9 +101,9 @@ export function openInMain(chat: { channelId: string; thread?: boolean }) {
     useUi.setState(isMidWidth() ? { membersDrawer: true } : { showMembers: true })
     return
   }
-  if (panel?.kind === 'quick') return openQuickList(panel.id as QuickKind)
+  if (panel?.kind === 'quick') return isQuickKind(panel.id) ? openQuickList(panel.id) : undefined
   const id = panel ? panel.id : chat.channelId
-  if (chat.thread) return openThread(id)
+  if (chat.thread || (panel && useStore.getState().threads[id])) return openThread(id)
   const spaceId = findChannel(useStore.getState().spaces, id)?.space_id
   if (spaceId) ui.openSpace(spaceId, id)
   else ui.openHome(id)

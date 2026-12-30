@@ -12,7 +12,7 @@ import { moveId, moveInScope, sortByOrder, useOrder } from '../lib/order'
 import type { Fresh, Target } from '../lib/order'
 import { useReorder } from '../lib/reorder'
 import { useMuted } from '../lib/muted'
-import { useQuickList } from '../lib/quickList'
+import { QUICK_TITLES, useQuickList } from '../lib/quickList'
 import type { QuickKind } from '../lib/quickList'
 import { displayName } from '../lib/protocol'
 import { useStore } from '../lib/store'
@@ -126,9 +126,6 @@ interface Entry {
   remove?: () => void
 }
 
-export const QUICK_TITLES: Record<Kind, string> = { favorites: 'Favoriten', drafts: 'Entwürfe', activity: 'Ungelesen', bookmarks: 'Gemerkt', tasks: 'Offene Aufgaben', mentions: 'Erwähnungen' }
-export const isQuickKind = (v: string): v is Kind => Object.hasOwn(QUICK_TITLES, v)
-
 function QuickList({ kind, onClose }: { kind: Kind; onClose: () => void }) {
   const title = QUICK_TITLES[kind]
   const key = panelKey('quick', kind)
@@ -182,6 +179,11 @@ function QuickBody({ kind, onPicked, docked }: { kind: Kind; onPicked?: () => vo
     markMentionsSeen()
     return markMentionsSeen
   }, [kind])
+  // Docked or in a window the list stays in view: what arrives there counts as seen too.
+  const newest = inbox.items[0]?.at
+  useEffect(() => {
+    if (docked && kind === 'mentions' && newest) markMentionsSeen()
+  }, [docked, kind, newest])
   const lists = useOrder((s) => s.lists)
   const nav = useMenuNav()
 
@@ -277,7 +279,7 @@ function QuickBody({ kind, onPicked, docked }: { kind: Kind; onPicked?: () => vo
     if (kind === 'favorites') useFavorites.setState((s) => ({ ids: moveId(s.ids, id, target) }))
     else if (own) moveInScope(own.scope, ids, id, target)
   }
-  const sort = useReorder({ group: `quick:${kind}`, ids, onMove, disabled: kind === 'activity' || kind === 'mentions' })
+  const sort = useReorder({ group: `quick:${kind}${docked ? ':dock' : ''}`, ids, onMove, disabled: kind === 'activity' || kind === 'mentions' })
 
   const open = (e: Entry) => {
     onPicked?.()
