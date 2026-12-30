@@ -125,6 +125,27 @@ function purgeAuthor(messages: Record<string, Message[]>, userId: string, upTo: 
   return next
 }
 
+/** Channels gone from a space update were deleted, with their threads: their local messages (and files) go too. */
+function dropDeletedChannels(s: LumenState, space: Space): Pick<LumenState, 'messages'> | null {
+  const old = s.spaces.find((x) => x.id === space.id)
+  if (!old) return null
+  const now = new Set(space.categories.flatMap((c) => c.channels.map((ch) => ch.id)))
+  const gone = new Set(old.categories.flatMap((c) => c.channels.map((ch) => ch.id)).filter((id) => !now.has(id)))
+  if (!gone.size) return null
+  for (const t of Object.values(s.threads)) if (gone.has(t.parent_id)) gone.add(t.id)
+  const messages = { ...s.messages }
+  const files: string[] = []
+  for (const id of gone) {
+    for (const m of messages[id] ?? []) {
+      deletedIds.add(m.id)
+      m.attachments?.forEach((a) => files.push(a.id))
+    }
+    delete messages[id]
+  }
+  if (files.length) void forgetAttachments(files)
+  return { messages }
+}
+
 /** Applies `pin_update` to a channel's pin list. A new pin whose message isn't here drops the list, so it is fetched again. */
 function pinsAfter(pins: LumenState['pins'], messages: Message[] | undefined, f: { channel_id: string; message_id: string; pinned: boolean }): LumenState['pins'] {
   const list = pins[f.channel_id]
@@ -339,6 +360,7 @@ export const useStore = create<LumenState>((set, get) => ({
           spaces: exists ? s.spaces.map((x) => (x.id === f.space.id ? f.space : x)) : [...s.spaces, f.space],
           users: rememberUsers(s.users, f.space.members ?? []),
           ...threadsAfterSpace(s, f.space),
+          ...dropDeletedChannels(s, f.space),
         })
         break
       }
