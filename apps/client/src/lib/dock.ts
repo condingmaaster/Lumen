@@ -197,6 +197,20 @@ export function dockChat(channelId: string, side: DockSide = 'right', thread = f
 export const undockChat = (channelId: string) => useDock.setState((s) => ({ chats: s.chats.filter((c) => c.channelId !== channelId) }))
 
 /** One step earlier (-1) or later (+1) among the panels of its side. */
+/** Moves a docked panel within its zone to just before `before` (another panel's key there), or to the end for null. */
+export function moveDocked(channelId: string, before: string | null) {
+  useDock.setState((s) => {
+    const me = s.chats.find((c) => c.channelId === channelId)
+    if (!me || before === channelId) return {}
+    const rest = s.chats.filter((c) => c !== me)
+    const same = rest.filter((c) => c.side === me.side)
+    const target = before ? same.find((c) => c.channelId === before) : null
+    const at = target ? rest.indexOf(target) : same.length ? rest.indexOf(same[same.length - 1]) + 1 : rest.length
+    const chats = [...rest.slice(0, at), me, ...rest.slice(at)]
+    return chats.every((c, i) => c === s.chats[i]) ? {} : { chats }
+  })
+}
+
 export function shiftDocked(channelId: string, step: -1 | 1) {
   useDock.setState((s) => {
     const me = s.chats.find((c) => c.channelId === channelId)
@@ -305,8 +319,9 @@ export function cyclePops(back = false): string | null {
   return next[next.length - 1].channelId
 }
 
-const validBox = (v: unknown): v is { left: number; top: number; width: number; height: number } =>
-  !!v && typeof v === 'object' && ['left', 'top', 'width', 'height'].every((k) => Number.isFinite((v as Record<string, unknown>)[k]))
+function validBox(v: unknown): v is { left: number; top: number; width: number; height: number } {
+  return !!v && typeof v === 'object' && ['left', 'top', 'width', 'height'].every((k) => Number.isFinite((v as Record<string, unknown>)[k]))
+}
 
 /** Maximise a window to the whole screen, or put it back where it was. */
 export function toggleMaxPop(channelId: string) {
