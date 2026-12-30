@@ -256,7 +256,8 @@ export function popChat(channelId: string, thread = false, at?: { x: number; y: 
       top: at ? at.y - 18 : 90 + n * 28,
       ...POP_BASE,
     }
-    const win: PoppedChat = { channelId, ...(thread ? { thread: true } : {}), ...fitPop(base.left, base.top, base.width, base.height) }
+    // Already floating: it comes to the front as it is (pinned, maximised, folded or see-through).
+    const win: PoppedChat = had ?? { channelId, ...(thread ? { thread: true } : {}), ...fitPop(base.left, base.top, base.width, base.height) }
     return { pops: [...rest, win].slice(-MAX_POPS), chats: s.chats.filter((c) => c.channelId !== channelId) }
   })
 }
@@ -311,12 +312,14 @@ export function arrangePops(mode: 'tile' | 'cascade') {
 }
 
 /** Ctrl+^: the window at the back comes to the front (with Shift the front one goes to the back); the new front one's key. */
-export function cyclePops(back = false): string | null {
-  const { pops } = useDock.getState()
-  if (!pops.length) return null
-  const next = back ? [pops[pops.length - 1], ...pops.slice(0, -1)] : [...pops.slice(1), pops[0]]
-  if (pops.length > 1) useDock.setState({ pops: next })
-  return next[next.length - 1].channelId
+export function cyclePops(back = false, shown: (key: string) => boolean = () => true): string | null {
+  let pops = useDock.getState().pops
+  if (!pops.some((p) => shown(p.channelId))) return null
+  // Windows not on screen right now (their chat is the main view) are passed over.
+  do pops = back ? [pops[pops.length - 1], ...pops.slice(0, -1)] : [...pops.slice(1), pops[0]]
+  while (!shown(pops[pops.length - 1].channelId))
+  useDock.setState({ pops })
+  return pops[pops.length - 1].channelId
 }
 
 function validBox(v: unknown): v is { left: number; top: number; width: number; height: number } {
@@ -339,16 +342,24 @@ export function toggleMaxPop(channelId: string) {
   }))
 }
 
-export function placePop(channelId: string, box: { left: number; top: number; width: number; height: number }) {
+export function placePop(channelId: string, box: { left: number; top: number; width: number; height: number }, byHand = true) {
   const { pops } = useDock.getState()
   const me = pops.find((p) => p.channelId === channelId)
   if (!me) return
+  // The screen changed under a maximised window: it fills the new one and still knows where it goes back to.
+  if (!byHand && me.restore) {
+    const vw = typeof innerWidth === 'number' ? innerWidth : 1280
+    const vh = typeof innerHeight === 'number' ? innerHeight : 800
+    const full = fitPop(8, 8, vw - 16, vh - 16)
+    useDock.setState({ pops: pops.map((p) => (p === me ? { ...p, ...full, restore: fitPop(me.restore!.left, me.restore!.top, me.restore!.width, me.restore!.height) } : p)) })
+    return
+  }
   const next = fitPop(box.left, box.top, box.width, box.height)
   // Folded up to its title bar it may go down to the bottom edge; it keeps the height it unfolds to.
   if (me.collapsed) next.top = Math.round(Math.max(8, Math.min(box.top, (typeof innerHeight === 'number' ? innerHeight : 800) - 48)))
   if (next.left === me.left && next.top === me.top && next.width === me.width && next.height === me.height) return
   // Moved or resized by hand, it no longer counts as maximised.
-  useDock.setState({ pops: pops.map((p) => (p === me ? { ...p, ...next, restore: undefined } : p)) })
+  useDock.setState({ pops: pops.map((p) => (p === me ? { ...p, ...next, ...(byHand ? { restore: undefined } : {}) } : p)) })
 }
 
 /** Tabs on or off for a zone. */

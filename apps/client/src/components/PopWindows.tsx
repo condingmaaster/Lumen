@@ -115,7 +115,7 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
   useEffect(() => {
     const onResize = () => {
       const me = useDock.getState().pops.find((p) => p.channelId === id)
-      if (me) placePop(id, me)
+      if (me) placePop(id, me, false)
     }
     addEventListener('resize', onResize)
     return () => removeEventListener('resize', onResize)
@@ -224,7 +224,6 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
       data-chat-thread={pop.thread ? 'yes' : undefined}
       aria-label={`Fenster: ${info.name}`}
       className="lm-pop"
-      tabIndex={-1}
       data-top={top ? 'yes' : undefined}
       data-collapsed={pop.collapsed ? 'yes' : undefined}
       data-faded={pop.faded ? 'yes' : undefined}

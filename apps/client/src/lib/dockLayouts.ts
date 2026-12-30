@@ -3,7 +3,7 @@
 // device, like the dock itself (localStorage `lumen.dockLayouts`).
 
 import { create } from 'zustand'
-import { dockSnapshot, restoreDock } from './dock'
+import { MAX_DOCKED_CHATS, MAX_POPS, dockSnapshot, restoreDock } from './dock'
 import type { DockSnapshot } from './dock'
 import { dropUnknown } from './dockPrune'
 import { load, save } from './storage'
@@ -80,13 +80,16 @@ const FOCUS_KEY = 'lumen.dockFocus'
  * the same way on the next press (along with anything docked meanwhile). True when it just went away, false when it came
  * back, null for nothing to do.
  */
-export function toggleDockFocus(): boolean | null {
+export function toggleDockFocus(): boolean | null | 'full' {
   const now = dockSnapshot()
   const kept = load<DockSnapshot | null>(FOCUS_KEY, null)
   if (kept) {
-    // Back it comes, next to whatever was docked meanwhile (that is never thrown away).
-    const chats = [...now.chats, ...(kept.chats ?? []).filter((c) => !now.chats.some((n) => n.channelId === c.channelId))]
-    const pops = [...now.pops, ...(kept.pops ?? []).filter((p) => !chats.some((c) => c.channelId === p.channelId) && !now.pops.some((n) => n.channelId === p.channelId))]
+    // Back it comes, next to whatever was docked or opened meanwhile (that is never thrown away).
+    const taken = (id: string) => now.chats.some((n) => n.channelId === id) || now.pops.some((n) => n.channelId === id)
+    const chats = [...now.chats, ...(kept.chats ?? []).filter((c) => !taken(c.channelId))]
+    const pops = [...now.pops, ...(kept.pops ?? []).filter((p) => !taken(p.channelId) && !chats.some((c) => c.channelId === p.channelId))]
+    // More than fits: everything stays as it is and the hidden ones wait.
+    if (chats.length > MAX_DOCKED_CHATS || pops.length > MAX_POPS) return 'full'
     save(FOCUS_KEY, null)
     restoreDock({ ...kept, chats, pops })
     dropUnknown()

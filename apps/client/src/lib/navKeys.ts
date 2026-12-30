@@ -122,20 +122,17 @@ export function useNavShortcuts() {
       const mod = e.ctrlKey || e.metaKey
       // Ctrl+^ (Ctrl+` on US keys): the next floating window to the front, cursor in its message field.
       if (mod && !e.altKey && e.code === 'Backquote' && !ui.settings && !hasOpenLayer() && !isMobile()) {
-        const key = cyclePops(e.shiftKey)
+        const win = (key: string) => [...document.querySelectorAll<HTMLElement>('.lm-pop')].find((w) => w.dataset.dockKey === key)
+        const key = cyclePops(e.shiftKey, (k) => !!win(k))
         if (!key) return
         e.preventDefault()
-        requestAnimationFrame(() => {
-          const win = [...document.querySelectorAll<HTMLElement>('.lm-pop')].find((w) => w.dataset.dockKey === key)
-          const field = win?.querySelector<HTMLElement>('textarea, [contenteditable="true"], input')
-          ;(field ?? win)?.focus()
-        })
+        requestAnimationFrame(() => win(key)?.querySelector<HTMLElement>('textarea, [contenteditable="true"], input')?.focus())
         return
       }
       if (mod && e.shiftKey && e.code === 'Digit0' && !ui.settings && !hasOpenLayer() && !isMobile()) {
         e.preventDefault()
         const away = toggleDockFocus()
-        flash(away === null ? 'Nichts angedockt.' : away ? 'Alles ausgeblendet. Strg+Shift+0 holt es zurück.' : 'Wieder da.')
+        flash(away === 'full' ? 'Zu viel offen, um alles zurückzuholen. Schließ erst ein Fenster oder Feld.' : away === null ? 'Nichts angedockt.' : away ? 'Alles ausgeblendet. Strg+Shift+0 holt es zurück.' : 'Wieder da.')
         return
       }
       // Ctrl+Shift+1…9: a saved dock layout (lib/dockLayouts). By key position, as Shift turns the digits into !"§ …

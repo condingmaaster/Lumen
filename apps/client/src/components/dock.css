@@ -229,12 +229,6 @@
   box-shadow: 0 24px 70px rgb(0 0 0 / 0.45);
   animation: lm-pop-in 0.26s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.lm-pop:focus {
-  outline: none;
-}
-.lm-pop:focus-visible {
-  border-color: var(--lm-accent);
-}
 .lm-pop[data-top='yes'] {
   border-color: color-mix(in srgb, var(--lm-accent) 35%, var(--lm-border));
 }
