@@ -4,6 +4,7 @@
 import { Mic, SendHorizontal, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from '../lib/toast'
+import { hasOpenLayer } from './Overlay'
 
 /** A voice message stops (and goes out) by itself after this long. */
 const MAX_SECS = 5 * 60
@@ -73,7 +74,7 @@ export function VoiceRecorder({ onSend, onClose }: { onSend: (file: File) => voi
     )
     // Esc throws the recording away (and stays away from the chat's own Esc).
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
+      if (e.key !== 'Escape' || hasOpenLayer()) return
       e.preventDefault()
       e.stopImmediatePropagation()
       finishRef.current(false)

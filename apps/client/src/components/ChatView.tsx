@@ -366,6 +366,9 @@ export function ChatView({ channelId, thread: inThread = false }: { channelId: s
     if (!firstUnread) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'PageUp' || !e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || e.repeat || hasOpenLayer()) return
+      // In a field with text, Shift+Bild↑ selects (as everywhere).
+      const field = document.activeElement
+      if ((field instanceof HTMLTextAreaElement || field instanceof HTMLInputElement) && field.value) return
       if (!!mainRef.current?.classList.contains('lm-thread-main') !== !!document.activeElement?.closest('.lm-thread-main')) return
       e.preventDefault()
       jumpToRef.current(firstUnread)

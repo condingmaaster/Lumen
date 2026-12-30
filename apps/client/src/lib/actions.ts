@@ -186,6 +186,9 @@ watchStatusEnd()
 
 /** Sends the stored presence to the gateway and mirrors it locally (the server may not echo it to me). */
 export function applyOwnPresence() {
+  // Woken from sleep: the "Löschen nach" timer may not have fired yet, but the status is over.
+  const end = usePrefs.getState().customStatusUntil
+  if (end !== null && end <= Date.now()) usePrefs.getState().set({ customStatus: null, customStatusUntil: null })
   const { status, customStatus } = usePrefs.getState()
   const me = useStore.getState().me
   send({ op: 'set_presence', status, custom_status: customStatus })

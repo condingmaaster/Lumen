@@ -63,7 +63,7 @@ export function dayStart(t: string, now = new Date()): number | null {
   let y: number, mo: number, da: number
   let guessYear = false
   const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t)
-  const de = /^(\d{1,2})\.(\d{1,2})\.(\d{2}|\d{4})?$/.exec(t)
+  const de = /^(\d{1,2})\.(\d{1,2})(?:\.(\d{2}|\d{4})?)?$/.exec(t)
   if (iso) [y, mo, da] = [Number(iso[1]), Number(iso[2]), Number(iso[3])]
   else if (de) {
     ;[da, mo] = [Number(de[1]), Number(de[2])]
