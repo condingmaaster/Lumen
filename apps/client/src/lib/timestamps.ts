@@ -83,10 +83,11 @@ export function timeTokenFrom(arg: string, now = new Date()): { token: string } 
   if (m[2]) {
     const year = m[4] ? (m[4].length === 2 ? 2000 + Number(m[4]) : Number(m[4])) : now.getFullYear()
     d.setFullYear(year, Number(m[3]) - 1, Number(m[2]))
-    if (d.getDate() !== Number(m[2])) return { error: 'Dieses Datum gibt es nicht.' }
+    if (d.getDate() !== Number(m[2]) || d.getMonth() !== Number(m[3]) - 1) return { error: 'Dieses Datum gibt es nicht.' }
     d.setHours(hour, minute)
-    // "24.12." without a year means the next one.
-    if (!m[4] && d.getTime() < now.getTime() - 24 * 3600 * 1000) d.setFullYear(year + 1)
+    // "24.12." without a year means the next one once that day is over (today stays today).
+    const today = new Date(now).setHours(0, 0, 0, 0)
+    if (!m[4] && new Date(d).setHours(0, 0, 0, 0) < today) d.setFullYear(year + 1)
   } else {
     d.setHours(hour, minute)
     if (m[1]) d.setDate(d.getDate() + DAYS[m[1].toLowerCase()])

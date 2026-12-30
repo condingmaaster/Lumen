@@ -4,7 +4,7 @@
 import { create } from 'zustand'
 import { load, save } from './storage'
 
-const FENCE = /```(?:([a-z0-9]+)\n)?([\s\S]*?)```/g
+const FENCE = /```(?:([\w+#.-]{1,20})\n)?([\s\S]*?)```/g
 
 export interface Part {
   code: boolean

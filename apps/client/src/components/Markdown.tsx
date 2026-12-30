@@ -19,7 +19,7 @@ import type { TimeStyle } from '../lib/timestamps'
 // links and [masked](https://…) links, "# / ## / ###" headings, "-# " small text, "- " and "1. " lists, @mentions, <:name:id> custom emoji, {effect:text} text effects (lib/textfx.ts), "XYZ 80 64 -30" coordinates and "[ ] task" lines. Builds React nodes, never HTML strings.
 // The coordinate alternative has to stay in step with XYZ in lib/search.ts.
 const BASE_TOKEN =
-  /([xX][yY][zZ](?:\s*:)?\s+-?\d{1,8}[,\s]+-?\d{1,4}[,\s]+-?\d{1,8}(?=\s|$)|<a?:[a-z0-9_]{2,32}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}>|\*\*[^*]+\*\*|__[^_]+__|~~[^~]+~~|\*[^*\s][^*]*\*|`[^`]+`|\|\|[^|]+\|\||\[[^\]\n]{1,200}\]\(https?:\/\/(?:[^\s()<]|\([^\s()<]*\))+\)|https?:\/\/[^\s<]+|@[a-zA-Z0-9_.-]{2,32})/
+  /([xX][yY][zZ](?:\s*:)?\s+-?\d{1,8}[,\s]+-?\d{1,4}[,\s]+-?\d{1,8}(?=\s|$)|<a?:[a-z0-9_]{2,32}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}>|\*\*\*[^*]+\*\*\*|\*\*[^*]+\*\*|__[^_]+__|~~[^~]+~~|\*[^*\s][^*]*\*|`[^`]+`|\|\|[^|]+\|\||\[[^\]\n]{1,200}\]\(https?:\/\/(?:[^\s()<]|\([^\s()<]*\))+\)|https?:\/\/[^\s<]+|@[a-zA-Z0-9_.-]{2,32})/
 const TOKEN = new RegExp(`(${FX_TOKEN}|${TIME_TOKEN}|${BASE_TOKEN.source.slice(1)}`, 'g')
 
 interface Props {
@@ -220,6 +220,12 @@ function Inline({ text, self, onMention, known }: Omit<Props, 'jumbo' | 'taskId'
       const [, name, id] = t.slice(1, -1).split(':')
       out.push(<CustomEmojiImg key={i} id={id} name={name} />)
     } else if (xyz) out.push(<Coords key={i} x={Number(xyz[1])} y={Number(xyz[2])} z={Number(xyz[3])} />)
+    else if (t.startsWith('***'))
+      out.push(
+        <strong key={i}>
+          <em>{t.slice(3, -3)}</em>
+        </strong>,
+      )
     else if (t.startsWith('**')) out.push(<strong key={i}>{t.slice(2, -2)}</strong>)
     else if (t.startsWith('__')) out.push(<u key={i}>{t.slice(2, -2)}</u>)
     else if (t.startsWith('~~')) out.push(<s key={i}>{t.slice(2, -2)}</s>)

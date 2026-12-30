@@ -358,6 +358,10 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
       return
     }
     const content = cmd ? cmd.content : resolveShortcodes(text.trim())
+    if (cmd && content.length > MAX) {
+      toast(`Mit dem Befehl wird die Nachricht zu lang (höchstens ${MAX} Zeichen).`, { kind: 'error' })
+      return
+    }
     if ((!content && !ready.length) || uploading || offline || content.length > MAX) return
     sendMessage(channelId, content, reply ? replyId : undefined, ready)
     // B2: the text lifts off as a ghost (measured before the field clears) and lands in its new row.
@@ -384,7 +388,12 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
     if (!el) return
     const start = el.selectionStart
     const end = el.selectionEnd
-    const wrapped = text.slice(start - open.length, start) === open && text.slice(end, end + close.length) === close
+    // "*" (italic) next to "**" (bold): only an odd number of stars on both sides means italic is there already.
+    const stars = (s: string) => s.length - s.replace(/^\*+/, '').length
+    const wrapped =
+      open === '*' && close === '*'
+        ? stars([...text.slice(0, start)].reverse().join('')) % 2 === 1 && stars(text.slice(end)) % 2 === 1
+        : text.slice(start - open.length, start) === open && text.slice(end, end + close.length) === close
     const next = wrapped
       ? text.slice(0, start - open.length) + text.slice(start, end) + text.slice(end + close.length)
       : text.slice(0, start) + open + text.slice(start, end) + close + text.slice(end)
