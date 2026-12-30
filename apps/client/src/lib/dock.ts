@@ -290,6 +290,15 @@ export function arrangePops(mode: 'tile' | 'cascade') {
   })
 }
 
+/** Ctrl+^: the window at the back comes to the front (with Shift the front one goes to the back); the new front one's key. */
+export function cyclePops(back = false): string | null {
+  const { pops } = useDock.getState()
+  if (!pops.length) return null
+  const next = back ? [pops[pops.length - 1], ...pops.slice(0, -1)] : [...pops.slice(1), pops[0]]
+  if (pops.length > 1) useDock.setState({ pops: next })
+  return next[next.length - 1].channelId
+}
+
 export function placePop(channelId: string, box: { left: number; top: number; width: number; height: number }) {
   const { pops } = useDock.getState()
   const me = pops.find((p) => p.channelId === channelId)

@@ -222,6 +222,7 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
       data-chat-thread={pop.thread ? 'yes' : undefined}
       aria-label={`Fenster: ${info.name}`}
       className="lm-pop"
+      tabIndex={-1}
       data-top={top ? 'yes' : undefined}
       data-collapsed={pop.collapsed ? 'yes' : undefined}
       data-faded={pop.faded ? 'yes' : undefined}

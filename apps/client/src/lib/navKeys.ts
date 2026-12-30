@@ -5,7 +5,7 @@
 
 import { useEffect } from 'react'
 import { markRead } from './actions'
-import { SIDE_NAMES, dockChat, popChat } from './dock'
+import { SIDE_NAMES, cyclePops, dockChat, popChat } from './dock'
 import { applyDockLayout, toggleDockFocus } from './dockLayouts'
 import type { DockSide } from './dock'
 import { hasOpenLayer } from '../components/Overlay'
@@ -120,13 +120,25 @@ export function useNavShortcuts() {
       if (e.defaultPrevented || e.altKey || e.repeat) return
       const ui = useUi.getState()
       const mod = e.ctrlKey || e.metaKey
-      // Ctrl+Shift+1…9: a saved dock layout (lib/dockLayouts). By key position, as Shift turns the digits into !"§ …
+      // Ctrl+^ (Ctrl+` on US keys): the next floating window to the front, cursor in its message field.
+      if (mod && !e.altKey && e.code === 'Backquote' && !ui.settings && !hasOpenLayer() && !isMobile()) {
+        const key = cyclePops(e.shiftKey)
+        if (!key) return
+        e.preventDefault()
+        requestAnimationFrame(() => {
+          const win = [...document.querySelectorAll<HTMLElement>('.lm-pop')].find((w) => w.dataset.dockKey === key)
+          const field = win?.querySelector<HTMLElement>('textarea, [contenteditable="true"], input')
+          ;(field ?? win)?.focus()
+        })
+        return
+      }
       if (mod && e.shiftKey && e.code === 'Digit0' && !ui.settings && !hasOpenLayer() && !isMobile()) {
         e.preventDefault()
         const away = toggleDockFocus()
         flash(away === null ? 'Nichts angedockt.' : away ? 'Alles ausgeblendet. Strg+Shift+0 holt es zurück.' : 'Wieder da.')
         return
       }
+      // Ctrl+Shift+1…9: a saved dock layout (lib/dockLayouts). By key position, as Shift turns the digits into !"§ …
       const digit = /^Digit([1-9])$/.exec(e.code)
       if (mod && e.shiftKey && digit && !ui.settings && !hasOpenLayer() && !isMobile()) {
         e.preventDefault()
