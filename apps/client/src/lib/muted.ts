@@ -16,7 +16,11 @@ export const useMuted = create<{ ids: string[]; until: Record<string, number> }>
   until: cleanUntil(storedUntil),
 }))
 
-export const isMuted = (channelId: string) => useMuted.getState().ids.includes(channelId)
+// The end time counts as well: the timer that lifts it can run late after the computer slept.
+export const isMuted = (channelId: string) => {
+  const { ids, until } = useMuted.getState()
+  return ids.includes(channelId) && !(until[channelId] <= Date.now())
+}
 
 const without = <T>(o: Record<string, T>, key: string): Record<string, T> => Object.fromEntries(Object.entries(o).filter(([k]) => k !== key))
 
@@ -43,6 +47,9 @@ function expire() {
   // setTimeout holds at most ~24.8 days; a longer mute is checked again then.
   if (Number.isFinite(next)) timer = setTimeout(expire, Math.min(Math.max(next - Date.now(), 1000), 2 ** 31 - 1))
 }
+
+// Back from sleep: lift what ran out meanwhile at once.
+if (typeof window !== 'undefined') addEventListener('focus', expire)
 
 useMuted.subscribe((s, prev) => {
   save('lumen.muted', s.ids)

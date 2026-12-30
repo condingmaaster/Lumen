@@ -7,7 +7,7 @@ import { plainText } from './customEmoji'
 import { useEffect } from 'react'
 import { mentions } from '../components/Markdown'
 import { mediaUrl, onFrame } from './connection'
-import { openMessageLink } from './links'
+import { linkTarget, openMessageLink } from './links'
 import { recordMention } from './mentionsInbox'
 import { channelNotifyLevel, isMuted, notifyLevel, useMuted } from './muted'
 import { keepQuiet, usePrefs } from './prefs'
@@ -86,7 +86,7 @@ function handle(m: Message) {
 
   if (focused || !prefs.desktopNotifications || typeof Notification === 'undefined' || Notification.permission !== 'granted') return
   const text = plainFx(plainText(m.content)) || (m.event ? `Termin: ${m.event.title}` : m.poll ? `Umfrage: ${m.poll.question}` : '')
-  const body = prefs.hidePreview ? 'Neue Nachricht' : text.length > 180 ? `${text.slice(0, 180)}…` : text
+  const body = prefs.hidePreview ? 'Neue Nachricht' : text.length > 180 ? `${[...text].slice(0, 180).join('')}…` : text
   try {
     const n = new Notification(info.isDm ? displayName(m.author) : `${memberName(spaceOfChannel(s.spaces, m.channel_id), m.author, s.spaces)} in ${info.title}`, {
       body,
@@ -130,7 +130,11 @@ function updateBadge() {
   let count = 0
   // Muted conversations stay out of the count; a mention in them still counts below.
   for (const id of Object.keys(s.dms)) if (!isMuted(id)) count += s.unread[id] ?? 0
-  for (const [id, n] of Object.entries(mentionCounts)) if (n && (!s.dms[id] || isMuted(id))) count += n
+  for (const [id, n] of Object.entries(mentionCounts)) {
+    // A deleted thread or DM can't be opened any more to clear its count.
+    if (!linkTarget(s, id)) delete mentionCounts[id]
+    else if (n && (!s.dms[id] || isMuted(id))) count += n
+  }
   document.title = count ? `(${count}) Lumen` : 'Lumen'
   try {
     ;(window as unknown as { lumenDesktop?: { setBadge?: (count: number) => void } }).lumenDesktop?.setBadge?.(count)
@@ -148,6 +152,8 @@ export function useNotifications() {
     let lastActive: string | null = null
     let lastThread: string | null = null
     let lastUnread = useStore.getState().unread
+    let lastDms = useStore.getState().dms
+    let lastThreads = useStore.getState().threads
     const offStore = useStore.subscribe((s) => {
       if (s.activeChannelId !== lastActive) {
         lastActive = s.activeChannelId
@@ -157,8 +163,10 @@ export function useNotifications() {
         lastThread = s.activeThreadId
         if (lastThread) delete mentionCounts[lastThread]
       }
-      if (s.unread !== lastUnread) {
+      if (s.unread !== lastUnread || s.dms !== lastDms || s.threads !== lastThreads) {
         lastUnread = s.unread
+        lastDms = s.dms
+        lastThreads = s.threads
         updateBadge()
       }
     })

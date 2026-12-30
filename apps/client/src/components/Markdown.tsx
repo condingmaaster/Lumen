@@ -532,5 +532,6 @@ function Spoiler({ children }: { children: ReactNode }) {
 export function mentions(text: string, username: string | undefined): boolean {
   if (!username) return false
   const esc = username.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  return new RegExp(`(^|[^\\w.])@${esc}(?![\\w-])`, 'i').test(text)
+  // "@jo.na" is someone else than "@jo" (names may hold dots); a dot ending the sentence is fine.
+  return new RegExp(`(^|[^\\w.])@${esc}(?![\\w-]|\\.\\w)`, 'i').test(text)
 }
