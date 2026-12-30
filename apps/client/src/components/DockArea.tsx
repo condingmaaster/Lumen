@@ -9,7 +9,7 @@ import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useRef
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { chatRect, useCallWindow } from '../lib/callWindow'
 import type { Rect } from '../lib/callWindow'
-import { SIDE_NAMES, clampDock, dockCall, dockChat, dockSize, setDockSize, setDockTabs, setDockedCollapsed, popChat, shiftDocked, showDockTab, undockCall, undockChat, useDock, zoneRect, parsePanel } from '../lib/dock'
+import { SIDE_NAMES, clampDock, dockCall, dockChat, dockSize, setDockSize, setDockTabs, setDockedCollapsed, popChat, moveDocked, shiftDocked, showDockTab, undockCall, undockChat, useDock, zoneRect, parsePanel } from '../lib/dock'
 import type { DockSide, DockedChat } from '../lib/dock'
 import { useIsMobile } from '../lib/mobile'
 import { useStore } from '../lib/store'
@@ -319,12 +319,22 @@ function DockedChatPanel({ chat, first, last }: { chat: DockedChat; first: boole
   // Let go at an edge: dock there; anywhere else: pop out as a window right there.
   const self = useRef<HTMLElement>(null)
   const drag = useDockDrag((side, x, y) => {
-    // Its own side again: it stays where it is in the zone (the menu moves it within the zone).
-    if (side === chat.side) return
+    // Its own side again, or let go inside its own zone: it moves to that spot among the zone's panels.
+    const zone = self.current?.parentElement
+    const z = zone?.getBoundingClientRect()
+    const inZone = !!z && x >= z.left && x <= z.right && y >= z.top && y <= z.bottom
+    if (side === chat.side || (!side && inZone)) {
+      if (!zone) return
+      const others = [...zone.querySelectorAll<HTMLElement>(':scope > .lm-dockpanel')].filter((el) => el !== self.current)
+      if (!others.length) return
+      const pos = vertical ? y : x
+      const next = others.find((el) => {
+        const r = el.getBoundingClientRect()
+        return pos < (vertical ? r.top + r.height / 2 : r.left + r.width / 2)
+      })
+      return moveDocked(chat.channelId, next?.dataset.dockKey ?? null)
+    }
     if (side) return dockChat(chat.channelId, side, chat.thread)
-    // Let go on itself (a drag given up): nothing. Only outside its panel it pops out as a window.
-    const r = self.current?.getBoundingClientRect()
-    if (r && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return
     popChat(chat.channelId, chat.thread, { x, y })
   })
   const Icon = chatIcon(info.kind)
