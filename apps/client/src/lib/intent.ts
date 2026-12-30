@@ -4,9 +4,11 @@
  *  - the pointer: resting on a channel or conversation, or slowing down on its way to one;
  *  - habit: after chat A this person mostly opens B next, so B is fetched as soon as A opens.
  * A text channel or conversation gets its newest history, a voice channel the voice engine's code (only
- * the code; nothing about the call itself changes). Each thing once per session, a few per minute at most.
+ * the code; nothing about the call itself changes), a name or avatar the banner and profile effect of the card. Each thing once per session, a few per minute at most.
  */
-import { loadHistory } from './connection'
+import { loaderOf } from '../components/profileFx/meta'
+import { effectOf } from './cosmetics'
+import { loadHistory, mediaUrl } from './connection'
 import { load, save } from './storage'
 import { useStore } from './store'
 import { preloadLiveKit } from './voice'
@@ -35,6 +37,22 @@ function kindOf(id: string): 'text' | 'voice' | null {
   return null
 }
 
+/** Gets someone's profile card ready: the banner picture and the code of their profile effect. */
+function prefetchUser(id: string) {
+  const key = `u:${id}`
+  const s = useStore.getState()
+  const u = s.users[id] ?? (s.me?.id === id ? s.me : undefined)
+  if (done.has(key) || !u || saveData()) return
+  const banner = mediaUrl(u.banner_url)
+  const fx = effectOf(u)
+  const load = fx ? loaderOf(fx) : null
+  if ((!banner && !load) || !allowed()) return
+  done.add(key)
+  if (banner) new Image().src = banner
+  // The module loader keeps the file: the card's own load later is instant.
+  void load?.().catch(() => done.delete(key))
+}
+
 /** Gets a channel or conversation ready to open. */
 export function prefetch(id: string) {
   const s = useStore.getState()
@@ -56,12 +74,15 @@ export function prefetch(id: string) {
 
 /* ---------------------------------------------------------------- pointer */
 
-/** The channel or conversation row an element belongs to. */
+/** The channel or conversation row an element belongs to, or a person ("u:<id>": name or avatar). */
 function targetAt(el: Element | null): string | null {
-  const row = el?.closest<HTMLElement>('[data-channel-row], [data-dm-row]')
+  const row = el?.closest<HTMLElement>('[data-channel-row], [data-dm-row], [data-intent-user]')
   if (!row) return null
+  if (row.dataset.intentUser) return `u:${row.dataset.intentUser}`
   return row.dataset.channelRow ?? row.dataset.flipId ?? null
 }
+
+const get = (target: string) => (target.startsWith('u:') ? prefetchUser(target.slice(2)) : prefetch(target))
 
 interface Sample {
   t: number
@@ -86,14 +107,14 @@ function look() {
   const under = targetAt(document.elementFromPoint(last.x, last.y))
   if (under && speed < 0.15) {
     if (restingOn?.id !== under) restingOn = { id: under, since: last.t }
-    else if (last.t - restingOn.since > 60) prefetch(under)
+    else if (last.t - restingOn.since > 60) get(under)
   } else restingOn = null
   // Slowing down on the way somewhere: where it lands about 120 ms from now, seen twice in a row.
   const mid = samples[Math.floor(samples.length / 2)]
   const before = mid && mid !== first ? Math.hypot(mid.x - first.x, mid.y - first.y) / Math.max(1, mid.t - first.t) : speed
   if (speed > 0.2 && speed < before * 0.8) {
     const ahead = targetAt(document.elementFromPoint(last.x + vx * 120, last.y + vy * 120))
-    if (ahead && ahead === aimedAt) prefetch(ahead)
+    if (ahead && ahead === aimedAt) get(ahead)
     aimedAt = ahead
   } else aimedAt = null
 }

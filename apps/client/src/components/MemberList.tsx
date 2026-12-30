@@ -118,6 +118,7 @@ function MemberRow({ user, owner, dim, dm, spaceId }: { user: PublicUser; owner:
         <UserMenuItems user={user} close={close} />
       ))}
       <button
+        data-intent-user={user.id}
         onClick={(e) => openPopout(user.id, e.currentTarget, 'left')}
         onContextMenu={menu.open}
         data-dim={dim || undefined}

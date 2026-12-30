@@ -193,7 +193,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
   const swipe = useMemo(() => swipeReply(() => replyRef.current(m.id)), [m.id])
 
   const author = (
-    <button onClick={(e) => openPopout(m.author.id, e.currentTarget)} onContextMenu={authorMenu.open} className="lm-author font-semibold text-fg hover:underline" style={m.author.accent_color ? { color: m.author.accent_color } : undefined}>
+    <button data-intent-user={m.author.id} onClick={(e) => openPopout(m.author.id, e.currentTarget)} onContextMenu={authorMenu.open} className="lm-author font-semibold text-fg hover:underline" style={m.author.accent_color ? { color: m.author.accent_color } : undefined}>
       <StyledName user={m.author} spaceId={spaceId} />
     </button>
   )
@@ -233,7 +233,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
               {timeOf(m.created_at)}
             </span>
           ) : (
-            <button onClick={(e) => openPopout(m.author.id, e.currentTarget)} onContextMenu={authorMenu.open} className="lm-msg-av mt-0.5 block rounded-full transition-transform active:translate-y-px">
+            <button data-intent-user={m.author.id} onClick={(e) => openPopout(m.author.id, e.currentTarget)} onContextMenu={authorMenu.open} className="lm-msg-av mt-0.5 block rounded-full transition-transform active:translate-y-px">
               <UserAvatar user={m.author} size={40} />
             </button>
           )}
@@ -484,7 +484,7 @@ function ReplyQuote({ reply, onJump, spaceId }: { reply: NonNullable<Message['re
     <div className="lm-quote relative mb-0.5 ml-[18px] flex items-center gap-1.5 pl-9 text-[13px] leading-5 text-muted">
       <span className="absolute top-[9px] left-0 h-3 w-8 rounded-tl-md border-t-2 border-l-2 border-line" />
       <UserAvatar user={reply.author} size={16} />
-      <button onClick={(e) => openPopout(reply.author.id, e.currentTarget)} className="shrink-0 font-semibold text-fg/90 hover:underline">
+      <button data-intent-user={reply.author.id} onClick={(e) => openPopout(reply.author.id, e.currentTarget)} className="shrink-0 font-semibold text-fg/90 hover:underline">
         @{name}
       </button>
       <button onClick={() => onJump(reply.id)} className="min-w-0 truncate text-left hover:text-fg">
