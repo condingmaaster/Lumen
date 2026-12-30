@@ -85,9 +85,18 @@ export function SettingsModal() {
   return <Settings page={page} />
 }
 
+/** Set by the profile page while it has unsaved changes: leaving it then only flashes the bar, as in Discord. */
+const unsaved = { current: false }
+const blockedByUnsaved = () => {
+  if (!unsaved.current) return false
+  dispatchEvent(new Event('lm-unsaved'))
+  return true
+}
+
 function Settings({ page }: { page: SettingsPage }) {
   const { demo, signOut } = useSession()
-  const close = useUi((s) => s.closeSettings)
+  const closeSettings = useUi((s) => s.closeSettings)
+  const close = () => void (blockedByUnsaved() || closeSettings())
   const open = useUi((s) => s.openSettings)
   const ref = useRef<HTMLDivElement>(null)
   const [confirmLogout, setConfirmLogout] = useState(false)
@@ -154,6 +163,7 @@ function Settings({ page }: { page: SettingsPage }) {
                     key={id}
                     data-page={id}
                     onClick={() => {
+                      if (id !== page && blockedByUnsaved()) return
                       open(id)
                       setMenu(false)
                     }}
@@ -181,7 +191,7 @@ function Settings({ page }: { page: SettingsPage }) {
         <div ref={pane} className={`relative min-w-0 flex-1 overflow-y-auto ${mobile && menu ? 'hidden' : ''}`}>
           {mobile && (
             <div className="glass sticky top-0 z-10 flex h-12 items-center gap-1 border-b border-line bg-app/80 px-2">
-              <button onClick={() => setMenu(true)} aria-label="Zurück" className="grid h-9 w-9 place-items-center rounded-lg text-muted active:bg-surface-2">
+              <button onClick={() => void (blockedByUnsaved() || setMenu(true))} aria-label="Zurück" className="grid h-9 w-9 place-items-center rounded-lg text-muted active:bg-surface-2">
                 <ChevronLeft size={24} />
               </button>
               <span className="font-semibold">Einstellungen</span>
@@ -414,7 +424,17 @@ function PasswordSection({ me }: { me: Me }) {
           </Field>
           {msg && !msg.ok && <p className="text-sm text-danger">{msg.text}</p>}
           <div className="flex justify-end gap-2 pt-1">
-            <button type="button" onClick={() => setOpen(false)} className="rounded-lg px-4 py-2 text-sm text-muted hover:text-fg hover:underline">
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false)
+                setCurrent('')
+                setNext('')
+                setRepeat('')
+                setMsg(null)
+              }}
+              className="rounded-lg px-4 py-2 text-sm text-muted hover:text-fg hover:underline"
+            >
               Abbrechen
             </button>
             <button disabled={busy} className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-50">
@@ -475,7 +495,7 @@ function DiscordSection({ me }: { me: Me }) {
   const disconnect = () =>
     act(async () => {
       await rest<void>('DELETE', '/auth/discord/link')
-      setMe({ ...me, discord_username: null })
+      setMe({ ...(useStore.getState().me ?? me), discord_username: null })
     })
 
   return (
@@ -556,12 +576,18 @@ function SessionsSection() {
     void load()
   }, [])
 
+  // A double click must not send a second request that fails after the first one worked.
+  const revoking = useRef(new Set<string>())
   const revoke = async (id: string) => {
+    if (revoking.current.has(id)) return
+    revoking.current.add(id)
     try {
       await rest<void>('DELETE', `/me/sessions/${id}`)
       setSessions((s) => s?.filter((x) => x.id !== id) ?? null)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Abmelden fehlgeschlagen.')
+    } finally {
+      revoking.current.delete(id)
     }
   }
 
@@ -651,6 +677,8 @@ function ProfilePage() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const avatarInput = useRef<HTMLInputElement>(null)
   const bannerInput = useRef<HTMLInputElement>(null)
+  const bar = useRef<HTMLDivElement>(null)
+  const [nag, setNag] = useState(false)
 
   // Free preview object URLs once they are replaced or the page closes.
   useEffect(() => () => void (avatar && avatar !== 'remove' && URL.revokeObjectURL(avatar.url)), [avatar])
@@ -667,6 +695,26 @@ function ProfilePage() {
         COSMETIC_KEYS.some((k) => deco[k] !== (me[k] ?? null))),
     [me, displayNameV, bio, accent, avatar, banner, deco],
   )
+
+  useEffect(() => {
+    unsaved.current = dirty
+    return () => void (unsaved.current = false)
+  }, [dirty])
+  // Closing or switching pages with unsaved changes: the bar shakes and turns red for a moment.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const onNag = () => {
+      setNag(true)
+      clearTimeout(timer)
+      timer = setTimeout(() => setNag(false), 1600)
+      play(bar.current, [0, -10, 9, -6, 4, 0].map((x) => ({ transform: `translateX(${x}px)` })), { duration: 420, key: 'nag' })
+    }
+    addEventListener('lm-unsaved', onNag)
+    return () => {
+      removeEventListener('lm-unsaved', onNag)
+      clearTimeout(timer)
+    }
+  }, [])
 
   if (!me) return null
 
@@ -702,7 +750,9 @@ function ProfilePage() {
       if (avatar) await uploadImage('avatar', avatar === 'remove' ? null : avatar.file)
       if (banner) await uploadImage('banner', banner === 'remove' ? null : banner.file)
       // Back to what the server stored (trimmed pronouns), so the unsaved-changes bar goes away.
-      setDeco(cosmeticsOf(useStore.getState().me ?? me))
+      const stored = useStore.getState().me ?? me
+      setDeco(cosmeticsOf(stored))
+      setBio(stored.bio ?? '')
       setAvatar(null)
       setBanner(null)
       setMsg({ ok: true, text: 'Profil gespeichert.' })
@@ -848,8 +898,10 @@ function ProfilePage() {
       {msg && !dirty && <p className={`mt-6 text-sm ${msg.ok ? 'text-success' : 'text-danger'}`}>{msg.text}</p>}
 
       {dirty && (
-        <div className="sticky bottom-4 mt-8 flex items-center gap-3 rounded-card border border-line bg-elevated px-4 py-2.5 shadow-2xl animate-in">
-          <span className="min-w-0 flex-1 text-sm">{msg && !msg.ok ? <span className="text-danger">{msg.text}</span> : 'Achtung – du hast ungespeicherte Änderungen!'}</span>
+        <div ref={bar} className={`sticky bottom-4 mt-8 flex items-center gap-3 rounded-card border px-4 py-2.5 shadow-2xl transition-colors animate-in ${nag ? 'border-danger bg-danger/20' : 'border-line bg-elevated'}`}>
+          <span className="min-w-0 flex-1 text-sm">
+            {msg && !msg.ok ? <span className="text-danger">{msg.text}</span> : nag ? 'Erst speichern oder zurücksetzen!' : 'Achtung – du hast ungespeicherte Änderungen!'}
+          </span>
           <button onClick={reset} className="rounded-lg px-3 py-1.5 text-sm text-muted hover:text-fg hover:underline">
             Zurücksetzen
           </button>
