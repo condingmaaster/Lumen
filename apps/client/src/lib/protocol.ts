@@ -68,6 +68,8 @@ export interface Space {
   /** Missing from older gateways. */
   emojis?: CustomEmoji[]
   stickers?: Sticker[]
+  /** user_id → per-space nickname (1–32 chars); absent when nobody has one (and from older gateways). */
+  nicknames?: Record<string, string>
 }
 export interface DmChannel {
   id: string
@@ -256,6 +258,7 @@ export type ServerFrame =
   | { op: 'soundboard_play'; channel_id: string; sound_id: string; user_id: string }
   | { op: 'emoji_update'; space_id: string; emojis: CustomEmoji[] }
   | { op: 'sticker_update'; space_id: string; stickers: Sticker[] }
+  | { op: 'nickname_update'; space_id: string; user_id: string; nickname: string | null }
   | ({ op: 'read_state' } & ReadState)
 
 export const displayName = (u: Pick<PublicUser, 'username' | 'display_name'>) => u.display_name || u.username

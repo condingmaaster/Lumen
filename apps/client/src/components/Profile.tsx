@@ -1,4 +1,4 @@
-import { Ban, Bot, Check, Clock, Crown, Link2, MessageCircle, MoreHorizontal, Pencil, UserMinus, UserPlus, UserX, Volume2 } from 'lucide-react'
+import { Ban, Bot, Check, Clock, Crown, Link2, MessageCircle, MoreHorizontal, Pencil, Tag, UserMinus, UserPlus, UserX, Volume2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import type { ReactNode } from 'react'
@@ -11,6 +11,8 @@ import { displayName } from '../lib/protocol'
 import { useStore } from '../lib/store'
 import { load, save } from '../lib/storage'
 import { useUi } from '../lib/ui'
+import { canEditNickname, nicknameIn, useViewSpaceId } from '../lib/nicknames'
+import { openNicknameDialog } from './NicknameDialog'
 import { Avatar, STATUS_LABEL } from './Avatar'
 import { ProfileFrame, StyledName } from './Cosmetics'
 import { ProfileEffect } from './ProfileEffect'
@@ -301,9 +303,10 @@ function useCardIntro(ref: { current: HTMLElement | null }, key: string | undefi
   }, [key, from?.x, from?.y]) // eslint-disable-line react-hooks/exhaustive-deps
 }
 
-/** The portrait, name and status line of a profile card. */
-function Identity({ user, size }: { user: PublicUser; size: 'sm' | 'lg' }) {
+/** The portrait, name and status line of a profile card. In a space, a nickname is the big name. */
+function Identity({ user, size, spaceId }: { user: PublicUser; size: 'sm' | 'lg'; spaceId?: string }) {
   const status = useStore((s) => s.presences[user.id]?.status ?? 'offline')
+  const nickname = useStore((s) => nicknameIn(s.spaces, spaceId, user.id))
   return (
     <div className={`relative ${size === 'lg' ? '-mt-14 px-5' : '-mt-10 px-4'}`}>
       <div className="pf-av inline-block rounded-full border-[6px] border-[color:var(--pf-top,var(--lm-elevated))] bg-[var(--pf-top,var(--lm-elevated))]">
@@ -319,14 +322,31 @@ function Identity({ user, size }: { user: PublicUser; size: 'sm' | 'lg' }) {
       </div>
       <div className="mt-2">
         <h3 className={`pf-name font-display font-bold leading-tight ${size === 'lg' ? 'text-2xl' : 'text-xl'}`}>
-          <StyledName user={user} live={false} anim="loop" />
+          <StyledName user={user} live={false} anim="loop" spaceId={spaceId} />
         </h3>
         <div className="text-sm text-muted">
-          @{user.username} <span className="text-faint">· {STATUS_LABEL[status]}</span>
+          {nickname && <span className="text-fg/80">{displayName(user)} · </span>}@{user.username} <span className="text-faint">· {STATUS_LABEL[status]}</span>
         </div>
         {user.pronouns && <div className="text-sm text-muted">{user.pronouns}</div>}
       </div>
     </div>
+  )
+}
+
+/** "Spitzname ändern" for my own nickname, or anyone's for the space owner. */
+function NicknameButton({ spaceId, userId, onOpen }: { spaceId: string; userId: string; onOpen: () => void }) {
+  const allowed = useStore((s) => canEditNickname(s.spaces.find((x) => x.id === spaceId), s.me?.id, userId))
+  if (!allowed) return null
+  return (
+    <button
+      onClick={() => {
+        onOpen()
+        openNicknameDialog(spaceId, userId)
+      }}
+      className="flex w-full items-center justify-center gap-2 rounded-lg bg-surface-2 px-3 py-2 text-sm font-semibold transition-colors hover:bg-surface"
+    >
+      <Tag size={15} /> Spitzname ändern
+    </button>
   )
 }
 
@@ -336,6 +356,7 @@ export function UserPopoutHost() {
   const close = useUi((s) => s.closePopout)
   const user = useUser(popout?.userId ?? null)
   const card = useRef<HTMLDivElement>(null)
+  const spaceId = useViewSpaceId()
   useCardIntro(card, user?.id, popout ? { x: popout.x + popout.w / 2, y: popout.y + popout.h / 2 } : undefined)
   if (!popout) return null
   return (
@@ -346,7 +367,7 @@ export function UserPopoutHost() {
             <ProfileFrame user={user} />
             <CardEffect user={user} />
             <Banner user={user} height={96} />
-            <Identity user={user} size="sm" />
+            <Identity user={user} size="sm" spaceId={spaceId} />
             <div data-pf-rows className="space-y-3 px-4 pt-1 pb-4">
               <Badges user={user} />
               <StatusLine userId={user.id} />
@@ -355,6 +376,7 @@ export function UserPopoutHost() {
               <Section title="Mitglied seit">{memberSince(user.created_at)}</Section>
               {user.id !== useStore.getState().me?.id && <Note userId={user.id} />}
               <ProfileActions user={user} compact onDone={close} />
+              {spaceId && <NicknameButton spaceId={spaceId} userId={user.id} onOpen={close} />}
               <button
                 onClick={() => useUi.getState().openProfile(user.id)}
                 className="w-full text-center text-xs font-medium text-muted hover:text-fg hover:underline"
@@ -381,6 +403,7 @@ export function ProfileModalHost() {
   )
   const friend = useStore((s) => (userId ? s.friends[userId] : undefined))
   const card = useRef<HTMLDivElement>(null)
+  const spaceId = useViewSpaceId()
   useCardIntro(card, userId && user ? user.id : undefined)
   if (!userId) return null
   return (
@@ -390,7 +413,7 @@ export function ProfileModalHost() {
           <ProfileFrame user={user} />
           <CardEffect user={user} />
           <Banner user={user} height={150} />
-          <Identity user={user} size="lg" />
+          <Identity user={user} size="lg" spaceId={spaceId} />
           <div className="grid gap-5 px-5 pt-3 pb-5 sm:grid-cols-[1fr_200px]">
             <div data-pf-rows className="space-y-4">
               <Badges user={user} />
@@ -404,6 +427,7 @@ export function ProfileModalHost() {
             </div>
             <div className="space-y-3">
               <ProfileActions user={user} onDone={close} />
+              {spaceId && <NicknameButton spaceId={spaceId} userId={user.id} onOpen={close} />}
               {sharedGroups > 0 && (
                 <div className="rounded-lg bg-surface-2 px-3 py-2 text-xs text-muted">
                   {sharedGroups} gemeinsame {sharedGroups === 1 ? 'Gruppe' : 'Gruppen'}

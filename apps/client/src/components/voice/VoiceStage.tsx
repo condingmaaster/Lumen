@@ -30,6 +30,7 @@ import { Avatar } from '../Avatar'
 import { decorationOf } from '../../lib/cosmetics'
 import './stage.css'
 import { displayName } from '../../lib/protocol'
+import { useVoiceMemberName } from '../../lib/nicknames'
 import type { VoiceState } from '../../lib/protocol'
 import { useStore, voiceIn } from '../../lib/store'
 import {
@@ -230,7 +231,7 @@ function UserMenu({ menu, onClose }: { menu: MenuState; onClose: () => void }) {
     }
   }, [onClose])
 
-  const name = user ? displayName(user) : 'Benutzer'
+  const name = useVoiceMemberName(menu.userId, user) ?? 'Benutzer'
   return createPortal(
     <div
       ref={ref}
@@ -316,7 +317,7 @@ function UserTile({ state, isMe, live, compact, focused, onClick, onMenu }: Tile
   const media = useAllMedia()[state.user_id]
   const speakingRaw = useSpeaking(state.user_id)
   const pref = useUserAudioPref(state.user_id)
-  const name = user ? displayName(user) : 'Unbekannt'
+  const name = useVoiceMemberName(state.user_id, user) ?? 'Unbekannt'
   const muted = isMe && live ? v.muted : state.self_mute || state.self_deaf
   const deaf = isMe && live ? v.deafened : state.self_deaf
   const speaking = live && speakingRaw && !muted
@@ -436,7 +437,7 @@ function ScreenTile({
     if (!el?.requestFullscreen) return setWindowFs(true)
     el.requestFullscreen().catch(() => setWindowFs(true))
   }
-  const name = user ? displayName(user) : 'Unbekannt'
+  const name = useVoiceMemberName(userId, user) ?? 'Unbekannt'
   const tile = (
     <div
       ref={ref}

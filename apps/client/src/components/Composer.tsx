@@ -9,9 +9,9 @@ import { plainText, resolveShortcodes, stickerMarker, useEmojiIndex } from '../l
 import { pushRecent, searchEmojis, shortName, shortcodeQuery } from '../lib/emoji'
 import type { Emoji } from '../lib/emoji'
 import type { Attachment, CustomEmoji, PublicUser } from '../lib/protocol'
-import { displayName } from '../lib/protocol'
 import { useStore } from '../lib/store'
 import { staleFocus, useUi } from '../lib/ui'
+import { useChannelSpaceId, useMemberNamer } from '../lib/nicknames'
 import { UserAvatar } from './Avatar'
 import { EmojiImage } from './CustomEmoji'
 import { EventDialog } from './EventDialog'
@@ -67,6 +67,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
   const pickerClosedAt = useRef(0)
   const conn = useStore((s) => s.conn)
   const replyId = useUi((s) => s.replyTo[channelId])
+  const nameOf = useMemberNamer(useChannelSpaceId(channelId))
   const setReply = useUi((s) => s.setReply)
   const reply = useStore((s) => (replyId ? s.messages[channelId]?.find((m) => m.id === replyId) : undefined))
   // B7: the reply bar slides up from behind the field and back down; it stays while it leaves.
@@ -238,10 +239,10 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
     }
     const q = (mentionQ ?? '').toLowerCase()
     return mentionable
-      .filter((u) => u.id !== meId && (u.username.toLowerCase().startsWith(q) || (u.display_name ?? '').toLowerCase().startsWith(q)))
+      .filter((u) => u.id !== meId && (u.username.toLowerCase().startsWith(q) || (u.display_name ?? '').toLowerCase().startsWith(q) || nameOf(u).toLowerCase().startsWith(q)))
       .slice(0, 8)
       .map((user) => ({ kind: 'user' as const, user }))
-  }, [token, dismissed, emojiQ, mentionQ, mentionable, meId, customEmojis])
+  }, [token, dismissed, emojiQ, mentionQ, mentionable, meId, customEmojis, nameOf])
 
   useEffect(() => setSel(0), [token])
 
@@ -339,7 +340,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
               ) : (
                 <>
                   <UserAvatar user={s.user} size={24} />
-                  <span className="font-medium text-fg">{displayName(s.user)}</span>
+                  <span className="font-medium text-fg">{nameOf(s.user)}</span>
                   <span className="text-xs text-faint">@{s.user.username}</span>
                 </>
               )}
@@ -354,7 +355,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
           className="flex items-center gap-2 rounded-t-card border border-b-0 border-line bg-surface px-3 py-2 text-sm text-muted"
         >
           <span className="min-w-0 flex-1 truncate">
-            Antwort an <strong className="text-fg">{displayName(shownReply.author)}</strong>
+            Antwort an <strong className="text-fg">{nameOf(shownReply.author)}</strong>
             <span className="ml-2 text-faint">{plainText(shownReply.content).slice(0, 120)}</span>
           </span>
           <button

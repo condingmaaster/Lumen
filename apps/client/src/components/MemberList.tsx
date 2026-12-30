@@ -27,7 +27,7 @@ export function SpaceMemberList({ space }: { space: Space }) {
     if (me) ids.add(me.id)
     return [...ids].map((id) => users[id]).filter((u): u is PublicUser => !!u)
   }, [presenceIds, users, me])
-  return <Grouped users={members} ownerId={space.owner_id} />
+  return <Grouped users={members} ownerId={space.owner_id} spaceId={space.id} />
 }
 
 export function GroupMemberList({ dm }: { dm: DmChannel }) {
@@ -39,13 +39,15 @@ export function GroupMemberList({ dm }: { dm: DmChannel }) {
 /** Presence and member changes re-sort the list: note the rows' places just before (A8). */
 const beforeMembers = (cb: () => void) => useStore.subscribe((s, p) => (s.presences !== p.presences || s.users !== p.users) && cb())
 
-function Grouped({ users, ownerId, dm }: { users: PublicUser[]; ownerId: string | null; dm?: DmChannel }) {
+function Grouped({ users, ownerId, dm, spaceId }: { users: PublicUser[]; ownerId: string | null; dm?: DmChannel; spaceId?: string }) {
   const presences = useStore((s) => s.presences)
+  const nicknames = useStore((s) => (spaceId ? s.spaces.find((x) => x.id === spaceId)?.nicknames : undefined))
   const { online, offline } = useMemo(() => {
-    const sorted = [...users].sort((a, b) => displayName(a).localeCompare(displayName(b), 'de'))
+    const name = (u: PublicUser) => nicknames?.[u.id] || displayName(u)
+    const sorted = [...users].sort((a, b) => name(a).localeCompare(name(b), 'de'))
     const isOn = (u: PublicUser) => (presences[u.id]?.status ?? 'offline') !== 'offline'
     return { online: sorted.filter(isOn), offline: sorted.filter((u) => !isOn(u)) }
-  }, [users, presences])
+  }, [users, presences, nicknames])
   // Someone who goes online or offline glides to the new place instead of jumping (A8).
   const box = useRef<HTMLElement>(null)
   useFlipList(box, `${online.map((u) => u.id).join()}|${offline.map((u) => u.id).join()}`, beforeMembers)
@@ -55,11 +57,11 @@ function Grouped({ users, ownerId, dm }: { users: PublicUser[]; ownerId: string 
       {dm && <Heading count={users.length} className="mb-3">Mitglieder</Heading>}
       {online.length > 0 && <Heading count={online.length}>Online</Heading>}
       {online.map((u) => (
-        <MemberRow key={u.id} user={u} owner={u.id === ownerId} dm={dm} />
+        <MemberRow key={u.id} user={u} owner={u.id === ownerId} dm={dm} spaceId={spaceId} />
       ))}
       {offline.length > 0 && <Heading count={offline.length} className={online.length ? 'mt-5' : ''}>Offline</Heading>}
       {offline.map((u) => (
-        <MemberRow key={u.id} user={u} owner={u.id === ownerId} dm={dm} dim />
+        <MemberRow key={u.id} user={u} owner={u.id === ownerId} dm={dm} spaceId={spaceId} dim />
       ))}
     </aside>
   )
@@ -74,7 +76,7 @@ function Heading({ children, count, className = '' }: { children: React.ReactNod
   )
 }
 
-function MemberRow({ user, owner, dim, dm }: { user: PublicUser; owner: boolean; dim?: boolean; dm?: DmChannel }) {
+function MemberRow({ user, owner, dim, dm, spaceId }: { user: PublicUser; owner: boolean; dim?: boolean; dm?: DmChannel; spaceId?: string }) {
   const custom = useStore((s) => s.presences[user.id]?.custom_status)
   const meId = useStore((s) => s.me?.id)
   const openPopout = useUi((s) => s.openPopout)
@@ -96,7 +98,7 @@ function MemberRow({ user, owner, dim, dm }: { user: PublicUser; owner: boolean;
         <UserAvatar user={user} size={32} showStatus={!dim} ring="border-app" />
         <div className="min-w-0 flex-1 leading-tight">
           <div className="flex items-center gap-1">
-            <StyledName user={user} className="truncate text-[15px] font-medium" style={user.accent_color && !dim ? { color: user.accent_color } : undefined} />
+            <StyledName user={user} spaceId={spaceId} className="truncate text-[15px] font-medium" style={user.accent_color && !dim ? { color: user.accent_color } : undefined} />
             {owner && (
               <span title={dm ? 'Gruppenbesitzer' : 'Space-Besitzer'}>
                 <Crown size={13} className="lm-crown shrink-0 text-warning" />
