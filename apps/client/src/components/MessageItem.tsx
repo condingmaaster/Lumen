@@ -299,7 +299,8 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
               </button>
             </div>
           )}
-          <Reactions message={m} meId={me?.id} onToggle={react} onAdd={(a) => setReactAnchor(a)} onView={setWhoReacted} />
+          {/* Not before the server has the message: a reaction would go to its temporary id. */}
+          {!m.pending && !m.failed && <Reactions message={m} meId={me?.id} onToggle={react} onAdd={(a) => setReactAnchor(a)} onView={setWhoReacted} />}
           {thread && <ThreadChip thread={thread} />}
           {error && (
             <div className="text-xs text-danger">
@@ -355,7 +356,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
               {m.pinned ? <PinOff size={17} /> : <Pin size={17} />}
             </BarButton>
           )}
-          <BarButton label="Text kopieren" onClick={() => void navigator.clipboard?.writeText(m.content)}>
+          <BarButton label="Text kopieren" onClick={() => copyText(m.content)}>
             <Copy size={17} />
           </BarButton>
           {(mine || canModerate) && (
@@ -845,6 +846,8 @@ function EditBox({ message, onDone }: { message: Message; onDone: () => void }) 
         maxLength={4000}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
+          // Enter/Esc while an input method is composing belong to it (as in the composer).
+          if (e.nativeEvent.isComposing || e.keyCode === 229) return
           if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault()
             void save()

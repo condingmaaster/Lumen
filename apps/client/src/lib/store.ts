@@ -180,7 +180,8 @@ function threadsAfterSpace(s: LumenState, space: Space): Pick<LumenState, 'threa
 }
 
 function upsertMessage(list: Message[] = [], m: Message): Message[] {
-  const byNonce = m.nonce ? list.findIndex((x) => x.pending && x.nonce === m.nonce) : -1
+  // A failed row too: the confirmation can come after the send timed out, and must not leave a second copy.
+  const byNonce = m.nonce ? list.findIndex((x) => (x.pending || x.failed) && x.nonce === m.nonce) : -1
   const byId = list.findIndex((x) => x.id === m.id)
   const i = byNonce >= 0 ? byNonce : byId
   if (i >= 0) {
