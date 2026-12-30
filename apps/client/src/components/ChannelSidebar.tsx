@@ -96,7 +96,6 @@ export function SpaceSidebar({ space }: { space: Space }) {
   const categories = sortedCategories(space, lists)
   const firstCategory = categories[0]
   const hideMuted = useHideMuted((s) => s.spaces.includes(space.id))
-  const level = useNotifyLevel((s) => s.spaces[space.id] ?? 'mentions')
   const mutedIds = useMuted((s) => s.ids)
   const hiddenIds = hideMuted ? mutedIds.filter((id) => id !== current) : []
   const catIds = categories.map((c) => c.id)
@@ -149,31 +148,14 @@ export function SpaceSidebar({ space }: { space: Space }) {
                 {isOwner && firstCategory && (
                   <MenuItem icon={<Plus size={16} />} label="Kanal erstellen" onClick={() => (menu.close(), setDialog({ category: firstCategory }))} />
                 )}
-                <MenuItem
-                  icon={<CheckCheck size={16} />}
-                  label="Als gelesen markieren"
-                  onClick={() => {
-                    menu.close()
-                    space.categories.forEach((c) => c.channels.forEach((ch) => markRead(ch.id)))
-                    Object.values(useStore.getState().threads).forEach((t) => t.space_id === space.id && markRead(t.id))
-                  }}
-                />
+                <MenuItem icon={<CheckCheck size={16} />} label="Als gelesen markieren" onClick={() => (menu.close(), markSpaceRead(space))} />
                 <MenuItem
                   icon={hideMuted ? <Eye size={16} /> : <EyeOff size={16} />}
                   label={hideMuted ? 'Stummgeschaltete Kanäle zeigen' : 'Stummgeschaltete Kanäle verbergen'}
                   onClick={() => (menu.close(), toggleHideMuted(space.id))}
                 />
                 <MenuSeparator />
-                <div className="px-2.5 pt-1 pb-0.5 text-[11px] font-bold uppercase tracking-wider text-faint">Benachrichtigungen</div>
-                {NOTIFY_LEVELS.map(([id, label, Icon]) => (
-                  <MenuItem
-                    key={id}
-                    icon={<Icon size={16} />}
-                    label={label}
-                    hint={level === id ? <Check size={15} /> : undefined}
-                    onClick={() => (menu.close(), setNotifyLevel(space.id, id))}
-                  />
-                ))}
+                <NotifyLevelItems spaceId={space.id} close={menu.close} />
                 <MenuSeparator />
                 <MenuItem icon={<Tag size={16} />} label="Server-Profil bearbeiten" onClick={() => (menu.close(), useUi.getState().openSettings('server-profile'))} />
                 <MenuItem icon={<Settings size={16} />} label="Einstellungen" onClick={() => (menu.close(), useUi.getState().openSettings('appearance'))} />
@@ -376,11 +358,30 @@ interface Manage {
   remove: (ch: Channel) => void
 }
 
+/** Every channel and thread of a server read (server menu, rail menu). */
+export function markSpaceRead(space: Space) {
+  space.categories.forEach((c) => c.channels.forEach((ch) => markRead(ch.id)))
+  Object.values(useStore.getState().threads).forEach((t) => t.space_id === space.id && markRead(t.id))
+}
+
 const NOTIFY_LEVELS: [NotifyLevel, string, typeof Bell][] = [
   ['all', 'Alle Nachrichten', BellRing],
   ['mentions', 'Nur @Erwähnungen', Bell],
   ['none', 'Nichts', BellOff],
 ]
+
+/** The server's notification setting as menu entries, the current one ticked. */
+export function NotifyLevelItems({ spaceId, close }: { spaceId: string; close: () => void }) {
+  const level = useNotifyLevel((s) => s.spaces[spaceId] ?? 'mentions')
+  return (
+    <>
+      <div className="px-2.5 pt-1 pb-0.5 text-[11px] font-bold uppercase tracking-wider text-faint">Benachrichtigungen</div>
+      {NOTIFY_LEVELS.map(([id, label, Icon]) => (
+        <MenuItem key={id} icon={<Icon size={16} />} label={label} hint={level === id ? <Check size={15} /> : undefined} onClick={() => (close(), setNotifyLevel(spaceId, id))} />
+      ))}
+    </>
+  )
+}
 
 const MUTE_TIMES: [string, number | null][] = [
   ['15 Minuten', 15 * 60_000],

@@ -1,11 +1,11 @@
-import { Bookmark, MessageCircle, Search } from 'lucide-react'
+import { Bookmark, CheckCheck, Copy, Eye, EyeOff, MessageCircle, Search, Tag } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { HTMLAttributes, ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useBookmarks } from '../lib/bookmarks'
 import { motionOk, play, springFrames } from '../lib/anim'
 import { mediaUrl } from '../lib/connection'
-import { useMuted } from '../lib/muted'
+import { toggleHideMuted, useHideMuted, useMuted } from '../lib/muted'
 import { replay } from '../lib/fx'
 import { moveInScope, useOrdered } from '../lib/order'
 import { useReorder } from '../lib/reorder'
@@ -14,7 +14,8 @@ import { openQuickList } from '../lib/quickList'
 import { useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { Badge } from './DmList'
-import { Portal } from './Overlay'
+import { markSpaceRead, NotifyLevelItems } from './ChannelSidebar'
+import { MenuItem, MenuSeparator, Portal, copyText, useContextMenu } from './Overlay'
 import { useSwitcher } from './QuickSwitcher'
 
 function RailButton({
@@ -23,6 +24,7 @@ function RailButton({
   unread,
   badge,
   onClick,
+  onContextMenu,
   disabled,
   className = '',
   has,
@@ -35,6 +37,7 @@ function RailButton({
   unread?: boolean
   badge?: number
   onClick?: () => void
+  onContextMenu?: (e: React.MouseEvent) => void
   disabled?: boolean
   className?: string
   /** Lit state (the bookmark when the open chat holds a saved message). */
@@ -70,6 +73,13 @@ function RailButton({
         ref={btn}
         aria-label={label}
         onClick={onClick}
+        onContextMenu={
+          onContextMenu &&
+          ((e) => {
+            setTip(null)
+            onContextMenu(e)
+          })
+        }
         disabled={disabled}
         data-active={active || undefined}
         data-has={has || undefined}
@@ -119,18 +129,46 @@ function SpaceButton({ space, active, sortProps }: { space: Space; active: boole
       ),
   )
   const openSpace = useUi((s) => s.openSpace)
+  const hideMuted = useHideMuted((s) => s.spaces.includes(space.id))
+  const menu = useContextMenu()
   const icon = mediaUrl(space.icon_url)
   return (
-    <RailButton label={space.name} active={active} unread={unread > 0} onClick={() => openSpace(space.id)} sortProps={sortProps}>
-      {icon ? (
-        <img src={icon} alt="" className="h-full w-full object-cover" />
-      ) : (
-        // Themes with banner art show it as the server tile instead of the initials.
-        <span className="lm-space-art grid h-full w-full place-items-center">
-          <span className="font-display text-base font-bold">{initials(space.name)}</span>
-        </span>
-      )}
-    </RailButton>
+    <>
+      <RailButton label={space.name} active={active} unread={unread > 0} onClick={() => openSpace(space.id)} onContextMenu={menu.open} sortProps={sortProps}>
+        {icon ? (
+          <img src={icon} alt="" className="h-full w-full object-cover" />
+        ) : (
+          // Themes with banner art show it as the server tile instead of the initials.
+          <span className="lm-space-art grid h-full w-full place-items-center">
+            <span className="font-display text-base font-bold">{initials(space.name)}</span>
+          </span>
+        )}
+      </RailButton>
+      {/* Right click, as in Discord: the server menu without opening the server. */}
+      {menu.render((close) => (
+        <>
+          {unread > 0 && <MenuItem icon={<CheckCheck size={16} />} label="Als gelesen markieren" onClick={() => (close(), markSpaceRead(space))} />}
+          <MenuItem
+            icon={hideMuted ? <Eye size={16} /> : <EyeOff size={16} />}
+            label={hideMuted ? 'Stummgeschaltete Kanäle zeigen' : 'Stummgeschaltete Kanäle verbergen'}
+            onClick={() => (close(), toggleHideMuted(space.id))}
+          />
+          <MenuSeparator />
+          <NotifyLevelItems spaceId={space.id} close={close} />
+          <MenuSeparator />
+          <MenuItem
+            icon={<Tag size={16} />}
+            label="Server-Profil bearbeiten"
+            onClick={() => {
+              close()
+              openSpace(space.id)
+              useUi.getState().openSettings('server-profile')
+            }}
+          />
+          <MenuItem icon={<Copy size={16} />} label="Server-ID kopieren" onClick={() => (close(), copyText(space.id))} />
+        </>
+      ))}
+    </>
   )
 }
 
