@@ -91,7 +91,9 @@ function MediaView({ channelId, onPicked, extra, frame }: { channelId: string; o
     }
     return { images, files }
   }, [messages])
-  const [tab, setTab] = useState<'images' | 'files'>(images.length || !files.length ? 'images' : 'files')
+  // Until a tab is picked, the one with something in it (a docked list may show before the messages load).
+  const [picked, setTab] = useState<'images' | 'files' | null>(null)
+  const tab = picked ?? (images.length || !files.length ? 'images' : 'files')
   // The open picture by id: a new picture arriving puts itself in front and would shift a plain index.
   const [openId, setOpenId] = useState<string | null>(null)
   const found = openId === null ? -1 : images.findIndex((x) => x.a.id === openId)

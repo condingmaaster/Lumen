@@ -161,6 +161,14 @@ export function startLoop(name: SoundName): () => void {
       // Streamer-Modus switched on while it rings (a screen share started): quiet until it is off again.
       if (streamerHides('sounds')) {
         next = c.currentTime + 0.02
+        playing.forEach((s) => {
+          try {
+            s.stop()
+          } catch {
+            // never started
+          }
+        })
+        playing.clear()
         return
       }
       while (next < c.currentTime + 1.2) {

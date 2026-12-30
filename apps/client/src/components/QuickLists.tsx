@@ -190,7 +190,8 @@ function QuickBody({ kind, onPicked, docked }: { kind: Kind; onPicked?: () => vo
     if (docked && kind === 'mentions' && newest) markMentionsSeen()
   }, [docked, kind, newest])
   const lists = useOrder((s) => s.lists)
-  const nav = useMenuNav()
+  // Docked, the list doesn't take the focus from the composer when it shows.
+  const nav = useMenuNav(!docked)
 
   // Every place that can hold a draft or a favourite, by id.
   const places = new Map<string, Omit<Entry, 'hint'> & { space?: string }>()

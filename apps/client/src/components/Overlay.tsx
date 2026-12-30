@@ -412,15 +412,16 @@ export const menuClass = 'lm-menu glass min-w-[200px] rounded-card border border
  * Keyboard handling for a list of buttons: the panel takes focus when it opens (and hands it back on close) so the
  * arrow keys work right away. Up/Down walk the entries and wrap around, Home/End jump to the first/last one.
  */
-export function useMenuNav() {
+export function useMenuNav(focus = true) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
+    if (!focus) return
     const back = document.activeElement as HTMLElement | null
     ref.current?.focus({ preventScroll: true })
     return () => {
       if (!document.activeElement || document.activeElement === document.body || ref.current?.contains(document.activeElement)) back?.focus?.({ preventScroll: true })
     }
-  }, [])
+  }, [focus])
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
     const items = [...e.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled)')]
