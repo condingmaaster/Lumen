@@ -1,5 +1,5 @@
 // Global navigation shortcuts: Alt+Left/Right walk the visit history, Alt+Up/Down cycle the text channels of the
-// current space, Alt+U jumps to the next channel with unread messages, Alt+L toggles reading mode. Mounted once by the signed-in client.
+// current space, Alt+U jumps to the next channel or thread with unread messages, Alt+L toggles reading mode. Mounted once by the signed-in client.
 
 import { useEffect } from 'react'
 import { hasOpenLayer } from '../components/Overlay'
@@ -7,6 +7,7 @@ import type { Space } from './protocol'
 import { isMuted } from './muted'
 import { sortedCategories, sortedChannels } from './order'
 import { setReading, toggleReading, useReading } from './reading'
+import { openThread } from './threads'
 import { useStore } from './store'
 import { useUi } from './ui'
 
@@ -48,15 +49,24 @@ export function useNavShortcuts() {
       } else if (e.code === 'KeyU') {
         const { view } = ui
         if (e.repeat || view.kind !== 'space') return
-        const { spaces, unread } = useStore.getState()
+        const { spaces, unread, threads } = useStore.getState()
         const space = spaces.find((s) => s.id === view.spaceId)
         if (!space) return
         const channels = textChannels(space)
         const from = channels.findIndex((c) => c.id === view.channelId)
-        // Walk once around the list, starting after the open channel.
-        const next = channels.map((_, k) => channels[(from + 1 + k) % channels.length]).find((c) => c.id !== view.channelId && unread[c.id] > 0 && !isMuted(c.id))
-        if (next) ui.openSpace(space.id, next.id)
-        else flash('Keine ungelesenen Kanäle mehr in diesem Server.')
+        // Walk once around the list, starting after the open channel (which comes last, for its threads).
+        // A channel's own unread messages come before its unread threads, like the sidebar order.
+        let found = false
+        for (const c of channels.map((_, k) => channels[(from + 1 + k) % channels.length])) {
+          if (isMuted(c.id)) continue
+          const thread = Object.values(threads).find((t) => t.parent_id === c.id && t.id !== ui.thread && unread[t.id] > 0)
+          if (c.id !== view.channelId && unread[c.id] > 0) ui.openSpace(space.id, c.id)
+          else if (thread) openThread(thread.id)
+          else continue
+          found = true
+          break
+        }
+        if (!found) flash('Keine ungelesenen Kanäle mehr in diesem Server.')
       } else if (e.key === 'ArrowLeft') ui.goBack()
       else if (e.key === 'ArrowRight') ui.goForward()
       else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
