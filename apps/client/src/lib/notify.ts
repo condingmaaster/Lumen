@@ -8,7 +8,7 @@ import { useEffect } from 'react'
 import { mentions } from '../components/Markdown'
 import { mediaUrl, onFrame } from './connection'
 import { openMessageLink } from './links'
-import { isMuted, notifyLevel } from './muted'
+import { isMuted, notifyLevel, useMuted } from './muted'
 import { usePrefs } from './prefs'
 import { displayName } from './protocol'
 import { memberName, spaceOfChannel } from './nicknames'
@@ -123,7 +123,8 @@ function remind(b: Bookmark, more: number) {
 function updateBadge() {
   const s = useStore.getState()
   let count = 0
-  for (const id of Object.keys(s.dms)) count += s.unread[id] ?? 0
+  // Muted conversations stay out of the count (a mention in them still counts below).
+  for (const id of Object.keys(s.dms)) if (!isMuted(id)) count += s.unread[id] ?? 0
   for (const [id, n] of Object.entries(mentionCounts)) if (n && !s.dms[id]) count += n
   document.title = count ? `(${count}) Lumen` : 'Lumen'
   try {
@@ -156,12 +157,14 @@ export function useNotifications() {
         updateBadge()
       }
     })
+    const offMuted = useMuted.subscribe(updateBadge)
     updateBadge()
     onReminder(remind)
     return () => {
       onReminder(null)
       offFrame()
       offStore()
+      offMuted()
       document.title = 'Lumen'
     }
   }, [])

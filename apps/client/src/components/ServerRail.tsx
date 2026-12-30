@@ -249,7 +249,8 @@ export function ServerRail() {
   const view = useUi((s) => s.view)
   const openHome = useUi((s) => s.openHome)
   // DM unread total + incoming friend requests on the home button.
-  const dmUnread = useStore(useShallow((s) => Object.keys(s.dms).reduce((n, id) => n + (s.unread[id] ?? 0), 0)))
+  const muted = useMuted((s) => s.ids)
+  const dmUnread = useStore(useShallow((s) => Object.keys(s.dms).reduce((n, id) => n + (muted.includes(id) ? 0 : (s.unread[id] ?? 0)), 0)))
   const incoming = useStore((s) => Object.values(s.friends).filter((f) => f.kind === 'incoming').length)
   // Saved messages (this device): the count sits on the bookmark, and it lights up when this chat holds one.
   const saved = useBookmarks((s) => Object.keys(s.items).length)

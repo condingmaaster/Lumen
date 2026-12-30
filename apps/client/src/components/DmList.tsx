@@ -1,4 +1,4 @@
-import { CheckCheck, Copy, IdCard, LogOut, Pin, PinOff, Plus, Search, UserRound, Users, X } from 'lucide-react'
+import { CheckCheck, Copy, HeadphoneOff, IdCard, LogOut, Pin, PinOff, Plus, Search, UserRound, Users, X } from 'lucide-react'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { HTMLAttributes } from 'react'
 import { useShallow } from 'zustand/react/shallow'
@@ -11,12 +11,14 @@ import { useBarTravel } from '../lib/barTravel'
 import { nowFrame, useFlipList } from '../lib/navFx'
 import { useReorder } from '../lib/reorder'
 import { load } from '../lib/storage'
+import { muteFor, unmute, useMuted } from '../lib/muted'
 import { useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { nameplateOf } from '../lib/cosmetics'
 import { Avatar, UserAvatar } from './Avatar'
 import { Nameplate } from './Cosmetics'
 import { Roll } from './Roll'
+import { MUTE_TIMES, untilText } from './ChannelSidebar'
 import { ConfirmDialog, MenuItem, MenuSeparator, Modal, ModalHeader, copyText, useContextMenu } from './Overlay'
 
 export function dmTitle(dm: DmChannel, me: Me | null): string {
@@ -130,6 +132,10 @@ function DmRow({ dm, active, pinned, sortProps }: { dm: DmChannel; active: boole
   const openHome = useUi((s) => s.openHome)
   const [leaving, setLeaving] = useState(false)
   const menu = useContextMenu()
+  const muted = useMuted((s) => s.ids.includes(dm.id))
+  const mutedUntil = useMuted((s) => s.until[dm.id])
+  // "Stummschalten" first asks how long, in place of the menu (as for channels).
+  const [muteChoice, setMuteChoice] = useState(false)
   const row = useRef<HTMLDivElement>(null)
   useBarTravel(row, 'home', active)
 
@@ -144,25 +150,25 @@ function DmRow({ dm, active, pinned, sortProps }: { dm: DmChannel; active: boole
       role="button"
       tabIndex={0}
       onClick={() => openHome(dm.id)}
-      onContextMenu={menu.open}
+      onContextMenu={(e) => (setMuteChoice(false), menu.open(e))}
       onKeyDown={(e) => {
         sortProps?.onKeyDown?.(e)
         if (e.key === 'Enter') openHome(dm.id)
       }}
       className={`lm-dmrow group relative my-0.5 flex cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 transition-colors ${
-        active ? 'bg-accent-soft text-fg shadow-[inset_2px_0_0_var(--lm-accent)]' : unread ? 'text-fg hover:bg-surface-2' : 'text-muted hover:bg-surface-2 hover:text-fg'
-      } ${plated ? 'cz-plated' : ''}`}
+        active ? 'bg-accent-soft text-fg shadow-[inset_2px_0_0_var(--lm-accent)]' : unread && !muted ? 'text-fg hover:bg-surface-2' : 'text-muted hover:bg-surface-2 hover:text-fg'
+      } ${muted && !active ? 'opacity-60' : ''} ${plated ? 'cz-plated' : ''}`}
     >
       {other ? <UserAvatar user={other} size={32} showStatus ring="border-app" /> : <GroupIcon dm={dm} size={32} />}
       <div className="min-w-0 flex-1 leading-tight">
-        <div className={`truncate text-[15px] ${unread ? 'font-semibold' : 'font-medium'}`}>{dmTitle(dm, me)}</div>
+        <div className={`truncate text-[15px] ${unread && !muted ? 'font-semibold' : 'font-medium'}`}>{dmTitle(dm, me)}</div>
         {dm.kind === 'group_dm' ? (
           <div className="truncate text-xs text-faint">{dm.recipients.length + 1} Mitglieder</div>
         ) : (
           custom && <div className="truncate text-xs text-faint">{custom}</div>
         )}
       </div>
-      <Badge count={active ? 0 : unread} />
+      <Badge count={active || muted ? 0 : unread} />
       <button
         title={pinned ? 'Nicht mehr anheften' : 'Oben anheften'}
         aria-label={pinned ? 'Nicht mehr anheften' : 'Oben anheften'}
@@ -188,22 +194,37 @@ function DmRow({ dm, active, pinned, sortProps }: { dm: DmChannel; active: boole
         </button>
       )}
       {/* Right click (long press on phones), as in Discord. */}
-      {menu.render((close) => (
-        <>
-          {unread > 0 && <MenuItem icon={<CheckCheck size={16} />} label="Als gelesen markieren" onClick={() => (close(), markRead(dm.id))} />}
-          {other && <MenuItem icon={<UserRound size={16} />} label="Profil" onClick={() => (close(), useUi.getState().openProfile(other.id))} />}
-          <MenuItem icon={pinned ? <PinOff size={16} /> : <Pin size={16} />} label={pinned ? 'Nicht mehr anheften' : 'Oben anheften'} onClick={() => (close(), togglePin(dm.id))} />
-          <MenuSeparator />
-          {other ? (
-            <>
-              <MenuItem icon={<Copy size={16} />} label="Benutzernamen kopieren" onClick={() => (close(), copyText(other.username))} />
-              <MenuItem icon={<IdCard size={16} />} label="Benutzer-ID kopieren" onClick={() => (close(), copyText(other.id))} />
-            </>
-          ) : (
-            <MenuItem icon={<LogOut size={16} />} label="Gruppe verlassen" danger onClick={() => (close(), setLeaving(true))} />
-          )}
-        </>
-      ))}
+      {menu.render((close) =>
+        muteChoice ? (
+          <>
+            <p className="px-2.5 pt-1 pb-1.5 text-[11px] font-bold tracking-wider text-faint uppercase">Stummschalten für</p>
+            {MUTE_TIMES.map(([label, ms]) => (
+              <MenuItem key={label} icon={<HeadphoneOff size={16} />} label={label} onClick={() => (close(), muteFor(dm.id, ms))} />
+            ))}
+          </>
+        ) : (
+          <>
+            {unread > 0 && <MenuItem icon={<CheckCheck size={16} />} label="Als gelesen markieren" onClick={() => (close(), markRead(dm.id))} />}
+            {other && <MenuItem icon={<UserRound size={16} />} label="Profil" onClick={() => (close(), useUi.getState().openProfile(other.id))} />}
+            <MenuItem icon={pinned ? <PinOff size={16} /> : <Pin size={16} />} label={pinned ? 'Nicht mehr anheften' : 'Oben anheften'} onClick={() => (close(), togglePin(dm.id))} />
+            <MenuItem
+              icon={<HeadphoneOff size={16} />}
+              label={muted ? 'Stummschaltung aufheben' : 'Stummschalten …'}
+              hint={muted && mutedUntil ? <span className="shrink-0 text-xs opacity-70">bis {untilText(mutedUntil)}</span> : undefined}
+              onClick={() => (muted ? (close(), unmute(dm.id)) : setMuteChoice(true))}
+            />
+            <MenuSeparator />
+            {other ? (
+              <>
+                <MenuItem icon={<Copy size={16} />} label="Benutzernamen kopieren" onClick={() => (close(), copyText(other.username))} />
+                <MenuItem icon={<IdCard size={16} />} label="Benutzer-ID kopieren" onClick={() => (close(), copyText(other.id))} />
+              </>
+            ) : (
+              <MenuItem icon={<LogOut size={16} />} label="Gruppe verlassen" danger onClick={() => (close(), setLeaving(true))} />
+            )}
+          </>
+        ),
+      )}
       {leaving && me && (
         <ConfirmDialog
           title={`„${dmTitle(dm, me)}“ verlassen`}
