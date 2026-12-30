@@ -121,6 +121,22 @@ export function useNavShortcuts() {
       if (e.defaultPrevented || e.altKey || e.repeat) return
       const ui = useUi.getState()
       const mod = e.ctrlKey || e.metaKey
+      // F6 (Shift+F6 back), like in browsers and Office: the cursor goes round the main view, the docked panels
+      // and the floating windows, into each one's message field where it has one.
+      if (e.key === 'F6' && !mod && !ui.settings && !hasOpenLayer() && !isMobile()) {
+        const areas = [
+          document.querySelector<HTMLElement>('.lm-dock-main'),
+          ...document.querySelectorAll<HTMLElement>('.lm-dockzone:not([data-slim]) > .lm-dockpanel, .lm-pop:not([data-parked])'),
+        ].filter((el): el is HTMLElement => !!el && el.getClientRects().length > 0)
+        if (areas.length < 2) return
+        e.preventDefault()
+        const now = areas.findIndex((el) => el.contains(document.activeElement))
+        const next = areas[(now + (e.shiftKey ? -1 : 1) + areas.length) % areas.length]
+        const field = next.querySelector<HTMLElement>('.lm-composer textarea, textarea, [contenteditable="true"]')
+        const target = field ?? next.querySelector<HTMLElement>('button, [tabindex="0"], a[href]') ?? next
+        target.focus({ preventScroll: true })
+        return
+      }
       // Ctrl+^ (Ctrl+` on US keys): the next floating window to the front, cursor in its message field.
       if (mod && !e.altKey && e.code === 'Backquote' && !ui.settings && !hasOpenLayer() && !isMobile()) {
         const win = (key: string) => [...document.querySelectorAll<HTMLElement>('.lm-pop')].find((w) => w.dataset.dockKey === key)
