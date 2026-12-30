@@ -7,6 +7,7 @@ import { XYZ, startsWord } from '../lib/search'
 import { fenceParts, taskDone, taskKey, taskOf, toggleTask, useTasks } from '../lib/tasks'
 import { linkTarget, openMessageLink, parseMessageLink } from '../lib/links'
 import { useStore } from '../lib/store'
+import { toast } from '../lib/toast'
 import { copyText } from './Overlay'
 import { CustomEmojiImg, JumboText } from './CustomEmoji'
 import { TextFxRun } from './TextFx'
@@ -38,9 +39,7 @@ export function Markdown({ text, self, onMention, known, jumbo, taskId }: Props)
     <>
       {fenceParts(text).map((part, i) =>
         part.code ? (
-          <pre key={i} className="my-1 max-w-full overflow-x-auto rounded-lg border border-line bg-surface-2 p-2.5 font-mono text-[0.85em] leading-relaxed whitespace-pre-wrap">
-            {part.text.replace(/^\n|\n$/g, '')}
-          </pre>
+          <CodeBlock key={i} text={part.text} lang={part.lang} />
         ) : (
           quoteBlocks(part.text, part.line).map((b, j) =>
             b.heading ? (
@@ -272,6 +271,35 @@ function Inline({ text, self, onMention, known }: Omit<Props, 'jumbo' | 'taskId'
   }
   if (last < text.length) out.push(text.slice(last))
   return <>{out}</>
+}
+
+/** A ```code block```: a language word right after the fence ("```js") becomes a label, a button copies the code. */
+function CodeBlock({ text, lang }: { text: string; lang?: string }) {
+  const code = text.replace(/^\n|\n$/g, '')
+  const [done, setDone] = useState(false)
+  return (
+    <div className="lm-codeblock group relative my-1 max-w-full">
+      <pre className="max-w-full overflow-x-auto rounded-lg border border-line bg-surface-2 p-2.5 pr-10 font-mono text-[0.85em] leading-relaxed whitespace-pre-wrap">
+        {lang && <span className="mb-1 block font-sans text-[11px] font-semibold tracking-wide text-faint uppercase select-none">{lang}</span>}
+        {code}
+      </pre>
+      <button
+        type="button"
+        title="Code kopieren"
+        aria-label="Code kopieren"
+        onClick={() =>
+          void copyText(code).then((ok) => {
+            if (!ok) return toast('Kopieren ging nicht – markiere den Code bitte von Hand.', { kind: 'error' })
+            setDone(true)
+            setTimeout(() => setDone(false), 1600)
+          })
+        }
+        className={`absolute top-1.5 right-1.5 rounded-md border border-line bg-elevated p-1.5 text-muted transition-opacity hover:text-fg focus-visible:opacity-100 group-hover:opacity-100 ${done ? 'opacity-100' : 'opacity-0 [@media(hover:none)]:opacity-100'}`}
+      >
+        {done ? <Check size={14} /> : <Copy size={14} />}
+      </button>
+    </div>
+  )
 }
 
 /** A coordinate someone shared with "XYZ": one chip copies the world point, one the Nether point (x and z divided by 8). */

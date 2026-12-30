@@ -4,13 +4,15 @@
 import { create } from 'zustand'
 import { load, save } from './storage'
 
-const FENCE = /```(?:[a-z0-9]+\n)?([\s\S]*?)```/g
+const FENCE = /```(?:([a-z0-9]+)\n)?([\s\S]*?)```/g
 
 export interface Part {
   code: boolean
   text: string
   /** Index of the part's first line within the whole message. */
   line: number
+  /** Language word after the opening fence ("```js"), code parts only. */
+  lang?: string
 }
 
 const newlines = (s: string) => s.split('\n').length - 1
@@ -22,7 +24,7 @@ export function fenceParts(text: string): Part[] {
   for (const m of text.matchAll(FENCE)) {
     const at = m.index ?? 0
     out.push({ code: false, text: text.slice(last, at), line: newlines(text.slice(0, last)) })
-    out.push({ code: true, text: m[1], line: 0 })
+    out.push({ code: true, text: m[2], line: 0, lang: m[1] })
     last = at + m[0].length
   }
   out.push({ code: false, text: text.slice(last), line: newlines(text.slice(0, last)) })
