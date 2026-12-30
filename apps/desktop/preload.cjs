@@ -12,6 +12,13 @@ contextBridge.exposeInMainWorld('lumenDesktop', {
   discordCancel: () => ipcRenderer.invoke('discord:cancel'),
   // Custom app icon: PNG data URL for the window/taskbar icon, or null for the default.
   setIcon: (png) => ipcRenderer.send('app:set-icon', png),
+  // "Senden an Lumen" / "Öffnen mit Lumen" (share.cjs): files waiting from the start, then new ones as they come.
+  onShareIn: (cb) => {
+    ipcRenderer.on('share:in', (_e, p) => cb(p))
+    ipcRenderer.invoke('share:take').then((list) => list.forEach(cb))
+  },
+  // A picture dragged out of the window: handed to the system as a real file.
+  startDrag: (name, bytes) => ipcRenderer.send('share:drag', String(name), bytes),
   // Write localStorage to disk now (see main.cjs); used after the login is saved.
   flushStorage: () => ipcRenderer.send('storage:flush'),
   // Rich Presence: { enabled, activity: { details, state, start } | null }.

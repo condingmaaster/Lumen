@@ -1,9 +1,11 @@
 import { dragAttachment } from '../lib/dropTo'
+import { canShareOut, shareOut } from '../lib/shareIn'
 import {
   ChevronLeft,
   ChevronRight,
   Copy,
   Download,
+  Share2,
   ImageIcon,
   File,
   FileArchive,
@@ -80,6 +82,13 @@ export function AttachmentList({ attachments, pending, mine, msg }: { attachment
   )
 }
 
+/** Hands the picture to the system's share sheet (as a file where it takes files, else its name). */
+async function shareImage(a: Attachment, url: string) {
+  const blob = await fetch(url).then((r) => r.blob()).catch(() => null)
+  const file = blob && new globalThis.File([blob], a.filename, { type: a.content_type || blob.type })
+  await shareOut(file && canShareOut([file]) ? { files: [file], title: a.filename } : { title: a.filename, text: a.filename })
+}
+
 /** The message a file belongs to (for dragging it on to another chat). */
 type MsgOf = { channel_id: string; id: string }
 
@@ -140,6 +149,7 @@ export function ImageTile({ a, single, onOpen, msg }: { a: Attachment; single: b
         <MenuItem icon={<Maximize2 size={16} />} label="Bild öffnen" onClick={() => (close(), onOpen())} />
         {src.state === 'ready' && 'ClipboardItem' in window && <MenuItem icon={<Copy size={16} />} label="Bild kopieren" onClick={() => (close(), void copyImage(src.url))} />}
         <MenuItem icon={<Download size={16} />} label="Herunterladen" onClick={() => (close(), void saveAttachment(a))} />
+        {src.state === 'ready' && canShareOut() && <MenuItem icon={<Share2 size={16} />} label="Teilen …" onClick={() => (close(), void shareImage(a, src.url))} />}
       </>
     ))}
     <button

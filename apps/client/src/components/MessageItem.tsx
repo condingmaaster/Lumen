@@ -1,4 +1,4 @@
-import { AlarmClock, Bookmark, ChevronRight, Copy, CornerUpLeft, Forward, GripVertical, Hash, Link, MailOpen, MessagesSquare, Pencil, Pin, PinOff, Plus, SmilePlus, TextQuote, Trash2, Users, Volume2, Zap } from 'lucide-react'
+import { AlarmClock, Bookmark, ChevronRight, Copy, CornerUpLeft, Forward, GripVertical, Hash, Link, MailOpen, MessagesSquare, Pencil, Pin, PinOff, Plus, Share2, SmilePlus, TextQuote, Trash2, Users, Volume2, Zap } from 'lucide-react'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { deleteMessage, editMessage, markUnreadFrom, togglePin, toggleReaction } from '../lib/actions'
@@ -26,6 +26,7 @@ import { openForward } from './ForwardDialog'
 import { useStore } from '../lib/store'
 import { dmKeyOf, dockable } from './dockParts'
 import { dragMessage } from '../lib/dropTo'
+import { canShareOut, shareOut } from '../lib/shareIn'
 import { useUi } from '../lib/ui'
 import { memberName, useChannelSpaceId, useMemberName } from '../lib/nicknames'
 import { canSpeak, speak } from '../lib/speak'
@@ -404,6 +405,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
           {!m.pending && !m.failed && <RemindItems m={m} close={close} />}
           {pinnable && <MenuItem icon={m.pinned ? <PinOff size={16} /> : <Pin size={16} />} label={m.pinned ? 'Lösen' : 'Anheften'} onClick={() => (close(), pin())} />}
           <MenuItem icon={<Copy size={16} />} label="Text kopieren" onClick={() => (close(), copyText(m.content))} />
+          {m.content.trim() && canShareOut() && <MenuItem icon={<Share2 size={16} />} label="Teilen …" onClick={() => (close(), void shareOut({ text: m.content }))} />}
           {canSpeak() && m.content.trim() && <MenuItem icon={<Volume2 size={16} />} label="Vorlesen" onClick={() => (close(), speak(m.content))} />}
           <MenuItem icon={<MailOpen size={16} />} label="Ab hier ungelesen" onClick={() => (close(), markUnreadFrom(m))} />
           <MenuSeparator />

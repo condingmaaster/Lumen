@@ -41,6 +41,17 @@ export function dragMessage(e: ReactDragEvent<HTMLElement>, m: Message) {
 
 /** Starts dragging a picture or file of a message: in Lumen it forwards, onto the desktop it is the file. */
 export function dragAttachment(e: ReactDragEvent<HTMLElement>, m: Message | { channel_id: string; id: string }, a: Attachment, url: string | null) {
+  // Desktop app: the system's own drag with a real file. Dropped back into Lumen it is a file like any other
+  // (sent where it lands, or into that chat's input).
+  const desk = (window as unknown as { lumenDesktop?: { startDrag?: (name: string, bytes: Uint8Array) => void } }).lumenDesktop
+  if (desk?.startDrag && url) {
+    e.preventDefault()
+    void fetch(url)
+      .then((r) => r.arrayBuffer())
+      .then((b) => desk.startDrag!(a.filename, new Uint8Array(b)))
+      .catch(() => {})
+    return
+  }
   const dt = e.dataTransfer
   dt.effectAllowed = 'copy'
   dt.setData(FILE_TYPE, JSON.stringify({ channelId: m.channel_id, id: m.id, att: a.id } satisfies FileRef))
@@ -109,6 +120,8 @@ function planOf(t: DropTarget | null, kind: Kind | null, source: string | null, 
   if (kind === 'files') return t.inChat ? null : `Senden an ${where}`
   if (kind === 'text') return t.inChat ? (onInput ? null : 'Ins Eingabefeld') : `In den Entwurf für ${where}`
   if (t.chat && t.chat === source) return null
+  // A picture onto an open chat goes into its input (to send with a few words), like a file from the desktop.
+  if (kind === 'file' && t.inChat) return `Anhängen in ${where}`
   return `Weiterleiten an ${where}`
 }
 
@@ -142,13 +155,15 @@ async function chatOf(t: DropTarget): Promise<string | null> {
   }
 }
 
-async function sendFiles(chat: string, files: File[], label: string) {
+/** Uploads files to a chat and sends them in one message (with an optional text), with "Rückgängig". */
+export async function sendFiles(chat: string, files: File[], label: string, text = '') {
+  if (!files.length) return undoToast(`Gesendet: ${label}`, chat, sendMessage(chat, text))
   const list = files.slice(0, MAX_ATTACHMENTS)
   if (files.length > list.length) toast(`Höchstens ${MAX_ATTACHMENTS} Dateien auf einmal – der Rest bleibt hier.`)
   toast(list.length === 1 ? `„${list[0].name}“ wird gesendet …` : `${list.length} Dateien werden gesendet …`)
   try {
     const atts = await Promise.all(list.map((f) => uploadAttachment(chat, f, () => {}, new AbortController().signal)))
-    undoToast(`Gesendet: ${label}`, chat, sendMessage(chat, '', undefined, atts))
+    undoToast(`Gesendet: ${label}`, chat, sendMessage(chat, text, undefined, atts))
   } catch (e) {
     toast(e instanceof Error ? e.message : 'Senden fehlgeschlagen', { kind: 'error' })
   }
@@ -250,6 +265,9 @@ function show(t: DropTarget | null, text: string | null, x: number, y: number) {
 
 const clear = () => show(null, null, 0, 0)
 
+/** A dragleave that left the window (not just one element for the next). */
+export const leftWindow = (e: DragEvent) => !e.relatedTarget && (e.clientX <= 0 || e.clientY <= 0 || e.clientX >= innerWidth || e.clientY >= innerHeight)
+
 if (typeof window !== 'undefined') {
   addEventListener('dragstart', (e) => {
     const dt = e.dataTransfer
@@ -271,7 +289,7 @@ if (typeof window !== 'undefined') {
     },
     true,
   )
-  addEventListener('dragleave', (e) => e.relatedTarget === null && clear(), true)
+  addEventListener('dragleave', (e) => leftWindow(e) && clear(), true)
   addEventListener('dragend', () => (clear(), (source = null)), true)
   addEventListener(
     'drop',

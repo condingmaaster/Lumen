@@ -30,6 +30,7 @@
       "rgb.cjs",
       "minecraft.cjs",
       "downloads.cjs",
+      "share.cjs",
       "rgb/*.py",
       "icon.png",
       "renderer/**"
@@ -48,7 +49,20 @@
       "icon": "icon.png",
       "category": "Network",
       "maintainer": "CousinSMP",
-      "artifactName": "Lumen-Linux.${ext}"
+      "artifactName": "Lumen-Linux.${ext}",
+      "mimeTypes": [
+        "image/png",
+        "image/jpeg",
+        "image/gif",
+        "image/webp",
+        "video/mp4",
+        "video/webm",
+        "audio/mpeg",
+        "audio/ogg",
+        "application/pdf",
+        "text/plain",
+        "application/zip"
+      ]
     },
     "deb": {
       "artifactName": "Lumen-Linux.deb"

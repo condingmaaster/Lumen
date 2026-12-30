@@ -8,6 +8,7 @@ import type { FormEvent, ReactNode } from 'react'
 import { create } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 import { sendMessage } from '../lib/connection'
+import { sendFiles } from '../lib/dropTo'
 import { messageLink } from '../lib/links'
 import { foldText } from '../lib/search'
 import { memberName } from '../lib/nicknames'
@@ -22,15 +23,24 @@ import { Modal, ModalHeader } from './Overlay'
 /** Same limit as the composer and the gateway. */
 const MAX_MESSAGE_LEN = 4000
 
-const useForward = create<{ message: Message | null }>(() => ({ message: null }))
+/** Something shared into Lumen from outside (another app, the phone's share menu, "Senden an"). */
+export interface SharedIn {
+  text: string
+  files: File[]
+}
 
-export const openForward = (m: Message) => useForward.setState({ message: m })
-const closeForward = () => useForward.setState({ message: null })
+const useForward = create<{ message: Message | null; share: SharedIn | null }>(() => ({ message: null, share: null }))
+
+export const openForward = (m: Message) => useForward.setState({ message: m, share: null })
+/** "Teilen nach …": the same picker, then the text and files go there as a new message. */
+export const openShareIn = (share: SharedIn) => useForward.setState({ message: null, share })
+const closeForward = () => useForward.setState({ message: null, share: null })
 
 export function ForwardDialogHost() {
-  const message = useForward((s) => s.message)
-  if (!message) return null
-  return <ForwardDialog key={message.id} message={message} onClose={closeForward} />
+  const { message, share } = useForward()
+  if (message) return <ForwardDialog key={message.id} message={message} onClose={closeForward} />
+  if (share) return <ForwardDialog share={share} onClose={closeForward} />
+  return null
 }
 
 interface Target {
@@ -94,7 +104,7 @@ export function forwardTo(target: string, m: Message, comment = '') {
   return sendMessage(target, forwardText(m, authorOf(m, useStore.getState()), comment))
 }
 
-function ForwardDialog({ message, onClose }: { message: Message; onClose: () => void }) {
+function ForwardDialog({ message, share, onClose }: { message?: Message; share?: SharedIn; onClose: () => void }) {
   const state = useStore(useShallow((s) => ({ spaces: s.spaces, threads: s.threads, dms: s.dms, me: s.me })))
   const targets = useMemo(() => targetsOf(state), [state])
   const [query, setQuery] = useState('')
@@ -109,13 +119,23 @@ function ForwardDialog({ message, onClose }: { message: Message; onClose: () => 
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (!target) return
-    forwardTo(target, message, comment)
+    send(target)
+  }
+  const send = (to: string) => {
+    if (message) forwardTo(to, message, comment)
+    else if (share) {
+      const name = targets.find((t) => t.id === to)?.name ?? 'Chat'
+      const label = state.dms[to] ? name : `#${name}`
+      const text = [comment.trim(), share.text.trim()].filter(Boolean).join('\n').slice(0, MAX_MESSAGE_LEN)
+      void sendFiles(to, share.files, label, text)
+    }
     onClose()
   }
+  const verb = message ? 'Weiterleiten' : 'Teilen'
 
   return (
-    <Modal onClose={onClose} label="Weiterleiten">
-      <ModalHeader title="Weiterleiten" subtitle="Wohin soll die Nachricht?" onClose={onClose} />
+    <Modal onClose={onClose} label={verb}>
+      <ModalHeader title={verb} subtitle={message ? 'Wohin soll die Nachricht?' : share!.files.length ? `Wohin ${share!.files.length === 1 ? 'soll die Datei' : `sollen die ${share!.files.length} Dateien`}?` : 'Wohin soll das?'} onClose={onClose} />
       <form onSubmit={submit} className="space-y-3 px-5 pb-5">
         <input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Kanal oder Person suchen" className={inputClass} />
         <div role="listbox" aria-label="Ziel" className="max-h-[38vh] space-y-0.5 overflow-y-auto rounded-xl border border-line p-1">
@@ -129,10 +149,7 @@ function ForwardDialog({ message, onClose }: { message: Message; onClose: () => 
                 role="option"
                 aria-selected={picked === t.id}
                 onClick={() => setPicked(t.id)}
-                onDoubleClick={() => {
-                  forwardTo(t.id, message, comment)
-                  onClose()
-                }}
+                onDoubleClick={() => send(t.id)}
                 className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors ${
                   picked === t.id ? 'bg-accent-soft text-fg' : 'text-muted hover:bg-surface-2 hover:text-fg'
                 }`}
@@ -144,14 +161,18 @@ function ForwardDialog({ message, onClose }: { message: Message; onClose: () => 
             ))
           )}
         </div>
-        <div className="lm-blockquote max-h-24 overflow-hidden text-sm whitespace-pre-line text-muted">{message.content.trim() || (message.poll ? `Umfrage: ${message.poll.question}` : message.event ? `Event: ${message.event.title}` : 'Anhang')}</div>
+        <div className="lm-blockquote max-h-24 overflow-hidden text-sm whitespace-pre-line text-muted">
+          {message
+            ? message.content.trim() || (message.poll ? `Umfrage: ${message.poll.question}` : message.event ? `Event: ${message.event.title}` : 'Anhang')
+            : [share!.text.trim(), ...share!.files.map((f) => `📎 ${f.name}`)].filter(Boolean).join('\n') || 'Leer'}
+        </div>
         <input value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Eigene Nachricht dazu (optional)" maxLength={500} className={inputClass} />
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className="rounded-lg px-4 py-2 text-sm font-medium text-muted hover:text-fg">
             Abbrechen
           </button>
           <button type="submit" disabled={!target} className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent shadow-glow transition-colors hover:bg-accent-hover disabled:opacity-40">
-            <Send size={15} /> Weiterleiten
+            <Send size={15} /> {verb}
           </button>
         </div>
       </form>

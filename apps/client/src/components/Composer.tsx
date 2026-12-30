@@ -1,6 +1,6 @@
 import { CalendarPlus, EyeOff, Hash, ListChecks, FileUp, Paperclip, PlusCircle, SendHorizontal, Smile, Sparkles, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { forComposer } from '../lib/dropTo'
+import { forComposer, leftWindow } from '../lib/dropTo'
 import { LargeUploadError, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, SPOILER, formatSize, isSpoiler, uploadAttachment } from '../lib/attachments'
 import { ApiError } from '../lib/api'
 import { notifyTyping, resetTyping } from '../lib/actions'
@@ -215,7 +215,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
       clearTimeout(idle)
       idle = window.setTimeout(() => setDragging(false), 400)
     }
-    const leave = (e: DragEvent) => e.relatedTarget === null && setDragging(false)
+    const leave = (e: DragEvent) => leftWindow(e) && setDragging(false)
     const drop = (e: DragEvent) => {
       clearTimeout(idle)
       setDragging(false)

@@ -6,6 +6,7 @@ import { useShellUp, widthIn, widthOut } from './lib/columnFx'
 import { HomeSidebar, SpaceSidebar } from './components/ChannelSidebar'
 import { GroupDialogHost } from './components/DmList'
 import { ForwardDialogHost } from './components/ForwardDialog'
+import { startShareIn } from './lib/shareIn'
 import { FriendsPage } from './components/FriendsPage'
 import { GroupMemberList, SpaceMemberList } from './components/MemberList'
 import { useLayer } from './components/Overlay'
@@ -62,6 +63,8 @@ function Client() {
   useDiscordActivity(!demo)
   useNavShortcuts()
   useMessageLinkOnStart()
+  // Shared from the phone's share menu or "Senden an Lumen": the picker opens once signed in.
+  useEffect(() => startShareIn(), [])
 
   useEffect(() => {
     if (!demo || !user) return

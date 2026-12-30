@@ -8,6 +8,7 @@ const { pathToFileURL } = require('node:url')
 const downloads = require('./downloads.cjs')
 const minecraft = require('./minecraft.cjs')
 const rgb = require('./rgb.cjs')
+const share = require('./share.cjs')
 
 const DEV_URL = process.env.LUMEN_DEV_URL
 // Packaged builds ship the client in ./renderer (copied by `npm run dist`); a source checkout uses apps/client/dist.
@@ -376,11 +377,15 @@ app.whenReady().then(async () => {
   })
 
   downloads.register()
+  const shared = share.register({ ipcMain, nativeImage, iconPath: path.join(__dirname, 'icon.png') })
   const win = createWindow()
   require('./update.cjs').init({ app, ipcMain, BrowserWindow, Notification: require('electron').Notification })
-  app.on('second-instance', () => {
+  // Started through "Senden an" / "Öffnen mit": the files go to the client once it is ready.
+  shared.fromArgs(process.argv.slice(1))
+  app.on('second-instance', (_event, argv) => {
     if (win.isMinimized()) win.restore()
     win.focus()
+    shared.fromArgs(argv.slice(1))
   })
 }).catch((e) => {
   // Without a window nothing could ever quit the app: it would sit in the background.
@@ -394,6 +399,9 @@ app.on('window-all-closed', () => app.quit())
 // session that dies before the write starts next time with an old token, which the gateway treats as stolen
 // and revokes. The renderer asks for a flush after saving it; quitting flushes too.
 ipcMain.on('storage:flush', () => session.defaultSession.flushStorageData())
-app.on('will-quit', () => session.defaultSession.flushStorageData())
+app.on('will-quit', () => {
+  session.defaultSession.flushStorageData()
+  share.cleanup()
+})
 // Ctrl-C or kill in a terminal: quit properly (flush, lamps back to the keyboard) instead of dying on the spot.
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => app.quit())
