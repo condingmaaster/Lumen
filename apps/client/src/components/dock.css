@@ -271,3 +271,14 @@
   border-style: dotted;
   border-radius: 16px;
 }
+
+/* A docked panel folded to its title bar (left and right zones). As a tab it always shows in full. */
+.lm-dockzone:not([data-tabbed]) > .lm-dockpanel[data-collapsed='yes'] {
+  flex: none;
+}
+.lm-dockzone:not([data-tabbed]) > .lm-dockpanel[data-collapsed='yes'] > .lm-dockpanel-body {
+  display: none;
+}
+.lm-dockzone[data-tabbed] .lm-dock-fold {
+  display: none;
+}

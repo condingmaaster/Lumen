@@ -22,6 +22,8 @@ export interface DockedChat {
   channelId: string
   side: DockSide
   thread?: boolean
+  /** Folded to its title bar in a left or right zone: the other panels there get the room. */
+  collapsed?: boolean
 }
 
 export const MAX_DOCKED_CHATS = 6
@@ -91,9 +93,9 @@ function validChats(v: unknown): DockedChat[] {
   const out: DockedChat[] = []
   for (const c of v) {
     if (!c || typeof c !== 'object') continue
-    const { channelId, side, thread } = c as Record<string, unknown>
+    const { channelId, side, thread, collapsed } = c as Record<string, unknown>
     if (typeof channelId !== 'string' || !isSide(side) || out.some((x) => x.channelId === channelId)) continue
-    out.push(thread === true ? { channelId, side, thread: true } : { channelId, side })
+    out.push({ channelId, side, ...(thread === true ? { thread: true } : {}), ...(collapsed === true ? { collapsed: true } : {}) })
     if (out.length >= MAX_DOCKED_CHATS) break
   }
   return out
@@ -240,6 +242,10 @@ export function popChat(channelId: string, thread = false, at?: { x: number; y: 
 }
 
 export const closePop = (channelId: string) => useDock.setState((s) => ({ pops: s.pops.filter((p) => p.channelId !== channelId) }))
+
+/** Folds a docked panel to its title bar or opens it again. */
+export const setDockedCollapsed = (channelId: string, on: boolean) =>
+  useDock.setState((s) => ({ chats: s.chats.map((c) => (c.channelId === channelId ? { ...c, collapsed: on || undefined } : c)) }))
 
 /** Folds a floating window up to its title bar or opens it again; makes it see-through or solid. */
 export function setPopFlag(channelId: string, flag: 'collapsed' | 'faded', on: boolean) {

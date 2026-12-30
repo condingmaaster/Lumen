@@ -4,12 +4,12 @@
 // within its zone, opened as the main view or closed. While something is dragged, the zone it would
 // land in lights up. Phones show the main view only.
 
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ExternalLink, GripVertical, Maximize2, Minus, Phone, PictureInPicture2, Rows3, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, ChevronUp, ExternalLink, GripVertical, Maximize2, Minus, Phone, PictureInPicture2, Rows3, X } from 'lucide-react'
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { chatRect, useCallWindow } from '../lib/callWindow'
 import type { Rect } from '../lib/callWindow'
-import { SIDE_NAMES, clampDock, dockCall, dockChat, dockSize, setDockSize, setDockTabs, popChat, shiftDocked, showDockTab, undockCall, undockChat, useDock, zoneRect, parsePanel } from '../lib/dock'
+import { SIDE_NAMES, clampDock, dockCall, dockChat, dockSize, setDockSize, setDockTabs, setDockedCollapsed, popChat, shiftDocked, showDockTab, undockCall, undockChat, useDock, zoneRect, parsePanel } from '../lib/dock'
 import type { DockSide, DockedChat } from '../lib/dock'
 import { useIsMobile } from '../lib/mobile'
 import { useStore } from '../lib/store'
@@ -68,6 +68,7 @@ export function DockArea({ children }: { children: ReactNode }) {
       ...list.map((c) => ({
         key: c.channelId,
         node: <DockedChatPanel key={c.channelId} chat={c} first={list[0] === c && !withCall} last={list[list.length - 1] === c} />,
+        collapsed: !!c.collapsed && (c.side === 'left' || c.side === 'right'),
         label: <ChatTabLabel chat={c} />,
       })),
     ]
@@ -123,6 +124,8 @@ interface ZoneTab {
   key: string
   node: ReactNode
   label: ReactNode
+  /** A folded panel takes no room from the others. */
+  collapsed?: boolean
 }
 
 /** Below this many px per panel a zone switches to tabs by itself. */
@@ -154,7 +157,8 @@ function DockZone({ side, tabs }: { side: DockSide; tabs: ZoneTab[] }) {
     },
     [],
   )
-  const cramped = tabs.length > 1 && length > 0 && length / tabs.length < (vertical ? CRAMPED.vertical : CRAMPED.horizontal)
+  const open = Math.max(1, tabs.filter((t) => !t.collapsed).length)
+  const cramped = tabs.length > 1 && length > 0 && length / open < (vertical ? CRAMPED.vertical : CRAMPED.horizontal)
   const tabbed = tabs.length > 1 && (wantTabs || cramped)
   const active = tabs.find((t) => t.key === activeKey) ?? tabs[tabs.length - 1]
   const menu = useContextMenu()
@@ -281,6 +285,7 @@ function DockedChatPanel({ chat, first, last }: { chat: DockedChat; first: boole
   const info = useChatName(chat)
   const menu = useContextMenu()
   const vertical = chat.side === 'left' || chat.side === 'right'
+  const folded = vertical && !!chat.collapsed
   const open = () => {
     undockChat(chat.channelId)
     openInMain(chat)
@@ -303,6 +308,7 @@ function DockedChatPanel({ chat, first, last }: { chat: DockedChat; first: boole
       <MenuItem icon={<PictureInPicture2 size={16} />} label="Als Fenster lösen" onClick={() => (close(), popChat(chat.channelId, chat.thread))} />
       <MenuSeparator />
       <DockSideItems current={chat.side} onPick={(s) => dockChat(chat.channelId, s, chat.thread)} close={close} />
+      {vertical && <MenuItem icon={folded ? <ChevronDown size={16} /> : <ChevronUp size={16} />} label={folded ? 'Ausklappen' : 'Einklappen'} onClick={() => (close(), setDockedCollapsed(chat.channelId, !folded))} />}
       {(!first || !last) && <MenuSeparator />}
       {!first && <MenuItem icon={vertical ? <ArrowUp size={16} /> : <ArrowLeft size={16} />} label={vertical ? 'Nach oben' : 'Nach links'} onClick={() => (close(), shiftDocked(chat.channelId, -1))} />}
       {!last && <MenuItem icon={vertical ? <ArrowDown size={16} /> : <ArrowRight size={16} />} label={vertical ? 'Nach unten' : 'Nach rechts'} onClick={() => (close(), shiftDocked(chat.channelId, 1))} />}
@@ -313,7 +319,7 @@ function DockedChatPanel({ chat, first, last }: { chat: DockedChat; first: boole
     </>
   )
   return (
-    <section ref={self} data-chat-id={parsePanel(chat.channelId) ? undefined : chat.channelId} data-dock-key={chat.channelId} data-chat-thread={chat.thread ? 'yes' : undefined} className="lm-dockpanel flex min-h-0 min-w-0 flex-1 flex-col" aria-label={`Angedockt: ${info.name}`} onContextMenu={(e) => (e.target as Element).closest('.lm-dockpanel-head') && menu.open(e)}>
+    <section ref={self} data-chat-id={parsePanel(chat.channelId) ? undefined : chat.channelId} data-dock-key={chat.channelId} data-chat-thread={chat.thread ? 'yes' : undefined} data-collapsed={folded ? 'yes' : undefined} className="lm-dockpanel flex min-h-0 min-w-0 flex-1 flex-col" aria-label={`Angedockt: ${info.name}`} onContextMenu={(e) => (e.target as Element).closest('.lm-dockpanel-head') && menu.open(e)}>
       <div className="lm-dockpanel-head" {...drag} title="Ziehen zum Umdocken oder als Fenster lösen · Rechtsklick für mehr">
         <span className="lm-dockpanel-grip" data-dock-grip aria-hidden="true">
           <GripVertical size={14} />
@@ -323,6 +329,11 @@ function DockedChatPanel({ chat, first, last }: { chat: DockedChat; first: boole
           {info.name}
         </button>
         <span className="min-w-2 flex-1 self-stretch" aria-hidden="true" />
+        {vertical && (
+          <button type="button" className="lm-win-btn lm-dock-fold" title={folded ? 'Ausklappen' : 'Einklappen'} aria-label={folded ? 'Ausklappen' : 'Einklappen'} aria-expanded={!folded} onClick={() => setDockedCollapsed(chat.channelId, !folded)}>
+            {folded ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
+          </button>
+        )}
         <button type="button" className="lm-win-btn" title="Andock-Menü" aria-label="Andock-Menü" onClick={(e: ReactMouseEvent) => menu.open(e)}>
           {(() => {
             const S = SIDE_ICONS[chat.side]
@@ -333,7 +344,8 @@ function DockedChatPanel({ chat, first, last }: { chat: DockedChat; first: boole
           <X size={15} />
         </button>
       </div>
-      <div className="flex min-h-0 min-w-0 flex-1">
+      {/* Folded: hidden, not gone, so a draft or a search in it stays. */}
+      <div className="lm-dockpanel-body flex min-h-0 min-w-0 flex-1">
         <DockBody chat={chat} />
       </div>
       {menu.render(items)}
