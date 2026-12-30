@@ -39,7 +39,8 @@ interface Me extends PublicUser {
 interface Presence { user_id: string; status: UserStatus; custom_status: string | null }  // custom_status max 128
 
 interface Space { id: string; name: string; icon_url: string | null; owner_id: string; categories: Category[]
-  members: PublicUser[] }        // every verified user; new members arrive via user_update
+  members: PublicUser[]          // every verified user; new members arrive via user_update
+  nicknames?: Record<string, string> }  // user_id → per-space nickname; absent when nobody has one
 interface Category { id: string; name: string; position: number; channels: Channel[] }
 interface Channel {
   id: string; kind: 'text' | 'voice'; name: string; topic: string | null; position: number
@@ -130,6 +131,7 @@ interface ReadState {             // one DM member's progress in one DM / group 
 | GET | `/spaces` | → `Space[]` (the default space "CousinSMP" is seeded on first start with the categories/channels from `apps/client/src/lib/space.ts`; every verified user is a member) |
 | POST | `/spaces/{id}/channels` | `{name, kind, category_id, topic?}` → 201 `Space` (owner only; text names become lowercase-with-dashes) |
 | PATCH | `/spaces/{id}/channels/{cid}` | `{name?, topic?}` (`topic: ""` clears) → `Space` (owner only) |
+| PUT | `/spaces/{id}/members/{uid}/nickname` | `{nickname: string \| null}` → `{user_id, nickname}`. `uid` may be `@me`. Own nickname: any member; others: owner only (403 `forbidden`). Control chars dropped, whitespace trimmed/collapsed; blank or `null` removes it; > 32 chars → 400 `invalid_nickname`. 404 `space_not_found` / `member_not_found` (not a verified user). Broadcasts `nickname_update` when it changed |
 | DELETE | `/spaces/{id}/channels/{cid}` | → `Space` (owner only; drops cached messages; never the last text channel, never an occupied voice channel) |
 | GET | `/channels/{id}/messages?before=&after=&limit=50` | → `Message[]` ascending, from the relay cache only (≤ 7 days) |
 | POST | `/channels/{id}/attachments` | raw file body (≤ 100 MB), headers `X-Filename` (percent-encoded), optional `X-Width`/`X-Height` → 201 `Attachment` (pending: must be sent within 1 h, max 30 pending per user) |
@@ -238,6 +240,7 @@ Server → client:
 {op:'space_update', space: Space}                      // channels changed (full snapshot; carries emojis and stickers)
 {op:'emoji_update', space_id, emojis: CustomEmoji[]}   // full list of that space
 {op:'sticker_update', space_id, stickers: Sticker[]}   // full list of that space
+{op:'nickname_update', space_id, user_id, nickname: string | null}  // null = removed
 {op:'dm_create' | 'dm_update', dm: DmChannel}
 {op:'dm_delete', channel_id}                           // left/removed
 {op:'friend_update', friend}                           // created/changed
