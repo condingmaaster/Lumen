@@ -41,8 +41,6 @@ export function UserMenuItems({ user, close, mention = true }: { user: PublicUse
   const spaceId = useViewSpaceId()
   const space = useStore((s) => (spaceId ? s.spaces.find((x) => x.id === spaceId) : undefined))
   const nick = !!spaceId && canEditNickname(space, meId, user.id)
-  const friend = useStore((s) => s.friends[user.id]?.kind)
-  const confirm = (what: 'remove' | 'block') => (close(), useFriendConfirm.setState({ ask: { user, what } }))
   return (
     <>
       <MenuItem icon={<UserRound size={16} />} label="Profil" onClick={() => (close(), useUi.getState().openProfile(user.id))} />
@@ -60,32 +58,39 @@ export function UserMenuItems({ user, close, mention = true }: { user: PublicUse
       )}
       {nick && <MenuItem icon={<Tag size={16} />} label="Spitzname ändern" onClick={() => (close(), openNicknameDialog(spaceId!, user.id))} />}
       {mention && <MenuItem icon={<AtSign size={16} />} label="Erwähnen" onClick={() => (close(), insertIntoComposer(`@${user.username} `))} />}
-      {!self && !user.bot && (
-        <>
-          <MenuSeparator />
-          {friend === 'friend' ? (
-            <MenuItem icon={<UserX size={16} />} label="Freund entfernen" onClick={() => confirm('remove')} />
-          ) : friend === 'incoming' ? (
-            <MenuItem icon={<UserCheck size={16} />} label="Freundschaftsanfrage annehmen" onClick={() => (close(), acceptFriend(user.id).catch(failed))} />
-          ) : friend === 'outgoing' ? (
-            <MenuItem icon={<UserX size={16} />} label="Anfrage zurückziehen" onClick={() => (close(), removeFriend(user.id).catch(failed))} />
-          ) : friend !== 'blocked' ? (
-            <MenuItem
-              icon={<UserPlus size={16} />}
-              label="Freund hinzufügen"
-              onClick={() => (close(), addFriend(user.username).then(() => toast('Freundschaftsanfrage gesendet', { kind: 'ok', ttl: 2200 }), failed))}
-            />
-          ) : null}
-          {friend === 'blocked' ? (
-            <MenuItem icon={<Ban size={16} />} label="Blockierung aufheben" onClick={() => (close(), unblockUser(user.id).catch(failed))} />
-          ) : (
-            <MenuItem icon={<Ban size={16} />} label="Blockieren" danger onClick={() => confirm('block')} />
-          )}
-        </>
-      )}
+      {!self && !user.bot && <FriendMenuItems user={user} close={close} />}
       <MenuSeparator />
       <MenuItem icon={<Copy size={16} />} label="Benutzernamen kopieren" onClick={() => (close(), copyText(user.username))} />
       <MenuItem icon={<IdCard size={16} />} label="Benutzer-ID kopieren" onClick={() => (close(), copyText(user.id))} />
+    </>
+  )
+}
+
+/** Friend and block entries for someone else (user menu, 1:1 DM row). */
+export function FriendMenuItems({ user, close }: { user: PublicUser; close: () => void }) {
+  const friend = useStore((s) => s.friends[user.id]?.kind)
+  const confirm = (what: 'remove' | 'block') => (close(), useFriendConfirm.setState({ ask: { user, what } }))
+  return (
+    <>
+      <MenuSeparator />
+      {friend === 'friend' ? (
+        <MenuItem icon={<UserX size={16} />} label="Freund entfernen" onClick={() => confirm('remove')} />
+      ) : friend === 'incoming' ? (
+        <MenuItem icon={<UserCheck size={16} />} label="Freundschaftsanfrage annehmen" onClick={() => (close(), acceptFriend(user.id).catch(failed))} />
+      ) : friend === 'outgoing' ? (
+        <MenuItem icon={<UserX size={16} />} label="Anfrage zurückziehen" onClick={() => (close(), removeFriend(user.id).catch(failed))} />
+      ) : friend !== 'blocked' ? (
+        <MenuItem
+          icon={<UserPlus size={16} />}
+          label="Freund hinzufügen"
+          onClick={() => (close(), addFriend(user.username).then(() => toast('Freundschaftsanfrage gesendet', { kind: 'ok', ttl: 2200 }), failed))}
+        />
+      ) : null}
+      {friend === 'blocked' ? (
+        <MenuItem icon={<Ban size={16} />} label="Blockierung aufheben" onClick={() => (close(), unblockUser(user.id).catch(failed))} />
+      ) : (
+        <MenuItem icon={<Ban size={16} />} label="Blockieren" danger onClick={() => confirm('block')} />
+      )}
     </>
   )
 }

@@ -20,6 +20,7 @@ import { Nameplate } from './Cosmetics'
 import { Roll } from './Roll'
 import { MUTE_TIMES, untilText } from './ChannelSidebar'
 import { ConfirmDialog, MenuItem, MenuSeparator, Modal, ModalHeader, copyText, useContextMenu } from './Overlay'
+import { FriendMenuItems } from './UserMenu'
 
 export function dmTitle(dm: DmChannel, me: Me | null): string {
   if (dm.kind === 'dm') return dm.recipients[0] ? displayName(dm.recipients[0]) : 'Unbekannt'
@@ -216,6 +217,7 @@ function DmRow({ dm, active, pinned, sortProps }: { dm: DmChannel; active: boole
               hint={muted && mutedUntil ? <span className="shrink-0 text-xs opacity-70">bis {untilText(mutedUntil)}</span> : undefined}
               onClick={() => (muted ? (close(), unmute(dm.id)) : setMuteChoice(true))}
             />
+            {other && !other.bot && <FriendMenuItems user={other} close={close} />}
             <MenuSeparator />
             {other ? (
               <>

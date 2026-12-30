@@ -1,4 +1,4 @@
-import { Bookmark, CheckCheck, Copy, Eye, EyeOff, HeadphoneOff, MessageCircle, Search, Tag } from 'lucide-react'
+import { Bookmark, CheckCheck, Copy, Eye, EyeOff, HeadphoneOff, MessageCircle, Plus, Search, Smile, Tag } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { HTMLAttributes, ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
@@ -7,7 +7,7 @@ import { motionOk, play, springFrames } from '../lib/anim'
 import { mediaUrl } from '../lib/connection'
 import { muteFor, toggleHideMuted, unmute, useHideMuted, useMuted } from '../lib/muted'
 import { replay } from '../lib/fx'
-import { moveInScope, useOrdered } from '../lib/order'
+import { moveInScope, sortedCategories, useOrder, useOrdered } from '../lib/order'
 import { useReorder } from '../lib/reorder'
 import type { Space } from '../lib/protocol'
 import { openQuickList } from '../lib/quickList'
@@ -16,6 +16,7 @@ import { useUi } from '../lib/ui'
 import { Badge } from './DmList'
 import { MUTE_TIMES, markSpaceRead, NotifyLevelItems, untilText } from './ChannelSidebar'
 import { MenuItem, MenuSeparator, Portal, copyText, useContextMenu } from './Overlay'
+import { ChannelDialog } from './ChannelDialog'
 import { useSwitcher } from './QuickSwitcher'
 
 function RailButton({
@@ -130,6 +131,9 @@ function SpaceButton({ space, active, sortProps }: { space: Space; active: boole
   )
   const openSpace = useUi((s) => s.openSpace)
   const menu = useContextMenu()
+  // "Kanal erstellen" opens the dialog after the menu has closed, so its state lives here.
+  const [creating, setCreating] = useState(false)
+  const lists = useOrder((s) => s.lists)
   const icon = mediaUrl(space.icon_url)
   return (
     <>
@@ -145,15 +149,22 @@ function SpaceButton({ space, active, sortProps }: { space: Space; active: boole
       </RailButton>
       {/* Right click, as in Discord: the server menu without opening the server. */}
       {menu.render((close) => (
-        <SpaceMenu space={space} unread={unread} close={close} />
+        <SpaceMenu space={space} unread={unread} close={close} onCreateChannel={() => setCreating(true)} />
       ))}
+      {creating && <ChannelDialog spaceId={space.id} category={sortedCategories(space, lists)[0]} onClose={() => setCreating(false)} />}
     </>
   )
 }
 
 /** The rail's right-click menu for a server. */
-function SpaceMenu({ space, unread, close }: { space: Space; unread: number; close: () => void }) {
+function SpaceMenu({ space, unread, close, onCreateChannel }: { space: Space; unread: number; close: () => void; onCreateChannel: () => void }) {
   const openSpace = useUi((s) => s.openSpace)
+  const isOwner = useStore((s) => s.me?.id === space.owner_id)
+  const settings = (page: 'server-profile' | 'emojis') => {
+    close()
+    openSpace(space.id)
+    useUi.getState().openSettings(page)
+  }
   const hideMuted = useHideMuted((s) => s.spaces.includes(space.id))
   const muted = useMuted((s) => s.ids.includes(space.id))
   const mutedUntil = useMuted((s) => s.until[space.id])
@@ -170,6 +181,7 @@ function SpaceMenu({ space, unread, close }: { space: Space; unread: number; clo
     )
   return (
     <>
+      {isOwner && space.categories.length > 0 && <MenuItem icon={<Plus size={16} />} label="Kanal erstellen" onClick={() => (close(), onCreateChannel())} />}
       {unread > 0 && <MenuItem icon={<CheckCheck size={16} />} label="Als gelesen markieren" onClick={() => (close(), markSpaceRead(space))} />}
       <MenuItem
         icon={<HeadphoneOff size={16} />}
@@ -185,15 +197,8 @@ function SpaceMenu({ space, unread, close }: { space: Space; unread: number; clo
       <MenuSeparator />
       <NotifyLevelItems spaceId={space.id} close={close} />
       <MenuSeparator />
-      <MenuItem
-        icon={<Tag size={16} />}
-        label="Server-Profil bearbeiten"
-        onClick={() => {
-          close()
-          openSpace(space.id)
-          useUi.getState().openSettings('server-profile')
-        }}
-      />
+      <MenuItem icon={<Tag size={16} />} label="Server-Profil bearbeiten" onClick={() => settings('server-profile')} />
+      <MenuItem icon={<Smile size={16} />} label="Emojis und Sticker" onClick={() => settings('emojis')} />
       <MenuItem icon={<Copy size={16} />} label="Server-ID kopieren" onClick={() => (close(), copyText(space.id))} />
     </>
   )
