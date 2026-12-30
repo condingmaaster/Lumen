@@ -17,7 +17,7 @@ import type { Anchor } from './Overlay'
 import { CallButton } from './voice/CallButton'
 import { DmCall } from './voice/VoiceStage'
 import { dockChat, panelKey, popChat } from '../lib/dock'
-import { useButtonDock } from './dockParts'
+import { openInMain, useButtonDock } from './dockParts'
 import { dmTitle, GroupIcon } from './DmList'
 import { MobileBack } from './MobileBack'
 import { ActivityBell, MentionsButton } from './QuickLists'
@@ -898,18 +898,59 @@ function SearchField({ channelId, value, onChange }: { channelId: string; value:
 }
 
 /** Local search over the messages on this device: free words plus von:, hat:…, am:/vor:/nach: and #channel (see lib/search.ts). */
+/** What a search docked or popped out from a chat ("search:<channelId>") starts with. */
+const searchSeeds = new Map<string, string>()
+
+/**
+ * The search of a chat as a panel of its own (lib/dock "search:<channelId>"): it keeps its query while the
+ * main view moves on; a hit opens its chat as the main view first when it is shown nowhere.
+ */
+export function SearchPanel({ channelId }: { channelId: string }) {
+  const [query, setQuery] = useState(() => searchSeeds.get(channelId) ?? '')
+  useEffect(() => void searchSeeds.set(channelId, query), [channelId, query])
+  const jump = (hitChannel: string, id: string) => {
+    const st = useStore.getState()
+    if (st.activeChannelId !== hitChannel && !st.shownChats[hitChannel]) openInMain({ channelId: hitChannel })
+    useUi.getState().setPendingJump({ channelId: hitChannel, messageId: id })
+  }
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-sidebar">
+      <div className="relative shrink-0 border-b border-line p-2">
+        <Search size={15} className="pointer-events-none absolute top-1/2 left-4.5 -translate-y-1/2 text-faint" />
+        <input
+          autoFocus
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => e.key === 'Escape' && query && (e.stopPropagation(), setQuery(''))}
+          placeholder="Suchen"
+          aria-label="Suchen"
+          className="h-8 w-full rounded-lg border border-line bg-app/50 pr-8 pl-8 text-sm text-fg outline-none placeholder:text-faint focus:border-accent/60 focus:shadow-glow"
+        />
+        {query && (
+          <button onClick={() => setQuery('')} className="absolute top-1/2 right-4 -translate-y-1/2 text-faint hover:text-fg" title="Suche leeren">
+            <X size={15} />
+          </button>
+        )}
+      </div>
+      <SearchResults channelId={channelId} query={query} onJump={jump} onQuery={setQuery} docked />
+    </div>
+  )
+}
+
 function SearchResults({
   channelId,
   query,
   onJump,
   onQuery,
   onClose,
+  docked,
 }: {
   channelId: string
   query: string
   onJump: (channelId: string, messageId: string) => void
   onQuery: (q: string) => void
-  onClose: () => void
+  onClose?: () => void
+  docked?: boolean
 }) {
   const all = useStore((s) => s.messages)
   const space = useStore((s) => {
@@ -942,14 +983,25 @@ function SearchResults({
     onQuery(has ? tokens.filter((t) => foldText(t) !== token).join(' ') : `${tokens.join(' ')} ${token} `.trimStart())
   }
   return (
-    <aside className="glass flex w-[340px] shrink-0 flex-col border-l border-line bg-sidebar animate-in">
-      <div className="flex h-11 shrink-0 items-center justify-between border-b border-line px-4">
-        <span role="status" className="text-sm font-semibold">
+    <aside className={docked ? 'flex min-h-0 min-w-0 flex-1 flex-col' : 'glass flex w-[340px] shrink-0 flex-col border-l border-line bg-sidebar animate-in'}>
+      <div className={`flex shrink-0 items-center justify-between gap-1 border-b border-line ${docked ? 'h-9 px-3' : 'h-11 px-4'}`}>
+        <span role="status" className="mr-auto text-sm font-semibold">
           {results.length} {results.length === 1 ? 'Ergebnis' : 'Ergebnisse'}
         </span>
-        <button onClick={onClose} className="rounded p-1 text-muted hover:bg-surface-2 hover:text-fg" title="Schließen">
-          <X size={16} />
-        </button>
+        {!docked && (
+          <>
+            {/* Docked or in a window, the search stays while the chat changes. */}
+            <button type="button" className="lm-win-btn hidden md:flex" title="Suche rechts andocken" aria-label="Suche rechts andocken" onClick={() => (searchSeeds.set(channelId, query), dockChat(panelKey('search', channelId), 'right'), onClose?.())}>
+              <PanelRight size={14} />
+            </button>
+            <button type="button" className="lm-win-btn hidden md:flex" title="Suche als Fenster öffnen" aria-label="Suche als Fenster öffnen" onClick={() => (searchSeeds.set(channelId, query), popChat(panelKey('search', channelId)), onClose?.())}>
+              <PictureInPicture2 size={14} />
+            </button>
+            <button onClick={onClose} className="rounded p-1 text-muted hover:bg-surface-2 hover:text-fg" title="Schließen">
+              <X size={16} />
+            </button>
+          </>
+        )}
       </div>
       {/* Filter chips add to the query; mousedown must not pull focus out of the search field. */}
       <div className="flex shrink-0 flex-wrap gap-1.5 border-b border-line px-3 py-2">

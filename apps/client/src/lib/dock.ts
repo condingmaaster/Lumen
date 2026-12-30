@@ -29,13 +29,13 @@ export const MAX_DOCKED_CHATS = 6
 /**
  * Lists that dock and pop like chats: the member list of a server, the pinned messages, threads and media of a
  * chat. They use a key of their own in place of a channel id ("members:<spaceId>", "pins:<channelId>", "threads:<channelId>", "media:<channelId>"),
- * and the quick lists (mentions, saved, tasks …: "quick:<kind>"), and the friends page ("friends:all").
+ * and the quick lists (mentions, saved, tasks …: "quick:<kind>"), the friends page ("friends:all") and the search of a chat ("search:<channelId>").
  */
-export type PanelKind = 'members' | 'pins' | 'threads' | 'media' | 'quick' | 'friends'
+export type PanelKind = 'members' | 'pins' | 'threads' | 'media' | 'quick' | 'friends' | 'search'
 export const panelKey = (kind: PanelKind, id: string) => `${kind}:${id}`
 export const FRIENDS_PANEL = panelKey('friends', 'all')
 export function parsePanel(key: string): { kind: PanelKind; id: string } | null {
-  const m = /^(members|pins|threads|media|quick|friends):(.+)$/.exec(key)
+  const m = /^(members|pins|threads|media|quick|friends|search):(.+)$/.exec(key)
   return m ? { kind: m[1] as PanelKind, id: m[2] } : null
 }
 

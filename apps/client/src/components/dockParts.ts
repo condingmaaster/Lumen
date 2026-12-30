@@ -1,7 +1,7 @@
 // Shared pieces of Andocken and Ploppen (components/DockArea, components/PopWindows): the title-bar drag
 // towards a dock zone, and a docked chat's name and icon.
 
-import { AtSign, Hash, Images, ListChecks, ListTree, MessagesSquare, Pin, Users } from 'lucide-react'
+import { AtSign, Hash, Images, ListChecks, ListTree, MessagesSquare, Pin, Search, Users } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import type { HTMLAttributes, PointerEvent as ReactPointerEvent } from 'react'
 import { useShallow } from 'zustand/react/shallow'
@@ -85,7 +85,7 @@ export function useButtonDock(key: string, after?: () => void): HTMLAttributes<H
   return isMobile() ? {} : { ...props, ...({ 'data-dock-button': key } as HTMLAttributes<HTMLElement>) }
 }
 
-export type ChatKind = 'thread' | 'dm' | 'channel' | 'members' | 'pins' | 'threads' | 'media' | 'quick' | 'friends'
+export type ChatKind = 'thread' | 'dm' | 'channel' | 'members' | 'pins' | 'threads' | 'media' | 'quick' | 'friends' | 'search'
 
 export function useChatName(chat: { channelId: string; thread?: boolean }): { name: string; kind: ChatKind } {
   return useStore(
@@ -100,11 +100,11 @@ export function useChatName(chat: { channelId: string; thread?: boolean }): { na
       if (panel?.kind === 'friends') return { name: 'Freunde', kind: 'friends' as ChatKind }
       if (panel?.kind === 'quick') return { name: isQuickKind(panel.id) ? QUICK_TITLES[panel.id] : 'Liste', kind: 'quick' as ChatKind }
       if (panel) {
-        // Pins, threads and media belong to a channel, a DM or a thread.
+        // Pins, threads, media and searches belong to a channel, a DM or a thread.
         const dm = s.dms[panel.id]
         const th = s.threads[panel.id]
         const where = th ? th.name : dm ? dm.name || dm.recipients.map(displayName).join(', ') || 'Gruppe' : `#${findChannel(s.spaces, panel.id)?.name ?? 'Kanal'}`
-        const label = { pins: 'Angeheftet', threads: 'Threads', media: 'Medien' }[panel.kind]
+        const label = { pins: 'Angeheftet', threads: 'Threads', media: 'Medien', search: 'Suche' }[panel.kind as 'pins' | 'threads' | 'media' | 'search']
         return { name: `${label} · ${where}`, kind: panel.kind as ChatKind }
       }
       if (chat.thread) return { name: s.threads[chat.channelId]?.name ?? 'Thread', kind: 'thread' as ChatKind }
@@ -116,7 +116,7 @@ export function useChatName(chat: { channelId: string; thread?: boolean }): { na
 }
 
 export function chatIcon(kind: ChatKind) {
-  return kind === 'thread' ? MessagesSquare : kind === 'dm' ? AtSign : kind === 'members' || kind === 'friends' ? Users : kind === 'pins' ? Pin : kind === 'threads' ? ListTree : kind === 'media' ? Images : kind === 'quick' ? ListChecks : Hash
+  return kind === 'thread' ? MessagesSquare : kind === 'dm' ? AtSign : kind === 'members' || kind === 'friends' ? Users : kind === 'pins' ? Pin : kind === 'threads' ? ListTree : kind === 'media' ? Images : kind === 'quick' ? ListChecks : kind === 'search' ? Search : Hash
 }
 
 /** "Als Hauptansicht öffnen" for a docked or floating chat or list (the caller removes it from the dock first). */
