@@ -11,7 +11,10 @@ import type { Emoji } from '../lib/emoji'
 import type { Attachment, CustomEmoji, PublicUser } from '../lib/protocol'
 import { useStore } from '../lib/store'
 import { staleFocus, useUi } from '../lib/ui'
-import { useChannelSpaceId, useMemberNamer } from '../lib/nicknames'
+import { setNickname, useChannelSpaceId, useMemberNamer } from '../lib/nicknames'
+import { runSlash, slashSuggestions } from '../lib/slash'
+import type { SlashCommand } from '../lib/slash'
+import { toast } from '../lib/toast'
 import { UserAvatar } from './Avatar'
 import { EmojiImage } from './CustomEmoji'
 import { EventDialog } from './EventDialog'
@@ -47,7 +50,11 @@ interface Upload {
   abort: AbortController
 }
 
-type Suggestion = { kind: 'emoji'; emoji: Emoji } | { kind: 'custom'; emoji: CustomEmoji } | { kind: 'user'; user: PublicUser }
+type Suggestion =
+  | { kind: 'emoji'; emoji: Emoji }
+  | { kind: 'custom'; emoji: CustomEmoji }
+  | { kind: 'user'; user: PublicUser }
+  | { kind: 'command'; command: SlashCommand }
 
 interface Props {
   channelId: string
@@ -71,7 +78,8 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
   const pickerClosedAt = useRef(0)
   const conn = useStore((s) => s.conn)
   const replyId = useUi((s) => s.replyTo[channelId])
-  const nameOf = useMemberNamer(useChannelSpaceId(channelId))
+  const spaceId = useChannelSpaceId(channelId)
+  const nameOf = useMemberNamer(spaceId)
   const setReply = useUi((s) => s.setReply)
   const reply = useStore((s) => (replyId ? s.messages[channelId]?.find((m) => m.id === replyId) : undefined))
   // B7: the reply bar slides up from behind the field and back down; it stays while it leaves.
@@ -234,13 +242,16 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
     el.style.height = `${Math.min(el.scrollHeight, 288)}px`
   }, [text])
 
-  // Autocomplete for :shortcode and @mention right before the caret.
+  // Autocomplete for /command (at the very start), :shortcode and @mention right before the caret.
   const before = text.slice(0, caret)
-  const emojiQ = shortcodeQuery(before)
-  const mentionQ = /(^|\s)@([\w.-]{0,32})$/.exec(before)?.[2] ?? null
-  const token = emojiQ !== null ? `:${emojiQ}` : mentionQ !== null ? `@${mentionQ}` : null
+  const inSpace = !!spaceId
+  const slash = slashSuggestions(before, inSpace)
+  const emojiQ = slash ? null : shortcodeQuery(before)
+  const mentionQ = slash ? null : (/(^|\s)@([\w.-]{0,32})$/.exec(before)?.[2] ?? null)
+  const token = slash ? `/${slash.query}` : emojiQ !== null ? `:${emojiQ}` : mentionQ !== null ? `@${mentionQ}` : null
   const suggestions = useMemo<Suggestion[]>(() => {
     if (token === null || token === dismissed) return []
+    if (slash) return slash.commands.map((command) => ({ kind: 'command' as const, command }))
     if (emojiQ !== null) {
       const q = emojiQ.toLowerCase()
       const custom = customEmojis
@@ -255,7 +266,8 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
       .filter((u) => u.id !== meId && (u.username.toLowerCase().startsWith(q) || (u.display_name ?? '').toLowerCase().startsWith(q) || nameOf(u).toLowerCase().startsWith(q)))
       .slice(0, 8)
       .map((user) => ({ kind: 'user' as const, user }))
-  }, [token, dismissed, emojiQ, mentionQ, mentionable, meId, customEmojis, nameOf])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- slash follows token and inSpace
+  }, [token, dismissed, emojiQ, mentionQ, mentionable, meId, customEmojis, nameOf, inSpace])
 
   useEffect(() => setSel(0), [token])
 
@@ -279,11 +291,36 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
       pushRecent(s.emoji.char)
       insertAt(start, caret, s.emoji.char + ' ')
     } else if (s.kind === 'custom') insertAt(start, caret, `:${s.emoji.name}: `)
+    else if (s.kind === 'command') insertAt(start, caret, `/${s.command.name}${s.command.args ? ' ' : ''}`)
     else insertAt(start, caret, `@${s.user.username} `)
   }
 
+  /** Clears the field after a command that sent nothing (or something else) from here. */
+  const clearField = () => {
+    setText('')
+    setSent((n) => n + 1)
+    resetTyping(channelId)
+  }
+
   const submit = () => {
-    const content = resolveShortcodes(text.trim())
+    const cmd = ready.length ? null : runSlash(text.trim(), inSpace)
+    if (cmd?.kind === 'error') {
+      toast(cmd.message, { kind: 'error' })
+      return
+    }
+    if (cmd?.kind === 'action') {
+      if (cmd.name === 'umfrage') setPollOpen(true)
+      else if (cmd.name === 'event') setEventOpen(true)
+      else if (spaceId && meId) {
+        const name = cmd.arg
+        void setNickname(spaceId, meId, name || null).then((err) =>
+          toast(err ?? (name ? `Dein Spitzname hier ist jetzt „${name}“.` : 'Dein Spitzname hier ist zurückgesetzt.'), { kind: err ? 'error' : 'ok' }),
+        )
+      }
+      clearField()
+      return
+    }
+    const content = cmd ? cmd.content : resolveShortcodes(text.trim())
     if ((!content && !ready.length) || uploading || offline || content.length > MAX) return
     sendMessage(channelId, content, reply ? replyId : undefined, ready)
     // B2: the text lifts off as a ghost (measured before the field clears) and lands in its new row.
@@ -360,11 +397,11 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
       {suggestions.length > 0 && (
         <div className="glass absolute right-4 bottom-full left-4 z-20 mb-2 overflow-hidden rounded-card border border-line bg-elevated p-1.5 shadow-2xl animate-in">
           <div className="px-2 pt-1 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-faint">
-            {suggestions[0].kind !== 'user' ? <>Emojis passend zu <span className="text-fg normal-case">{token}</span></> : 'Mitglieder'}
+            {suggestions[0].kind === 'command' ? 'Befehle' : suggestions[0].kind !== 'user' ? <>Emojis passend zu <span className="text-fg normal-case">{token}</span></> : 'Mitglieder'}
           </div>
           {suggestions.map((s, i) => (
             <button
-              key={s.kind === 'emoji' ? s.emoji.char : s.kind === 'custom' ? s.emoji.id : s.user.id}
+              key={s.kind === 'emoji' ? s.emoji.char : s.kind === 'custom' ? s.emoji.id : s.kind === 'command' ? s.command.name : s.user.id}
               onMouseDown={(e) => {
                 e.preventDefault()
                 accept(s)
@@ -372,7 +409,16 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
               onMouseEnter={() => setSel(i)}
               className={`flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left text-sm ${i === sel ? 'bg-accent-soft text-fg' : 'text-muted'}`}
             >
-              {s.kind === 'custom' ? (
+              {s.kind === 'command' ? (
+                <>
+                  <span className="w-6 text-center font-mono text-base leading-none text-faint">/</span>
+                  <span className="shrink-0 font-medium text-fg">
+                    {s.command.name}
+                    {s.command.args && <span className="ml-1.5 font-normal text-faint">{s.command.args}</span>}
+                  </span>
+                  <span className="ml-auto truncate pl-3 text-xs text-faint">{s.command.description}</span>
+                </>
+              ) : s.kind === 'custom' ? (
                 <>
                   <EmojiImage emoji={s.emoji} big className="!h-6 !w-6" />
                   <span className="font-medium">:{s.emoji.name}:</span>
@@ -517,7 +563,10 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
               }
               // Tab only completes a clear pick; with several @matches it keeps its normal focus move.
               const clear = suggestions.length === 1 || suggestions[0].kind !== 'user'
-              if ((e.key === 'Tab' && clear) || (e.key === 'Enter' && !e.shiftKey)) {
+              // "/shrug" typed out in full: Enter sends it rather than completing it again.
+              const cur = suggestions[sel]
+              const typedOut = cur.kind === 'command' && token === `/${cur.command.name}`
+              if ((e.key === 'Tab' && clear) || (e.key === 'Enter' && !e.shiftKey && !typedOut)) {
                 e.preventDefault()
                 accept(suggestions[sel])
                 return
