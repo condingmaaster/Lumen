@@ -8,7 +8,7 @@ import { useEffect } from 'react'
 import { mentions } from '../components/Markdown'
 import { mediaUrl, onFrame } from './connection'
 import { openMessageLink } from './links'
-import { isMuted, notifyLevel, useMuted } from './muted'
+import { channelNotifyLevel, isMuted, notifyLevel, useMuted } from './muted'
 import { usePrefs } from './prefs'
 import { displayName } from './protocol'
 import { memberName, spaceOfChannel } from './nicknames'
@@ -59,8 +59,8 @@ function handle(m: Message) {
   // A thread follows its parent channel's mute.
   const parentId = s.threads[m.channel_id]?.parent_id
   if ((isMuted(m.channel_id) || (!!parentId && isMuted(parentId))) && !mentioned) return
-  // The server's notification setting: "Nichts" keeps even mentions quiet (the unread dot stays).
-  const level = info.spaceId ? notifyLevel(info.spaceId) : null
+  // The channel's notification setting, else the server's: "Nichts" keeps even mentions quiet (the unread dot stays).
+  const level = channelNotifyLevel(parentId ?? m.channel_id) ?? (info.spaceId ? notifyLevel(info.spaceId) : null)
   if (level === 'none') return
   // A muted server is quiet like a muted channel: only a mention gets through.
   if (info.spaceId && isMuted(info.spaceId) && !mentioned) return

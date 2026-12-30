@@ -6,7 +6,7 @@ import { markRead, markUnread, setVoiceStatus } from '../lib/actions'
 import { useBarTravel } from '../lib/barTravel'
 import { useDrafts } from '../lib/drafts'
 import { toggleFavorite, useFavorites } from '../lib/favorites'
-import { muteFor, setNotifyLevel, toggleHideMuted, unmute, useHideMuted, useMuted, useNotifyLevel } from '../lib/muted'
+import { muteFor, setChannelNotifyLevel, setNotifyLevel, toggleHideMuted, unmute, useChannelNotify, useHideMuted, useMuted, useNotifyLevel } from '../lib/muted'
 import type { NotifyLevel } from '../lib/muted'
 import type { Category, Channel, Space, Thread, VoiceState } from '../lib/protocol'
 import { EASE, cancelEffect, height, motionOk, play, settled, springFrames, stagger } from '../lib/anim'
@@ -425,6 +425,8 @@ const NOTIFY_LEVELS: [NotifyLevel, string, typeof Bell][] = [
   ['none', 'Nichts', BellOff],
 ]
 
+const levelName = (level: NotifyLevel) => NOTIFY_LEVELS.find(([id]) => id === level)![1]
+
 /** The server's notification setting as menu entries, the current one ticked. */
 export function NotifyLevelItems({ spaceId, close }: { spaceId: string; close: () => void }) {
   const level = useNotifyLevel((s) => s.spaces[spaceId] ?? 'mentions')
@@ -475,6 +477,10 @@ function ChannelMenu({
   const mutedUntil = useMuted((s) => s.until[channel.id])
   // "Stummschalten" first opens the choice of how long, in place of the menu.
   const [muteChoice, setMuteChoice] = useState(false)
+  // "Benachrichtigungen" likewise opens its choice in place of the menu.
+  const [notifyChoice, setNotifyChoice] = useState(false)
+  const own = useChannelNotify((s) => s.ids[channel.id])
+  const serverLevel = useNotifyLevel((s) => s.spaces[channel.space_id] ?? 'mentions')
   // Opens the channel, then lands the cursor in the composer or the search field.
   const goAndFocus = (kind: 'composer' | 'search') => {
     close()
@@ -482,6 +488,21 @@ function ChannelMenu({
     ui.openSpace(channel.space_id, channel.id)
     ui.requestFocus({ kind, channelId: channel.id, text: kind === 'search' ? `#${channel.name} ` : undefined })
   }
+  if (notifyChoice)
+    return (
+      <>
+        <p className="px-2.5 pt-1 pb-1.5 text-[11px] font-bold tracking-wider text-faint uppercase">Benachrichtigungen für #{channel.name}</p>
+        <MenuItem
+          icon={<Hash size={16} />}
+          label={`Server-Standard (${levelName(serverLevel)})`}
+          hint={own === undefined ? <Check size={15} /> : undefined}
+          onClick={() => (close(), setChannelNotifyLevel(channel.id, null))}
+        />
+        {NOTIFY_LEVELS.map(([id, label, Icon]) => (
+          <MenuItem key={id} icon={<Icon size={16} />} label={label} hint={own === id ? <Check size={15} /> : undefined} onClick={() => (close(), setChannelNotifyLevel(channel.id, id))} />
+        ))}
+      </>
+    )
   if (muteChoice)
     return (
       <>
@@ -506,6 +527,14 @@ function ChannelMenu({
           label={muted ? 'Stummschaltung aufheben' : 'Stummschalten …'}
           hint={muted && mutedUntil ? <span className="shrink-0 text-xs opacity-70">bis {untilText(mutedUntil)}</span> : undefined}
           onClick={() => (muted ? (close(), unmute(channel.id)) : setMuteChoice(true))}
+        />
+      )}
+      {text && (
+        <MenuItem
+          icon={<Bell size={16} />}
+          label="Benachrichtigungen …"
+          hint={<span className="shrink-0 text-xs opacity-70">{own ? levelName(own) : 'Standard'}</span>}
+          onClick={() => setNotifyChoice(true)}
         />
       )}
       {onVoiceStatus && (

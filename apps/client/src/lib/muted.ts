@@ -74,3 +74,17 @@ export const notifyLevel = (spaceId: string): NotifyLevel => useNotifyLevel.getS
 export const setNotifyLevel = (spaceId: string, level: NotifyLevel) =>
   useNotifyLevel.setState((s) => ({ spaces: level === 'mentions' ? without(s.spaces, spaceId) : { ...s.spaces, [spaceId]: level } }))
 useNotifyLevel.subscribe((s) => save('lumen.notifyLevel', s.spaces))
+
+// A channel can override its server's setting ("Server-Standard" when not stored); threads follow their channel.
+const storedChannelLevels = load<unknown>('lumen.notifyLevel.channels', {})
+export const useChannelNotify = create<{ ids: Record<string, NotifyLevel> }>(() => ({
+  ids:
+    storedChannelLevels && typeof storedChannelLevels === 'object'
+      ? Object.fromEntries(Object.entries(storedChannelLevels).filter(([, v]) => v === 'all' || v === 'mentions' || v === 'none'))
+      : {},
+}))
+export const channelNotifyLevel = (channelId: string): NotifyLevel | undefined => useChannelNotify.getState().ids[channelId]
+/** null goes back to the server's setting. */
+export const setChannelNotifyLevel = (channelId: string, level: NotifyLevel | null) =>
+  useChannelNotify.setState((s) => ({ ids: level === null ? without(s.ids, channelId) : { ...s.ids, [channelId]: level } }))
+useChannelNotify.subscribe((s) => save('lumen.notifyLevel.channels', s.ids))
