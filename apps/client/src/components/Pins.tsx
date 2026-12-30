@@ -12,7 +12,7 @@ import { useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { dockChat, panelKey, popChat } from '../lib/dock'
 import { isMobile } from '../lib/mobile'
-import { openInMain } from './dockParts'
+import { openInMain, useButtonDock } from './dockParts'
 import { UserAvatar } from './Avatar'
 import { stampOf } from './MessageItem'
 import { Floating, anchorOf, hasOpenLayer } from './Overlay'
@@ -39,6 +39,7 @@ export function PinsButton({ channelId }: { channelId: string }) {
   const { pins, failed } = usePinList(channelId)
   const [anchor, setAnchor] = useState<Anchor | null>(null)
   const btn = useRef<HTMLButtonElement>(null)
+  const dockDrag = useButtonDock(panelKey('pins', channelId))
   const count = pins?.length ?? 0
 
   // My own pins and unpins in this channel: grow or contract for a moment.
@@ -69,6 +70,7 @@ export function PinsButton({ channelId }: { channelId: string }) {
     <>
       <button
         ref={btn}
+        {...dockDrag}
         title={`${count ? `Angeheftet (${count})` : 'Angeheftet'} – ${navigator.platform.toLowerCase().includes('mac') ? '⌘' : 'Strg'}+P`}
         aria-label={count ? `Angeheftete Nachrichten, ${count}` : 'Angeheftete Nachrichten'}
         aria-haspopup="dialog"

@@ -12,7 +12,7 @@ import { useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { dockChat, panelKey, popChat } from '../lib/dock'
 import { isMobile } from '../lib/mobile'
-import { openInMain } from './dockParts'
+import { openInMain, useButtonDock } from './dockParts'
 import { FileCard, ImageTile, LargeFileCard, Lightbox } from './Attachments'
 import { stampOf } from './MessageItem'
 import { Floating, anchorOf } from './Overlay'
@@ -25,9 +25,11 @@ interface Item {
 
 export function MediaButton({ channelId }: { channelId: string }) {
   const [anchor, setAnchor] = useState<Anchor | null>(null)
+  const dockDrag = useButtonDock(panelKey('media', channelId))
   return (
     <>
       <button
+        {...dockDrag}
         title="Medien"
         aria-label="Medien"
         aria-haspopup="dialog"

@@ -16,7 +16,8 @@ import { ConfirmDialog, Floating, MenuItem, MenuPanel, anchorOf, hasOpenLayer } 
 import type { Anchor } from './Overlay'
 import { CallButton } from './voice/CallButton'
 import { DmCall } from './voice/VoiceStage'
-import { dockChat, popChat } from '../lib/dock'
+import { dockChat, panelKey, popChat } from '../lib/dock'
+import { useButtonDock } from './dockParts'
 import { dmTitle, GroupIcon } from './DmList'
 import { MobileBack } from './MobileBack'
 import { ActivityBell, MentionsButton } from './QuickLists'
@@ -837,9 +838,10 @@ function TypingLine({ channelId }: { channelId: string }) {
   )
 }
 
-function HeaderButton({ title, onClick, active, className = '', children }: { title: string; onClick?: (el: HTMLElement) => void; active?: boolean; className?: string; children: React.ReactNode }) {
+function HeaderButton({ title, onClick, active, className = '', drag, children }: { title: string; onClick?: (el: HTMLElement) => void; active?: boolean; className?: string; drag?: React.HTMLAttributes<HTMLElement>; children: React.ReactNode }) {
   return (
     <button
+      {...drag}
       title={title}
       onClick={(e) => onClick?.(e.currentTarget)}
       className={`lm-head-btn rounded-lg p-1.5 transition-colors hover:bg-surface-2 hover:text-fg ${active ? 'text-fg' : 'text-muted'} ${className}`}
@@ -1020,6 +1022,8 @@ interface SearchProps {
 function ChannelHeader({ channel, search, onSearch }: { channel: Channel } & SearchProps) {
   const showMembers = useMembersShown()
   const toggle = useUi((s) => s.toggleMembers)
+  // Pulled to an edge, the member list docks there (or opens as a window) and leaves the side column.
+  const membersDrag = useButtonDock(panelKey('members', channel.space_id), () => useUi.setState({ showMembers: false, membersDrawer: false }))
   return (
     <header className="lm-head glass flex h-12 shrink-0 items-center gap-3 border-b border-line px-4 shadow-sm">
       <MobileBack />
@@ -1034,7 +1038,7 @@ function ChannelHeader({ channel, search, onSearch }: { channel: Channel } & Sea
         </>
       )}
       <div className="ml-auto flex shrink-0 items-center gap-1">
-        <HeaderButton title={showMembers ? 'Mitgliederliste ausblenden' : 'Mitgliederliste anzeigen'} onClick={toggle} active={showMembers} className="lm-side-toggle">
+        <HeaderButton title={showMembers ? 'Mitgliederliste ausblenden' : 'Mitgliederliste anzeigen'} onClick={toggle} active={showMembers} className="lm-side-toggle" drag={membersDrag}>
           <Users size={20} />
         </HeaderButton>
         <ThreadsButton channelId={channel.id} />

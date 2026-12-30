@@ -10,6 +10,7 @@ import { isActiveThread, lastActivity, openThread } from '../lib/threads'
 import { useUi } from '../lib/ui'
 import { dockChat, panelKey, popChat } from '../lib/dock'
 import { isMobile } from '../lib/mobile'
+import { useButtonDock } from './dockParts'
 import { stampOf } from './MessageItem'
 import { Floating, anchorOf } from './Overlay'
 import type { Anchor } from './Overlay'
@@ -26,9 +27,11 @@ const useChannelThreads = (channelId: string) =>
 export function ThreadsButton({ channelId }: { channelId: string }) {
   const threads = useChannelThreads(channelId)
   const [anchor, setAnchor] = useState<Anchor | null>(null)
+  const dockDrag = useButtonDock(panelKey('threads', channelId))
   return (
     <>
       <button
+        {...dockDrag}
         title={threads.length ? `Threads (${threads.length})` : 'Threads'}
         aria-label={threads.length ? `Threads, ${threads.length}` : 'Threads'}
         aria-haspopup="dialog"

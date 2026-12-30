@@ -6,13 +6,13 @@ import { useEffect, useRef } from 'react'
 import type { HTMLAttributes, PointerEvent as ReactPointerEvent } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { chatRect } from '../lib/callWindow'
-import { parsePanel, setDockHover, snapZone, useDock } from '../lib/dock'
+import { dockChat, parsePanel, popChat, setDockHover, snapZone, useDock } from '../lib/dock'
 import type { DockSide } from '../lib/dock'
 import { displayName } from '../lib/protocol'
 import { useStore } from '../lib/store'
 import { openThread } from '../lib/threads'
 import { useUi } from '../lib/ui'
-import { isMidWidth } from '../lib/mobile'
+import { isMidWidth, isMobile } from '../lib/mobile'
 import { QUICK_TITLES, isQuickKind, openQuickList } from '../lib/quickList'
 import { findChannel } from './ChatView'
 
@@ -20,7 +20,7 @@ import { findChannel } from './ChatView'
  * Drag props for a title bar: moving it towards an edge of the middle lights that zone, letting go there
  * calls onDrop with the side (or null when it was let go elsewhere). Buttons in the bar keep their clicks.
  */
-export function useDockDrag(onDrop: (side: DockSide | null, x: number, y: number) => void): HTMLAttributes<HTMLElement> {
+export function useDockDrag(onDrop: (side: DockSide | null, x: number, y: number) => void, fromButton = false): HTMLAttributes<HTMLElement> {
   const drag = useRef<{ id: number; x: number; y: number; moved: boolean } | null>(null)
   useEffect(
     () => () => {
@@ -33,7 +33,8 @@ export function useDockDrag(onDrop: (side: DockSide | null, x: number, y: number
   )
   return {
     onPointerDown: (e: ReactPointerEvent<HTMLElement>) => {
-      if (e.button !== 0 || !e.isPrimary || (e.target as Element).closest('button,a,input,textarea,select,[role="button"]:not([data-dock-grip])')) return
+      if (e.button !== 0 || !e.isPrimary) return
+      if (!fromButton && (e.target as Element).closest('button,a,input,textarea,select,[role="button"]:not([data-dock-grip])')) return
       drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false }
       e.currentTarget.setPointerCapture?.(e.pointerId)
     },
@@ -53,6 +54,12 @@ export function useDockDrag(onDrop: (side: DockSide | null, x: number, y: number
       document.body.classList.remove('lm-moving', 'lm-docking')
       const side = useDock.getState().hover
       setDockHover(null)
+      // A dragged button: the click that follows the release is not a click.
+      if (fromButton) {
+        const eat = (ev: Event) => (ev.stopPropagation(), ev.preventDefault())
+        addEventListener('click', eat, { capture: true, once: true })
+        setTimeout(() => removeEventListener('click', eat, { capture: true }), 0)
+      }
       onDrop(side, e.clientX, e.clientY)
     },
     onPointerCancel: () => {
@@ -61,6 +68,21 @@ export function useDockDrag(onDrop: (side: DockSide | null, x: number, y: number
       setDockHover(null)
     },
   }
+}
+
+/**
+ * Drag props for a header button that opens a list (threads, media, pins, members): pulled to an edge of the
+ * middle, the list docks there; let go elsewhere (off the button), it opens as a window. A click stays a click.
+ * Phones: nothing.
+ */
+export function useButtonDock(key: string, after?: () => void): HTMLAttributes<HTMLElement> {
+  const props = useDockDrag((side, x, y) => {
+    if (side) dockChat(key, side)
+    else if (document.elementFromPoint(x, y)?.closest(`[data-dock-button="${CSS.escape(key)}"]`)) return
+    else popChat(key, false, { x, y })
+    after?.()
+  }, true)
+  return isMobile() ? {} : { ...props, ...({ 'data-dock-button': key } as HTMLAttributes<HTMLElement>) }
 }
 
 export type ChatKind = 'thread' | 'dm' | 'channel' | 'members' | 'pins' | 'threads' | 'media' | 'quick'
