@@ -105,7 +105,17 @@ export function ChatView({ channelId, thread: inThread = false }: { channelId: s
       setUnreadBar(true)
     }
     addEventListener('lm-unread-from', on)
-    return () => removeEventListener('lm-unread-from', on)
+    // Esc / Shift+Esc (lib/navKeys.ts): read, so the "neue Nachrichten" bar and divider go.
+    const read = (e: Event) => {
+      if ((e as CustomEvent<string>).detail !== channelId) return
+      setFirstUnread(null)
+      setUnreadBar(false)
+    }
+    addEventListener('lm-mark-read', read)
+    return () => {
+      removeEventListener('lm-unread-from', on)
+      removeEventListener('lm-mark-read', read)
+    }
   }, [channelId])
   const unreadInfo = useMemo(() => {
     if (!firstUnread) return null

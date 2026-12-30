@@ -1,7 +1,10 @@
 // Global navigation shortcuts: Alt+Left/Right walk the visit history, Alt+Up/Down cycle the text channels of the
 // current space, Alt+U jumps to the next channel or thread with unread messages, Alt+L toggles reading mode. Mounted once by the signed-in client.
+// As in Discord: Esc marks the open chat read, Shift+Esc the whole server, Ctrl+Shift+M / D mute / deafen,
+// Ctrl+/ shows the shortcuts.
 
 import { useEffect } from 'react'
+import { markRead } from './actions'
 import { hasOpenLayer } from '../components/Overlay'
 import type { Space } from './protocol'
 import { isMuted } from './muted'
@@ -10,6 +13,7 @@ import { setReading, toggleReading, useReading } from './reading'
 import { openThread } from './threads'
 import { useStore } from './store'
 import { useUi } from './ui'
+import { getVoiceState, voiceActions } from './voice'
 
 /** The text channels of a space in sidebar order (including this device's own order). */
 const textChannels = (space: Space) =>
@@ -92,11 +96,55 @@ export function useNavShortcuts() {
       if (open && replyTo[open]) return
       setReading(false)
     }
+    const onApp = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.altKey || e.repeat) return
+      const ui = useUi.getState()
+      const mod = e.ctrlKey || e.metaKey
+      if (mod && e.shiftKey && (e.code === 'KeyM' || e.code === 'KeyD')) {
+        e.preventDefault()
+        if (e.code === 'KeyM') voiceActions.toggleMute()
+        else voiceActions.toggleDeafen()
+        const v = getVoiceState()
+        flash(e.code === 'KeyD' ? (v.deafened ? 'Ton aus' : 'Ton an') : v.selfMuted || v.deafened ? 'Mikrofon aus' : 'Mikrofon an')
+        return
+      }
+      // e.key: on German keyboards "/" is Shift+7, so Shift may be held.
+      if (mod && e.key === '/') {
+        e.preventDefault()
+        ui.openSettings('shortcuts')
+        return
+      }
+      if (e.key !== 'Escape' || mod || ui.settings || hasOpenLayer() || useReading.getState().reading) return
+      // Only from the chat itself: an empty composer or nothing focused (other fields use Esc for themselves).
+      const t = e.target as HTMLElement | null
+      const field = t?.closest?.('input, textarea, select, [contenteditable="true"]')
+      if (field && !(field instanceof HTMLTextAreaElement && field.closest('.lm-composer') && !field.value)) return
+      const { view, replyTo } = ui
+      if (e.shiftKey) {
+        if (view.kind !== 'space') return
+        const { spaces, threads } = useStore.getState()
+        const space = spaces.find((s) => s.id === view.spaceId)
+        if (!space) return
+        for (const c of textChannels(space)) {
+          markRead(c.id)
+          dispatchEvent(new CustomEvent('lm-mark-read', { detail: c.id }))
+          for (const th of Object.values(threads)) if (th.parent_id === c.id) markRead(th.id)
+        }
+        flash(`${space.name}: alles als gelesen markiert.`)
+        return
+      }
+      const open = ui.thread && t?.closest?.('.lm-thread-main') ? ui.thread : view.kind === 'space' ? view.channelId : view.kind === 'home' ? view.dmId : null
+      if (!open || replyTo[open]) return
+      markRead(open)
+      dispatchEvent(new CustomEvent('lm-mark-read', { detail: open }))
+    }
     window.addEventListener('keydown', onKey)
     window.addEventListener('keydown', onEsc)
+    window.addEventListener('keydown', onApp)
     return () => {
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('keydown', onEsc)
+      window.removeEventListener('keydown', onApp)
     }
   }, [])
 }
