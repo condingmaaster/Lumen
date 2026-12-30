@@ -113,12 +113,14 @@ export async function togglePollVote(m: Message, option: number): Promise<boolea
   try {
     await rest<void>(had ? 'DELETE' : 'PUT', `/channels/${m.channel_id}/messages/${m.id}/poll/votes/${option}`)
   } catch (e) {
-    // Put back what the poll looked like for me before, on the latest state, so other votes survive.
+    // Put back my vote(s) as they were before, on the latest state, so other people's votes survive.
     const latest = find()
     if (latest)
       apply({
         ...latest,
         options: latest.options.map((o, i) => {
+          // Multiple choice only touched this option; other in-flight votes must stay.
+          if (poll.multi && i !== option) return o
           const mineBefore = poll.options[i]?.voter_ids.includes(me.id)
           const others = without(o.voter_ids)
           return { ...o, voter_ids: mineBefore ? [...others, me.id] : others }

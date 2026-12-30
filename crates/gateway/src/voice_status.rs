@@ -45,7 +45,7 @@ struct StatusResponse {
 
 /// Control characters dropped, trimmed; empty means "clear".
 pub fn clean_status(raw: &str) -> Result<Option<String>, ApiError> {
-    let s: String = raw.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    let s: String = raw.chars().map(|c| if crate::auth::validate::is_hidden(c) { ' ' } else { c }).collect();
     let s = s.trim();
     if s.chars().count() > MAX_VOICE_STATUS_LEN {
         return Err(ApiError::bad_request(

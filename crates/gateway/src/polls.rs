@@ -44,9 +44,15 @@ fn invalid(message: &'static str) -> ApiError {
     ApiError::bad_request("invalid_poll", message)
 }
 
+/// Line breaks and other hidden characters become spaces (a poll line is one line), then trimmed.
+fn clean_text(raw: &str) -> String {
+    let s: String = raw.chars().map(|c| if crate::auth::validate::is_hidden(c) { ' ' } else { c }).collect();
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 /// Trims and checks the poll of a new message.
 pub fn validate(poll: NewPoll) -> Result<NewPoll, ApiError> {
-    let question = poll.question.trim().to_owned();
+    let question = clean_text(&poll.question);
     if question.is_empty() {
         return Err(invalid("Die Umfrage braucht eine Frage."));
     }
@@ -56,7 +62,7 @@ pub fn validate(poll: NewPoll) -> Result<NewPoll, ApiError> {
     let options: Vec<String> = poll
         .options
         .into_iter()
-        .map(|o| o.trim().to_owned())
+        .map(|o| clean_text(&o))
         .collect();
     if !(MIN_POLL_OPTIONS..=MAX_POLL_OPTIONS).contains(&options.len()) {
         return Err(invalid("Eine Umfrage hat 2 bis 10 Antworten."));
@@ -69,6 +75,9 @@ pub fn validate(poll: NewPoll) -> Result<NewPoll, ApiError> {
         .any(|o| o.chars().count() > MAX_POLL_OPTION_LEN)
     {
         return Err(invalid("Antworten dürfen höchstens 80 Zeichen lang sein."));
+    }
+    if options.iter().enumerate().any(|(i, o)| options[..i].iter().any(|p| p.to_lowercase() == o.to_lowercase())) {
+        return Err(invalid("Zwei Antworten sind gleich."));
     }
     Ok(NewPoll {
         question,
@@ -242,37 +251,42 @@ async fn vote_change(
     if closed {
         return Err(closed_error());
     }
+    // Every statement re-checks that the poll is still open, so a vote racing the author's close
+    // cannot slip in after it.
     let mut tx = state.db.begin().await?;
     let mut changed = 0;
     if add {
         if !multi {
             changed += sqlx::query(
-                "DELETE FROM poll_votes WHERE message_id = ? AND user_id = ? AND idx <> ?",
+                "DELETE FROM poll_votes WHERE message_id = ? AND user_id = ? AND idx <> ? AND EXISTS (SELECT 1 FROM polls WHERE message_id = ? AND closed_at IS NULL)",
             )
             .bind(&mid)
             .bind(user_id)
             .bind(option)
+            .bind(&mid)
             .execute(&mut *tx)
             .await?
             .rows_affected();
         }
         changed += sqlx::query(
-            "INSERT OR IGNORE INTO poll_votes (message_id, idx, user_id, created_at) VALUES (?, ?, ?, ?)",
+            "INSERT OR IGNORE INTO poll_votes (message_id, idx, user_id, created_at) SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM polls WHERE message_id = ? AND closed_at IS NULL)",
         )
         .bind(&mid)
         .bind(option)
         .bind(user_id)
         .bind(now_millis())
+        .bind(&mid)
         .execute(&mut *tx)
         .await?
         .rows_affected();
     } else {
         changed += sqlx::query(
-            "DELETE FROM poll_votes WHERE message_id = ? AND idx = ? AND user_id = ?",
+            "DELETE FROM poll_votes WHERE message_id = ? AND idx = ? AND user_id = ? AND EXISTS (SELECT 1 FROM polls WHERE message_id = ? AND closed_at IS NULL)",
         )
         .bind(&mid)
         .bind(option)
         .bind(user_id)
+        .bind(&mid)
         .execute(&mut *tx)
         .await?
         .rows_affected();

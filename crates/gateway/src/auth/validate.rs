@@ -49,6 +49,13 @@ pub fn new_password(pw: &str) -> Result<(), ApiError> {
     }
 }
 
+/// Control characters plus invisible formatting ones (zero-width space, bidi overrides, BOM, soft
+/// hyphen) that would let a name look blank or reversed. ZWJ/ZWNJ stay: emoji and some scripts need them.
+pub fn is_hidden(c: char) -> bool {
+    c.is_control()
+        || matches!(c, '\u{00AD}' | '\u{200B}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}')
+}
+
 /// Device names are free text from the client; keep them short and printable.
 pub fn device_name(raw: Option<&str>) -> String {
     let name: String = raw.unwrap_or("").chars().filter(|c| !c.is_control()).take(64).collect();
@@ -59,6 +66,12 @@ pub fn device_name(raw: Option<&str>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hidden_chars() {
+        assert!(is_hidden('\u{200B}') && is_hidden('\u{202E}') && is_hidden('\n'));
+        assert!(!is_hidden('\u{200D}') && !is_hidden('a') && !is_hidden('ä'));
+    }
 
     #[test]
     fn emails() {

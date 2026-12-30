@@ -255,7 +255,7 @@ fn invalid_name() -> ApiError {
 
 /// Text channels look like Discord's: lowercase, dashes instead of spaces. Voice keeps its spelling.
 fn channel_name(raw: &str, kind: ChannelKind) -> Result<String, ApiError> {
-    let clean: String = raw.chars().filter(|c| !c.is_control()).collect();
+    let clean: String = raw.chars().filter(|&c| !crate::auth::validate::is_hidden(c)).collect();
     let name = match kind {
         ChannelKind::Text => clean
             .trim()
@@ -440,7 +440,7 @@ struct NicknameOut {
     nickname: Option<String>,
 }
 
-/// Control characters stripped, whitespace runs collapsed; `None` when blank.
+/// Control and invisible characters stripped, whitespace runs collapsed; `None` when blank.
 fn clean_nickname(raw: &str) -> Result<Option<String>, ApiError> {
     let clean: String = raw.chars().filter(|c| !c.is_control()).collect();
     let nick = clean.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -458,6 +458,8 @@ async fn set_nickname(
     Path((space_id, uid)): Path<(String, String)>,
     ApiJson(req): ApiJson<SetNickname>,
 ) -> Result<Json<NicknameOut>, ApiError> {
+    // Every change goes to all connected clients, so keep a looping client from flooding them.
+    state.limiter.hit(crate::ratelimit::MESSAGE_ACTION_PER_USER, &claims.sub)?;
     let exists: Option<i64> =
         sqlx::query_scalar("SELECT 1 FROM spaces WHERE id = ?").bind(&space_id).fetch_optional(&state.db).await?;
     if exists.is_none() {
