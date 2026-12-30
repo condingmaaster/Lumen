@@ -77,21 +77,25 @@ const FOCUS_KEY = 'lumen.dockFocus'
 
 /**
  * Ctrl+Shift+0: everything docked and floating goes away for a moment (kept on this device) and comes back
- * the same way on the next press. True when it just went away, false when it came back, null for nothing to do.
+ * the same way on the next press (along with anything docked meanwhile). True when it just went away, false when it came
+ * back, null for nothing to do.
  */
 export function toggleDockFocus(): boolean | null {
   const now = dockSnapshot()
   const kept = load<DockSnapshot | null>(FOCUS_KEY, null)
-  if (now.chats.length || now.pops.length) {
-    save(FOCUS_KEY, now)
-    restoreDock({ ...now, chats: [], pops: [] })
-    return true
+  if (kept) {
+    // Back it comes, next to whatever was docked meanwhile (that is never thrown away).
+    const chats = [...now.chats, ...(kept.chats ?? []).filter((c) => !now.chats.some((n) => n.channelId === c.channelId))]
+    const pops = [...now.pops, ...(kept.pops ?? []).filter((p) => !chats.some((c) => c.channelId === p.channelId) && !now.pops.some((n) => n.channelId === p.channelId))]
+    save(FOCUS_KEY, null)
+    restoreDock({ ...kept, chats, pops })
+    dropUnknown()
+    return false
   }
-  if (!kept) return null
-  save(FOCUS_KEY, null)
-  restoreDock(kept)
-  dropUnknown()
-  return false
+  if (!now.chats.length && !now.pops.length) return null
+  save(FOCUS_KEY, now)
+  restoreDock({ ...now, chats: [], pops: [] })
+  return true
 }
 
 export const applyDockLayoutId = (id: string) => {
