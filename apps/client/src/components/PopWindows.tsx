@@ -59,9 +59,31 @@ function magnet(el: HTMLElement, left: number, top: number) {
   const dxe = pull(left + w, xe)
   const dys = pull(top, ys)
   const dye = pull(top + h, ye)
-  return {
-    left: left + (dxs && (!dxe || Math.abs(dxs) <= Math.abs(dxe)) ? dxs : dxe),
-    top: top + (dys && (!dye || Math.abs(dys) <= Math.abs(dye)) ? dys : dye),
+  const byStart = dxs && (!dxe || Math.abs(dxs) <= Math.abs(dxe))
+  const byTop = dys && (!dye || Math.abs(dys) <= Math.abs(dye))
+  const at = { left: left + (byStart ? dxs : dxe), top: top + (byTop ? dys : dye) }
+  // The edge that stuck to another window, for its guide line (none for the screen's own edges).
+  const gx = byStart ? at.left : dxe ? at.left + w : null
+  const gy = byTop ? at.top : dye ? at.top + h : null
+  return { ...at, gx: gx !== null && gx > GAP && gx < innerWidth - GAP ? gx : null, gy: gy !== null && gy > GAP && gy < innerHeight - GAP ? gy : null }
+}
+
+/** Thin lines along the edges a moving window stuck to (null hides them). */
+function guides(x: number | null, y: number | null) {
+  for (const [axis, at] of [['x', x], ['y', y]] as const) {
+    let line = document.getElementById(`lm-guide-${axis}`)
+    if (at === null) {
+      line?.remove()
+      continue
+    }
+    if (!line) {
+      line = document.createElement('div')
+      line.id = `lm-guide-${axis}`
+      line.className = 'lm-guide'
+      line.dataset.axis = axis
+      document.body.append(line)
+    }
+    line.style.setProperty(axis === 'x' ? 'left' : 'top', `${Math.round(at)}px`)
   }
 }
 
@@ -228,6 +250,8 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
       if (drag.current?.moved) {
         document.body.classList.remove('lm-moving')
         setDockHover(null)
+        markPair(drag.current.pair, false)
+        guides(null, null)
       }
     },
     [],
@@ -304,7 +328,8 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
       el.dataset.tear = out ? 'yes' : 'no'
     }
     if (shook(d, e.clientX)) shakePop(pop.channelId)
-    const at = e.altKey ? { left: d.box.left + dx, top: d.box.top + dy } : magnet(el, d.box.left + dx, d.box.top + dy)
+    const at = e.altKey ? { left: d.box.left + dx, top: d.box.top + dy, gx: null, gy: null } : magnet(el, d.box.left + dx, d.box.top + dy)
+    guides(at.gx, at.gy)
     el.style.left = `${at.left}px`
     el.style.top = `${Math.max(8, at.top)}px`
     // Right at the screen's edge beats docking at the chat's edge (they can be the same line).
@@ -329,6 +354,7 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
     if (!d || d.id !== e.pointerId) return
     drag.current = null
     markPair(d.pair, false)
+    guides(null, null)
     if (!d.moved || !el) return
     document.body.classList.remove('lm-moving')
     delete el.dataset.drag

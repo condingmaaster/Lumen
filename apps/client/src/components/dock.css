@@ -242,6 +242,24 @@
 .lm-pop-head {
   touch-action: none;
 }
+/* Magnet guide lines: where a moving window's edge stuck to another one. */
+.lm-guide {
+  position: fixed;
+  z-index: 90;
+  pointer-events: none;
+  background: var(--lm-accent);
+  opacity: 0.7;
+}
+.lm-guide[data-axis='x'] {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+}
+.lm-guide[data-axis='y'] {
+  left: 0;
+  right: 0;
+  height: 1px;
+}
 /* Another window dragged over its title bar: the half it would take, shown. */
 .lm-pop[data-pair]::after {
   content: '';
@@ -312,8 +330,14 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .lm-pop {
+  .lm-pop,
+  .lm-popbar,
+  .lm-overlay-note,
+  .lm-dock-drop {
     animation: none;
+  }
+  .lm-pop[data-faded='yes'] {
+    transition: none;
   }
 }
 /* A list item over the middle of the chat: it opens as a window there. */
