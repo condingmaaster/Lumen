@@ -59,12 +59,16 @@ export interface PoppedChat {
   /** Maximised: the box it goes back to. */
   restore?: { left: number; top: number; width: number; height: number }
   /** Snapped to half the screen (it has `restore` too, and goes back there like a maximised one). */
-  snap?: 'left' | 'right'
+  snap?: SnapSpot
 }
+
+/** Where a window can snap: a half of the screen or a quarter (a corner). */
+export type SnapSpot = 'left' | 'right' | 'tl' | 'tr' | 'bl' | 'br'
+const SNAP_SPOTS: readonly string[] = ['left', 'right', 'tl', 'tr', 'bl', 'br']
 
 export const MAX_POPS = 4
 export const POP_MIN = { width: 300, height: 260 }
-const POP_BASE = { width: 400, height: 520 }
+export const POP_BASE = { width: 400, height: 520 }
 
 /** Width (left/right) or height (top/bottom) of each dock zone in px. */
 export const DOCK_RANGE: Record<DockSide, { min: number; max: number; base: number }> = {
@@ -127,7 +131,7 @@ function validPops(v: unknown): PoppedChat[] {
       ...(faded === true ? { faded: true } : {}),
       ...(pinned === true ? { pinned: true } : {}),
       ...(validBox(restore) ? { restore: fitPop(restore.left, restore.top, restore.width, restore.height) } : {}),
-      ...(validBox(restore) && (snap === 'left' || snap === 'right') ? { snap, ...snapBox(snap) } : {}),
+      ...(validBox(restore) && typeof snap === 'string' && SNAP_SPOTS.includes(snap) ? { snap: snap as SnapSpot, ...snapBox(snap as SnapSpot) } : {}),
     })
     if (out.length >= MAX_POPS) break
   }
@@ -378,23 +382,38 @@ function validBox(v: unknown): v is { left: number; top: number; width: number; 
 }
 
 /** Maximise a window to the whole screen, or put it back where it was. */
-/** The left or right half of the screen, or all of it ("max"). */
-function snapBox(edge: 'left' | 'right' | 'max') {
+/** The left or right half of the screen, a quarter (corner), or all of it ("max"). */
+export function snapBox(edge: SnapSpot | 'max') {
   const vw = typeof innerWidth === 'number' ? innerWidth : 1280
   const vh = typeof innerHeight === 'number' ? innerHeight : 800
   const half = Math.floor(vw / 2) - 12
+  const halfH = Math.floor(vh / 2) - 12
   if (edge === 'max') return fitPop(8, 8, vw - 16, vh - 16)
-  return fitPop(edge === 'left' ? 8 : vw - 8 - half, 8, half, vh - 16)
+  const right = edge === 'right' || edge === 'tr' || edge === 'br'
+  const left = right ? vw - 8 - half : 8
+  if (edge === 'left' || edge === 'right') return fitPop(left, 8, half, vh - 16)
+  return fitPop(left, edge === 'tl' || edge === 'tr' ? 8 : vh - 8 - halfH, half, halfH)
 }
 
 /** Let go at the screen's left or right edge: half the screen; at the top: all of it. It remembers where it was, like a maximised window. */
-export function snapPop(channelId: string, edge: 'left' | 'right' | 'max') {
+export function snapPop(channelId: string, edge: SnapSpot | 'max') {
   useDock.setState((s) => ({
     pops: s.pops.map((p) =>
       p.channelId !== channelId
         ? p
         : { ...p, collapsed: undefined, restore: p.restore ?? { left: p.left, top: p.top, width: p.width, height: p.height }, snap: edge === 'max' ? undefined : edge, ...snapBox(edge) },
     ),
+  }))
+}
+
+/** Maximised or snapped: back to the box it had before. */
+export function restorePop(channelId: string) {
+  useDock.setState((s) => ({
+    pops: s.pops.map((p) => {
+      if (p.channelId !== channelId || !p.restore) return p
+      const { restore, snap: _, ...rest } = p
+      return { ...rest, ...fitPop(restore.left, restore.top, restore.width, restore.height) }
+    }),
   }))
 }
 

@@ -6,8 +6,8 @@ import { ChevronDown, ChevronUp, Droplet, ExternalLink, GripVertical, Layers, La
 import { useEffect, useRef, useState } from 'react'
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react'
 import { chatRect } from '../lib/callWindow'
-import { MAX_POPS, POP_MIN, arrangePops, toggleMaxPop, closePop, dockChat, placePop, raisePop, setDockHover, setPopFlag, snapPop, snapZone, useDock, parsePanel } from '../lib/dock'
-import type { PoppedChat } from '../lib/dock'
+import { MAX_POPS, POP_BASE, POP_MIN, arrangePops, restorePop, toggleMaxPop, closePop, dockChat, placePop, raisePop, setDockHover, setPopFlag, snapBox, snapPop, snapZone, useDock, parsePanel } from '../lib/dock'
+import type { PoppedChat, SnapSpot } from '../lib/dock'
 import { DockBody, UnreadBadge } from './DockBody'
 import { chatIcon, openInMain, useChatName } from './dockParts'
 import { DockLayoutItems, DockSideItems } from './DockMenu'
@@ -84,20 +84,32 @@ export function PopLayer({ hide }: { hide: (string | null)[] }) {
   )
 }
 
-type Edge = 'left' | 'right' | 'max'
-/** The pointer right at the screen's left or right edge (half the screen) or top (all of it), Windows-style. */
+type Edge = SnapSpot | 'max'
+/** How far along an edge from a corner still counts as that corner. */
+const CORNER = 48
+/**
+ * The pointer right at the screen's edge, Windows-style: a corner is a quarter of the screen, the left or
+ * right edge a half, the top all of it.
+ */
 function screenEdge(x: number, y: number): Edge | null {
-  if (y <= 4) return 'max'
-  if (x <= 4) return 'left'
-  if (x >= innerWidth - 5) return 'right'
+  const atL = x <= 4
+  const atR = x >= innerWidth - 5
+  const atT = y <= 4
+  const atB = y >= innerHeight - 5
+  const nearT = y <= CORNER
+  const nearB = y >= innerHeight - CORNER
+  const nearL = x <= CORNER
+  const nearR = x >= innerWidth - CORNER
+  if ((atL && nearT) || (atT && nearL)) return 'tl'
+  if ((atR && nearT) || (atT && nearR)) return 'tr'
+  if ((atL && nearB) || (atB && nearL)) return 'bl'
+  if ((atR && nearB) || (atB && nearR)) return 'br'
+  if (atT) return 'max'
+  if (atL) return 'left'
+  if (atR) return 'right'
   return null
 }
-const EDGE_NAMES: Record<Edge, string> = { left: 'Linke Hälfte', right: 'Rechte Hälfte', max: 'Maximieren' }
-function edgeRect(edge: Edge) {
-  const half = Math.floor(innerWidth / 2) - 12
-  if (edge === 'max') return { left: 8, top: 8, width: innerWidth - 16, height: innerHeight - 16 }
-  return { left: edge === 'left' ? 8 : innerWidth - 8 - half, top: 8, width: half, height: innerHeight - 16 }
-}
+const EDGE_NAMES: Record<Edge, string> = { left: 'Linke Hälfte', right: 'Rechte Hälfte', tl: 'Viertel oben links', tr: 'Viertel oben rechts', bl: 'Viertel unten links', br: 'Viertel unten rechts', max: 'Maximieren' }
 
 interface Drag {
   id: number
@@ -162,6 +174,13 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
       d.moved = true
       el.dataset.drag = 'yes'
       document.body.classList.add('lm-moving')
+      // Maximised or snapped, pulled away: back to its old size, still under the pointer where it was grabbed (like Windows).
+      if (!d.resize && pop.restore) {
+        const { width, height } = pop.restore
+        const left = d.x - ((d.x - d.box.left) / d.box.width) * width
+        d.box = { left, top: d.box.top, width, height }
+        Object.assign(el.style, { width: `${width}px`, height: `${height}px` })
+      }
     }
     if (d.resize) {
       let w = Math.min(innerWidth - d.box.left - 8, Math.max(POP_MIN.width, d.box.width + dx))
@@ -263,6 +282,22 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
       onPointerDownCapture={() => raisePop(pop.channelId)}
       onKeyDown={(e) => {
         if (e.key === 'Escape' && e.target === e.currentTarget) closePop(pop.channelId)
+        // Strg+Alt+arrows, like Windows+arrows: ← → a half, ↑ all of it, ↓ back (or from a half to a quarter below).
+        if (e.ctrlKey && e.altKey && !e.shiftKey && e.key.startsWith('Arrow')) {
+          e.preventDefault()
+          const now = pop.snap ?? (pop.restore ? 'max' : null)
+          const k = e.key
+          const next: SnapSpot | 'max' | 'back' | null =
+            k === 'ArrowUp'
+              ? now === 'left' ? 'tl' : now === 'right' ? 'tr' : now === 'bl' ? 'left' : now === 'br' ? 'right' : 'max'
+              : k === 'ArrowDown'
+                ? now === 'left' ? 'bl' : now === 'right' ? 'br' : now === 'tl' ? 'left' : now === 'tr' ? 'right' : now ? 'back' : null
+                : k === 'ArrowLeft'
+                  ? now === 'tr' ? 'tl' : now === 'br' ? 'bl' : now === 'right' ? 'back' : 'left'
+                  : now === 'tl' ? 'tr' : now === 'bl' ? 'br' : now === 'left' ? 'back' : 'right'
+          if (next === 'back') restorePop(pop.channelId)
+          else if (next) snapPop(pop.channelId, next)
+        }
       }}
     >
       <div className="lm-dockpanel-head lm-pop-head" {...pointer(false)} onContextMenu={(e: ReactMouseEvent) => menu.open(e)} onDoubleClick={(e) => !(e.target as Element).closest('button') && open()} title="Ziehen zum Verschieben (rastet an Rändern ein, Alt: frei), an einen Rand des Chats zum Andocken, an den Bildschirmrand für halben oder ganzen Bildschirm · Doppelklick öffnet groß">
@@ -304,11 +339,19 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
       <div className="lm-dockpanel flex min-h-0 min-w-0 flex-1" hidden={pop.collapsed}>
         <DockBody chat={pop} folded={pop.collapsed} />
       </div>
-      {!pop.collapsed && <span className="lm-win-sizer" aria-hidden="true" {...pointer(true)} />}
+      {!pop.collapsed && (
+        <span
+          className="lm-win-sizer"
+          aria-hidden="true"
+          {...pointer(true)}
+          // Double click: back to the usual size, where it is.
+          onDoubleClick={() => placePop(pop.channelId, { left: pop.left, top: pop.top, width: POP_BASE.width, height: POP_BASE.height })}
+        />
+      )}
       {menu.render(items)}
       {edge && (
         <Portal>
-          <div className="lm-dock-drop" style={edgeRect(edge)} aria-hidden="true">
+          <div className="lm-dock-drop" style={snapBox(edge)} aria-hidden="true">
             <span className="lm-dock-drop-label">{edge === 'max' ? <Maximize2 size={18} /> : <PanelRight size={18} className={edge === 'left' ? 'rotate-180' : ''} />} {EDGE_NAMES[edge]}</span>
           </div>
         </Portal>

@@ -247,6 +247,12 @@ const SHORTCUTS: [string, [string, string[]][]][] = [
       ['Alles Angedockte kurz ausblenden / zurückholen', [mod, 'Shift', '0']],
       ['Nächstes Fenster nach vorn', [mod, '^']],
       ['Zuletzt geschlossenes Fenster/Feld zurückholen', [mod, 'Shift', 'T']],
+      ['Fenster einrasten: Hälfte, Viertel, maximiert, zurück (Fenster fokussiert)', [mod, 'Alt', '←', '→', '↑', '↓']],
+      ['Fenster an Bildschirmrand / -ecke ziehen', ['Hälfte / Viertel / oben maximiert']],
+      ['Fenster auf Standardgröße', ['Doppelklick auf Größen-Ecke']],
+      ['Kanal, Thread, Person, Link als Fenster öffnen', ['Mittlere Maustaste']],
+      ['Kanal, Thread, Person, Link andocken', ['In die Mitte ziehen']],
+      ['Ziehen abbrechen', ['Esc']],
     ],
   ],
   [
