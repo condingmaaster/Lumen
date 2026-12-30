@@ -182,13 +182,14 @@ export function Modal({
   )
 }
 
-export function ModalHeader({ title, subtitle, onClose }: { title: string; subtitle?: ReactNode; onClose: () => void }) {
+export function ModalHeader({ title, subtitle, onClose, actions }: { title: string; subtitle?: ReactNode; onClose: () => void; actions?: ReactNode }) {
   return (
     <div className="flex items-start justify-between gap-4 px-5 pt-5 pb-3">
       <div className="min-w-0">
         <h2 className="font-display text-lg font-bold">{title}</h2>
         {subtitle && <p className="mt-0.5 text-sm text-muted">{subtitle}</p>}
       </div>
+      {actions && <div className="ml-auto flex shrink-0 items-center gap-0.5 pt-0.5">{actions}</div>}
       <button type="button" onClick={onClose} className="-mr-1 rounded-lg p-1.5 text-muted hover:bg-surface-2 hover:text-fg" title="Schließen">
         <X size={20} />
       </button>

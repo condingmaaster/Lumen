@@ -1,7 +1,7 @@
 // Shared pieces of Andocken and Ploppen (components/DockArea, components/PopWindows): the title-bar drag
 // towards a dock zone, and a docked chat's name and icon.
 
-import { AtSign, Hash, Images, ListTree, MessagesSquare, Pin, Users } from 'lucide-react'
+import { AtSign, Hash, Images, ListChecks, ListTree, MessagesSquare, Pin, Users } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import type { HTMLAttributes, PointerEvent as ReactPointerEvent } from 'react'
 import { useShallow } from 'zustand/react/shallow'
@@ -13,6 +13,8 @@ import { useStore } from '../lib/store'
 import { openThread } from '../lib/threads'
 import { useUi } from '../lib/ui'
 import { isMidWidth } from '../lib/mobile'
+import { openQuickList } from '../lib/quickList'
+import type { QuickKind } from '../lib/quickList'
 import { findChannel } from './ChatView'
 
 /**
@@ -62,13 +64,17 @@ export function useDockDrag(onDrop: (side: DockSide | null, x: number, y: number
   }
 }
 
-export type ChatKind = 'thread' | 'dm' | 'channel' | 'members' | 'pins' | 'threads' | 'media'
+// Names of the quick lists (components/QuickLists), here so this file needs nothing from there.
+const QUICK_NAMES: Record<string, string> = { favorites: 'Favoriten', drafts: 'Entwürfe', activity: 'Ungelesen', bookmarks: 'Gemerkt', tasks: 'Offene Aufgaben', mentions: 'Erwähnungen' }
+
+export type ChatKind = 'thread' | 'dm' | 'channel' | 'members' | 'pins' | 'threads' | 'media' | 'quick'
 
 export function useChatName(chat: { channelId: string; thread?: boolean }): { name: string; kind: ChatKind } {
   return useStore(
     useShallow((s) => {
       const panel = parsePanel(chat.channelId)
       if (panel?.kind === 'members') return { name: `Mitglieder · ${s.spaces.find((x) => x.id === panel.id)?.name ?? 'Server'}`, kind: 'members' as ChatKind }
+      if (panel?.kind === 'quick') return { name: QUICK_NAMES[panel.id] ?? 'Liste', kind: 'quick' as ChatKind }
       if (panel?.kind === 'media') {
         const dm = s.dms[panel.id]
         const where = dm ? dm.name || dm.recipients.map(displayName).join(', ') || 'Gruppe' : `#${findChannel(s.spaces, panel.id)?.name ?? 'Kanal'}`
@@ -85,7 +91,7 @@ export function useChatName(chat: { channelId: string; thread?: boolean }): { na
 }
 
 export function chatIcon(kind: ChatKind) {
-  return kind === 'thread' ? MessagesSquare : kind === 'dm' ? AtSign : kind === 'members' ? Users : kind === 'pins' ? Pin : kind === 'threads' ? ListTree : kind === 'media' ? Images : Hash
+  return kind === 'thread' ? MessagesSquare : kind === 'dm' ? AtSign : kind === 'members' ? Users : kind === 'pins' ? Pin : kind === 'threads' ? ListTree : kind === 'media' ? Images : kind === 'quick' ? ListChecks : Hash
 }
 
 /** "Als Hauptansicht öffnen" for a docked or floating chat or list (the caller removes it from the dock first). */
@@ -98,6 +104,7 @@ export function openInMain(chat: { channelId: string; thread?: boolean }) {
     useUi.setState(isMidWidth() ? { membersDrawer: true } : { showMembers: true })
     return
   }
+  if (panel?.kind === 'quick') return openQuickList(panel.id as QuickKind)
   const id = panel ? panel.id : chat.channelId
   if (chat.thread) return openThread(id)
   const spaceId = findChannel(useStore.getState().spaces, id)?.space_id

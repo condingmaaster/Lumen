@@ -1,5 +1,5 @@
 // What a docked panel or floating window shows: a chat (channel, DM, thread) or one of the lists that
-// dock like chats (lib/dock panels: a server's member list, a channel's pinned messages, threads and media).
+// dock like chats (lib/dock panels: a server's member list, a channel's pinned messages, threads and media, the quick lists).
 
 import { parsePanel } from '../lib/dock'
 import { useStore } from '../lib/store'
@@ -7,12 +7,14 @@ import { ChatView } from './ChatView'
 import { SpaceMemberList } from './MemberList'
 import { MediaPanel } from './MediaList'
 import { PinsPanel } from './Pins'
+import { QuickPanel, isQuickKind } from './QuickLists'
 import { ThreadsPanel } from './ThreadList'
 
 export function DockBody({ chat }: { chat: { channelId: string; thread?: boolean } }) {
   const panel = parsePanel(chat.channelId)
   if (!panel) return <ChatView key={chat.channelId} channelId={chat.channelId} thread={chat.thread} docked />
   if (panel.kind === 'pins') return <PinsPanel key={chat.channelId} channelId={panel.id} />
+  if (panel.kind === 'quick') return isQuickKind(panel.id) ? <QuickPanel key={chat.channelId} kind={panel.id} /> : null
   if (panel.kind === 'media') return <MediaPanel key={chat.channelId} channelId={panel.id} />
   if (panel.kind === 'threads') return <ThreadsPanel key={chat.channelId} channelId={panel.id} />
   return <MembersPanel key={chat.channelId} spaceId={panel.id} />

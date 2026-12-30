@@ -1,4 +1,4 @@
-import { AlarmClock, AtSign, Bell, Bookmark, Check, Hash, MessagesSquare, Pencil, Star, Volume2, X } from 'lucide-react'
+import { AlarmClock, AtSign, Bell, Bookmark, Check, Hash, MessagesSquare, PanelRight, Pencil, PictureInPicture2, Star, Volume2, X } from 'lucide-react'
 import { useEffect } from 'react'
 import type { ReactNode } from 'react'
 import { removeBookmark, useBookmarks } from '../lib/bookmarks'
@@ -20,6 +20,8 @@ import { linkTarget } from '../lib/links'
 import { useShallow } from 'zustand/react/shallow'
 import { taskDone, taskKey, taskLines, useTasks } from '../lib/tasks'
 import { useUi } from '../lib/ui'
+import { dockChat, panelKey, popChat } from '../lib/dock'
+import { isMobile } from '../lib/mobile'
 import { stampOf } from './MessageItem'
 import { dmTitle } from './DmList'
 import { Modal, ModalHeader, hasOpenLayer, useMenuNav } from './Overlay'
@@ -124,7 +126,45 @@ interface Entry {
   remove?: () => void
 }
 
+export const QUICK_TITLES: Record<Kind, string> = { favorites: 'Favoriten', drafts: 'Entwürfe', activity: 'Ungelesen', bookmarks: 'Gemerkt', tasks: 'Offene Aufgaben', mentions: 'Erwähnungen' }
+export const isQuickKind = (v: string): v is Kind => Object.hasOwn(QUICK_TITLES, v)
+
 function QuickList({ kind, onClose }: { kind: Kind; onClose: () => void }) {
+  const title = QUICK_TITLES[kind]
+  const key = panelKey('quick', kind)
+  return (
+    <Modal onClose={onClose} label={title}>
+      <ModalHeader
+        title={title}
+        onClose={onClose}
+        actions={
+          !isMobile() && (
+            <>
+              <button type="button" className="lm-win-btn" title="Rechts andocken" aria-label="Rechts andocken" onClick={() => (onClose(), dockChat(key, 'right'))}>
+                <PanelRight size={16} />
+              </button>
+              <button type="button" className="lm-win-btn" title="Als Fenster öffnen" aria-label="Als Fenster öffnen" onClick={() => (onClose(), popChat(key))}>
+                <PictureInPicture2 size={16} />
+              </button>
+            </>
+          )
+        }
+      />
+      <QuickBody kind={kind} onPicked={onClose} />
+    </Modal>
+  )
+}
+
+/** A quick list docked or in a window (lib/dock panel "quick:<kind>"). */
+export function QuickPanel({ kind }: { kind: Kind }) {
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface">
+      <QuickBody kind={kind} docked />
+    </div>
+  )
+}
+
+function QuickBody({ kind, onPicked, docked }: { kind: Kind; onPicked?: () => void; docked?: boolean }) {
   const spaces = useStore((s) => s.spaces)
   const dms = useStore((s) => s.dms)
   const me = useStore((s) => s.me)
@@ -240,18 +280,15 @@ function QuickList({ kind, onClose }: { kind: Kind; onClose: () => void }) {
   const sort = useReorder({ group: `quick:${kind}`, ids, onMove, disabled: kind === 'activity' || kind === 'mentions' })
 
   const open = (e: Entry) => {
-    onClose()
+    onPicked?.()
     // A saved message or task: the chat that opens (or is open already) scrolls to it.
     if (e.jump) useUi.getState().setPendingJump(e.jump)
     e.go()
     if (!e.jump && kind !== 'activity') useUi.getState().requestFocus({ kind: 'composer', channelId: e.id })
   }
-  const title = { favorites: 'Favoriten', drafts: 'Entwürfe', activity: 'Ungelesen', bookmarks: 'Gemerkt', tasks: 'Offene Aufgaben', mentions: 'Erwähnungen' }[kind]
-
   return (
-    <Modal onClose={onClose} label={title}>
-      <ModalHeader title={title} onClose={onClose} />
-      <div {...nav} className="max-h-[50vh] overflow-y-auto px-3 pb-4 outline-none">
+    <>
+      <div {...nav} className={docked ? 'min-h-0 flex-1 overflow-y-auto px-2 py-2 outline-none' : 'max-h-[50vh] overflow-y-auto px-3 pb-4 outline-none'}>
         {entries.length === 0 ? (
           <div className="flex flex-col items-center gap-2 px-4 py-8 text-center text-sm text-muted">
             {kind === 'favorites' ? <Star size={26} className="text-faint" /> : kind === 'activity' ? <Bell size={26} className="text-faint" /> : kind === 'bookmarks' ? <Bookmark size={26} className="text-faint" /> : kind === 'tasks' ? <Check size={26} className="text-faint" /> : kind === 'mentions' ? <AtSign size={26} className="text-faint" /> : <Pencil size={26} className="text-faint" />}
@@ -290,6 +327,6 @@ function QuickList({ kind, onClose }: { kind: Kind; onClose: () => void }) {
           ))
         )}
       </div>
-    </Modal>
+    </>
   )
 }
