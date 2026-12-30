@@ -38,6 +38,9 @@ function loadLiveKit(): Promise<LiveKit> {
   return lkPromise
 }
 
+/** Fetches the voice engine's code ahead of a join (lib/intent); nothing else happens. */
+export const preloadLiveKit = () => void loadLiveKit().catch(() => {})
+
 /* ------------------------------------------------------------------ settings */
 
 export interface PttKey {

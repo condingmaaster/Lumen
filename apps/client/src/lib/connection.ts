@@ -78,8 +78,19 @@ const olderLoading = new Map<string, Promise<boolean>>()
 let session = 0
 
 /** Load the newest server history for a channel once (again after every reconnect). */
-export async function loadHistory(channelId: string) {
-  if (useStore.getState().historyLoaded[channelId]) return
+const historyLoading = new Map<string, Promise<void>>()
+export function loadHistory(channelId: string): Promise<void> {
+  if (useStore.getState().historyLoaded[channelId]) return Promise.resolve()
+  // Fetched ahead (lib/intent) and opened meanwhile: both wait for the one request.
+  let p = historyLoading.get(channelId)
+  if (!p) {
+    p = fetchHistory(channelId).finally(() => historyLoading.delete(channelId))
+    historyLoading.set(channelId, p)
+  }
+  return p
+}
+
+async function fetchHistory(channelId: string) {
   const mine = session
   const msgs = await rest<Message[]>('GET', `/channels/${channelId}/messages?limit=${HISTORY_PAGE}`)
   if (mine !== session) return

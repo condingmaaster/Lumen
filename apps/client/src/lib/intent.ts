@@ -1,0 +1,151 @@
+/**
+ * Vorausladen: what the pointer is heading for, or what usually comes next, is fetched before the click,
+ * so opening it is instant. Two signals, both only on this device (nothing of it goes to the server):
+ *  - the pointer: resting on a channel or conversation, or slowing down on its way to one;
+ *  - habit: after chat A this person mostly opens B next, so B is fetched as soon as A opens.
+ * A text channel or conversation gets its newest history, a voice channel the voice engine's code (only
+ * the code; nothing about the call itself changes). Each thing once per session, a few per minute at most.
+ */
+import { loadHistory } from './connection'
+import { load, save } from './storage'
+import { useStore } from './store'
+import { preloadLiveKit } from './voice'
+
+const KEY = 'lumen.intent'
+/** At most this many fetches per minute, so a mouse sweeping over the sidebar fetches nothing much. */
+const PER_MINUTE = 12
+
+const done = new Set<string>()
+let budget: number[] = []
+
+function allowed() {
+  const now = Date.now()
+  budget = budget.filter((t) => now - t < 60_000)
+  if (budget.length >= PER_MINUTE) return false
+  budget.push(now)
+  return true
+}
+
+const saveData = () => !!(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData
+
+function kindOf(id: string): 'text' | 'voice' | null {
+  const s = useStore.getState()
+  if (s.dms[id]) return 'text'
+  for (const sp of s.spaces) for (const cat of sp.categories) for (const ch of cat.channels) if (ch.id === id) return ch.kind === 'voice' ? 'voice' : 'text'
+  return null
+}
+
+/** Gets a channel or conversation ready to open. */
+export function prefetch(id: string) {
+  const s = useStore.getState()
+  if (done.has(id) || s.conn !== 'online' || saveData()) return
+  const kind = kindOf(id)
+  if (!kind) return
+  if (kind === 'voice') {
+    // One engine for every voice channel: once is enough.
+    if (done.has('voice')) return
+    if (!allowed()) return
+    done.add('voice')
+    preloadLiveKit()
+    return
+  }
+  if (s.historyLoaded[id] || !allowed()) return
+  done.add(id)
+  void loadHistory(id).catch(() => done.delete(id))
+}
+
+/* ---------------------------------------------------------------- pointer */
+
+/** The channel or conversation row an element belongs to. */
+function targetAt(el: Element | null): string | null {
+  const row = el?.closest<HTMLElement>('[data-channel-row], [data-dm-row]')
+  if (!row) return null
+  return row.dataset.channelRow ?? row.dataset.flipId ?? null
+}
+
+interface Sample {
+  t: number
+  x: number
+  y: number
+}
+let samples: Sample[] = []
+let frame = 0
+let restingOn: { id: string; since: number } | null = null
+let aimedAt: string | null = null
+
+function look() {
+  frame = 0
+  const last = samples[samples.length - 1]
+  const first = samples[0]
+  if (!last || !first || last === first) return
+  const dt = Math.max(1, last.t - first.t)
+  const vx = (last.x - first.x) / dt
+  const vy = (last.y - first.y) / dt
+  const speed = Math.hypot(vx, vy)
+  // Resting (or nearly) on a row for a moment: that's where the click goes.
+  const under = targetAt(document.elementFromPoint(last.x, last.y))
+  if (under && speed < 0.15) {
+    if (restingOn?.id !== under) restingOn = { id: under, since: last.t }
+    else if (last.t - restingOn.since > 60) prefetch(under)
+  } else restingOn = null
+  // Slowing down on the way somewhere: where it lands about 120 ms from now, seen twice in a row.
+  const mid = samples[Math.floor(samples.length / 2)]
+  const before = mid && mid !== first ? Math.hypot(mid.x - first.x, mid.y - first.y) / Math.max(1, mid.t - first.t) : speed
+  if (speed > 0.2 && speed < before * 0.8) {
+    const ahead = targetAt(document.elementFromPoint(last.x + vx * 120, last.y + vy * 120))
+    if (ahead && ahead === aimedAt) prefetch(ahead)
+    aimedAt = ahead
+  } else aimedAt = null
+}
+
+function onMove(e: PointerEvent) {
+  if (e.pointerType !== 'mouse') return
+  const t = e.timeStamp
+  samples.push({ t, x: e.clientX, y: e.clientY })
+  samples = samples.filter((s) => t - s.t < 100)
+  if (!frame) frame = requestAnimationFrame(look)
+}
+
+/* ---------------------------------------------------------------- habit */
+
+type Habits = Record<string, Record<string, number>>
+let habits = load<Habits>(KEY, {})
+
+/** Counts "from → to"; old habits fade as new ones come (each count halves past 50). */
+function learn(from: string, to: string) {
+  const next = { ...(habits[from] ?? {}) }
+  next[to] = (next[to] ?? 0) + 1
+  if (next[to] > 50) for (const k of Object.keys(next)) next[k] = Math.floor(next[k] / 2)
+  // Most recently used last; room for 150 chats.
+  const all = { ...habits }
+  delete all[from]
+  all[from] = next
+  const keys = Object.keys(all)
+  if (keys.length > 150) delete all[keys[0]]
+  habits = all
+  save(KEY, habits)
+}
+
+/** What usually follows: at least 3 times and at least 40 % of the time. */
+function usualNext(from: string): string | null {
+  const counts = habits[from]
+  if (!counts) return null
+  const total = Object.values(counts).reduce((a, b) => a + b, 0)
+  let best: string | null = null
+  for (const [to, n] of Object.entries(counts)) if (n >= 3 && n / total >= 0.4 && (!best || n > counts[best])) best = to
+  return best
+}
+
+if (typeof window !== 'undefined') {
+  addEventListener('pointermove', onMove, { passive: true })
+  // Switching passes through "nothing open" (A → null → B): the last chat really open is what counts.
+  let prev = useStore.getState().activeChannelId
+  useStore.subscribe((s) => {
+    const now = s.activeChannelId
+    if (!now || now === prev) return
+    if (prev) learn(prev, now)
+    prev = now
+    const next = usualNext(now)
+    if (next) prefetch(next)
+  })
+}
