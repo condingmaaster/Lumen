@@ -263,6 +263,33 @@ export function raisePop(channelId: string) {
   useDock.setState({ pops: [...pops.filter((p) => p !== me), me] })
 }
 
+/**
+ * Puts every window in order: "tile" shares the screen out in a grid (unfolding them), "cascade" stacks them
+ * diagonally at a handy size, the topmost last.
+ */
+export function arrangePops(mode: 'tile' | 'cascade') {
+  const { pops } = useDock.getState()
+  if (!pops.length) return
+  const vw = typeof innerWidth === 'number' ? innerWidth : 1280
+  const vh = typeof innerHeight === 'number' ? innerHeight : 800
+  if (mode === 'cascade') {
+    const step = 32
+    const room = Math.max(1, Math.floor((vh - POP_MIN.height - 80) / step))
+    const w = Math.min(460, vw - 160)
+    const h = Math.min(560, vh - 160)
+    useDock.setState({ pops: pops.map((p, i) => ({ ...p, ...fitPop(80 + (i % room) * step, 64 + (i % room) * step, Math.min(p.width, w), Math.min(p.height, h)) })) })
+    return
+  }
+  const cols = Math.ceil(Math.sqrt(pops.length * (vw / vh) * 0.75))
+  const c = Math.min(pops.length, Math.max(1, cols))
+  const rows = Math.ceil(pops.length / c)
+  const w = (vw - 8 * (c + 1)) / c
+  const h = (vh - 8 * (rows + 1)) / rows
+  useDock.setState({
+    pops: pops.map((p, i) => ({ ...p, collapsed: undefined, ...fitPop(8 + (i % c) * (w + 8), 8 + Math.floor(i / c) * (h + 8), w, h) })),
+  })
+}
+
 export function placePop(channelId: string, box: { left: number; top: number; width: number; height: number }) {
   const { pops } = useDock.getState()
   const me = pops.find((p) => p.channelId === channelId)

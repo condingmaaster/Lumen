@@ -2,11 +2,11 @@
 // Each window drags by its title bar, resizes at its corner, comes to the front on a click and docks
 // into a zone when let go at an edge of the middle. Desktop and tablet only; positions stay on this device.
 
-import { ChevronDown, ChevronUp, Droplet, ExternalLink, GripVertical, PanelRight, X } from 'lucide-react'
+import { ChevronDown, ChevronUp, Droplet, ExternalLink, GripVertical, Layers, LayoutGrid, PanelRight, X } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react'
 import { chatRect } from '../lib/callWindow'
-import { POP_MIN, closePop, dockChat, placePop, raisePop, setDockHover, setPopFlag, snapZone, useDock, parsePanel } from '../lib/dock'
+import { POP_MIN, arrangePops, closePop, dockChat, placePop, raisePop, setDockHover, setPopFlag, snapZone, useDock, parsePanel } from '../lib/dock'
 import type { PoppedChat } from '../lib/dock'
 import { DockBody, UnreadBadge } from './DockBody'
 import { chatIcon, openInMain, useChatName } from './dockParts'
@@ -99,6 +99,7 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
   const info = useChatName(pop)
   const menu = useContextMenu()
   const Icon = chatIcon(info.kind)
+  const count = useDock((s) => s.pops.length)
 
   useEffect(
     () => () => {
@@ -199,6 +200,13 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
       <MenuItem icon={pop.collapsed ? <ChevronDown size={16} /> : <ChevronUp size={16} />} label={pop.collapsed ? 'Ausklappen' : 'Einklappen'} onClick={() => (close(), setPopFlag(pop.channelId, 'collapsed', !pop.collapsed))} />
       <MenuItem icon={<Droplet size={16} />} label={pop.faded ? 'Nicht mehr durchsichtig' : 'Durchsichtig ohne Maus'} onClick={() => (close(), setPopFlag(pop.channelId, 'faded', !pop.faded))} />
       <MenuSeparator />
+      {count > 1 && (
+        <>
+          <MenuItem icon={<LayoutGrid size={16} />} label="Alle Fenster nebeneinander" onClick={() => (close(), arrangePops('tile'))} />
+          <MenuItem icon={<Layers size={16} />} label="Alle Fenster stapeln" onClick={() => (close(), arrangePops('cascade'))} />
+          <MenuSeparator />
+        </>
+      )}
       <DockLayoutItems close={close} />
       <MenuSeparator />
       <MenuItem icon={<X size={16} />} label="Fenster schließen" onClick={() => (close(), closePop(pop.channelId))} danger />
