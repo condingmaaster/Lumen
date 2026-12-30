@@ -8,7 +8,8 @@ import { fenceParts, taskDone, taskKey, taskOf, toggleTask, useTasks } from '../
 import { linkTarget, openMessageLink, parseMessageLink } from '../lib/links'
 import { useStore } from '../lib/store'
 import { toast } from '../lib/toast'
-import { copyText } from './Overlay'
+import { ConfirmDialog, copyText } from './Overlay'
+import { load, save } from '../lib/storage'
 import { CustomEmojiImg, JumboText } from './CustomEmoji'
 import { TextFxRun } from './TextFx'
 import { FX_TOKEN, parseFx } from '../lib/textfx'
@@ -241,9 +242,9 @@ function Inline({ text, self, onMention, known }: Omit<Props, 'jumbo' | 'taskId'
       const url = t.slice(at + 2, -1)
       // The real address stays visible on hover: the text alone could pretend to be another site.
       out.push(
-        <a key={i} href={url} target="_blank" rel="noreferrer" title={url} className="text-accent hover:underline">
+        <MaskedLink key={i} url={url}>
           {t.slice(1, at)}
-        </a>,
+        </MaskedLink>,
       )
     } else if (t.startsWith('<http'))
       // "<link>" is a link without a preview card; the brackets are not shown.
@@ -402,6 +403,60 @@ function MessageLink({ url }: { url: string }) {
 }
 
 /** Hidden until clicked; another click hides it again. */
+// Sites the user said not to ask about again (this device only).
+const TRUSTED_KEY = 'lumen.trustedDomains'
+const trusted = (host: string) => host === location.hostname || host === 'lumen.cousinsmp.de' || load<string[]>(TRUSTED_KEY, []).includes(host)
+
+/**
+ * A [text](address) link: its text can pretend to be anything, so the first click shows where it really goes
+ * (as Discord does), unless that site is trusted.
+ */
+function MaskedLink({ url, children }: { url: string; children: ReactNode }) {
+  const [ask, setAsk] = useState(false)
+  const [remember, setRemember] = useState(false)
+  let host = ''
+  try {
+    host = new URL(url).hostname
+  } catch {
+    /* the pattern only lets http(s) addresses through */
+  }
+  const intercept = (e: React.MouseEvent) => {
+    if (trusted(host)) return
+    e.preventDefault()
+    setAsk(true)
+  }
+  return (
+    <>
+      <a href={url} target="_blank" rel="noreferrer" title={url} onClick={intercept} onAuxClick={(e) => e.button === 1 && intercept(e)} className="text-accent hover:underline">
+        {children}
+      </a>
+      {ask && (
+        <ConfirmDialog
+          title="Link öffnen?"
+          confirmLabel="Öffnen"
+          danger={false}
+          onClose={() => setAsk(false)}
+          onConfirm={() => {
+            if (remember) save(TRUSTED_KEY, [...new Set([...load<string[]>(TRUSTED_KEY, []), host])])
+            window.open(url, '_blank', 'noreferrer')
+          }}
+        >
+          <p>Dieser Link führt zu:</p>
+          <p className="mt-2 rounded-lg bg-surface-2 px-3 py-2 font-mono text-[13px] break-all text-fg">
+            <span className="font-bold">{host}</span>
+            {url.slice(url.indexOf(host) + host.length)}
+          </p>
+          <p className="mt-2">Öffne ihn nur, wenn du der Seite vertraust.</p>
+          <label className="mt-3 flex items-center gap-2 text-fg">
+            <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="accent-[var(--color-accent)]" />
+            Bei {host} nicht mehr nachfragen
+          </label>
+        </ConfirmDialog>
+      )}
+    </>
+  )
+}
+
 function Spoiler({ children }: { children: ReactNode }) {
   const [shown, setShown] = useState(false)
   return (
