@@ -4,14 +4,14 @@
 // within its zone, opened as the main view or closed. While something is dragged, the zone it would
 // land in lights up. Phones show the main view only.
 
-import { AppWindow, ArrowDown, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp, ChevronDown, ChevronUp, ExternalLink, GripVertical, Maximize2, Minus, Phone, PictureInPicture2, Rows3, X } from 'lucide-react'
+import { AppWindow, ArrowDown, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp, ChevronDown, ChevronUp, ExternalLink, GripVertical, Maximize2, Minus, PanelsTopLeft, Phone, PictureInPicture2, Rows3, X } from 'lucide-react'
 import { toast } from '../lib/toast'
 import { lastBox, onScreen, osWindowsPossible, popOut } from '../lib/osWindows'
 import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { chatRect, useCallWindow } from '../lib/callWindow'
 import type { Rect } from '../lib/callWindow'
-import { OPPOSITE, SIDE_NAMES, clampDock, closeZone, swapZones, setDockedGrow, dockCall, dockChat, dockSize, setDockSize, setDockTabs, setDockedCollapsed, popChat, moveDocked, shiftDocked, showDockTab, undockCall, undockChat, useDock, zoneRect, parsePanel } from '../lib/dock'
+import { OPPOSITE, SIDE_NAMES, clampDock, closeZone, swapZones, setDockedGrow, setDockSlim, dockCall, dockChat, dockSize, setDockSize, setDockTabs, setDockedCollapsed, popChat, moveDocked, shiftDocked, showDockTab, undockCall, undockChat, useDock, zoneRect, parsePanel } from '../lib/dock'
 import type { DockSide, DockedChat } from '../lib/dock'
 import { useIsMobile } from '../lib/mobile'
 import { useStore } from '../lib/store'
@@ -144,6 +144,7 @@ const CRAMPED = { vertical: 170, horizontal: 260 }
 function DockZone({ side, tabs }: { side: DockSide; tabs: ZoneTab[] }) {
   const size = useDock((s) => dockSize(s, side))
   const wantTabs = useDock((s) => !!s.tabs[side])
+  const slim = useDock((s) => !!s.slim[side])
   const activeKey = useDock((s) => s.active[side])
   const ref = useRef<HTMLDivElement>(null)
   const drag = useRef<{ id: number; start: number; size: number } | null>(null)
@@ -208,6 +209,22 @@ function DockZone({ side, tabs }: { side: DockSide; tabs: ZoneTab[] }) {
     }
   }
 
+  // Folded to a slim bar: an icon per panel opens the zone with that one in front.
+  if (slim) {
+    return (
+      <div ref={ref} data-dock={side} data-slim="yes" className={`lm-dockzone lm-dockslim flex shrink-0 ${vertical ? 'flex-col' : 'flex-row'}`} role="toolbar" aria-label={`Eingeklappt ${SIDE_NAMES[side]}`}>
+        <button type="button" className="lm-win-btn" title="Zone wieder aufklappen" aria-label="Zone wieder aufklappen" onClick={() => setDockSlim(side, false)}>
+          <PanelsTopLeft size={16} />
+        </button>
+        {tabs.map((t) => (t.chat ? <SlimIcon key={t.key} chat={t.chat} /> : (
+          <button key={t.key} type="button" className="lm-win-btn text-success" title="Anruf" aria-label="Anruf zeigen" onClick={() => setDockSlim(side, false, 'call')}>
+            <Phone size={16} />
+          </button>
+        )))}
+      </div>
+    )
+  }
+
   return (
     <div ref={ref} data-dock={side} data-tabbed={tabbed ? 'yes' : undefined} className={`lm-dockzone flex min-h-0 min-w-0 shrink ${vertical || tabbed ? 'flex-col' : 'flex-row'}`} style={style}>
       <TabbedZone.Provider value={tabbed}>
@@ -251,6 +268,7 @@ function DockZone({ side, tabs }: { side: DockSide; tabs: ZoneTab[] }) {
             onClick={() => (close(), setDockTabs(side, !wantTabs))}
           />
           <MenuItem icon={<Maximize2 size={16} />} label="Standardgröße" onClick={() => (close(), setDockSize(side, null))} />
+          <MenuItem icon={<PanelsTopLeft size={16} />} label="Zone einklappen (schmale Leiste)" onClick={() => (close(), setDockSlim(side, true))} />
         </>
       ))}
       <span
@@ -337,6 +355,18 @@ function ZoneSplit({ a, b, across }: { a: DockedChat; b: DockedChat; across: boo
         document.body.classList.remove('lm-moving')
       }}
     />
+  )
+}
+
+/** A panel in a folded zone: its icon (with what's unread); a click opens the zone with it in front. */
+function SlimIcon({ chat }: { chat: DockedChat }) {
+  const info = useChatName(chat)
+  const Icon = chatIcon(info.kind)
+  return (
+    <button type="button" className="lm-win-btn lm-dockslim-item" title={info.name} aria-label={`${info.name} zeigen`} onClick={() => setDockSlim(chat.side, false, chat.channelId)}>
+      <Icon size={16} />
+      <UnreadBadge channelId={chat.channelId} />
+    </button>
   )
 }
 
@@ -465,6 +495,7 @@ function DockedChatPanel({ chat, first, last }: { chat: DockedChat; first: boole
       {(!first || !last) && <MenuSeparator />}
       {!first && <MenuItem icon={vertical ? <ArrowUp size={16} /> : <ArrowLeft size={16} />} label={vertical ? 'Nach oben' : 'Nach links'} onClick={() => (close(), shiftDocked(chat.channelId, -1))} />}
       {!last && <MenuItem icon={vertical ? <ArrowDown size={16} /> : <ArrowRight size={16} />} label={vertical ? 'Nach unten' : 'Nach rechts'} onClick={() => (close(), shiftDocked(chat.channelId, 1))} />}
+      <MenuItem icon={<PanelsTopLeft size={16} />} label="Zone einklappen (schmale Leiste)" onClick={() => (close(), setDockSlim(chat.side, true))} />
       <MenuItem icon={<ArrowLeftRight size={16} />} label={`Mit Zone ${SIDE_NAMES[OPPOSITE[chat.side]].toLowerCase()} tauschen`} onClick={() => (close(), swapZones(chat.side))} />
       <MenuSeparator />
       <DockLayoutItems close={close} />

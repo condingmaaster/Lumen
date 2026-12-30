@@ -368,6 +368,25 @@
   border-radius: 16px;
 }
 
+/* A zone folded to a slim bar of icons. */
+.lm-dockslim {
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+}
+.lm-dockslim[data-dock='top'],
+.lm-dockslim[data-dock='bottom'] {
+  justify-content: flex-start;
+}
+.lm-dockslim-item {
+  position: relative;
+}
+.lm-dockslim-item > :last-child:not(svg) {
+  position: absolute;
+  top: -4px;
+  right: -6px;
+  transform: scale(0.85);
+}
 /* The line between two panels of a zone: no room of its own, a wider grip to catch. */
 .lm-dock-split {
   position: relative;

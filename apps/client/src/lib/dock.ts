@@ -103,6 +103,8 @@ interface DockState {
   hover: DockSide | null
   /** Zones that show their panels as tabs (one at a time) instead of side by side. */
   tabs: Partial<Record<DockSide, boolean>>
+  /** Zones folded to a slim bar of icons (one per panel), the main view getting the room. */
+  slim: Partial<Record<DockSide, boolean>>
   /** The shown tab per zone: a channel id, or 'call'. */
   active: Partial<Record<DockSide, string>>
   /** Floating chat windows, the last one on top. */
@@ -201,14 +203,15 @@ export const useDock = create<DockState>(() => ({
   sizes: validSizes(stored.sizes),
   hover: null,
   tabs: validTabs(stored.tabs),
+  slim: validTabs(stored.slim),
   active: {},
   pops: validPops(stored.pops).filter((p) => !validChats(stored.chats).some((c) => c.channelId === p.channelId)),
   floatHover: false,
 }))
 
 useDock.subscribe((s, prev) => {
-  if (s.chats !== prev.chats || s.sizes !== prev.sizes || s.lastCall !== prev.lastCall || s.tabs !== prev.tabs || s.pops !== prev.pops)
-    save('lumen.dock', { chats: s.chats, sizes: s.sizes, lastCall: s.lastCall, tabs: s.tabs, pops: s.pops })
+  if (s.chats !== prev.chats || s.sizes !== prev.sizes || s.lastCall !== prev.lastCall || s.tabs !== prev.tabs || s.slim !== prev.slim || s.pops !== prev.pops)
+    save('lumen.dock', { chats: s.chats, sizes: s.sizes, lastCall: s.lastCall, tabs: s.tabs, slim: s.slim, pops: s.pops })
 })
 
 export const dockSize = (s: DockState, side: DockSide) => s.sizes[side] ?? DOCK_RANGE[side].base
@@ -589,6 +592,10 @@ export function placePop(channelId: string, box: { left: number; top: number; wi
 /** Tabs on or off for a zone. */
 export const setDockTabs = (side: DockSide, on: boolean) => useDock.setState((s) => ({ tabs: { ...s.tabs, [side]: on || undefined } }))
 
+/** A zone folded to its slim bar of icons, or open again (with `show`, that panel in front). */
+export const setDockSlim = (side: DockSide, on: boolean, show?: string) =>
+  useDock.setState((s) => ({ slim: { ...s.slim, [side]: on || undefined }, ...(show ? { active: { ...s.active, [side]: show } } : {}) }))
+
 /** Shows one tab of a zone (a channel id, or 'call'). */
 export const showDockTab = (side: DockSide, key: string) => useDock.setState((s) => ({ active: { ...s.active, [side]: key } }))
 
@@ -621,13 +628,15 @@ export function restoreDock(v: unknown) {
     chats,
     sizes: validSizes(o.sizes),
     tabs: validTabs(o.tabs),
+    // A layout always shows its zones open.
+    slim: {},
     active,
     pops: validPops(o.pops).filter((p) => !chats.some((c) => c.channelId === p.channelId)),
   })
 }
 
 /** Settings: every docked chat leaves and the zones get their default sizes. */
-export const resetDock = () => useDock.setState({ chats: [], sizes: {}, call: null, lastCall: 'top', tabs: {}, active: {}, pops: [] })
+export const resetDock = () => useDock.setState({ chats: [], sizes: {}, call: null, lastCall: 'top', tabs: {}, slim: {}, active: {}, pops: [] })
 
 /** How close (px) the pointer must come to an edge of the chat column to dock there. */
 export const SNAP = 56
