@@ -5,6 +5,7 @@
 import { create } from 'zustand'
 import { dockSnapshot, restoreDock } from './dock'
 import type { DockSnapshot } from './dock'
+import { dropUnknown } from './dockPrune'
 import { load, save } from './storage'
 
 export interface DockLayout {
@@ -23,7 +24,7 @@ function valid(v: unknown): DockLayout[] {
   for (const l of v) {
     if (!l || typeof l !== 'object') continue
     const { id, name, dock, savedAt } = l as Record<string, unknown>
-    if (typeof id !== 'string' || typeof name !== 'string' || !dock || typeof dock !== 'object') continue
+    if (typeof id !== 'string' || typeof name !== 'string' || !dock || typeof dock !== 'object' || out.some((x) => x.id === id)) continue
     out.push({ id, name: name.slice(0, 40), dock: dock as DockSnapshot, savedAt: typeof savedAt === 'number' ? savedAt : 0 })
     if (out.length >= MAX_LAYOUTS) break
   }
@@ -67,12 +68,16 @@ export function applyDockLayout(n: number): string | null {
   const l = useDockLayouts.getState().layouts[n - 1]
   if (!l) return null
   restoreDock(l.dock)
+  // A channel or server of the layout may be gone since.
+  dropUnknown()
   return l.name
 }
 
 export const applyDockLayoutId = (id: string) => {
   const l = useDockLayouts.getState().layouts.find((x) => x.id === id)
-  if (l) restoreDock(l.dock)
+  if (!l) return
+  restoreDock(l.dock)
+  dropUnknown()
 }
 
 /** "2 angedockt · 1 Fenster" */

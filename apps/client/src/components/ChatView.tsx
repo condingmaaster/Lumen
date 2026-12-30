@@ -912,6 +912,12 @@ function SearchField({ channelId, value, onChange }: { channelId: string; value:
 /** Local search over the messages on this device: free words plus von:, hat:…, am:/vor:/nach: and #channel (see lib/search.ts). */
 /** What a search docked or popped out from a chat ("search:<channelId>") starts with. */
 const searchSeeds = new Map<string, string>()
+/** Searches just docked from the search field: they take the cursor (one put back by a layout doesn't). */
+const searchFocus = new Set<string>()
+const seedSearch = (channelId: string, query: string) => {
+  searchSeeds.set(channelId, query)
+  searchFocus.add(channelId)
+}
 
 /**
  * The search of a chat as a panel of its own (lib/dock "search:<channelId>"): it keeps its query while the
@@ -919,6 +925,8 @@ const searchSeeds = new Map<string, string>()
  */
 export function SearchPanel({ channelId }: { channelId: string }) {
   const [query, setQuery] = useState(() => searchSeeds.get(channelId) ?? '')
+  const [focus] = useState(() => searchFocus.has(channelId))
+  useEffect(() => void searchFocus.delete(channelId), [channelId])
   useEffect(() => void searchSeeds.set(channelId, query), [channelId, query])
   const jump = (hitChannel: string, id: string) => {
     const st = useStore.getState()
@@ -930,7 +938,7 @@ export function SearchPanel({ channelId }: { channelId: string }) {
       <div className="relative shrink-0 border-b border-line p-2">
         <Search size={15} className="pointer-events-none absolute top-1/2 left-4.5 -translate-y-1/2 text-faint" />
         <input
-          autoFocus
+          autoFocus={focus}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => e.key === 'Escape' && query && (e.stopPropagation(), setQuery(''))}
@@ -1003,10 +1011,10 @@ function SearchResults({
         {!docked && (
           <>
             {/* Docked or in a window, the search stays while the chat changes. */}
-            <button type="button" className="lm-win-btn hidden md:flex" title="Suche rechts andocken" aria-label="Suche rechts andocken" onClick={() => (searchSeeds.set(channelId, query), dockChat(panelKey('search', channelId), 'right'), onClose?.())}>
+            <button type="button" className="lm-win-btn hidden md:flex" title="Suche rechts andocken" aria-label="Suche rechts andocken" onClick={() => (seedSearch(channelId, query), dockChat(panelKey('search', channelId), 'right'), onClose?.())}>
               <PanelRight size={14} />
             </button>
-            <button type="button" className="lm-win-btn hidden md:flex" title="Suche als Fenster öffnen" aria-label="Suche als Fenster öffnen" onClick={() => (searchSeeds.set(channelId, query), popChat(panelKey('search', channelId)), onClose?.())}>
+            <button type="button" className="lm-win-btn hidden md:flex" title="Suche als Fenster öffnen" aria-label="Suche als Fenster öffnen" onClick={() => (seedSearch(channelId, query), popChat(panelKey('search', channelId)), onClose?.())}>
               <PictureInPicture2 size={14} />
             </button>
             <button onClick={onClose} className="rounded p-1 text-muted hover:bg-surface-2 hover:text-fg" title="Schließen">

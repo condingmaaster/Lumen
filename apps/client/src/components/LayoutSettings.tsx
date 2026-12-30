@@ -2,7 +2,7 @@
 // and to the shared list orders, plus the docked panels and floating windows (lib/dock). Everything here is local to this device (lib/layout, lib/order).
 
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, PanelsTopLeft, RotateCcw, Save, Trash2, X } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { DOCK_SIDES, SIDE_NAMES, resetDock, setDockTabs, useDock } from '../lib/dock'
 import { COLUMN_NAMES, isDefaultLayout, resetLayout, setColumnHidden, shiftColumn, useLayout } from '../lib/layout'
 import type { ColumnId } from '../lib/layout'
@@ -134,6 +134,8 @@ function DockLayouts({ empty }: { empty: boolean }) {
   const layouts = useDockLayouts((s) => s.layouts)
   const [name, setName] = useState('')
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null)
+  // Escape cancels: the blur that may follow must not save the name.
+  const cancelled = useRef(false)
   const full = layouts.length >= MAX_LAYOUTS
   const add = () => {
     if (saveDockLayout(name)) setName('')
@@ -178,10 +180,18 @@ function DockLayouts({ empty }: { empty: boolean }) {
                   value={renaming.name}
                   maxLength={40}
                   onChange={(e) => setRenaming({ id: l.id, name: e.target.value })}
-                  onBlur={() => (renameDockLayout(l.id, renaming.name), setRenaming(null))}
+                  onBlur={() => {
+                    if (!cancelled.current) renameDockLayout(l.id, renaming.name)
+                    cancelled.current = false
+                    setRenaming(null)
+                  }}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') e.currentTarget.blur()
-                    if (e.key === 'Escape') (e.stopPropagation(), setRenaming(null))
+                    if (e.key === 'Escape') {
+                      e.stopPropagation()
+                      cancelled.current = true
+                      e.currentTarget.blur()
+                    }
                   }}
                   aria-label="Layout umbenennen"
                   className="h-7 min-w-0 flex-1 rounded-md bg-surface-2 px-2 text-sm outline-none ring-2 ring-accent/50"

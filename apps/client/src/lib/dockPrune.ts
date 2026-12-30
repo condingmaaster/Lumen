@@ -23,22 +23,28 @@ function drop(gone: (c: { channelId: string; thread?: boolean }) => boolean) {
   useDock.setState({ chats: d.chats.filter((c) => !gone(c)), pops: d.pops.filter((c) => !gone(c)) })
 }
 
+/**
+ * Drops what the dock points at that the store doesn't know: on the first "ready" after a start, and after
+ * a saved layout comes back (lib/dockLayouts). DMs are never dropped from the store, so a missing one is
+ * gone too. Threads stay: archived ones are not always loaded.
+ */
+export function dropUnknown() {
+  const s = useStore.getState()
+  if (!s.me) return
+  const known = idsOf(s.spaces)
+  for (const id of Object.keys(s.dms)) known.add(id)
+  for (const id of Object.keys(s.threads)) known.add(id)
+  drop((c: Pick<DockedChat, 'channelId' | 'thread'>) => {
+    if (c.thread) return false
+    const panel = parsePanel(c.channelId)
+    if (panel?.kind === 'friends' || panel?.kind === 'quick') return false
+    return !known.has(panel?.id ?? c.channelId)
+  })
+}
+
 useStore.subscribe((s, p) => {
   if (!s.me) return
-  // First "ready" after a start: whatever the dock points at must be there now. DMs are never dropped
-  // from the store, so a missing one is gone too. Threads stay: archived ones are not always loaded.
-  if (!p.me) {
-    const known = idsOf(s.spaces)
-    for (const id of Object.keys(s.dms)) known.add(id)
-    for (const id of Object.keys(s.threads)) known.add(id)
-    drop((c: Pick<DockedChat, 'channelId' | 'thread'>) => {
-      if (c.thread) return false
-      const panel = parsePanel(c.channelId)
-      if (panel?.kind === 'friends' || panel?.kind === 'quick') return false
-      return !known.has(panel?.id ?? c.channelId)
-    })
-    return
-  }
+  if (!p.me) return dropUnknown()
   // An account switch: nothing was deleted.
   if (s.me.id !== p.me.id) return
   if (s.spaces === p.spaces && s.dms === p.dms) return
