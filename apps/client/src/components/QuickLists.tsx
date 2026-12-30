@@ -16,6 +16,8 @@ import { useQuickList } from '../lib/quickList'
 import type { QuickKind } from '../lib/quickList'
 import { displayName } from '../lib/protocol'
 import { useStore } from '../lib/store'
+import { linkTarget } from '../lib/links'
+import { useShallow } from 'zustand/react/shallow'
 import { taskDone, taskKey, taskLines, useTasks } from '../lib/tasks'
 import { useUi } from '../lib/ui'
 import { stampOf } from './MessageItem'
@@ -58,7 +60,9 @@ export function ActivityBell() {
 /** Header @: messages that mention me; the badge counts the ones since the list was last opened. */
 export function MentionsButton() {
   const set = useQuickList((s) => s.set)
-  const fresh = useMentionsInbox((s) => s.items.filter((e) => e.at > s.seenAt).length)
+  const unseen = useMentionsInbox(useShallow((s) => s.items.filter((e) => e.at > s.seenAt)))
+  // Only places the list can show (not a space left since, or a thread that isn't loaded).
+  const fresh = useStore((s) => unseen.filter((e) => linkTarget(s, e.channelId)).length)
   return (
     <button
       title={fresh ? `Erwähnungen (${fresh} neu)` : 'Erwähnungen'}

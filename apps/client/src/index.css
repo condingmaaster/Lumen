@@ -1891,6 +1891,18 @@ html[data-contrast="on"][data-mode="light"] .lm-main {
 html[data-compact="on"] .lm-msg-gutter {
   display: none;
 }
+/* Follow-up lines keep their time in front, always visible, as in Discord's compact mode. */
+html[data-compact="on"] .lm-msg[data-grouped] .lm-msg-gutter {
+  display: block;
+  width: auto;
+  margin-right: -0.5rem;
+}
+html[data-compact="on"] .lm-msg[data-grouped] .lm-msg-gutter .lm-time {
+  opacity: 1;
+  padding-top: 0;
+  font-size: 11px;
+  line-height: inherit;
+}
 html[data-compact="on"] .lm-msg:not([data-grouped]) {
   margin-top: 6px;
 }
