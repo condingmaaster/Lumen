@@ -17,7 +17,7 @@ import type { Anchor } from './Overlay'
 import { CallButton } from './voice/CallButton'
 import { DmCall } from './voice/VoiceStage'
 import { dockChat, panelKey, popChat } from '../lib/dock'
-import { openInMain, useButtonDock } from './dockParts'
+import { dockable, openInMain, useButtonDock } from './dockParts'
 import { dmTitle, GroupIcon } from './DmList'
 import { MobileBack } from './MobileBack'
 import { ActivityBell, MentionsButton } from './QuickLists'
@@ -1119,7 +1119,9 @@ function ChannelHeader({ channel, search, onSearch }: { channel: Channel } & Sea
     <header className="lm-head glass flex h-12 shrink-0 items-center gap-3 border-b border-line px-4 shadow-sm">
       <MobileBack />
       <Hash size={22} className="shrink-0 text-faint" />
-      <h1 className="shrink-0 font-display font-semibold">{channel.name}</h1>
+      <h1 className="shrink-0 cursor-grab font-display font-semibold" {...dockable(channel.id)} title="Ziehen: diesen Kanal andocken oder als Fenster öffnen">
+        {channel.name}
+      </h1>
       {channel.topic && (
         <>
           <div className="lm-head-div h-6 w-px shrink-0 bg-line" />
@@ -1167,13 +1169,15 @@ function DmHeader({ dm, search, onSearch }: { dm: DmChannel } & SearchProps) {
     <header className="lm-head glass flex h-12 shrink-0 items-center gap-3 border-b border-line px-4 shadow-sm">
       <MobileBack />
       {other ? (
-        <button onClick={(e) => openPopout(other.id, e.currentTarget, 'bottom')} className="flex min-w-0 items-center gap-2.5">
+        <button onClick={(e) => openPopout(other.id, e.currentTarget, 'bottom')} className="flex min-w-0 items-center gap-2.5" {...dockable(dm.id)}>
           <UserAvatar user={other} size={28} showStatus ring="border-app" />
           <h1 className="truncate font-display font-semibold hover:underline">{displayName(other)}</h1>
         </button>
       ) : (
         <>
-          <GroupIcon dm={dm} size={28} />
+          <span className="cursor-grab" {...dockable(dm.id)} title="Ziehen: diese Gruppe andocken oder als Fenster öffnen">
+            <GroupIcon dm={dm} size={28} />
+          </span>
           {renaming ? (
             <input
               autoFocus

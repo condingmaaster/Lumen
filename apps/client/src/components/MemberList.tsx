@@ -6,6 +6,7 @@ import type { DmChannel, PublicUser, Space } from '../lib/protocol'
 import { displayName } from '../lib/protocol'
 import { useFlipList } from '../lib/navFx'
 import { useStore } from '../lib/store'
+import { dmKeyOf, dockable } from './dockParts'
 import { useUi } from '../lib/ui'
 import { dockChat, panelKey, popChat } from '../lib/dock'
 import { nameplateOf, useLiveUser } from '../lib/cosmetics'
@@ -119,6 +120,7 @@ function MemberRow({ user, owner, dim, dm, spaceId }: { user: PublicUser; owner:
       ))}
       <button
         data-intent-user={user.id}
+        {...dockable(dmKeyOf(user.id))}
         onClick={(e) => openPopout(user.id, e.currentTarget, 'left')}
         onContextMenu={menu.open}
         data-dim={dim || undefined}

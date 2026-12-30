@@ -10,7 +10,7 @@ import { isActiveThread, lastActivity, openThread } from '../lib/threads'
 import { useUi } from '../lib/ui'
 import { dockChat, panelKey, popChat } from '../lib/dock'
 import { isMobile } from '../lib/mobile'
-import { useButtonDock } from './dockParts'
+import { dockable, useButtonDock } from './dockParts'
 import { stampOf } from './MessageItem'
 import { Floating, anchorOf } from './Overlay'
 import type { Anchor } from './Overlay'
@@ -94,6 +94,7 @@ function ThreadItems({ threads, onPicked }: { threads: Thread[]; onPicked?: () =
         openThread(t.id)
       }}
       data-intent-chat={t.id}
+      {...dockable(t.id, { thread: true, after: onPicked })}
       className={`lm-card block w-full rounded-xl p-2.5 text-left ${t.id === openId ? 'ring-1 ring-accent' : ''}`}
     >
       <div className="flex items-center gap-2">

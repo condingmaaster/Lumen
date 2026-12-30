@@ -15,6 +15,7 @@ import { Badge } from './DmList'
 import { MobileBack } from './MobileBack'
 import { ConfirmDialog, Floating, MenuItem, MenuPanel, anchorOf, useContextMenu } from './Overlay'
 import { UserMenuItems } from './UserMenu'
+import { dmKeyOf, dockable } from './dockParts'
 import type { Anchor } from './Overlay'
 
 type Tab = 'online' | 'offline' | 'all' | 'pending' | 'blocked' | 'add'
@@ -159,6 +160,7 @@ function HereNow({ friends }: { friends: Friend[] }) {
           <button
             key={f.user.id}
             onClick={(e) => openPopout(f.user.id, e.currentTarget)}
+            {...dockable(dmKeyOf(f.user.id))}
             style={{ animationDelay: `${i * 35}ms` }}
             className="group/here flex w-16 shrink-0 flex-col items-center gap-1.5 animate-pop"
           >
@@ -318,6 +320,7 @@ function FriendRow({ friend: f, index }: { friend: Friend; index: number }) {
 
   return (
     <div
+      {...(f.kind === 'friend' ? dockable(dmKeyOf(f.user.id)) : {})}
       onClick={(e) => (f.kind === 'friend' ? message() : openPopout(f.user.id, e.currentTarget.querySelector('[data-avatar]') ?? e.currentTarget))}
       onContextMenu={ctx.open}
       style={{ animationDelay: `${Math.min(index, 12) * 25}ms` }}

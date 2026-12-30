@@ -18,6 +18,7 @@ import { InviteItem, MUTE_TIMES, markSpaceRead, NotifyLevelItems, untilText } fr
 import { MenuItem, MenuSeparator, Portal, copyText, useContextMenu } from './Overlay'
 import { ChannelDialog } from './ChannelDialog'
 import { useSwitcher } from './QuickSwitcher'
+import { dockFromList } from './dockParts'
 
 function RailButton({
   label,
@@ -255,7 +256,8 @@ export function ServerRail() {
   // Servers in this device's own order (drag them, or Alt+Shift+↑/↓); new servers join at the end.
   const spaces = useOrdered('servers', useStore((s) => s.spaces), (s) => s.id, 'end')
   const ids = spaces.map((s) => s.id)
-  const sort = useReorder({ group: 'servers', ids, onMove: (id, target) => moveInScope('servers', ids, id, target) })
+  // Pulled into the middle, a server docks the channel last open there (or opens it as a window).
+  const sort = useReorder({ group: 'servers', ids, onMove: (id, target) => moveInScope('servers', ids, id, target), onDock: dockFromList((id) => useUi.getState().lastChannel[id]), dockable: (id) => !!useUi.getState().lastChannel[id] })
   const view = useUi((s) => s.view)
   const openHome = useUi((s) => s.openHome)
   // DM unread total + incoming friend requests on the home button.

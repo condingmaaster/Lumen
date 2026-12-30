@@ -278,6 +278,8 @@ function end(commit: boolean) {
 function down(e: PointerEvent<HTMLElement>, id: string, opts: Opts) {
   const o = opts.current
   if (o.disabled || session || e.button !== 0 || !e.isPrimary || e.pointerType === 'touch') return
+  // Something inside the row drags on its own (components/dockParts dockable).
+  if ((e.nativeEvent as globalThis.PointerEvent & { lmDock?: boolean }).lmDock) return
   if ((e.target as Element).closest('input, textarea, select, [contenteditable="true"], [data-no-sort]')) return
   const el = elementOf(o.group, id)
   if (!el) return

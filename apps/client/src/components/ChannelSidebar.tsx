@@ -21,7 +21,7 @@ import { toast } from '../lib/toast'
 import { useChannelSpaceId, useMemberName } from '../lib/nicknames'
 import { useStore, voiceIn } from '../lib/store'
 import { useUi } from '../lib/ui'
-import { useButtonDock } from './dockParts'
+import { dockable, useButtonDock } from './dockParts'
 import { isActiveThread, lastActivity, openThread } from '../lib/threads'
 import { bridgeLabel, bridgedOfState, useSpeaking, useUserAudioPref, useVoice } from '../lib/voice'
 import type { BridgedParticipant } from '../lib/voice'
@@ -728,6 +728,7 @@ function ThreadRow({ threadId, muted, open, hidden }: { threadId: string; muted:
     <button
       type="button"
       onClick={() => openThread(threadId)}
+      {...dockable(threadId, { thread: true })}
       data-intent-chat={threadId}
       data-active={open || undefined}
       aria-current={open ? 'page' : undefined}

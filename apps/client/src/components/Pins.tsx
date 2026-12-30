@@ -12,7 +12,7 @@ import { useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { dockChat, panelKey, popChat } from '../lib/dock'
 import { isMobile } from '../lib/mobile'
-import { openInMain, useButtonDock } from './dockParts'
+import { dockable, openInMain, useButtonDock } from './dockParts'
 import { UserAvatar } from './Avatar'
 import { stampOf } from './MessageItem'
 import { Floating, anchorOf, hasOpenLayer } from './Overlay'
@@ -154,7 +154,7 @@ function PinItems({ channelId, pins, failed, onPicked }: { channelId: string; pi
         ) : (
           pins.map((m) => (
             <div key={m.id} className="relative">
-              <button onClick={() => open(m)} className="lm-card block w-full rounded-xl p-2.5 pr-9 text-left">
+              <button onClick={() => open(m)} {...dockable(m.channel_id)} className="lm-card block w-full rounded-xl p-2.5 pr-9 text-left">
                 <div className="flex items-center gap-2">
                   <UserAvatar user={m.author} size={20} />
                   <span className="truncate font-semibold" style={m.author.accent_color ? { color: m.author.accent_color } : undefined}>

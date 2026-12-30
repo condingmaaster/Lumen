@@ -24,6 +24,7 @@ import { messageLink } from '../lib/links'
 import { quoteInComposer } from './Composer'
 import { openForward } from './ForwardDialog'
 import { useStore } from '../lib/store'
+import { dmKeyOf, dockable } from './dockParts'
 import { useUi } from '../lib/ui'
 import { memberName, useChannelSpaceId, useMemberName } from '../lib/nicknames'
 import { canSpeak, speak } from '../lib/speak'
@@ -193,7 +194,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
   const swipe = useMemo(() => swipeReply(() => replyRef.current(m.id)), [m.id])
 
   const author = (
-    <button data-intent-user={m.author.id} onClick={(e) => openPopout(m.author.id, e.currentTarget)} onContextMenu={authorMenu.open} className="lm-author font-semibold text-fg hover:underline" style={m.author.accent_color ? { color: m.author.accent_color } : undefined}>
+    <button data-intent-user={m.author.id} {...dockable(dmKeyOf(m.author.id))} onClick={(e) => openPopout(m.author.id, e.currentTarget)} onContextMenu={authorMenu.open} className="lm-author font-semibold text-fg hover:underline" style={m.author.accent_color ? { color: m.author.accent_color } : undefined}>
       <StyledName user={m.author} spaceId={spaceId} />
     </button>
   )
@@ -233,7 +234,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
               {timeOf(m.created_at)}
             </span>
           ) : (
-            <button data-intent-user={m.author.id} onClick={(e) => openPopout(m.author.id, e.currentTarget)} onContextMenu={authorMenu.open} className="lm-msg-av mt-0.5 block rounded-full transition-transform active:translate-y-px">
+            <button data-intent-user={m.author.id} {...dockable(dmKeyOf(m.author.id))} onClick={(e) => openPopout(m.author.id, e.currentTarget)} onContextMenu={authorMenu.open} className="lm-msg-av mt-0.5 block rounded-full transition-transform active:translate-y-px">
               <UserAvatar user={m.author} size={40} />
             </button>
           )}
@@ -436,6 +437,7 @@ function ThreadChip({ thread }: { thread: Thread }) {
     <button
       type="button"
       onClick={() => openThread(thread.id)}
+      {...dockable(thread.id, { thread: true })}
       data-intent-chat={thread.id}
       title={`Thread „${thread.name}“ öffnen`}
       className={`lm-thread-chip group/thread mt-1.5 flex max-w-full items-center gap-2 rounded-xl border px-2.5 py-1.5 text-left text-sm transition-colors ${

@@ -6,7 +6,7 @@ import { useEffect, useRef } from 'react'
 import type { HTMLAttributes, PointerEvent as ReactPointerEvent } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { chatRect } from '../lib/callWindow'
-import { dockChat, parsePanel, popChat, setDockHover, snapZone, useDock } from '../lib/dock'
+import { SIDE_NAMES, dockChat, parsePanel, popChat, setDockHover, setFloatHover, snapZone, useDock } from '../lib/dock'
 import type { DockSide } from '../lib/dock'
 import { displayName } from '../lib/protocol'
 import { useStore } from '../lib/store'
@@ -16,44 +16,101 @@ import { isMidWidth, isMobile } from '../lib/mobile'
 import { QUICK_TITLES, isQuickKind, openQuickList } from '../lib/quickList'
 import { findChannel } from './ChatView'
 
+/** The chip that follows the pointer while something is dragged: what it is, and what letting go does now. */
+let chip: HTMLDivElement | null = null
+function showChip(name: string, action: string, x: number, y: number) {
+  if (!chip) {
+    chip = document.createElement('div')
+    chip.className = 'lm-drag-chip'
+    chip.setAttribute('aria-hidden', 'true')
+    chip.innerHTML = '<span class="lm-drag-chip-name"></span><span class="lm-drag-chip-act"></span>'
+    document.body.append(chip)
+  }
+  ;(chip.firstChild as HTMLElement).textContent = name
+  ;(chip.lastChild as HTMLElement).textContent = action
+  chip.style.transform = `translate(${Math.round(x + 14)}px, ${Math.round(y + 16)}px)`
+}
+function hideChip() {
+  chip?.remove()
+  chip = null
+}
+
+/** What letting go at the pointer does: a dock side, a window, or nothing (back over where it came from). */
+function landing(x: number, y: number, home: string | undefined): { side: DockSide | null; float: boolean; action: string } {
+  const c = chatRect()
+  const side = snapZone(x, y, c)
+  if (side) return { side, float: false, action: `${SIDE_NAMES[side]} andocken` }
+  if (home && document.elementFromPoint(x, y)?.closest(`[data-dock-button="${CSS.escape(home)}"]`)) return { side: null, float: false, action: 'Loslassen bricht ab' }
+  const inChat = !!c && x >= c.left && x <= c.left + c.width && y >= c.top && y <= c.top + c.height
+  return { side: null, float: inChat, action: 'Als Fenster öffnen' }
+}
+
 /**
  * Drag props for a title bar: moving it towards an edge of the middle lights that zone, letting go there
  * calls onDrop with the side (or null when it was let go elsewhere). Buttons in the bar keep their clicks.
+ * With a name, a chip follows the pointer saying what is dragged and what letting go does; Esc cancels.
  */
-export function useDockDrag(onDrop: (side: DockSide | null, x: number, y: number) => void, fromButton = false): HTMLAttributes<HTMLElement> {
-  const drag = useRef<{ id: number; x: number; y: number; moved: boolean } | null>(null)
+export function useDockDrag(
+  onDrop: (side: DockSide | null, x: number, y: number) => void,
+  fromButton = false,
+  chipFor?: { name: () => string; home?: string },
+): HTMLAttributes<HTMLElement> {
+  const drag = useRef<{ id: number; x: number; y: number; moved: boolean; el: HTMLElement; esc?: (e: KeyboardEvent) => void } | null>(null)
+  const stop = () => {
+    const d = drag.current
+    drag.current = null
+    if (d?.esc) removeEventListener('keydown', d.esc, true)
+    if (d?.moved) {
+      document.body.classList.remove('lm-moving', 'lm-docking')
+      delete d.el.dataset.dragging
+    }
+    hideChip()
+    setDockHover(null)
+    setFloatHover(false)
+    return d
+  }
   useEffect(
     () => () => {
-      if (drag.current?.moved) {
-        document.body.classList.remove('lm-moving')
-        setDockHover(null)
-      }
+      if (drag.current) stop()
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   )
   return {
     onPointerDown: (e: ReactPointerEvent<HTMLElement>) => {
-      if (e.button !== 0 || !e.isPrimary) return
+      // Touch scrolls the lists the items sit in; only title bars (no chip) move by touch.
+      if (e.button !== 0 || !e.isPrimary || (chipFor && e.pointerType === 'touch')) return
       if (!fromButton && (e.target as Element).closest('button,a,input,textarea,select,[role="button"]:not([data-dock-grip])')) return
-      drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false }
+      drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false, el: e.currentTarget }
       e.currentTarget.setPointerCapture?.(e.pointerId)
     },
     onPointerMove: (e: ReactPointerEvent<HTMLElement>) => {
       const d = drag.current
       if (!d || d.id !== e.pointerId) return
       if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6) return
-      if (!d.moved) document.body.classList.add('lm-moving', 'lm-docking')
+      if (!d.moved) {
+        document.body.classList.add('lm-moving', 'lm-docking')
+        if (chipFor) d.el.dataset.dragging = 'yes'
+        d.esc = (ev: KeyboardEvent) => {
+          if (ev.key !== 'Escape') return
+          ev.preventDefault()
+          ev.stopPropagation()
+          stop()
+        }
+        addEventListener('keydown', d.esc, true)
+      }
       d.moved = true
-      setDockHover(snapZone(e.clientX, e.clientY, chatRect()))
+      const at = landing(e.clientX, e.clientY, chipFor?.home)
+      setDockHover(at.side)
+      setFloatHover(!!chipFor && at.float)
+      if (chipFor) showChip(chipFor.name(), at.action, e.clientX, e.clientY)
     },
     onPointerUp: (e: ReactPointerEvent<HTMLElement>) => {
       const d = drag.current
       if (!d || d.id !== e.pointerId) return
-      drag.current = null
-      if (!d.moved) return
-      document.body.classList.remove('lm-moving', 'lm-docking')
       const side = useDock.getState().hover
-      setDockHover(null)
+      stop()
+      if (!d.moved) return
       // A dragged button: the click that follows the release is not a click.
       if (fromButton) {
         const eat = (ev: Event) => (ev.stopPropagation(), ev.preventDefault())
@@ -62,57 +119,157 @@ export function useDockDrag(onDrop: (side: DockSide | null, x: number, y: number
       }
       onDrop(side, e.clientX, e.clientY)
     },
-    onPointerCancel: () => {
-      if (drag.current?.moved) document.body.classList.remove('lm-moving', 'lm-docking')
-      drag.current = null
-      setDockHover(null)
-    },
+    onPointerCancel: () => void stop(),
   }
 }
 
-/**
- * Drag props for a header button that opens a list (threads, media, pins, members): pulled to an edge of the
- * middle, the list docks there; let go elsewhere (off the button), it opens as a window. A click stays a click.
- * Phones: nothing.
- */
-export function useButtonDock(key: string, after?: () => void): HTMLAttributes<HTMLElement> {
-  const props = useDockDrag((side, x, y) => {
-    if (side) dockChat(key, side)
-    else if (document.elementFromPoint(x, y)?.closest(`[data-dock-button="${CSS.escape(key)}"]`)) return
-    else popChat(key, false, { x, y })
-    after?.()
-  }, true)
-  return isMobile() ? {} : { ...props, ...({ 'data-dock-button': key } as HTMLAttributes<HTMLElement>) }
+interface ItemDrag {
+  key: string
+  thread?: boolean
+  after?: () => void
+  el: HTMLElement
+  id: number
+  x: number
+  y: number
+  moved: boolean
 }
+let item: ItemDrag | null = null
+
+function itemMove(e: PointerEvent) {
+  const d = item
+  if (!d || d.id !== e.pointerId) return
+  if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6) return
+  if (!d.moved) {
+    d.moved = true
+    document.body.classList.add('lm-moving', 'lm-docking')
+    d.el.dataset.dragging = 'yes'
+    getSelection()?.removeAllRanges()
+  }
+  const at = landing(e.clientX, e.clientY, d.key)
+  setDockHover(at.side)
+  setFloatHover(at.float)
+  showChip(chatNameOf(useStore.getState(), { channelId: d.key, thread: d.thread }).name, at.action, e.clientX, e.clientY)
+}
+function itemEnd(e: PointerEvent | null) {
+  const d = item
+  if (!d || (e && d.id !== e.pointerId)) return
+  item = null
+  removeEventListener('pointermove', itemMove)
+  removeEventListener('pointerup', itemUp)
+  removeEventListener('pointercancel', itemCancel)
+  removeEventListener('keydown', itemKey, true)
+  const side = useDock.getState().hover
+  hideChip()
+  setDockHover(null)
+  setFloatHover(false)
+  if (!d.moved) return
+  document.body.classList.remove('lm-moving', 'lm-docking')
+  delete d.el.dataset.dragging
+  if (!e || e.type !== 'pointerup') return
+  // The click that follows the release is not a click.
+  const eat = (ev: Event) => (ev.stopPropagation(), ev.preventDefault())
+  addEventListener('click', eat, { capture: true, once: true })
+  setTimeout(() => removeEventListener('click', eat, { capture: true }), 0)
+  if (side) dockChat(d.key, side, d.thread)
+  else if (document.elementFromPoint(e.clientX, e.clientY)?.closest(`[data-dock-button="${CSS.escape(d.key)}"]`)) return
+  else popChat(d.key, d.thread, { x: e.clientX, y: e.clientY })
+  d.after?.()
+}
+const itemUp = (e: PointerEvent) => itemEnd(e)
+const itemCancel = () => itemEnd(null)
+function itemKey(e: KeyboardEvent) {
+  if (e.key !== 'Escape' || !item) return
+  e.preventDefault()
+  e.stopPropagation()
+  itemEnd(null)
+}
+
+/**
+ * Props for anything that opens a chat, thread or list (a row, a link, a name, a button): pulled to an edge
+ * of the middle, it docks there; let go elsewhere (off the element), it opens as a window; a chip follows
+ * the pointer saying what letting go does, Esc cancels. A click stays a click; a middle click opens it as
+ * a window right away, like a new browser tab. Not a hook, so it works in lists too. Phones and touch: nothing.
+ */
+export function dockable(key: string | null | undefined, opts: { thread?: boolean; after?: () => void } = {}): HTMLAttributes<HTMLElement> {
+  if (!key || isMobile()) return {}
+  // A thread opens as a thread wherever it comes from.
+  if (opts.thread === undefined && useStore.getState().threads[key]) opts = { ...opts, thread: true }
+  return {
+    onPointerDown: (e: ReactPointerEvent<HTMLElement>) => {
+      if (e.button !== 0 || !e.isPrimary || e.pointerType === 'touch' || item) return
+      if ((e.target as Element).closest('input, textarea, select, [contenteditable="true"], [data-no-dock]')) return
+      item = { key, ...opts, el: e.currentTarget, id: e.pointerId, x: e.clientX, y: e.clientY, moved: false }
+      // Inside a row that sorts (a thread under its channel): this drag wins, the row's doesn't start.
+      ;(e.nativeEvent as PointerEvent & { lmDock?: boolean }).lmDock = true
+      addEventListener('pointermove', itemMove)
+      addEventListener('pointerup', itemUp)
+      addEventListener('pointercancel', itemCancel)
+      addEventListener('keydown', itemKey, true)
+    },
+    // Links and images would start the browser's own drag instead.
+    onDragStart: (e) => e.preventDefault(),
+    onMouseDown: (e) => e.button === 1 && e.preventDefault(),
+    onAuxClick: (e) => {
+      if (e.button !== 1) return
+      e.preventDefault()
+      e.stopPropagation()
+      popChat(key, opts.thread, { x: e.clientX + 24, y: e.clientY })
+      opts.after?.()
+    },
+    ...({ 'data-dock-button': key } as HTMLAttributes<HTMLElement>),
+  }
+}
+
+/** Someone's direct messages, when there are any yet (pulling a person docks the conversation with them). */
+export function dmKeyOf(userId: string): string | null {
+  const s = useStore.getState()
+  if (userId === s.me?.id) return null
+  return Object.values(s.dms).find((d) => d.kind === 'dm' && d.recipients[0]?.id === userId)?.id ?? null
+}
+
+/** For a list that sorts with lib/reorder: dragged into the middle, the row's chat docks or opens as a window. */
+export function dockFromList(chatOf: (id: string) => string | null | undefined) {
+  return (id: string, side: DockSide | null, x: number, y: number) => {
+    const key = chatOf(id)
+    if (!key || isMobile()) return
+    const thread = !!useStore.getState().threads[key]
+    if (side) dockChat(key, side, thread)
+    else popChat(key, thread, { x, y })
+  }
+}
+
+/** The hook form, for a header button that opens a list (threads, media, pins, members). */
+export const useButtonDock = (key: string, after?: () => void) => dockable(key, { after })
 
 export type ChatKind = 'thread' | 'dm' | 'channel' | 'members' | 'pins' | 'threads' | 'media' | 'quick' | 'friends' | 'search'
 
 export function useChatName(chat: { channelId: string; thread?: boolean }): { name: string; kind: ChatKind } {
-  return useStore(
-    useShallow((s) => {
-      const panel = parsePanel(chat.channelId)
-      if (panel?.kind === 'members') {
-        const dm = s.dms[panel.id]
-        if (dm?.kind === 'dm') return { name: `Profil · ${dm.recipients[0] ? displayName(dm.recipients[0]) : 'DM'}`, kind: 'members' as ChatKind }
-        const where = dm ? dm.name || dm.recipients.map(displayName).join(', ') || 'Gruppe' : (s.spaces.find((x) => x.id === panel.id)?.name ?? 'Server')
-        return { name: `Mitglieder · ${where}`, kind: 'members' as ChatKind }
-      }
-      if (panel?.kind === 'friends') return { name: 'Freunde', kind: 'friends' as ChatKind }
-      if (panel?.kind === 'quick') return { name: isQuickKind(panel.id) ? QUICK_TITLES[panel.id] : 'Liste', kind: 'quick' as ChatKind }
-      if (panel) {
-        // Pins, threads, media and searches belong to a channel, a DM or a thread.
-        const dm = s.dms[panel.id]
-        const th = s.threads[panel.id]
-        const where = th ? th.name : dm ? dm.name || dm.recipients.map(displayName).join(', ') || 'Gruppe' : `#${findChannel(s.spaces, panel.id)?.name ?? 'Kanal'}`
-        const label = { pins: 'Angeheftet', threads: 'Threads', media: 'Medien', search: 'Suche' }[panel.kind as 'pins' | 'threads' | 'media' | 'search']
-        return { name: `${label} · ${where}`, kind: panel.kind as ChatKind }
-      }
-      if (chat.thread) return { name: s.threads[chat.channelId]?.name ?? 'Thread', kind: 'thread' as ChatKind }
-      const dm = s.dms[chat.channelId]
-      if (dm) return { name: dm.name || dm.recipients.map(displayName).join(', ') || 'Gruppe', kind: 'dm' as ChatKind }
-      return { name: findChannel(s.spaces, chat.channelId)?.name ?? 'Kanal', kind: 'channel' as ChatKind }
-    }),
-  )
+  return useStore(useShallow((s) => chatNameOf(s, chat)))
+}
+
+/** A docked chat's or panel's name and kind, from the store as it is. */
+export function chatNameOf(s: ReturnType<typeof useStore.getState>, chat: { channelId: string; thread?: boolean }): { name: string; kind: ChatKind } {
+  const panel = parsePanel(chat.channelId)
+  if (panel?.kind === 'members') {
+    const dm = s.dms[panel.id]
+    if (dm?.kind === 'dm') return { name: `Profil · ${dm.recipients[0] ? displayName(dm.recipients[0]) : 'DM'}`, kind: 'members' as ChatKind }
+    const where = dm ? dm.name || dm.recipients.map(displayName).join(', ') || 'Gruppe' : (s.spaces.find((x) => x.id === panel.id)?.name ?? 'Server')
+    return { name: `Mitglieder · ${where}`, kind: 'members' as ChatKind }
+  }
+  if (panel?.kind === 'friends') return { name: 'Freunde', kind: 'friends' as ChatKind }
+  if (panel?.kind === 'quick') return { name: isQuickKind(panel.id) ? QUICK_TITLES[panel.id] : 'Liste', kind: 'quick' as ChatKind }
+  if (panel) {
+    // Pins, threads, media and searches belong to a channel, a DM or a thread.
+    const dm = s.dms[panel.id]
+    const th = s.threads[panel.id]
+    const where = th ? th.name : dm ? dm.name || dm.recipients.map(displayName).join(', ') || 'Gruppe' : `#${findChannel(s.spaces, panel.id)?.name ?? 'Kanal'}`
+    const label = { pins: 'Angeheftet', threads: 'Threads', media: 'Medien', search: 'Suche' }[panel.kind as 'pins' | 'threads' | 'media' | 'search']
+    return { name: `${label} · ${where}`, kind: panel.kind as ChatKind }
+  }
+  if (chat.thread) return { name: s.threads[chat.channelId]?.name ?? 'Thread', kind: 'thread' as ChatKind }
+  const dm = s.dms[chat.channelId]
+  if (dm) return { name: dm.name || dm.recipients.map(displayName).join(', ') || 'Gruppe', kind: 'dm' as ChatKind }
+  return { name: findChannel(s.spaces, chat.channelId)?.name ?? 'Kanal', kind: 'channel' as ChatKind }
 }
 
 export function chatIcon(kind: ChatKind) {

@@ -25,7 +25,7 @@ import { isMobile } from '../lib/mobile'
 import { stampOf } from './MessageItem'
 import { dmTitle } from './DmList'
 import { Modal, ModalHeader, hasOpenLayer, useMenuNav } from './Overlay'
-import { useButtonDock } from './dockParts'
+import { dockFromList, dockable, useButtonDock } from './dockParts'
 
 type Kind = QuickKind
 
@@ -285,7 +285,13 @@ function QuickBody({ kind, onPicked, docked }: { kind: Kind; onPicked?: () => vo
     if (kind === 'favorites') useFavorites.setState((s) => ({ ids: moveId(s.ids, id, target) }))
     else if (own) moveInScope(own.scope, ids, id, target)
   }
-  const sort = useReorder({ group: `quick:${kind}${docked ? ':dock' : ''}`, ids, onMove, disabled: kind === 'activity' || kind === 'mentions' })
+  const chatOf = (id: string) => {
+    const e = shown.find((x) => x.id === id)
+    return e?.jump?.channelId ?? e?.id
+  }
+  // Every row can be pulled into the middle to dock its chat; activity and mentions don't sort, so their rows drag on their own.
+  const fixed = kind === 'activity' || kind === 'mentions'
+  const sort = useReorder({ group: `quick:${kind}${docked ? ':dock' : ''}`, ids, onMove, onDock: dockFromList(chatOf), disabled: fixed })
 
   const open = (e: Entry) => {
     onPicked?.()
@@ -318,6 +324,7 @@ function QuickBody({ kind, onPicked, docked }: { kind: Kind; onPicked?: () => vo
             <div key={e.id} {...sort.item(e.id)} className="flex items-center">
               <button
                 onClick={() => open(e)}
+                {...(fixed ? dockable(chatOf(e.id), { after: onPicked }) : {})}
                 className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2.5 py-2 text-left text-muted outline-none transition-colors hover:bg-surface-2 hover:text-fg focus-visible:bg-accent-soft focus-visible:text-fg"
               >
                 <span className="shrink-0 text-faint">{e.icon}</span>

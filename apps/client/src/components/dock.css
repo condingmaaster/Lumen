@@ -282,3 +282,36 @@
 .lm-dockzone[data-tabbed] .lm-dock-fold {
   display: none;
 }
+
+/* What is being dragged, following the pointer (components/dockParts useDockDrag). */
+.lm-drag-chip {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 90;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-width: 260px;
+  padding: 6px 11px;
+  border: 1px solid color-mix(in srgb, var(--lm-accent) 45%, transparent);
+  border-radius: 10px;
+  background: var(--lm-elevated, #1a1726);
+  box-shadow: 0 12px 28px -10px rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(6px);
+  will-change: transform;
+}
+.lm-drag-chip-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--lm-text, #fff);
+}
+.lm-drag-chip-act {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--lm-accent);
+}

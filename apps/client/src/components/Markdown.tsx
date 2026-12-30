@@ -16,6 +16,7 @@ import { TextFxRun } from './TextFx'
 import { FX_TOKEN, parseFx } from '../lib/textfx'
 import { TIME_TOKEN, formatTime, parseTimeToken, useNow } from '../lib/timestamps'
 import type { TimeStyle } from '../lib/timestamps'
+import { dockable } from './dockParts'
 
 // Small, safe subset: ```code blocks```, **bold**, *italic*, __underline__, ~~strike~~, `code`, ||spoiler||,
 // links and [masked](https://…) links, "# / ## / ###" headings, "-# " small text, "- " and "1. " lists, @mentions, #channel links, <:name:id> custom emoji, {effect:text} text effects (lib/textfx.ts), "XYZ 80 64 -30" coordinates and "[ ] task" lines. Builds React nodes, never HTML strings.
@@ -427,7 +428,8 @@ function ChannelRef({ name }: { name: string }) {
       tabIndex={0}
       onClick={open}
       onKeyDown={(e) => e.key === 'Enter' && open()}
-      title="Kanal öffnen"
+      {...dockable(channelId)}
+      title="Kanal öffnen (ziehen zum Andocken)"
       className="lm-msglink inline-flex cursor-pointer items-center gap-0.5 rounded-md bg-accent-soft px-1 py-px align-baseline text-[0.92em] font-medium text-accent hover:underline"
     >
       <Hash size={13} className="shrink-0" />
@@ -454,6 +456,7 @@ function MessageLink({ url }: { url: string }) {
         e.preventDefault()
         openMessageLink(channelId, messageId)
       }}
+      {...dockable(channelId, { thread: target.kind === 'thread' })}
       title={messageId ? 'Zur Nachricht springen' : 'Kanal öffnen'}
       className="lm-msglink inline-flex items-center gap-1 rounded-md bg-accent-soft px-1.5 py-px align-baseline text-[0.92em] font-medium text-accent no-underline hover:underline"
     >
