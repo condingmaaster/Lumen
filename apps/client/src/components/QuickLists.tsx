@@ -1,8 +1,12 @@
-import { AlarmClock, Bell, Bookmark, Check, Hash, Pencil, Star, Volume2, X } from 'lucide-react'
+import { AlarmClock, AtSign, Bell, Bookmark, Check, Hash, MessagesSquare, Pencil, Star, Volume2, X } from 'lucide-react'
 import { useEffect } from 'react'
 import type { ReactNode } from 'react'
 import { removeBookmark, useBookmarks } from '../lib/bookmarks'
 import { useDrafts } from '../lib/drafts'
+import { markMentionsSeen, mentionEntry, removeMention, useMentionsInbox } from '../lib/mentionsInbox'
+import type { MentionEntry } from '../lib/mentionsInbox'
+import { mentions } from './Markdown'
+import { openThread } from '../lib/threads'
 import { useFavorites } from '../lib/favorites'
 import { moveId, moveInScope, sortByOrder, useOrder } from '../lib/order'
 import type { Fresh, Target } from '../lib/order'
@@ -45,6 +49,27 @@ export function ActivityBell() {
       {count > 0 && (
         <span className="lm-badge absolute -top-0.5 -right-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-danger px-1 text-[10px] font-bold text-white tabular-nums">
           {count > 99 ? '99+' : count}
+        </span>
+      )}
+    </button>
+  )
+}
+
+/** Header @: messages that mention me; the badge counts the ones since the list was last opened. */
+export function MentionsButton() {
+  const set = useQuickList((s) => s.set)
+  const fresh = useMentionsInbox((s) => s.items.filter((e) => e.at > s.seenAt).length)
+  return (
+    <button
+      title={fresh ? `Erwähnungen (${fresh} neu)` : 'Erwähnungen'}
+      aria-label={fresh ? `Erwähnungen, ${fresh} neu` : 'Erwähnungen'}
+      onClick={() => set('mentions')}
+      className="lm-head-btn relative rounded-lg p-1.5 text-muted transition-colors hover:bg-surface-2 hover:text-fg"
+    >
+      <AtSign size={20} />
+      {fresh > 0 && (
+        <span className="lm-badge absolute -top-0.5 -right-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-danger px-1 text-[10px] font-bold text-white tabular-nums">
+          {fresh > 99 ? '99+' : fresh}
         </span>
       )}
     </button>
@@ -105,6 +130,14 @@ function QuickList({ kind, onClose }: { kind: Kind; onClose: () => void }) {
   const bookmarks = useBookmarks((s) => s.items)
   const messages = useStore((s) => s.messages)
   const taskState = useTasks((s) => s.done)
+  const inbox = useMentionsInbox()
+  const threads = useStore((s) => s.threads)
+  // Opening the mentions clears their badge.
+  useEffect(() => {
+    if (kind !== 'mentions') return
+    markMentionsSeen()
+    return markMentionsSeen
+  }, [kind])
   const lists = useOrder((s) => s.lists)
   const nav = useMenuNav()
 
@@ -122,6 +155,8 @@ function QuickList({ kind, onClose }: { kind: Kind; onClose: () => void }) {
         })
   for (const dm of Object.values(dms))
     places.set(dm.id, { id: dm.id, title: dmTitle(dm, me), space: 'Direktnachricht', icon: <Hash size={18} />, go: () => useUi.getState().openHome(dm.id) })
+  for (const t of Object.values(threads))
+    places.set(t.id, { id: t.id, title: t.name, space: spaces.find((sp) => sp.id === t.space_id)?.name, icon: <MessagesSquare size={18} />, go: () => openThread(t.id) })
 
   const entries: Entry[] = []
   if (kind === 'favorites') {
@@ -146,6 +181,27 @@ function QuickList({ kind, onClose }: { kind: Kind; onClose: () => void }) {
           hint: `${b.remindAt ? `Erinnerung ${stampOf(b.remindAt)} · ` : ''}${p.title} · ${b.text}`,
           jump: { channelId: b.channelId, messageId: b.messageId },
           remove: () => removeBookmark(b.messageId),
+        })
+    }
+  } else if (kind === 'mentions') {
+    // The recorded ones, plus mentions in any history loaded on this device.
+    const all = new Map<string, MentionEntry>(inbox.items.map((e) => [e.messageId, e]))
+    if (me)
+      for (const list of Object.values(messages))
+        for (const m of list)
+          if (m.author.id !== me.id && !all.has(m.id) && !inbox.dismissed.includes(m.id) && (mentions(m.content, me.username) || m.reply_to?.author.id === me.id))
+            all.set(m.id, mentionEntry(m))
+    for (const e of [...all.values()].sort((x, y) => y.at - x.at).slice(0, 100)) {
+      const p = places.get(e.channelId)
+      if (p)
+        entries.push({
+          ...p,
+          id: e.messageId,
+          title: e.author,
+          icon: <AtSign size={18} />,
+          hint: `${stampOf(e.at)} · ${p.title} · ${e.text}`,
+          jump: { channelId: e.channelId, messageId: e.messageId },
+          remove: () => removeMention(e.messageId),
         })
     }
   } else if (kind === 'tasks') {
@@ -177,7 +233,7 @@ function QuickList({ kind, onClose }: { kind: Kind; onClose: () => void }) {
     if (kind === 'favorites') useFavorites.setState((s) => ({ ids: moveId(s.ids, id, target) }))
     else if (own) moveInScope(own.scope, ids, id, target)
   }
-  const sort = useReorder({ group: `quick:${kind}`, ids, onMove, disabled: kind === 'activity' })
+  const sort = useReorder({ group: `quick:${kind}`, ids, onMove, disabled: kind === 'activity' || kind === 'mentions' })
 
   const open = (e: Entry) => {
     onClose()
@@ -186,7 +242,7 @@ function QuickList({ kind, onClose }: { kind: Kind; onClose: () => void }) {
     e.go()
     if (!e.jump && kind !== 'activity') useUi.getState().requestFocus({ kind: 'composer', channelId: e.id })
   }
-  const title = { favorites: 'Favoriten', drafts: 'Entwürfe', activity: 'Ungelesen', bookmarks: 'Gemerkt', tasks: 'Offene Aufgaben' }[kind]
+  const title = { favorites: 'Favoriten', drafts: 'Entwürfe', activity: 'Ungelesen', bookmarks: 'Gemerkt', tasks: 'Offene Aufgaben', mentions: 'Erwähnungen' }[kind]
 
   return (
     <Modal onClose={onClose} label={title}>
@@ -194,7 +250,7 @@ function QuickList({ kind, onClose }: { kind: Kind; onClose: () => void }) {
       <div {...nav} className="max-h-[50vh] overflow-y-auto px-3 pb-4 outline-none">
         {entries.length === 0 ? (
           <div className="flex flex-col items-center gap-2 px-4 py-8 text-center text-sm text-muted">
-            {kind === 'favorites' ? <Star size={26} className="text-faint" /> : kind === 'activity' ? <Bell size={26} className="text-faint" /> : kind === 'bookmarks' ? <Bookmark size={26} className="text-faint" /> : kind === 'tasks' ? <Check size={26} className="text-faint" /> : <Pencil size={26} className="text-faint" />}
+            {kind === 'favorites' ? <Star size={26} className="text-faint" /> : kind === 'activity' ? <Bell size={26} className="text-faint" /> : kind === 'bookmarks' ? <Bookmark size={26} className="text-faint" /> : kind === 'tasks' ? <Check size={26} className="text-faint" /> : kind === 'mentions' ? <AtSign size={26} className="text-faint" /> : <Pencil size={26} className="text-faint" />}
             <p>
               {
                 {
@@ -203,6 +259,7 @@ function QuickList({ kind, onClose }: { kind: Kind; onClose: () => void }) {
                   activity: 'Alles gelesen. Stummgeschaltete Kanäle erscheinen hier nicht.',
                   bookmarks: 'Noch nichts gemerkt. Das Lesezeichen an einer Nachricht merkt sie dir, nur auf diesem Gerät.',
                   tasks: 'Alles erledigt. Schreibe „[ ] “ und dahinter die Aufgabe, dann taucht sie hier auf.',
+                  mentions: 'Noch keine Erwähnungen. Wenn dich jemand @erwähnt oder dir antwortet, taucht die Nachricht hier auf (nur auf diesem Gerät).',
                 }[kind]
               }
             </p>
@@ -221,7 +278,7 @@ function QuickList({ kind, onClose }: { kind: Kind; onClose: () => void }) {
                 </span>
               </button>
               {e.remove && (
-                <button onClick={e.remove} title="Aus Gemerkt entfernen" className="ml-1 shrink-0 rounded-md p-1.5 text-faint hover:bg-surface-2 hover:text-fg">
+                <button onClick={e.remove} title={kind === 'mentions' ? 'Aus der Liste entfernen' : 'Aus Gemerkt entfernen'} className="ml-1 shrink-0 rounded-md p-1.5 text-faint hover:bg-surface-2 hover:text-fg">
                   <X size={16} />
                 </button>
               )}

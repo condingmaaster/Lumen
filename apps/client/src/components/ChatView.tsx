@@ -18,7 +18,7 @@ import { CallButton } from './voice/CallButton'
 import { DmCall } from './voice/VoiceStage'
 import { dmTitle, GroupIcon } from './DmList'
 import { MobileBack } from './MobileBack'
-import { ActivityBell } from './QuickLists'
+import { ActivityBell, MentionsButton } from './QuickLists'
 import { MediaButton } from './MediaList'
 import { PinsButton } from './Pins'
 import { ThreadsButton } from './ThreadList'
@@ -970,6 +970,7 @@ function ChannelHeader({ channel, search, onSearch }: { channel: Channel } & Sea
         <MediaButton channelId={channel.id} />
         <PinsButton channelId={channel.id} />
         <SearchField channelId={channel.id} value={search} onChange={onSearch} />
+        <MentionsButton />
         <ActivityBell />
       </div>
     </header>
@@ -1062,6 +1063,7 @@ function DmHeader({ dm, search, onSearch }: { dm: DmChannel } & SearchProps) {
         <MediaButton channelId={dm.id} />
         <PinsButton channelId={dm.id} />
         <SearchField channelId={dm.id} value={search} onChange={onSearch} />
+        <MentionsButton />
         <ActivityBell />
       </div>
 

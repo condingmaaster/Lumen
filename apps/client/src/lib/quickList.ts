@@ -2,7 +2,7 @@
 
 import { create } from 'zustand'
 
-export type QuickKind = 'favorites' | 'drafts' | 'activity' | 'bookmarks' | 'tasks'
+export type QuickKind = 'favorites' | 'drafts' | 'activity' | 'bookmarks' | 'tasks' | 'mentions'
 
 export const useQuickList = create<{ kind: QuickKind | null; set: (k: QuickKind | null) => void }>((set) => ({ kind: null, set: (kind) => set({ kind }) }))
 

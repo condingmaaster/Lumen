@@ -8,6 +8,7 @@ import { useEffect } from 'react'
 import { mentions } from '../components/Markdown'
 import { mediaUrl, onFrame } from './connection'
 import { openMessageLink } from './links'
+import { recordMention } from './mentionsInbox'
 import { channelNotifyLevel, isMuted, notifyLevel, useMuted } from './muted'
 import { keepQuiet, usePrefs } from './prefs'
 import { displayName } from './protocol'
@@ -55,6 +56,7 @@ function handle(m: Message) {
   const prefs = usePrefs.getState()
   const info = channelInfo(m.channel_id)
   const mentioned = mentions(m.content, me.username) || m.reply_to?.author.id === me.id
+  if (mentioned) recordMention(m)
   // Muted channels stay silent, except when someone means you (as in Discord: an @mention still gets through).
   // A thread follows its parent channel's mute.
   const parentId = s.threads[m.channel_id]?.parent_id
