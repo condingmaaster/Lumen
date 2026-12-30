@@ -1,4 +1,4 @@
-import { Check, Copy, MessageSquareText, Pencil, Settings, X } from 'lucide-react'
+import { Check, Copy, MessageSquareText, Pencil, Settings, Smile, X } from 'lucide-react'
 import { useState } from 'react'
 import { setCustomStatus, setOwnPresence } from '../lib/actions'
 import { usePrefs } from '../lib/prefs'
@@ -11,6 +11,8 @@ import { Avatar, STATUS_LABEL, StatusDot } from './Avatar'
 import { ProfileFrame, StyledName } from './Cosmetics'
 import { Banner, CardEffect } from './Profile'
 import { Floating, Modal, ModalHeader, useAnchor } from './Overlay'
+import { EmojiPicker } from './EmojiPicker'
+import { toast } from '../lib/toast'
 
 const OPTIONS: { id: OwnStatus; hint?: string }[] = [
   { id: 'online' },
@@ -137,6 +139,7 @@ function CustomStatusDialog({ onClose }: { onClose: () => void }) {
   const current = usePrefs((s) => s.customStatus)
   const currentUntil = usePrefs((s) => s.customStatusUntil)
   const [text, setText] = useState(current ?? '')
+  const { anchor: picker, toggle: togglePicker, close: closePicker } = useAnchor()
   // Discord's "Löschen nach": today by default; an open status keeps what it had.
   const [clear, setClear] = useState<string>(current ? (currentUntil === null ? 'never' : 'keep') : 'today')
   const save = (value: string | null) => {
@@ -159,12 +162,28 @@ function CustomStatusDialog({ onClose }: { onClose: () => void }) {
             placeholder="z. B. Baut am Spawn 🏰"
             className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-faint"
           />
+          <button onClick={(e) => togglePicker(e.currentTarget)} className="text-faint hover:text-fg" title="Emoji einfügen" aria-label="Emoji einfügen">
+            <Smile size={18} />
+          </button>
           {text && (
             <button onClick={() => setText('')} className="text-faint hover:text-fg" title="Leeren">
               <X size={16} />
             </button>
           )}
         </div>
+        {picker && (
+          <Floating anchor={picker} side="bottom" align="end" onClose={() => closePicker()}>
+            <EmojiPicker
+              onPick={(e) => {
+                // A server's own emoji is a picture the status (plain text) can't show.
+                if (e.startsWith(':')) return toast('Eigene Server-Emojis gehen im Status nicht, nur normale.', { kind: 'info' })
+                setText((t) => (t ? `${t} ${e}` : `${e} `).slice(0, 128))
+                closePicker()
+              }}
+              onClose={() => closePicker()}
+            />
+          </Floating>
+        )}
         <div className="mt-1 text-right text-xs text-faint">{text.length}/128</div>
         <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-faint" htmlFor="lm-status-clear">
           Löschen nach
