@@ -9,6 +9,7 @@ import { create } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 import { sendMessage } from '../lib/connection'
 import { messageLink } from '../lib/links'
+import { foldText } from '../lib/search'
 import { memberName } from '../lib/nicknames'
 import type { Message } from '../lib/protocol'
 import { useStore } from '../lib/store'
@@ -88,8 +89,11 @@ function ForwardDialog({ message, onClose }: { message: Message; onClose: () => 
   const [query, setQuery] = useState('')
   const [picked, setPicked] = useState<string | null>(null)
   const [comment, setComment] = useState('')
-  const q = query.trim().toLowerCase()
-  const shown = q ? targets.filter((t) => t.name.toLowerCase().includes(q) || t.hint.toLowerCase().includes(q)) : targets
+  // Accent-folded like the quick switcher: "uber" finds "Über".
+  const q = foldText(query.trim())
+  const shown = q ? targets.filter((t) => foldText(t.name).includes(q) || foldText(t.hint).includes(q)) : targets
+  // A pick the search has since hidden doesn't count: Enter would send somewhere the user can't see.
+  const target = picked && shown.some((t) => t.id === picked) ? picked : null
   const spaceId =
     state.spaces.find((sp) => sp.categories.some((c) => c.channels.some((ch) => ch.id === message.channel_id)))?.id ??
     state.threads[message.channel_id]?.space_id
@@ -97,8 +101,8 @@ function ForwardDialog({ message, onClose }: { message: Message; onClose: () => 
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    if (!picked) return
-    sendMessage(picked, forwardText(message, author, comment))
+    if (!target) return
+    sendMessage(target, forwardText(message, author, comment))
     onClose()
   }
 
@@ -139,7 +143,7 @@ function ForwardDialog({ message, onClose }: { message: Message; onClose: () => 
           <button type="button" onClick={onClose} className="rounded-lg px-4 py-2 text-sm font-medium text-muted hover:text-fg">
             Abbrechen
           </button>
-          <button type="submit" disabled={!picked} className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent shadow-glow transition-colors hover:bg-accent-hover disabled:opacity-40">
+          <button type="submit" disabled={!target} className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent shadow-glow transition-colors hover:bg-accent-hover disabled:opacity-40">
             <Send size={15} /> Weiterleiten
           </button>
         </div>
