@@ -84,7 +84,7 @@ function handle(m: Message) {
 
   if (focused || !prefs.desktopNotifications || typeof Notification === 'undefined' || Notification.permission !== 'granted') return
   const text = plainFx(plainText(m.content)) || (m.event ? `Termin: ${m.event.title}` : m.poll ? `Umfrage: ${m.poll.question}` : '')
-  const body = text.length > 180 ? `${text.slice(0, 180)}…` : text
+  const body = prefs.hidePreview ? 'Neue Nachricht' : text.length > 180 ? `${text.slice(0, 180)}…` : text
   try {
     const n = new Notification(info.isDm ? displayName(m.author) : `${memberName(spaceOfChannel(s.spaces, m.channel_id), m.author, s.spaces)} in ${info.title}`, {
       body,
@@ -112,7 +112,7 @@ function remind(b: Bookmark, more: number) {
   playMessageSound(true)
   if (document.hasFocus() || !prefs.desktopNotifications || typeof Notification === 'undefined' || Notification.permission !== 'granted') return
   try {
-    const n = new Notification('Erinnerung', { body: `${b.author}: ${b.text}${rest}`, tag: `remind-${b.messageId}`, silent: true })
+    const n = new Notification('Erinnerung', { body: prefs.hidePreview ? `Nachricht von ${b.author}` : `${b.author}: ${b.text}${rest}`, tag: `remind-${b.messageId}`, silent: true })
     n.onclick = () => {
       window.focus()
       go()

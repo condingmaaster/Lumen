@@ -1188,6 +1188,12 @@ function NotificationsPage() {
         {permission === 'unsupported' && <p className="mt-2 text-sm text-faint">Diese Umgebung unterstützt keine Desktop-Benachrichtigungen.</p>}
       </ToggleRow>
       <ToggleRow
+        title="Nachrichtentext verbergen"
+        desc="Desktop-Benachrichtigungen zeigen nur, wer geschrieben hat – praktisch beim Bildschirm-Teilen oder Streamen."
+        on={prefs.hidePreview}
+        onChange={(v) => prefs.set({ hidePreview: v })}
+      />
+      <ToggleRow
         title="Nur bei Erwähnungen"
         desc="Nur benachrichtigen, wenn dich jemand @erwähnt oder dir antwortet – auch in Direktnachrichten."
         on={prefs.mentionsOnly}

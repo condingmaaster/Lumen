@@ -17,6 +17,8 @@ interface PrefsState {
   discordActivity: boolean
   /** Quiet hours: every day from `quietFrom` to `quietTo` ("HH:MM", may wrap past midnight) this device stays as quiet as "Nicht stören". */
   quiet: boolean
+  /** Desktop notifications name the sender only, not the text (screen sharing, streaming). */
+  hidePreview: boolean
   quietFrom: string
   quietTo: string
   set: (p: Partial<Omit<PrefsState, 'set'>>) => void
@@ -31,6 +33,7 @@ export const usePrefs = create<PrefsState>((set) => ({
   customStatusUntil: ((v) => (typeof v === 'number' && Number.isFinite(v) ? v : null))(load<unknown>('lumen.presence.customUntil', null)),
   discordActivity: load('lumen.discord.activity', true),
   quiet: load('lumen.notify.quiet', false),
+  hidePreview: load('lumen.notify.hidePreview', false),
   quietFrom: load('lumen.notify.quietFrom', '22:00'),
   quietTo: load('lumen.notify.quietTo', '07:00'),
   set: (p) => set(p),
@@ -45,6 +48,7 @@ usePrefs.subscribe((s) => {
   save('lumen.presence.customUntil', s.customStatusUntil)
   save('lumen.discord.activity', s.discordActivity)
   save('lumen.notify.quiet', s.quiet)
+  save('lumen.notify.hidePreview', s.hidePreview)
   save('lumen.notify.quietFrom', s.quietFrom)
   save('lumen.notify.quietTo', s.quietTo)
 })
