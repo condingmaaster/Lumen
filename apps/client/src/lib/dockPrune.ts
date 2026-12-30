@@ -1,11 +1,12 @@
-// Docked panels and floating windows of things that are gone: a deleted channel (with its threads), a
-// server you left, a group you left. They leave the dock as soon as the store drops them, live or with
+// Docked panels and floating windows of things that are gone: a deleted channel or thread (a channel's
+// threads with it), a server you left, a group you left. They leave the dock as soon as the store drops them, live or with
 // the first "ready" after a start (gone while Lumen was closed), instead of staying behind as an empty
 // "gibt es nicht mehr" panel.
 
 import { parsePanel, useDock } from './dock'
 import type { DockedChat } from './dock'
 import type { Space } from './protocol'
+import { onFrame } from './connection'
 import { useStore } from './store'
 
 function idsOf(spaces: Space[]) {
@@ -57,4 +58,9 @@ useStore.subscribe((s, p) => {
   }
   for (const id of Object.keys(p.dms)) if (!s.dms[id]) gone.add(id)
   if (gone.size) drop((c) => gone.has(parsePanel(c.channelId)?.id ?? c.channelId))
+})
+
+// A thread deleted on its own (not just missing from a server update, which leaves out archived ones).
+onFrame((f) => {
+  if (f.op === 'thread_delete') drop((c) => (parsePanel(c.channelId)?.id ?? c.channelId) === f.thread_id)
 })

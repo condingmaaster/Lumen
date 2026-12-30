@@ -7,7 +7,6 @@ import { HomeSidebar, SpaceSidebar } from './components/ChannelSidebar'
 import { GroupDialogHost } from './components/DmList'
 import { ForwardDialogHost } from './components/ForwardDialog'
 import { startShareIn } from './lib/shareIn'
-import { closeGoneChats } from './components/dockParts'
 import { FriendsPage } from './components/FriendsPage'
 import { GroupMemberList, SpaceMemberList } from './components/MemberList'
 import { useLayer } from './components/Overlay'
@@ -67,8 +66,6 @@ function Client() {
   useMessageLinkOnStart()
   // Shared from the phone's share menu or "Senden an Lumen": the picker opens once signed in.
   useEffect(() => startShareIn(), [])
-  // A deleted channel, thread or DM takes its docked panels and windows with it.
-  useEffect(() => closeGoneChats(), [])
 
   useEffect(() => {
     if (!demo || !user) return
