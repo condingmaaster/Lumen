@@ -8,6 +8,7 @@ const log = logger('members')
 const DEBOUNCE_MS = 500
 const HEARTBEAT_MS = 30_000
 const TIMEOUT_MS = 5_000
+const MAX_MEMBERS = 100
 const STOP_WAIT_MS = 3_000
 
 /**
@@ -93,7 +94,8 @@ export class MembershipReporter {
     /** @type {Map<string, Member>} */
     const out = new Map()
     for (const list of st?.sources.values() ?? []) for (const m of list) if (!out.has(m.id)) out.set(m.id, m)
-    return [...out.values()].sort((a, b) => a.id.localeCompare(b.id))
+    // The gateway rejects a whole report over 100 entries (MAX_BRIDGE_MEMBERS), so send the first 100.
+    return [...out.values()].sort((a, b) => a.id.localeCompare(b.id)).slice(0, MAX_MEMBERS)
   }
 
   /** Sends the channel's list now, one report at a time per channel. @param {string} channel */

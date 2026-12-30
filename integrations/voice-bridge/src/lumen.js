@@ -11,6 +11,15 @@ const log = logger('lumen')
 const SPEAKER_IDLE_MS = 60_000
 const MAX_SPEAKERS = 10
 const MAX_PENDING_CAPTURES = 5
+/** A hanging connect would keep its speaker slot forever (only live speakers can be evicted). */
+const CONNECT_TIMEOUT_MS = 15_000
+
+/** @template T @param {Promise<T>} p @param {number} ms @returns {Promise<T>} */
+function withTimeout(p, ms) {
+  /** @type {NodeJS.Timeout | undefined} */
+  let t
+  return Promise.race([p, new Promise((_, reject) => (t = setTimeout(() => reject(new Error(`timed out after ${ms} ms`)), ms)))]).finally(() => clearTimeout(t))
+}
 
 /**
  * @typedef {object} Speaker
@@ -38,7 +47,7 @@ class LumenGroup {
     this.retryTimer = /** @type {NodeJS.Timeout | undefined} */ (undefined)
     /** @type {Map<string, Speaker>} identity → speaker */
     this.speakers = new Map()
-    /** @type {Set<AudioStream>} */
+    /** @type {Set<ReadableStreamDefaultReader<import('@livekit/rtc-node').AudioFrame>>} */
     this.streams = new Set()
   }
 
@@ -70,6 +79,8 @@ class LumenGroup {
         if (this.room !== room || this.stopped) return
         log.warn(`${this.group.key}: listener disconnected (${reason}), reconnecting`)
         this.room = null
+        // A server-side drop leaves the old room's audio streams waiting forever; end them here.
+        for (const r of this.streams) void r.cancel().catch(() => {})
         this.scheduleListener()
       })
     try {
@@ -101,7 +112,9 @@ class LumenGroup {
   /** @param {import('@livekit/rtc-node').RemoteTrack} track @param {import('@livekit/rtc-node').RemoteParticipant} participant */
   async listen(track, participant) {
     const stream = new AudioStream(track, { sampleRate: SAMPLE_RATE, numChannels: 1, frameSizeMs: 20 })
-    this.streams.add(stream)
+    // A reader (not for-await) so a disconnect can cancel it even while a read is pending.
+    const reader = stream.getReader()
+    this.streams.add(reader)
     const id = `lk:${participant.identity}:${track.sid ?? ''}`
     let username
     try {
@@ -115,8 +128,9 @@ class LumenGroup {
     let buf = new Int16Array(FRAME_SAMPLES)
     let fill = 0
     try {
-      for await (const frame of stream) {
-        if (this.stopped) break
+      for (;;) {
+        const { value: frame, done } = await reader.read()
+        if (done || this.stopped) break
         const data = frame.channels === 1 ? frame.data : downmix(frame)
         let at = 0
         while (at < data.length) {
@@ -135,7 +149,8 @@ class LumenGroup {
     } catch (e) {
       log.error(`${this.group.key}: audio stream of ${participant.identity}`, e)
     } finally {
-      this.streams.delete(stream)
+      this.streams.delete(reader)
+      if (!this.stopped) void reader.cancel().catch(() => {})
       this.mixer.remove(id)
     }
   }
@@ -190,7 +205,7 @@ class LumenGroup {
     let source = null
     try {
       const token = this.token(sp.identity, meta.name, { bridge, username: meta.username ?? meta.name, avatar_url: meta.avatarUrl ?? null })
-      await room.connect(this.lk.url, token, { autoSubscribe: false, dynacast: false })
+      await withTimeout(room.connect(this.lk.url, token, { autoSubscribe: false, dynacast: false }), CONNECT_TIMEOUT_MS)
       source = new AudioSource(SAMPLE_RATE, 1, 200)
       const track = LocalAudioTrack.createAudioTrack('microphone', source)
       await room.localParticipant?.publishTrack(track, new TrackPublishOptions({ source: TrackSource.SOURCE_MICROPHONE }))
