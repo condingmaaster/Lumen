@@ -1,8 +1,8 @@
-import { Pin, PinOff, Plus, Search, Users, X } from 'lucide-react'
+import { CheckCheck, Copy, IdCard, LogOut, Pin, PinOff, Plus, Search, UserRound, Users, X } from 'lucide-react'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { HTMLAttributes } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import { addGroupMember, openDm, removeGroupMember } from '../lib/actions'
+import { addGroupMember, markRead, openDm, removeGroupMember } from '../lib/actions'
 import type { DmChannel, Me, PublicUser } from '../lib/protocol'
 import { displayName } from '../lib/protocol'
 import { movePin, togglePin, useDmPins } from '../lib/dmPins'
@@ -17,7 +17,7 @@ import { nameplateOf } from '../lib/cosmetics'
 import { Avatar, UserAvatar } from './Avatar'
 import { Nameplate } from './Cosmetics'
 import { Roll } from './Roll'
-import { ConfirmDialog, Modal, ModalHeader } from './Overlay'
+import { ConfirmDialog, MenuItem, MenuSeparator, Modal, ModalHeader, copyText, useContextMenu } from './Overlay'
 
 export function dmTitle(dm: DmChannel, me: Me | null): string {
   if (dm.kind === 'dm') return dm.recipients[0] ? displayName(dm.recipients[0]) : 'Unbekannt'
@@ -129,6 +129,7 @@ function DmRow({ dm, active, pinned, sortProps }: { dm: DmChannel; active: boole
   const custom = useStore((s) => (other ? s.presences[other.id]?.custom_status : null))
   const openHome = useUi((s) => s.openHome)
   const [leaving, setLeaving] = useState(false)
+  const menu = useContextMenu()
   const row = useRef<HTMLDivElement>(null)
   useBarTravel(row, 'home', active)
 
@@ -143,6 +144,7 @@ function DmRow({ dm, active, pinned, sortProps }: { dm: DmChannel; active: boole
       role="button"
       tabIndex={0}
       onClick={() => openHome(dm.id)}
+      onContextMenu={menu.open}
       onKeyDown={(e) => {
         sortProps?.onKeyDown?.(e)
         if (e.key === 'Enter') openHome(dm.id)
@@ -185,6 +187,23 @@ function DmRow({ dm, active, pinned, sortProps }: { dm: DmChannel; active: boole
           <X size={16} />
         </button>
       )}
+      {/* Right click (long press on phones), as in Discord. */}
+      {menu.render((close) => (
+        <>
+          {unread > 0 && <MenuItem icon={<CheckCheck size={16} />} label="Als gelesen markieren" onClick={() => (close(), markRead(dm.id))} />}
+          {other && <MenuItem icon={<UserRound size={16} />} label="Profil" onClick={() => (close(), useUi.getState().openProfile(other.id))} />}
+          <MenuItem icon={pinned ? <PinOff size={16} /> : <Pin size={16} />} label={pinned ? 'Nicht mehr anheften' : 'Oben anheften'} onClick={() => (close(), togglePin(dm.id))} />
+          <MenuSeparator />
+          {other ? (
+            <>
+              <MenuItem icon={<Copy size={16} />} label="Benutzernamen kopieren" onClick={() => (close(), copyText(other.username))} />
+              <MenuItem icon={<IdCard size={16} />} label="Benutzer-ID kopieren" onClick={() => (close(), copyText(other.id))} />
+            </>
+          ) : (
+            <MenuItem icon={<LogOut size={16} />} label="Gruppe verlassen" danger onClick={() => (close(), setLeaving(true))} />
+          )}
+        </>
+      ))}
       {leaving && me && (
         <ConfirmDialog
           title={`„${dmTitle(dm, me)}“ verlassen`}
