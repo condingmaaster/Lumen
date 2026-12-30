@@ -6,7 +6,7 @@
 
 import { AppWindow, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, ChevronUp, ExternalLink, GripVertical, Maximize2, Minus, Phone, PictureInPicture2, Rows3, X } from 'lucide-react'
 import { toast } from '../lib/toast'
-import { onScreen, osWindowsPossible, popOut } from '../lib/osWindows'
+import { lastBox, onScreen, osWindowsPossible, popOut } from '../lib/osWindows'
 import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { chatRect, useCallWindow } from '../lib/callWindow'
@@ -354,7 +354,7 @@ function DockedChatPanel({ chat, first, last }: { chat: DockedChat; first: boole
           onClick={() => {
             close()
             const r = self.current?.getBoundingClientRect()
-            if (!r || !popOut(chat.channelId, onScreen({ left: r.left, top: r.top, width: Math.max(r.width, 420), height: Math.max(r.height, 520) }))) toast('Das Fenster wurde vom Browser blockiert.', { kind: 'error' })
+            if (!r || !popOut(chat.channelId, lastBox(chat.channelId) ?? onScreen({ left: r.left, top: r.top, width: Math.max(r.width, 420), height: Math.max(r.height, 520) }))) toast('Das Fenster wurde vom Browser blockiert.', { kind: 'error' })
           }}
         />
       )}

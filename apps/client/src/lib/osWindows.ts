@@ -8,6 +8,7 @@
  */
 import { create } from 'zustand'
 import { closePop, popChat, undockChat, useDock } from './dock'
+import { load, save } from './storage'
 
 export interface OsWindow {
   channelId: string
@@ -45,8 +46,32 @@ export function openOsWindow(chat: { channelId: string; thread?: boolean }, box:
   return win
 }
 
+type Box = { left: number; top: number; width: number; height: number }
+
+/** Where each chat's own window was last (screen pixels, so also which monitor); only on this device. */
+const BOXES = 'lumen.oswins'
+const boxes = load<Record<string, Box>>(BOXES, {})
+const fresh: Record<string, Box> = {}
+
+/** The window's current place, noted while it is open (kept when it closes). */
+export const noteBox = (channelId: string, box: Box) => void (fresh[channelId] = box)
+
+/** Where this chat's own window was last, if it had one. */
+export const lastBox = (channelId: string): Box | null => fresh[channelId] ?? boxes[channelId] ?? null
+
+function keepBox(channelId: string) {
+  const b = fresh[channelId]
+  if (!b) return
+  delete boxes[channelId]
+  boxes[channelId] = b
+  // The 20 newest are enough.
+  for (const k of Object.keys(boxes).slice(0, -20)) delete boxes[k]
+  save(BOXES, boxes)
+}
+
 /** Forgets a window that was closed (by its X, or by Lumen). */
 export function dropOsWindow(channelId: string) {
+  keepBox(channelId)
   useOsWindows.setState((s) => ({ wins: s.wins.filter((w) => w.channelId !== channelId) }))
 }
 
@@ -61,6 +86,8 @@ export function closeOsWindow(channelId: string) {
 export function backIntoLumen(channelId: string, at: { x: number; y: number }) {
   const w = useOsWindows.getState().wins.find((x) => x.channelId === channelId)
   if (!w) return
+  // Its place over Lumen is not where it should come out again next time.
+  delete fresh[channelId]
   closeOsWindow(channelId)
   popChat(channelId, w.thread, at)
 }
@@ -129,6 +156,7 @@ if (typeof window !== 'undefined') {
   // Lumen reloads or closes: its windows would stay behind empty. Their chats float in Lumen next time.
   addEventListener('pagehide', () => {
     for (const w of useOsWindows.getState().wins) {
+      keepBox(w.channelId)
       popChat(w.channelId, w.thread)
       if (!w.win.closed) w.win.close()
     }

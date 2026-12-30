@@ -8,7 +8,7 @@ import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent }
 import { chatRect } from '../lib/callWindow'
 import { MAX_POPS, POP_BASE, POP_MIN, arrangePops, restorePop, toggleMaxPop, closePop, dockChat, placePop, raisePop, setDockHover, setPopFlag, snapBox, snapPop, snapZone, useDock, parsePanel } from '../lib/dock'
 import type { PoppedChat, SnapSpot } from '../lib/dock'
-import { onScreen, osWindowsPossible, popOut } from '../lib/osWindows'
+import { lastBox, onScreen, osWindowsPossible, popOut } from '../lib/osWindows'
 import { toast } from '../lib/toast'
 import { DockBody, UnreadBadge } from './DockBody'
 import { chatIcon, openInMain, useChatName } from './dockParts'
@@ -261,7 +261,7 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
   }
   const ownWindow = () => {
     const r = ref.current?.getBoundingClientRect()
-    if (!popOut(pop.channelId, onScreen(r ?? { left: pop.left, top: pop.top, width: pop.width, height: pop.height }))) toast('Das Fenster wurde vom Browser blockiert.', { kind: 'error' })
+    if (!popOut(pop.channelId, lastBox(pop.channelId) ?? onScreen(r ?? { left: pop.left, top: pop.top, width: pop.width, height: pop.height }))) toast('Das Fenster wurde vom Browser blockiert.', { kind: 'error' })
   }
   const pointer = (resize: boolean) => ({
     onPointerDown: (e: ReactPointerEvent<HTMLElement>) => start(e, resize),

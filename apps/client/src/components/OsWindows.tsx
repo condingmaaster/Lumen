@@ -4,7 +4,7 @@
 
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { backIntoLumen, dress, dropOsWindow, useOsWindows } from '../lib/osWindows'
+import { backIntoLumen, dress, dropOsWindow, noteBox, useOsWindows } from '../lib/osWindows'
 import type { OsWindow } from '../lib/osWindows'
 import { useStore } from '../lib/store'
 import { DockBody } from './DockBody'
@@ -54,6 +54,7 @@ function OsWindowBody({ w }: { w: OsWindow }) {
     const track = setInterval(() => {
       if (win.closed) return
       const now = { x: win.screenX, y: win.screenY }
+      noteBox(w.channelId, { left: now.x, top: now.y, width: win.innerWidth, height: win.innerHeight })
       if (now.x !== last.x || now.y !== last.y) {
         if (Math.hypot(now.x - start.x, now.y - start.y) > 24) moved = true
         last = now
