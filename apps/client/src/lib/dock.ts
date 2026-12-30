@@ -198,8 +198,13 @@ export const dockSize = (s: DockState, side: DockSide) => s.sizes[side] ?? DOCK_
 
 export const isDocked = (channelId: string) => useDock.getState().chats.some((c) => c.channelId === channelId)
 
+/** The panel or window just opened by hand: it takes the focus once it shows (components/dockParts useFreshFocus). */
+let fresh: string | null = null
+export const takeFresh = (key: string) => fresh === key && !(fresh = null)
+
 /** Docks a chat (or moves it when it is docked already). The oldest one leaves when the dock is full. */
 export function dockChat(channelId: string, side: DockSide = 'right', thread = false) {
+  fresh = channelId
   useDock.setState((s) => {
     const rest = s.chats.filter((c) => c.channelId !== channelId)
     const next = [...rest, thread ? { channelId, side, thread } : { channelId, side }]
@@ -359,6 +364,7 @@ function freeSpot(others: PopBox[]): { left: number; top: number } {
 }
 
 export function popChat(channelId: string, thread = false, at?: { x: number; y: number }) {
+  fresh = channelId
   useDock.setState((s) => {
     const had = s.pops.find((p) => p.channelId === channelId)
     const rest = s.pops.filter((p) => p.channelId !== channelId)

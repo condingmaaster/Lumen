@@ -76,8 +76,8 @@ function scrollerOf(el: HTMLElement, axis: Axis): HTMLElement | null {
   return null
 }
 
-/** Live region for screen readers: where the item ended up. */
-function announce(text: string) {
+/** Live region for screen readers: where the item ended up (also used for docking, components/dockParts). */
+export function announce(text: string) {
   let el = document.getElementById('lm-sort-live')
   if (!el) {
     el = document.createElement('div')

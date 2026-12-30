@@ -11,7 +11,7 @@ import type { PoppedChat, SnapSpot } from '../lib/dock'
 import { lastBox, onScreen, osWindowsPossible, popOut } from '../lib/osWindows'
 import { toast } from '../lib/toast'
 import { DockBody, UnreadBadge } from './DockBody'
-import { chatIcon, openInMain, useChatName } from './dockParts'
+import { chatIcon, openInMain, useChatName, useFreshFocus } from './dockParts'
 import { DockLayoutItems, DockSideItems } from './DockMenu'
 import { MenuItem, MenuSeparator, Portal, useContextMenu } from './Overlay'
 
@@ -221,6 +221,7 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
   const menu = useContextMenu()
   const Icon = chatIcon(info.kind)
   const count = useDock((s) => s.pops.length)
+  useFreshFocus(pop.channelId, ref, `${info.name} als Fenster geöffnet.`)
 
   useEffect(
     () => () => {

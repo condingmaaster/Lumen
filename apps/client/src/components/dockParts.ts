@@ -6,7 +6,8 @@ import { useEffect, useRef } from 'react'
 import type { HTMLAttributes, PointerEvent as ReactPointerEvent } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { chatRect } from '../lib/callWindow'
-import { SIDE_NAMES, dockChat, parsePanel, popChat, setDockHover, setFloatHover, snapZone, useDock } from '../lib/dock'
+import { SIDE_NAMES, dockChat, parsePanel, popChat, setDockHover, setFloatHover, snapZone, takeFresh, useDock } from '../lib/dock'
+import { announce } from '../lib/reorder'
 import type { DockSide } from '../lib/dock'
 import { displayName } from '../lib/protocol'
 import { useStore } from '../lib/store'
@@ -317,4 +318,24 @@ export function openInMain(chat: { channelId: string; thread?: boolean }) {
   const spaceId = findChannel(useStore.getState().spaces, id)?.space_id
   if (spaceId) ui.openSpace(spaceId, id)
   else ui.openHome(id)
+}
+
+/**
+ * A panel or window just opened by hand takes the focus (its message field, else itself) and says so to
+ * screen readers. Not when it only came back on loading.
+ */
+export function useFreshFocus(key: string, ref: { current: HTMLElement | null }, said: string) {
+  useEffect(() => {
+    if (!takeFresh(key)) return
+    announce(said)
+    const t = requestAnimationFrame(() => {
+      const el = ref.current
+      if (!el) return
+      const field = el.querySelector<HTMLElement>('.lm-composer textarea, textarea, [contenteditable="true"]')
+      ;(field ?? el).focus({ preventScroll: true })
+    })
+    return () => cancelAnimationFrame(t)
+    // Once, when it shows.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 }

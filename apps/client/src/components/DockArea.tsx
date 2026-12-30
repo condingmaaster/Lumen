@@ -23,7 +23,7 @@ import { DockLayoutItems, DockSideItems, SIDE_ICONS } from './DockMenu'
 import { PopLayer } from './PopWindows'
 import { OsWindowLayer } from './OsWindows'
 import { DockBody, UnreadBadge } from './DockBody'
-import { chatIcon, openInMain, useChatName, useDockDrag } from './dockParts'
+import { chatIcon, openInMain, useChatName, useDockDrag, useFreshFocus } from './dockParts'
 import { VoiceStage } from './voice/VoiceStage'
 import './dock.css'
 
@@ -316,13 +316,15 @@ function DockedChatPanel({ chat, first, last }: { chat: DockedChat; first: boole
   const info = useChatName(chat)
   const menu = useContextMenu()
   const vertical = chat.side === 'left' || chat.side === 'right'
-  const folded = vertical && !!chat.collapsed && !useContext(TabbedZone)
+  const tabbed = useContext(TabbedZone)
+  const folded = vertical && !!chat.collapsed && !tabbed
   const open = () => {
     undockChat(chat.channelId, false)
     openInMain(chat)
   }
   // Let go at an edge: dock there; anywhere else: pop out as a window right there.
   const self = useRef<HTMLElement>(null)
+  useFreshFocus(chat.channelId, self, `${info.name} ${SIDE_NAMES[chat.side].toLowerCase()} angedockt.`)
   const drag = useDockDrag((side, x, y) => {
     // Its own side again, or let go inside its own zone: it moves to that spot among the zone's panels.
     const zone = self.current?.parentElement
