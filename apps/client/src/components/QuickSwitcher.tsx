@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { openDm } from '../lib/actions'
 import { EASE, play, springFrames, stagger } from '../lib/anim'
 import { displayName } from '../lib/protocol'
+import { foldText } from '../lib/search'
 import { useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { create } from 'zustand'
@@ -36,7 +37,7 @@ interface Item {
 /** Lower is better; null = no match. Prefix beats word start beats substring. */
 function score(item: Item, q: string): number | null {
   if (!q) return 0
-  const hay = [item.label.toLowerCase(), item.alt.toLowerCase()]
+  const hay = [foldText(item.label), foldText(item.alt)]
   let best: number | null = null
   for (const h of hay) {
     const i = h.indexOf(q)
@@ -87,7 +88,8 @@ function recentKeys(): string[] {
 
 function QuickSwitcher({ onClose, recent }: { onClose: () => void; recent: boolean }) {
   const [q, setQ] = useState('')
-  const [sel, setSel] = useState(0)
+  // The selected row by key: an unread message re-sorts the list, and Enter has to open what is highlighted.
+  const [selKey, setSelKey] = useState<string | null>(null)
   const list = useRef<HTMLDivElement>(null)
   const spaces = useStore((s) => s.spaces)
   const dms = useStore((s) => s.dms)
@@ -146,14 +148,14 @@ function QuickSwitcher({ onClose, recent }: { onClose: () => void; recent: boole
   }, [spaces, dms, friends, unread, me])
 
   const results = useMemo(() => {
-    let query = q.trim().toLowerCase()
+    let query = foldText(q.trim())
     let only: Item['kind'][] | null = null
     if (query.startsWith('#') || query.startsWith('!')) {
       only = ['channel']
-      query = query.slice(1)
+      query = query.slice(1).trim()
     } else if (query.startsWith('@')) {
       only = ['dm', 'user']
-      query = query.slice(1)
+      query = query.slice(1).trim()
     }
     const scored = items
       .filter((i) => !only || only.includes(i.kind))
@@ -169,7 +171,10 @@ function QuickSwitcher({ onClose, recent }: { onClose: () => void; recent: boole
     return scored.slice(0, 50).map((x) => x.i)
   }, [items, q, recent])
 
-  useEffect(() => setSel(0), [q])
+  const found = results.findIndex((r) => r.key === selKey)
+  const sel = found < 0 ? 0 : found
+  const setSel = (i: number) => setSelKey(results[i]?.key ?? null)
+  useEffect(() => setSelKey(null), [q])
   useEffect(() => {
     list.current?.querySelector(`[data-idx="${sel}"]`)?.scrollIntoView({ block: 'nearest' })
   }, [sel])
@@ -225,10 +230,11 @@ function QuickSwitcher({ onClose, recent }: { onClose: () => void; recent: boole
             value={q}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return
               if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
                 e.preventDefault()
                 if (!results.length) return
-                setSel((i) => (i + (e.key === 'ArrowDown' ? 1 : -1) + results.length) % results.length)
+                setSel((sel + (e.key === 'ArrowDown' ? 1 : -1) + results.length) % results.length)
               } else if (e.key === 'Enter') {
                 e.preventDefault()
                 choose(results[sel])

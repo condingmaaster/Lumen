@@ -94,6 +94,8 @@ export function useNavShortcuts() {
       const { view, replyTo } = useUi.getState()
       const open = view.kind === 'space' ? view.channelId : view.kind === 'home' ? view.dmId : null
       if (open && replyTo[open]) return
+      // Handled: the app's own Escape (mark as read) comes next and must not run on this key.
+      e.preventDefault()
       setReading(false)
     }
     const onApp = (e: KeyboardEvent) => {

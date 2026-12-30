@@ -114,7 +114,7 @@ function MemberRow({ user, owner, dim, dm, spaceId }: { user: PublicUser; owner:
         <button
           onClick={() => setConfirm(true)}
           title="Aus Gruppe entfernen"
-          className="absolute top-1/2 right-2 hidden -translate-y-1/2 rounded-md p-1 text-faint group-hover:block hover:bg-danger/15 hover:text-danger"
+          className="absolute top-1/2 right-2 hidden -translate-y-1/2 rounded-md p-1 text-faint group-focus-within:block group-hover:block [@media(hover:none)]:block hover:bg-danger/15 hover:text-danger"
         >
           <UserMinus size={16} />
         </button>
