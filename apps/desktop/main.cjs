@@ -4,6 +4,7 @@ const { randomUUID } = require('node:crypto')
 const http = require('node:http')
 const net = require('node:net')
 const path = require('node:path')
+const { pathToFileURL } = require('node:url')
 const downloads = require('./downloads.cjs')
 const minecraft = require('./minecraft.cjs')
 const rgb = require('./rgb.cjs')
@@ -53,7 +54,8 @@ function createWindow() {
     return { action: 'deny' }
   })
   win.webContents.on('will-navigate', (event, url) => {
-    const allowed = DEV_URL ? url.startsWith(DEV_URL) : url.startsWith('file://')
+    // Only the app's own page: not another local file (it would get the desktop bridge), not a look-alike host.
+    const allowed = DEV_URL ? new URL(url).origin === new URL(DEV_URL).origin : url.split(/[?#]/)[0] === pathToFileURL(CLIENT_DIST).href
     if (!allowed) {
       event.preventDefault()
       if (/^https?:\/\//.test(url)) shell.openExternal(url)
@@ -179,6 +181,8 @@ ipcMain.handle('discord:open', (event, url) => {
       resolve(null)
     })
     server.on('request', (req, res) => {
+      // A second "discord:open" adds a second listener; only the first may answer.
+      if (res.headersSent) return
       const u = new URL(req.url ?? '/', 'http://127.0.0.1')
       if (u.pathname !== '/discord') return res.writeHead(404).end()
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', connection: 'close' }).end(DISCORD_DONE_PAGE)
@@ -321,7 +325,10 @@ ipcMain.on('rpc:update', (_event, payload) => {
   rpcRetry = null
   if (rpc) {
     rpcPush() // clears the activity
-    rpc.socket.end()
+    // Dropped right away: switched on again before the socket has closed, a new connection is made.
+    const conn = rpc
+    rpc = null
+    conn.socket.end()
   }
 })
 
@@ -375,6 +382,10 @@ app.whenReady().then(async () => {
     if (win.isMinimized()) win.restore()
     win.focus()
   })
+}).catch((e) => {
+  // Without a window nothing could ever quit the app: it would sit in the background.
+  console.error('Lumen start failed:', e)
+  app.quit()
 })
 
 app.on('window-all-closed', () => app.quit())

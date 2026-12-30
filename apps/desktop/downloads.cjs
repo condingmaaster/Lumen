@@ -15,7 +15,9 @@ const path = require('node:path')
 // Only gateway attachment links (`/attachments/<uuid>/<name>?d=<token>`) over http(s).
 const ATTACHMENT_URL = /^https?:\/\/[^/]+(\/[^?#]*)?\/attachments\/[0-9a-f-]{36}\/[^/?#]+\?d=[\w-]+$/i
 const ATTACHMENT_ID = /^[0-9a-f-]{36}$/i
-const RUNNABLE = /\.(exe|msi|bat|cmd|com|scr|ps1|vbs|js|jse|wsf|lnk|url|reg|jar|sh|bash|command|run|bin|appimage|deb|rpm|app|pkg|dmg|desktop)$/i
+// Opened with a click only for pictures, sound, video and documents; anything else (programs, scripts, unknown types)
+// is shown in its folder. A list of what is allowed, not of what is dangerous: such a list always misses one.
+const OPENABLE = /\.(png|jpe?g|gif|webp|bmp|avif|heic|mp4|webm|mov|mkv|avi|mp3|wav|ogg|opus|flac|m4a|aac|pdf|txt|md|csv|log|docx?|xlsx?|pptx?|odt|ods|odp|rtf|zip|7z|rar)$/i
 const MAX_RESUMES = 20
 const PROGRESS_INTERVAL_MS = 250
 
@@ -55,6 +57,8 @@ const safeName = (name) => {
   const clean = String(name || 'datei')
     .replace(/[\\/:*?"<>|\x00-\x1f]/g, '_')
     .replace(/^\.+/, '')
+    // Windows drops trailing dots and spaces itself: "setup.exe." would be saved as setup.exe.
+    .replace(/[. ]+$/, '')
     .trim()
   return clean.slice(-200) || 'datei'
 }
@@ -125,7 +129,7 @@ function register() {
   ipcMain.handle('download:open', async (_event, attachmentId) => {
     const p = copyOf(attachmentId)
     if (!p) return false
-    if (RUNNABLE.test(p)) {
+    if (!OPENABLE.test(p.replace(/[. ]+$/, ''))) {
       shell.showItemInFolder(p)
       return true
     }
