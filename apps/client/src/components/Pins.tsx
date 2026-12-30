@@ -12,7 +12,7 @@ import { useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { UserAvatar } from './Avatar'
 import { stampOf } from './MessageItem'
-import { Floating, anchorOf } from './Overlay'
+import { Floating, anchorOf, hasOpenLayer } from './Overlay'
 import type { Anchor } from './Overlay'
 
 export function PinsButton({ channelId }: { channelId: string }) {
@@ -37,11 +37,26 @@ export function PinsButton({ channelId }: { channelId: string }) {
     if (pulse.channelId === channelId && btn.current) pinPulse(btn.current, pulse.pinned)
   }, [pulse, channelId])
 
+  // Ctrl+P (as in Discord) opens or closes the list of the chat that has the focus (an open thread or the channel).
+  const open = !!anchor
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.repeat || e.key.toLowerCase() !== 'p') return
+      const el = btn.current
+      if (!el || useUi.getState().settings || (hasOpenLayer() && !open)) return
+      if (!!el.closest('.lm-thread-main') !== !!document.activeElement?.closest('.lm-thread-main')) return
+      e.preventDefault()
+      setAnchor(open ? null : anchorOf(el))
+    }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  }, [open])
+
   return (
     <>
       <button
         ref={btn}
-        title={count ? `Angeheftet (${count})` : 'Angeheftet'}
+        title={`${count ? `Angeheftet (${count})` : 'Angeheftet'} – ${navigator.platform.toLowerCase().includes('mac') ? '⌘' : 'Strg'}+P`}
         aria-label={count ? `Angeheftete Nachrichten, ${count}` : 'Angeheftete Nachrichten'}
         aria-haspopup="dialog"
         onClick={(e) => setAnchor(anchor ? null : anchorOf(e.currentTarget))}

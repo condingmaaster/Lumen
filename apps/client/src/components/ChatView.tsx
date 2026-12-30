@@ -12,7 +12,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { UserAvatar } from './Avatar'
 import { MessageItem, stampOf } from './MessageItem'
 import { Composer } from './Composer'
-import { ConfirmDialog, Floating, MenuItem, MenuPanel, anchorOf } from './Overlay'
+import { ConfirmDialog, Floating, MenuItem, MenuPanel, anchorOf, hasOpenLayer } from './Overlay'
 import type { Anchor } from './Overlay'
 import { CallButton } from './voice/CallButton'
 import { DmCall } from './voice/VoiceStage'
@@ -360,6 +360,20 @@ export function ChatView({ channelId, thread: inThread = false }: { channelId: s
 
   const jumpToRef = useRef(jumpTo)
   jumpToRef.current = jumpTo
+
+  // Shift+Bild↑ (as in Discord): back to the first unread message, in the chat that has the focus.
+  useEffect(() => {
+    if (!firstUnread) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'PageUp' || !e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || e.repeat || hasOpenLayer()) return
+      if (!!mainRef.current?.classList.contains('lm-thread-main') !== !!document.activeElement?.closest('.lm-thread-main')) return
+      e.preventDefault()
+      jumpToRef.current(firstUnread)
+      setUnreadBar(false)
+    }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  }, [firstUnread])
 
   // A hit in another channel: open that channel first, then scroll to the message once its chat is up.
   const jumpFromSearch = useCallback(

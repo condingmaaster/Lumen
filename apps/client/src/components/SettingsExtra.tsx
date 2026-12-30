@@ -184,6 +184,8 @@ const SHORTCUTS: [string, [string, string[]][]][] = [
       ['Lesemodus', ['Alt', 'L']],
       ['Fokussierten Eintrag in einer Liste verschieben', ['Alt', 'Shift', '↑', '↓']],
       ['Spalte verschieben (Griff oben fokussiert)', ['Alt', 'Shift', '←', '→']],
+      ['Angeheftete Nachrichten', [mod, 'P']],
+      ['Zur ersten ungelesenen Nachricht', ['Shift', 'Bild↑']],
       ['Chat als gelesen markieren', ['Esc']],
       ['Ganzen Server als gelesen markieren', ['Shift', 'Esc']],
       ['Mikrofon an/aus', [mod, 'Shift', 'M']],
