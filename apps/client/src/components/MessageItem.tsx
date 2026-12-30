@@ -1,4 +1,4 @@
-import { Bookmark, ChevronRight, Copy, CornerUpLeft, Forward, Hash, Link, MailOpen, MessagesSquare, Pencil, Pin, PinOff, Plus, SmilePlus, TextQuote, Trash2, Volume2, Zap } from 'lucide-react'
+import { AlarmClock, Bookmark, ChevronRight, Copy, CornerUpLeft, Forward, Hash, Link, MailOpen, MessagesSquare, Pencil, Pin, PinOff, Plus, SmilePlus, TextQuote, Trash2, Volume2, Zap } from 'lucide-react'
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { deleteMessage, editMessage, markUnreadFrom, togglePin, toggleReaction } from '../lib/actions'
@@ -15,7 +15,7 @@ import { customIdOf, jumboCount, plainText, resolveShortcodes, stickerIdOf, useE
 import { quickReactions, pushRecent, findEmoji, shortName } from '../lib/emoji'
 import type { Message, PublicUser, Thread } from '../lib/protocol'
 import { canStartThread, lastActivity, openThread, startThreadFrom } from '../lib/threads'
-import { toggleBookmark, useBookmarks } from '../lib/bookmarks'
+import { cancelReminder, remindLater, toggleBookmark, useBookmarks } from '../lib/bookmarks'
 import { canPin } from '../lib/pins'
 import { burst, replay, superBurst } from '../lib/fx'
 import { EASE, flip, height, motionOk, play, settled, springFrames } from '../lib/anim'
@@ -27,6 +27,7 @@ import { useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { memberName, useChannelSpaceId, useMemberName } from '../lib/nicknames'
 import { canSpeak, speak } from '../lib/speak'
+import { toast } from '../lib/toast'
 import { UserAvatar } from './Avatar'
 import { StyledName } from './Cosmetics'
 import { EmojiPicker } from './EmojiPicker'
@@ -37,12 +38,52 @@ import type { Anchor } from './Overlay'
 
 export const timeOf = (t: number) => new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })
 
+/** "8:00" tomorrow morning, from now. */
+const tomorrowAt8 = () => {
+  const d = new Date()
+  d.setDate(d.getDate() + 1)
+  d.setHours(8, 0, 0, 0)
+  return d.getTime() - Date.now()
+}
+
+const REMIND_TIMES: [string, () => number][] = [
+  ['In 20 Minuten', () => 20 * 60_000],
+  ['In 1 Stunde', () => 3600_000],
+  ['In 3 Stunden', () => 3 * 3600_000],
+  ['Morgen um 8 Uhr', tomorrowAt8],
+]
+
+/** "Später erinnern" in the message menu: opens the times in place; with a reminder set, takes it away again. */
+function RemindItems({ m, close }: { m: Message; close: () => void }) {
+  const remindAt = useBookmarks((s) => s.items[m.id]?.remindAt)
+  const [choose, setChoose] = useState(false)
+  if (remindAt)
+    return (
+      <MenuItem
+        icon={<AlarmClock size={16} />}
+        label="Erinnerung löschen"
+        hint={<span className="shrink-0 text-xs opacity-70">{stampOf(remindAt)}</span>}
+        onClick={() => (close(), cancelReminder(m.id))}
+      />
+    )
+  if (!choose) return <MenuItem icon={<AlarmClock size={16} />} label="Später erinnern …" onClick={() => setChoose(true)} />
+  return (
+    <div className="my-0.5 rounded-md bg-surface-2/60 py-0.5">
+      {REMIND_TIMES.map(([label, ms]) => (
+        <MenuItem key={label} icon={<AlarmClock size={16} />} label={label} onClick={() => (close(), remindLater(m, ms()), toast(`Ich erinnere dich ${label[0].toLowerCase()}${label.slice(1)}.`, { kind: 'ok' }))} />
+      ))}
+    </div>
+  )
+}
+
 export function stampOf(t: number) {
   const d = new Date(t)
   const today = new Date()
   const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1)
   if (d.toDateString() === today.toDateString()) return `Heute um ${timeOf(t)}`
   if (d.toDateString() === yesterday.toDateString()) return `Gestern um ${timeOf(t)}`
+  // Only reminders lie ahead.
+  if (d.toDateString() === new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1).toDateString()) return `Morgen um ${timeOf(t)}`
   return `${d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })} ${timeOf(t)}`
 }
 
@@ -330,6 +371,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
           {mine && <MenuItem icon={<Pencil size={16} />} label="Nachricht bearbeiten" onClick={() => (close(), onEdit(m.id))} />}
           {!m.pending && !m.failed && <MenuItem icon={<Forward size={16} />} label="Weiterleiten" onClick={() => (close(), openForward(m))} />}
           <MenuItem icon={<Bookmark size={16} />} label={saved ? 'Aus Gemerkt entfernen' : 'Merken'} onClick={() => (close(), remember())} />
+          {!m.pending && !m.failed && <RemindItems m={m} close={close} />}
           {pinnable && <MenuItem icon={m.pinned ? <PinOff size={16} /> : <Pin size={16} />} label={m.pinned ? 'Lösen' : 'Anheften'} onClick={() => (close(), pin())} />}
           <MenuItem icon={<Copy size={16} />} label="Text kopieren" onClick={() => (close(), copyText(m.content))} />
           {canSpeak() && m.content.trim() && <MenuItem icon={<Volume2 size={16} />} label="Vorlesen" onClick={() => (close(), speak(m.content))} />}

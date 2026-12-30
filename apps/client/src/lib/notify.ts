@@ -1,10 +1,13 @@
 // Desktop notifications, message sounds, window title and desktop badge for new messages.
 
 import { auraBloom } from './aura'
+import { onReminder } from './bookmarks'
+import type { Bookmark } from './bookmarks'
 import { plainText } from './customEmoji'
 import { useEffect } from 'react'
 import { mentions } from '../components/Markdown'
 import { mediaUrl, onFrame } from './connection'
+import { openMessageLink } from './links'
 import { isMuted } from './muted'
 import { usePrefs } from './prefs'
 import { displayName } from './protocol'
@@ -13,6 +16,7 @@ import type { Message } from './protocol'
 import { playMessageSound } from './sounds'
 import { useStore } from './store'
 import { plainFx } from './textfx'
+import { toast } from './toast'
 import { openThread } from './threads'
 import { useUi } from './ui'
 
@@ -90,6 +94,26 @@ function handle(m: Message) {
   }
 }
 
+/** "Später erinnern" is due: a notice with a way to the message, and a desktop notification in the background. */
+function remind(b: Bookmark) {
+  const go = () => openMessageLink(b.channelId, b.messageId)
+  toast(`⏰ Erinnerung – ${b.author}: ${b.text}`, { ttl: 30_000, action: { label: 'Zur Nachricht', run: go } })
+  const prefs = usePrefs.getState()
+  if (prefs.status === 'dnd') return
+  playMessageSound(true)
+  if (document.hasFocus() || !prefs.desktopNotifications || typeof Notification === 'undefined' || Notification.permission !== 'granted') return
+  try {
+    const n = new Notification('Erinnerung', { body: `${b.author}: ${b.text}`, tag: `remind-${b.messageId}`, silent: true })
+    n.onclick = () => {
+      window.focus()
+      go()
+      n.close()
+    }
+  } catch {
+    /* Notification constructor unavailable (e.g. some mobile browsers) */
+  }
+}
+
 function updateBadge() {
   const s = useStore.getState()
   let count = 0
@@ -127,7 +151,9 @@ export function useNotifications() {
       }
     })
     updateBadge()
+    onReminder(remind)
     return () => {
+      onReminder(null)
       offFrame()
       offStore()
       document.title = 'Lumen'

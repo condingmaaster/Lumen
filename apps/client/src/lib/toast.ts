@@ -13,6 +13,8 @@ export interface ToastItem {
   ttl: number
   /** Set while it leaves: -1 / 1 flew out sideways, 0 sank down. */
   leaving?: -1 | 0 | 1
+  /** A button in the notice ("Zur Nachricht"); clicking it also closes the notice. */
+  action?: { label: string; run: () => void }
 }
 
 export const useToasts = create<{ items: ToastItem[] }>(() => ({ items: [] }))
@@ -21,10 +23,10 @@ let next = 1
 const MAX = 4
 
 /** Shows a notice. The same text twice in a row refreshes the first instead of stacking. */
-export function toast(text: string, { kind = 'info', ttl = 3600 }: { kind?: ToastKind; ttl?: number } = {}) {
+export function toast(text: string, { kind = 'info', ttl = 3600, action }: { kind?: ToastKind; ttl?: number; action?: ToastItem['action'] } = {}) {
   const items = useToasts.getState().items
   const last = items[items.length - 1]
-  if (last && !last.leaving && last.text === text && last.kind === kind) {
+  if (last && !last.leaving && last.text === text && last.kind === kind && !action) {
     useToasts.setState({ items: [...items.slice(0, -1), { ...last, id: next++ }] })
     return
   }
@@ -32,7 +34,7 @@ export function toast(text: string, { kind = 'info', ttl = 3600 }: { kind?: Toas
   const live = items.filter((t) => !t.leaving)
   // Beyond the stack depth the oldest ones leave.
   const drop = new Set(live.slice(0, Math.max(0, live.length + 1 - MAX)).map((t) => t.id))
-  useToasts.setState({ items: [...items.map((t) => (drop.has(t.id) ? { ...t, leaving: 0 as const } : t)), { id, text, kind, ttl }] })
+  useToasts.setState({ items: [...items.map((t) => (drop.has(t.id) ? { ...t, leaving: 0 as const } : t)), { id, text, kind, ttl, action }] })
 }
 
 /** Starts the exit of one notice (the component removes it afterwards). */

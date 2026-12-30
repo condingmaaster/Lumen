@@ -127,6 +127,18 @@ function Toast({ t, depth, off, onHeight }: { t: ToastItem; depth: number; off: 
       >
         <Icon size={17} className={`shrink-0 ${tone}`} />
         <span className="min-w-0 flex-1 break-words">{t.text}</span>
+        {t.action && (
+          <button
+            type="button"
+            onClick={() => {
+              t.action?.run()
+              dismissToast(t.id)
+            }}
+            className="shrink-0 rounded-md px-2 py-1 text-xs font-semibold text-accent hover:bg-surface-2"
+          >
+            {t.action.label}
+          </button>
+        )}
         <button type="button" onClick={() => dismissToast(t.id)} aria-label="Hinweis schließen" title="Schließen" className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-faint hover:bg-surface-2 hover:text-fg">
           <X size={14} />
         </button>

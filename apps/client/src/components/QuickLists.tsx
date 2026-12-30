@@ -1,4 +1,4 @@
-import { Bell, Bookmark, Check, Hash, Pencil, Star, Volume2, X } from 'lucide-react'
+import { AlarmClock, Bell, Bookmark, Check, Hash, Pencil, Star, Volume2, X } from 'lucide-react'
 import { useEffect } from 'react'
 import type { ReactNode } from 'react'
 import { removeBookmark, useBookmarks } from '../lib/bookmarks'
@@ -14,6 +14,7 @@ import { displayName } from '../lib/protocol'
 import { useStore } from '../lib/store'
 import { taskDone, taskKey, taskLines, useTasks } from '../lib/tasks'
 import { useUi } from '../lib/ui'
+import { stampOf } from './MessageItem'
 import { dmTitle } from './DmList'
 import { Modal, ModalHeader, hasOpenLayer, useMenuNav } from './Overlay'
 
@@ -141,8 +142,8 @@ function QuickList({ kind, onClose }: { kind: Kind; onClose: () => void }) {
           ...p,
           id: b.messageId,
           title: b.author,
-          icon: <Bookmark size={18} />,
-          hint: `${p.title} · ${b.text}`,
+          icon: b.remindAt ? <AlarmClock size={18} /> : <Bookmark size={18} />,
+          hint: `${b.remindAt ? `Erinnerung ${stampOf(b.remindAt)} · ` : ''}${p.title} · ${b.text}`,
           jump: { channelId: b.channelId, messageId: b.messageId },
           remove: () => removeBookmark(b.messageId),
         })

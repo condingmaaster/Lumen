@@ -1,5 +1,7 @@
 // "Merken": messages saved on this device only (nothing goes to the server). The snippet is kept with the id,
 // because the message itself may later be out of the loaded history.
+// "Später erinnern" saves the message too, with a time: then a notice (and a desktop notification when Lumen is in
+// the background) brings it back, as long as Lumen is open then or opened later.
 
 import { create } from 'zustand'
 import type { Message } from './protocol'
@@ -16,6 +18,8 @@ export interface Bookmark {
   at: number
   /** When it was saved here; the list shows the newest first. */
   savedAt: number
+  /** "Später erinnern": when to bring it back (gone once it did). */
+  remindAt?: number
 }
 
 const MAX = 500
@@ -49,6 +53,50 @@ export function toggleBookmark(m: Message): boolean {
   return true
 }
 
+/** Saves the message (if it isn't yet) with a reminder in `ms` milliseconds. */
+export function remindLater(m: Message, ms: number) {
+  if (!isBookmarked(m.id)) toggleBookmark(m)
+  const { items } = useBookmarks.getState()
+  const b = items[m.id]
+  if (b) useBookmarks.setState({ items: { ...items, [m.id]: { ...b, remindAt: Date.now() + ms } } })
+}
+
+export function cancelReminder(messageId: string) {
+  const { items } = useBookmarks.getState()
+  const b = items[messageId]
+  if (!b?.remindAt) return
+  const { remindAt: _, ...rest } = b
+  useBookmarks.setState({ items: { ...items, [messageId]: rest } })
+}
+
+/** Called when a reminder is due (set by the app: notice, notification, jump). */
+let onDue: ((b: Bookmark) => void) | null = null
+export const onReminder = (fn: ((b: Bookmark) => void) | null) => {
+  onDue = fn
+  due()
+}
+
+let timer: ReturnType<typeof setTimeout> | undefined
+function due() {
+  if (!onDue) return
+  const now = Date.now()
+  const { items } = useBookmarks.getState()
+  const ready = Object.values(items).filter((b) => b.remindAt !== undefined && b.remindAt <= now)
+  if (ready.length) {
+    const next = { ...items }
+    for (const b of ready) {
+      const { remindAt: _, ...rest } = b
+      next[b.messageId] = rest
+    }
+    useBookmarks.setState({ items: next })
+    for (const b of ready) onDue(b)
+  }
+  clearTimeout(timer)
+  const soonest = Math.min(...Object.values(useBookmarks.getState().items).map((b) => b.remindAt ?? Infinity))
+  // setTimeout holds at most ~24.8 days; a later reminder is checked again then.
+  if (Number.isFinite(soonest)) timer = setTimeout(due, Math.min(Math.max(soonest - Date.now(), 1000), 2 ** 31 - 1))
+}
+
 export function removeBookmark(messageId: string) {
   const next = { ...useBookmarks.getState().items }
   delete next[messageId]
@@ -56,5 +104,7 @@ export function removeBookmark(messageId: string) {
 }
 
 useBookmarks.subscribe((s, prev) => {
-  if (s.items !== prev.items) save('lumen.bookmarks', s.items)
+  if (s.items === prev.items) return
+  save('lumen.bookmarks', s.items)
+  due()
 })
