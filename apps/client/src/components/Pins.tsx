@@ -23,9 +23,13 @@ export function PinsButton({ channelId }: { channelId: string }) {
   const count = pins?.length ?? 0
 
   // Fetched when shown, and again whenever the list was dropped (reconnect, a pin of a message not loaded here).
+  // A failed load says so in the list instead of "Wird geladen …" forever; the next reconnect tries again.
   const missing = !pins
+  const [failed, setFailed] = useState<string | null>(null)
   useEffect(() => {
-    if (missing && conn === 'online') loadPins(channelId).catch(() => {})
+    if (!missing || conn !== 'online') return
+    setFailed(null)
+    loadPins(channelId).catch(() => setFailed(channelId))
   }, [channelId, conn, missing])
 
   // My own pins and unpins in this channel: grow or contract for a moment.
@@ -69,12 +73,12 @@ export function PinsButton({ channelId }: { channelId: string }) {
           </span>
         )}
       </button>
-      {anchor && <PinList channelId={channelId} pins={pins} anchor={anchor} onClose={() => setAnchor(null)} />}
+      {anchor && <PinList channelId={channelId} pins={pins} failed={failed === channelId} anchor={anchor} onClose={() => setAnchor(null)} />}
     </>
   )
 }
 
-function PinList({ channelId, pins, anchor, onClose }: { channelId: string; pins: Message[] | undefined; anchor: Anchor; onClose: () => void }) {
+function PinList({ channelId, pins, failed, anchor, onClose }: { channelId: string; pins: Message[] | undefined; failed: boolean; anchor: Anchor; onClose: () => void }) {
   const [error, setError] = useState<string | null>(null)
   const nameOf = useMemberNamer(useChannelSpaceId(channelId))
   const open = (m: Message) => {
@@ -96,7 +100,7 @@ function PinList({ channelId, pins, anchor, onClose }: { channelId: string; pins
         {error && <p className="px-3 pt-2 text-xs text-danger">{error}</p>}
         <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2">
           {!pins ? (
-            <p className="px-2 py-6 text-center text-muted">Wird geladen …</p>
+            <p className="px-2 py-6 text-center text-muted">{failed ? 'Konnte nicht geladen werden.' : 'Wird geladen …'}</p>
           ) : pins.length === 0 ? (
             <div className="flex flex-col items-center gap-2 px-4 py-8 text-center text-muted">
               <Pin size={26} className="text-faint" />

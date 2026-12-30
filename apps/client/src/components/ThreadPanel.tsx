@@ -71,7 +71,7 @@ export function ThreadDialogHost() {
   if (dialog.mode === 'rename') return <RenameThreadDialog key={thread.id} thread={thread} onClose={close} />
   return (
     <ConfirmDialog title="Thread löschen" confirmLabel="Thread löschen" onConfirm={() => deleteThread(thread)} onClose={close}>
-      Willst du den Thread <strong className="text-fg">„{thread.name}“</strong> mit allen {thread.message_count === 1 ? 'seiner Antwort' : `seinen ${thread.message_count} Antworten`} wirklich löschen? Das
+      Willst du den Thread <strong className="text-fg">„{thread.name}“</strong>{thread.message_count === 0 ? '' : thread.message_count === 1 ? ' mit seiner Antwort' : ` mit allen seinen ${thread.message_count} Antworten`} wirklich löschen? Das
       kann nicht rückgängig gemacht werden. Die ursprüngliche Nachricht bleibt im Kanal.
     </ConfirmDialog>
   )
