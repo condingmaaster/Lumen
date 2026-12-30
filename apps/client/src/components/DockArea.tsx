@@ -279,10 +279,22 @@ function ChatTabLabel({ chat }: { chat: DockedChat }) {
 /** A tab of a docked chat or list: pulled to another edge it docks there, let go elsewhere it pops out. */
 function DockTab({ chat, selected, children }: { chat: DockedChat; selected: boolean; children: ReactNode }) {
   const drag = useDockDrag((side, x, y) => {
+    // Let go on its tab row again: it moves to that spot among the tabs (on itself or the call's tab: it stays).
+    // First, as the row lies along the edge that would dock it.
+    const hit = document.elementFromPoint(x, y)
+    const row = hit?.closest<HTMLElement>('.lm-docktabs')
+    if (row && row.closest<HTMLElement>('[data-dock]')?.dataset.dock === chat.side) {
+      const tab = hit?.closest<HTMLElement>('.lm-docktab')
+      if (!tab || !tab.dataset.dropTarget || tab.dataset.dropTarget === chat.channelId) return
+      const r = tab.getBoundingClientRect()
+      const keys = [...row.querySelectorAll<HTMLElement>('.lm-docktab[data-drop-target]')].map((t) => t.dataset.dropTarget!).filter((k) => k !== chat.channelId)
+      const before = x < r.left + r.width / 2 ? tab.dataset.dropTarget : (keys[keys.indexOf(tab.dataset.dropTarget) + 1] ?? null)
+      return moveDocked(chat.channelId, before)
+    }
     if (side === chat.side) return
     if (side) return dockChat(chat.channelId, side, chat.thread)
-    // Let go on the tab row again (a drag given up): it stays.
-    if (document.elementFromPoint(x, y)?.closest('.lm-docktabs')) return
+    // Let go on another zone's tab row (a drag given up): it stays.
+    if (row) return
     popChat(chat.channelId, chat.thread, { x, y })
   }, true)
   return (
@@ -295,7 +307,7 @@ function DockTab({ chat, selected, children }: { chat: DockedChat; selected: boo
       {...drag}
       onClick={() => showDockTab(chat.side, chat.channelId)}
       onAuxClick={(e) => e.button === 1 && (e.preventDefault(), undockChat(chat.channelId))}
-      title="Ziehen zum Umdocken oder als Fenster lösen · Mittlere Maustaste schließt"
+      title="Ziehen zum Umsortieren, Umdocken oder als Fenster lösen · Mittlere Maustaste schließt"
     >
       {children}
     </button>
