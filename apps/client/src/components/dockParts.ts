@@ -1,7 +1,7 @@
 // Shared pieces of Andocken and Ploppen (components/DockArea, components/PopWindows): the title-bar drag
 // towards a dock zone, and a docked chat's name and icon.
 
-import { AtSign, Hash, ListTree, MessagesSquare, Pin, Users } from 'lucide-react'
+import { AtSign, Hash, Images, ListTree, MessagesSquare, Pin, Users } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import type { HTMLAttributes, PointerEvent as ReactPointerEvent } from 'react'
 import { useShallow } from 'zustand/react/shallow'
@@ -61,13 +61,18 @@ export function useDockDrag(onDrop: (side: DockSide | null, x: number, y: number
   }
 }
 
-export type ChatKind = 'thread' | 'dm' | 'channel' | 'members' | 'pins' | 'threads'
+export type ChatKind = 'thread' | 'dm' | 'channel' | 'members' | 'pins' | 'threads' | 'media'
 
 export function useChatName(chat: { channelId: string; thread?: boolean }): { name: string; kind: ChatKind } {
   return useStore(
     useShallow((s) => {
       const panel = parsePanel(chat.channelId)
       if (panel?.kind === 'members') return { name: `Mitglieder · ${s.spaces.find((x) => x.id === panel.id)?.name ?? 'Server'}`, kind: 'members' as ChatKind }
+      if (panel?.kind === 'media') {
+        const dm = s.dms[panel.id]
+        const where = dm ? dm.name || dm.recipients.map(displayName).join(', ') || 'Gruppe' : `#${findChannel(s.spaces, panel.id)?.name ?? 'Kanal'}`
+        return { name: `Medien · ${where}`, kind: 'media' as ChatKind }
+      }
       if (panel?.kind === 'threads') return { name: `Threads · #${findChannel(s.spaces, panel.id)?.name ?? 'Kanal'}`, kind: 'threads' as ChatKind }
       if (panel?.kind === 'pins') return { name: `Angeheftet · #${findChannel(s.spaces, panel.id)?.name ?? 'Kanal'}`, kind: 'pins' as ChatKind }
       if (chat.thread) return { name: s.threads[chat.channelId]?.name ?? 'Thread', kind: 'thread' as ChatKind }
@@ -79,7 +84,7 @@ export function useChatName(chat: { channelId: string; thread?: boolean }): { na
 }
 
 export function chatIcon(kind: ChatKind) {
-  return kind === 'thread' ? MessagesSquare : kind === 'dm' ? AtSign : kind === 'members' ? Users : kind === 'pins' ? Pin : kind === 'threads' ? ListTree : Hash
+  return kind === 'thread' ? MessagesSquare : kind === 'dm' ? AtSign : kind === 'members' ? Users : kind === 'pins' ? Pin : kind === 'threads' ? ListTree : kind === 'media' ? Images : Hash
 }
 
 /** "Als Hauptansicht öffnen" for a docked or floating chat or list (the caller removes it from the dock first). */

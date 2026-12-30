@@ -27,13 +27,13 @@ export interface DockedChat {
 export const MAX_DOCKED_CHATS = 6
 
 /**
- * Lists that dock and pop like chats: the member list of a server, the pinned messages and the threads of a
- * channel. They use a key of their own in place of a channel id ("members:<spaceId>", "pins:<channelId>", "threads:<channelId>").
+ * Lists that dock and pop like chats: the member list of a server, the pinned messages, threads and media of a
+ * chat. They use a key of their own in place of a channel id ("members:<spaceId>", "pins:<channelId>", "threads:<channelId>", "media:<channelId>").
  */
-export type PanelKind = 'members' | 'pins' | 'threads'
+export type PanelKind = 'members' | 'pins' | 'threads' | 'media'
 export const panelKey = (kind: PanelKind, id: string) => `${kind}:${id}`
 export function parsePanel(key: string): { kind: PanelKind; id: string } | null {
-  const m = /^(members|pins|threads):(.+)$/.exec(key)
+  const m = /^(members|pins|threads|media):(.+)$/.exec(key)
   return m ? { kind: m[1] as PanelKind, id: m[2] } : null
 }
 

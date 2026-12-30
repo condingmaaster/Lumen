@@ -2,13 +2,17 @@
 // keeps a week). Pictures open in the lightbox and can be paged through across the whole chat; every entry has a
 // way back to its message.
 
-import { Images } from 'lucide-react'
+import { Images, PanelRight, PictureInPicture2 } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { isImage } from '../lib/attachments'
 import type { Attachment, Message } from '../lib/protocol'
 import { useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
+import { dockChat, panelKey, popChat } from '../lib/dock'
+import { isMobile } from '../lib/mobile'
+import { openInMain } from './dockParts'
 import { FileCard, ImageTile, LargeFileCard, Lightbox } from './Attachments'
 import { stampOf } from './MessageItem'
 import { Floating, anchorOf } from './Overlay'
@@ -38,6 +42,40 @@ export function MediaButton({ channelId }: { channelId: string }) {
 }
 
 function MediaList({ channelId, anchor, onClose }: { channelId: string; anchor: Anchor; onClose: () => void }) {
+  const key = panelKey('media', channelId)
+  return (
+    <MediaView
+      channelId={channelId}
+      onPicked={onClose}
+      extra={
+        !isMobile() && (
+          <>
+            <button type="button" className="lm-win-btn" title="Rechts andocken" aria-label="Rechts andocken" onClick={() => (onClose(), dockChat(key, 'right'))}>
+              <PanelRight size={15} />
+            </button>
+            <button type="button" className="lm-win-btn" title="Als Fenster öffnen" aria-label="Als Fenster öffnen" onClick={() => (onClose(), popChat(key))}>
+              <PictureInPicture2 size={15} />
+            </button>
+          </>
+        )
+      }
+      frame={(body, viewing) => (
+        <Floating anchor={anchor} side="bottom" align="end" onClose={() => !viewing && onClose()}>
+          <div role="dialog" aria-label="Medien" className="glass flex max-h-[min(75vh,560px)] w-[380px] max-w-[calc(100vw-32px)] flex-col rounded-xl border border-line bg-elevated text-sm shadow-2xl">
+            {body}
+          </div>
+        </Floating>
+      )}
+    />
+  )
+}
+
+/** Pictures and files of a chat docked or in a window (lib/dock panel "media:<channelId>"). */
+export function MediaPanel({ channelId }: { channelId: string }) {
+  return <MediaView channelId={channelId} frame={(body) => <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface text-sm">{body}</div>} />
+}
+
+function MediaView({ channelId, onPicked, extra, frame }: { channelId: string; onPicked?: () => void; extra?: ReactNode; frame: (body: ReactNode, viewing: boolean) => ReactNode }) {
   const messages = useStore(useShallow((s) => s.messages[channelId] ?? []))
   const me = useStore((s) => s.me?.id)
   // Newest first; messages still on their way have no files that work yet.
@@ -59,7 +97,10 @@ function MediaList({ channelId, anchor, onClose }: { channelId: string; anchor: 
   const setOpen = (i: number | null) => setOpenId(i === null ? null : (images[i]?.a.id ?? null))
   const grid = useRef<HTMLDivElement>(null)
   const jump = (m: Message) => {
-    onClose()
+    onPicked?.()
+    // Shown nowhere yet (a docked list of a chat not open): it opens as the main view first.
+    const st = useStore.getState()
+    if (st.activeChannelId !== m.channel_id && !st.shownChats[m.channel_id]) openInMain({ channelId: m.channel_id })
     useUi.getState().setPendingJump({ channelId: m.channel_id, messageId: m.id })
   }
   const tabBtn = (id: 'images' | 'files', label: string, n: number) => (
@@ -74,8 +115,8 @@ function MediaList({ channelId, anchor, onClose }: { channelId: string; anchor: 
   )
   return (
     <>
-      <Floating anchor={anchor} side="bottom" align="end" onClose={() => open === null && onClose()}>
-        <div role="dialog" aria-label="Medien" className="glass flex max-h-[min(75vh,560px)] w-[380px] max-w-[calc(100vw-32px)] flex-col rounded-xl border border-line bg-elevated text-sm shadow-2xl">
+      {frame(
+        <>
           <div className="flex items-center gap-2 border-b border-line px-3 py-2">
             <Images size={16} className="text-faint" />
             <span className="font-semibold">Medien</span>
@@ -83,6 +124,7 @@ function MediaList({ channelId, anchor, onClose }: { channelId: string; anchor: 
               {tabBtn('images', 'Bilder', images.length)}
               {tabBtn('files', 'Dateien', files.length)}
             </div>
+            {extra}
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto p-2">
             {(tab === 'images' ? images : files).length === 0 ? (
@@ -92,7 +134,7 @@ function MediaList({ channelId, anchor, onClose }: { channelId: string; anchor: 
                 <p>Hier erscheint alles, was in den letzten Tagen in diesem Chat geteilt wurde.</p>
               </div>
             ) : tab === 'images' ? (
-              <div ref={grid} className="grid grid-cols-3 gap-1.5">
+              <div ref={grid} className="grid grid-cols-[repeat(auto-fill,minmax(100px,1fr))] gap-1.5">
                 {images.map(({ a }, i) => (
                   <ImageTile key={a.id} a={a} single={false} onOpen={() => setOpen(i)} />
                 ))}
@@ -113,8 +155,9 @@ function MediaList({ channelId, anchor, onClose }: { channelId: string; anchor: 
           {tab === 'images' && open === null && images.length > 0 && (
             <p className="border-t border-line px-3 py-1.5 text-[11px] text-faint">Klick öffnet das Bild, mit ← → blätterst du durch alle.</p>
           )}
-        </div>
-      </Floating>
+        </>,
+        open !== null,
+      )}
       {open !== null && images[open] && (
         <Lightbox
           images={images.map((x) => x.a)}
