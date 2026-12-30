@@ -56,14 +56,16 @@ export function DmList() {
   const [onlyNote, setOnlyNote] = useState(false)
   const sorted = useMemo(() => [...dms].sort((a, b) => (b.last_message_at ?? 0) - (a.last_message_at ?? 0)), [dms])
   // "Mit Verlauf": conversations that have a message. "Mit Notiz": people I wrote a private note about (kept on this device).
-  const shown = sorted.filter(
-    (dm) =>
-      (!onlyHistory || dm.last_message_at != null) &&
-      (!onlyNote || (dm.kind === 'dm' && !!dm.recipients[0] && !!load<string>(`lumen.note.${dm.recipients[0].id}`, '').trim())),
-  )
-  const filtering = onlyHistory || onlyNote
   const view = useUi((s) => s.view)
   const activeId = view.kind === 'home' ? view.dmId : null
+  // The open conversation stays in the list (as the open channel does under "hide muted").
+  const shown = sorted.filter(
+    (dm) =>
+      dm.id === activeId ||
+      ((!onlyHistory || dm.last_message_at != null) &&
+        (!onlyNote || (dm.kind === 'dm' && !!dm.recipients[0] && !!load<string>(`lumen.note.${dm.recipients[0].id}`, '').trim()))),
+  )
+  const filtering = onlyHistory || onlyNote
   const pinIds = useDmPins((s) => s.ids)
   const pinned = pinIds.map((id) => shown.find((dm) => dm.id === id)).filter((dm): dm is DmChannel => !!dm)
   const rest = shown.filter((dm) => !pinIds.includes(dm.id))
@@ -177,7 +179,7 @@ function DmRow({ dm, active, pinned, sortProps }: { dm: DmChannel; active: boole
           togglePin(dm.id)
         }}
         onKeyDown={(e) => e.stopPropagation()}
-        className={`rounded p-0.5 text-faint hover:text-fg focus-visible:block ${unread && !active ? 'hidden' : 'hidden group-hover:block'}`}
+        className={`rounded p-0.5 text-faint hover:text-fg focus-visible:block ${unread && !muted && !active ? 'hidden' : 'hidden group-hover:block'}`}
       >
         {pinned ? <PinOff size={15} /> : <Pin size={15} />}
       </button>
@@ -188,7 +190,8 @@ function DmRow({ dm, active, pinned, sortProps }: { dm: DmChannel; active: boole
             e.stopPropagation()
             setLeaving(true)
           }}
-          className={`rounded p-0.5 text-faint hover:text-fg ${unread && !active ? 'hidden' : 'hidden group-hover:block'}`}
+          onKeyDown={(e) => e.stopPropagation()}
+          className={`rounded p-0.5 text-faint hover:text-fg ${unread && !muted && !active ? 'hidden' : 'hidden group-hover:block'}`}
         >
           <X size={16} />
         </button>
