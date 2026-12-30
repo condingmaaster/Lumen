@@ -1613,6 +1613,35 @@ body::after {
 .lm-msg:hover .lm-time {
   color: color-mix(in srgb, var(--lm-text) 80%, transparent);
 }
+
+/* Swipe left to reply (touch screens): vertical moves keep scrolling the chat, a horizontal one moves the message. */
+@media (pointer: coarse) {
+  .lm-msg {
+    touch-action: pan-y pinch-zoom;
+  }
+}
+.lm-swipe-arrow {
+  position: absolute;
+  top: 50%;
+  right: -52px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 9999px;
+  background: var(--color-surface-2);
+  color: var(--color-fg);
+  transform: translateY(-50%) scale(0.8);
+  transition:
+    transform 120ms ease-out,
+    background-color 120ms;
+  pointer-events: none;
+}
+.lm-swipe-arrow.lm-swipe-ready {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  transform: translateY(-50%) scale(1);
+}
 .lm-quote > span:first-child {
   transition: transform 0.22s var(--lm-ease, ease);
 }

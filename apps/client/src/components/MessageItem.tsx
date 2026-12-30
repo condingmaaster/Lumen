@@ -1,5 +1,5 @@
 import { AlarmClock, Bookmark, ChevronRight, Copy, CornerUpLeft, Forward, Hash, Link, MailOpen, MessagesSquare, Pencil, Pin, PinOff, Plus, SmilePlus, TextQuote, Trash2, Volume2, Zap } from 'lucide-react'
-import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { deleteMessage, editMessage, markUnreadFrom, togglePin, toggleReaction } from '../lib/actions'
 import { sendMessage } from '../lib/connection'
@@ -35,6 +35,7 @@ import { Markdown, mentions } from './Markdown'
 import { ConfirmDialog, Floating, MenuItem, MenuSeparator, anchorOf, copyText, useContextMenu } from './Overlay'
 import { UserMenuItems } from './UserMenu'
 import { VideoEmbeds } from './VideoEmbed'
+import { swipeReply } from '../lib/swipeReply'
 import type { Anchor } from './Overlay'
 
 export const timeOf = (t: number) => new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })
@@ -184,6 +185,11 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
     else setConfirmDelete(true)
   }
 
+  // Phones: swipe the message to the left to answer it.
+  const replyRef = useRef(onReply)
+  replyRef.current = onReply
+  const swipe = useMemo(() => swipeReply(() => replyRef.current(m.id)), [m.id])
+
   const author = (
     <button onClick={(e) => openPopout(m.author.id, e.currentTarget)} onContextMenu={authorMenu.open} className="lm-author font-semibold text-fg hover:underline" style={m.author.accent_color ? { color: m.author.accent_color } : undefined}>
       <StyledName user={m.author} spaceId={spaceId} />
@@ -210,6 +216,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
         if ((e.target as HTMLElement).closest('button, a, input, textarea, img, video, audio, [role="button"], [role="checkbox"], .lm-task, .lm-spoiler')) return
         onReply(m.id)
       }}
+      {...(actionable ? swipe : undefined)}
       data-mention={mentioned || undefined}
       data-grouped={grouped || undefined}
       className={`lm-msg group relative -mx-4 px-4 transition-colors ${menu.isOpen ? 'bg-surface-2/70' : ''} ${grouped ? 'py-0.5' : 'mt-[17px] pt-0.5 pb-0.5'} ${
