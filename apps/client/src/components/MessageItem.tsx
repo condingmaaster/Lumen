@@ -34,6 +34,7 @@ import { EmojiPicker } from './EmojiPicker'
 import { Markdown, mentions } from './Markdown'
 import { ConfirmDialog, Floating, MenuItem, MenuSeparator, anchorOf, copyText, useContextMenu } from './Overlay'
 import { UserMenuItems } from './UserMenu'
+import { VideoEmbeds } from './VideoEmbed'
 import type { Anchor } from './Overlay'
 
 export const timeOf = (t: number) => new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })
@@ -263,6 +264,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
           </div>
           {!editing && m.event && <EventCardView message={m} event={m.event} meId={me?.id} />}
           {!editing && m.poll && <PollCardView message={m} poll={m.poll} meId={me?.id} />}
+          {!editing && !m.pending && m.content && <VideoEmbeds text={m.content} />}
           {!editing && m.attachments && <AttachmentList attachments={m.attachments} pending={m.pending} mine={mine} />}
           {m.failed && (
             <div className="text-xs text-danger">

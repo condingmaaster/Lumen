@@ -19,7 +19,7 @@ import type { TimeStyle } from '../lib/timestamps'
 // links and [masked](https://…) links, "# / ## / ###" headings, "-# " small text, "- " and "1. " lists, @mentions, <:name:id> custom emoji, {effect:text} text effects (lib/textfx.ts), "XYZ 80 64 -30" coordinates and "[ ] task" lines. Builds React nodes, never HTML strings.
 // The coordinate alternative has to stay in step with XYZ in lib/search.ts.
 const BASE_TOKEN =
-  /([xX][yY][zZ](?:\s*:)?\s+-?\d{1,8}[,\s]+-?\d{1,4}[,\s]+-?\d{1,8}(?=\s|$)|<a?:[a-z0-9_]{2,32}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}>|\*\*\*[^*]+\*\*\*|\*\*[^*]+\*\*|__[^_]+__|~~[^~]+~~|\*[^*\s][^*]*\*|`[^`]+`|\|\|[^|]+\|\||\[[^\]\n]{1,200}\]\(https?:\/\/(?:[^\s()<]|\([^\s()<]*\))+\)|https?:\/\/[^\s<]+|@[a-zA-Z0-9_.-]{2,32})/
+  /([xX][yY][zZ](?:\s*:)?\s+-?\d{1,8}[,\s]+-?\d{1,4}[,\s]+-?\d{1,8}(?=\s|$)|<a?:[a-z0-9_]{2,32}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}>|\*\*\*[^*]+\*\*\*|\*\*[^*]+\*\*|__[^_]+__|~~[^~]+~~|\*[^*\s][^*]*\*|`[^`]+`|\|\|[^|]+\|\||\[[^\]\n]{1,200}\]\(https?:\/\/(?:[^\s()<]|\([^\s()<]*\))+\)|<https?:\/\/[^\s<>]+>|https?:\/\/[^\s<]+|@[a-zA-Z0-9_.-]{2,32})/
 const TOKEN = new RegExp(`(${FX_TOKEN}|${TIME_TOKEN}|${BASE_TOKEN.source.slice(1)}`, 'g')
 
 interface Props {
@@ -216,7 +216,7 @@ function Inline({ text, self, onMention, known }: Omit<Props, 'jumbo' | 'taskId'
     else if (t.startsWith('<t:')) {
       const ts = parseTimeToken(t)
       out.push(ts ? <Timestamp key={i} at={ts.at} style={ts.style} /> : t)
-    } else if (t.startsWith('<')) {
+    } else if (t.startsWith('<') && !t.startsWith('<http')) {
       const [, name, id] = t.slice(1, -1).split(':')
       out.push(<CustomEmojiImg key={i} id={id} name={name} />)
     } else if (xyz) out.push(<Coords key={i} x={Number(xyz[1])} y={Number(xyz[2])} z={Number(xyz[3])} />)
@@ -245,7 +245,14 @@ function Inline({ text, self, onMention, known }: Omit<Props, 'jumbo' | 'taskId'
           {t.slice(1, at)}
         </a>,
       )
-    } else if (t.startsWith('http') && parseMessageLink(t)) out.push(<MessageLink key={i} url={t} />)
+    } else if (t.startsWith('<http'))
+      // "<link>" is a link without a preview card; the brackets are not shown.
+      out.push(
+        <a key={i} href={t.slice(1, -1)} target="_blank" rel="noreferrer" className="text-accent hover:underline">
+          {t.slice(1, -1)}
+        </a>,
+      )
+    else if (t.startsWith('http') && parseMessageLink(t)) out.push(<MessageLink key={i} url={t} />)
     else if (t.startsWith('http'))
       out.push(
         <a key={i} href={t} target="_blank" rel="noreferrer" className="text-accent hover:underline">
