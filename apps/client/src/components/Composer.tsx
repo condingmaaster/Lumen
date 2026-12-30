@@ -580,7 +580,17 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
           onBlur={() => setHasSel(false)}
           onPaste={(e) => {
             const files = Array.from(e.clipboardData.files)
-            if (!files.length || offline) return
+            if (offline) return
+            if (!files.length) {
+              // Too long for a message (as in Discord): the pasted text comes along as "message.txt" instead.
+              const pasted = e.clipboardData.getData('text/plain')
+              const sel = e.currentTarget.selectionEnd - e.currentTarget.selectionStart
+              if (text.length - sel + pasted.length <= MAX || uploads.length >= MAX_ATTACHMENTS) return
+              e.preventDefault()
+              addFiles([new File([pasted], 'message.txt', { type: 'text/plain' })])
+              toast('Der Text ist zu lang für eine Nachricht und kommt als Datei mit.')
+              return
+            }
             e.preventDefault()
             addFiles(files)
           }}
