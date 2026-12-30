@@ -1,8 +1,8 @@
-import { CheckCheck, ChevronDown, Copy, Search, HeadphoneOff, Hash, Mail, MessageSquare, MicOff, Pencil, Plus, Settings, Star, Trash2, Users, Video, Volume2 } from 'lucide-react'
+import { CheckCheck, ChevronDown, Copy, Search, HeadphoneOff, Hash, Mail, MessageSquare, MicOff, Pencil, PencilLine, Plus, Settings, Star, Trash2, Users, Video, Volume2 } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { HTMLAttributes } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import { markRead, markUnread } from '../lib/actions'
+import { markRead, markUnread, setVoiceStatus } from '../lib/actions'
 import { useBarTravel } from '../lib/barTravel'
 import { useDrafts } from '../lib/drafts'
 import { toggleFavorite, useFavorites } from '../lib/favorites'
@@ -23,6 +23,7 @@ import { Badge, DmList } from './DmList'
 import { Roll } from './Roll'
 import { UserBar } from './UserBar'
 import { VoicePanel } from './voice/VoicePanel'
+import { VoiceStatusEditor, VoiceStatusLine } from './voice/VoiceStatus'
 import { ChannelDialog, DeleteChannelDialog } from './ChannelDialog'
 import { useSwitcher } from './QuickSwitcher'
 import { Floating, MenuItem, MenuPanel, MenuSeparator, copyText, useAnchor, useContextMenu } from './Overlay'
@@ -348,7 +349,18 @@ interface Manage {
 }
 
 /** Right-click menu shared by text and voice channel rows. */
-function ChannelMenu({ channel, manage, close }: { channel: Channel; manage?: Manage; close: () => void }) {
+function ChannelMenu({
+  channel,
+  manage,
+  close,
+  onVoiceStatus,
+}: {
+  channel: Channel
+  manage?: Manage
+  close: () => void
+  /** Voice channels I'm connected to: opens the status editor. */
+  onVoiceStatus?: () => void
+}) {
   const text = channel.kind === 'text'
   const unread = useStore((s) => s.unread[channel.id] ?? 0)
   const open = useStore((s) => s.activeChannelId === channel.id)
@@ -375,6 +387,16 @@ function ChannelMenu({ channel, manage, close }: { channel: Channel; manage?: Ma
           icon={<HeadphoneOff size={16} />}
           label={muted ? 'Stummschaltung aufheben' : 'Stummschalten'}
           onClick={() => (close(), toggleMuted(channel.id))}
+        />
+      )}
+      {onVoiceStatus && (
+        <MenuItem icon={<PencilLine size={16} />} label="Status setzen" onClick={() => (close(), onVoiceStatus())} />
+      )}
+      {!onVoiceStatus && manage && channel.voice_status && (
+        <MenuItem
+          icon={<Trash2 size={16} />}
+          label="Status entfernen"
+          onClick={() => (close(), void setVoiceStatus(channel.id, '').catch((e: unknown) => console.warn('[voice-status]', e)))}
         />
       )}
       {text && unread > 0 && <MenuItem icon={<CheckCheck size={16} />} label="Als gelesen markieren" onClick={() => (close(), markRead(channel.id))} />}
@@ -497,6 +519,7 @@ function VoiceChannelRow({
   const count = states.length
   const fav = useFavorites((s) => s.ids.includes(channel.id))
   const [error, setError] = useState<string | null>(null)
+  const [editingStatus, setEditingStatus] = useState(false)
 
   const onClick = () => {
     openSpace(channel.space_id, channel.id)
@@ -530,8 +553,13 @@ function VoiceChannelRow({
         {fav && <Star size={12} aria-label="Favorit" className="lm-chan-flag lm-chan-fav shrink-0 fill-current text-warning" />}
         {count > 0 && <span className="text-xs text-faint tabular-nums">{count}</span>}
       </button>
+      {editingStatus && connected ? (
+        <VoiceStatusEditor channelId={channel.id} current={channel.voice_status ?? null} onDone={() => setEditingStatus(false)} className="mt-0.5 mb-1 ml-7 mr-1" />
+      ) : (
+        <VoiceStatusLine status={channel.voice_status} className="-mt-1 mb-0.5 ml-[32px] mr-2 text-xs" />
+      )}
       {menu.render((close) => (
-        <ChannelMenu channel={channel} manage={manage} close={close} />
+        <ChannelMenu channel={channel} manage={manage} close={close} onVoiceStatus={connected ? () => setEditingStatus(true) : undefined} />
       ))}
       {error && <div className="ml-7 text-xs text-danger">{error}</div>}
       {count > 0 && (

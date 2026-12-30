@@ -194,6 +194,8 @@ pub async fn list_spaces(db: &SqlitePool) -> Result<Vec<Space>, ApiError> {
                 position,
                 space_id: id.clone(),
                 category_id: category_id.clone(),
+                // Live state, filled in by `Hub::fill_voice_status`.
+                voice_status: None,
             };
             // Channels without a category are not representable in `Space` yet; none exist.
             if let Some(cat) = categories.iter_mut().find(|c| Some(&c.id) == category_id.as_ref()) {
@@ -216,7 +218,9 @@ pub fn routes() -> Router<Arc<AppState>> {
 }
 
 async fn get_spaces(State(state): State<Arc<AppState>>, AuthUser(_): AuthUser) -> Result<Json<Vec<Space>>, ApiError> {
-    Ok(Json(list_spaces(&state.db).await?))
+    let mut spaces = list_spaces(&state.db).await?;
+    state.hub.fill_voice_status(&mut spaces);
+    Ok(Json(spaces))
 }
 
 // ---- channel management (space owner only) -------------------------------------------------
@@ -289,7 +293,9 @@ pub async fn require_owner(db: &SqlitePool, space_id: &str, user_id: &str) -> Re
 
 /// Broadcasts the space's new state and returns it.
 async fn publish_space(state: &AppState, space_id: &str) -> Result<Space, ApiError> {
-    let space = list_spaces(&state.db).await?.into_iter().find(|s| s.id == space_id).ok_or_else(ApiError::internal)?;
+    let mut spaces = list_spaces(&state.db).await?;
+    state.hub.fill_voice_status(&mut spaces);
+    let space = spaces.into_iter().find(|s| s.id == space_id).ok_or_else(ApiError::internal)?;
     state.hub.send(&Audience::All, &ServerFrame::SpaceUpdate { space: space.clone() });
     Ok(space)
 }

@@ -86,6 +86,8 @@ struct Inner {
     calls: HashMap<String, CallEntry>,
     /// Voice channel → generation of the bridge's last report (expiry timer).
     bridge_gen: HashMap<String, u64>,
+    /// Space voice channel → status text (see `voice_status`); gone once the last Lumen user left.
+    voice_status: HashMap<String, String>,
     generation: u64,
 }
 
@@ -211,6 +213,12 @@ impl Inner {
         );
         if entry.dm {
             self.maybe_end_call(&channel_id);
+        } else if self.voice_in(&channel_id) == 0 && self.voice_status.remove(&channel_id).is_some() {
+            // The last Lumen user left (bridge members don't keep a status alive).
+            self.send(
+                &entry.audience,
+                &ServerFrame::VoiceStatusUpdate { channel_id, status: None, user_id: None },
+            );
         }
     }
 
@@ -396,6 +404,46 @@ impl Hub {
         let mut inner = self.lock();
         inner.bridge_gen.remove(channel_id);
         inner.bridge_replace(channel_id, Vec::new(), &Audience::All);
+    }
+
+    /// Sets (`Some`) or clears (`None`) a space voice channel's status. Allowed for Lumen users
+    /// connected to the channel; `may_clear` (channel managers) also allows clearing without being
+    /// connected. Checked and applied under one lock so it can't race the last leave.
+    /// Returns false when not allowed; a change is broadcast to `audience`.
+    pub fn set_voice_status(
+        &self,
+        user: &str,
+        channel_id: &str,
+        status: Option<String>,
+        may_clear: bool,
+        audience: &Audience,
+    ) -> bool {
+        let mut inner = self.lock();
+        let connected = inner
+            .voice
+            .get(user)
+            .is_some_and(|v| v.state.channel_id == channel_id && v.state.bridge.is_none() && !v.dm);
+        if !connected && !(may_clear && status.is_none()) {
+            return false;
+        }
+        let changed = match &status {
+            Some(s) => inner.voice_status.insert(channel_id.to_owned(), s.clone()).as_ref() != Some(s),
+            None => inner.voice_status.remove(channel_id).is_some(),
+        };
+        if changed {
+            let frame =
+                ServerFrame::VoiceStatusUpdate { channel_id: channel_id.to_owned(), status, user_id: Some(user.to_owned()) };
+            inner.send(audience, &frame);
+        }
+        true
+    }
+
+    /// Writes the live voice channel statuses into space snapshots (built from the database).
+    pub fn fill_voice_status(&self, spaces: &mut [lumen_protocol::Space]) {
+        let inner = self.lock();
+        for ch in spaces.iter_mut().flat_map(|s| s.categories.iter_mut()).flat_map(|c| c.channels.iter_mut()) {
+            ch.voice_status = inner.voice_status.get(&ch.id).cloned();
+        }
     }
 
     /// Voice states and calls visible to `user`.
@@ -625,7 +673,8 @@ fn ws_error(e: ApiError) -> ServerFrame {
 
 async fn build_ready(state: &AppState, user_id: &str, since: Option<i64>) -> Result<Ready, ApiError> {
     let user = users::me(&state.db, user_id).await?;
-    let spaces = spaces::list_spaces(&state.db).await?;
+    let mut spaces = spaces::list_spaces(&state.db).await?;
+    state.hub.fill_voice_status(&mut spaces);
     let dms = dms::list_dms(&state.db, user_id).await?;
     let friends = social::list_friends(&state.db, user_id).await?;
     let tombstones = messages::tombstones_since(&state.db, user_id, since).await?;

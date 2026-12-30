@@ -24,6 +24,7 @@ pub mod soundboard;
 pub mod spaces;
 pub mod users;
 pub mod voice;
+pub mod voice_status;
 
 use std::sync::Arc;
 
@@ -103,7 +104,8 @@ pub fn router(state: Arc<AppState>) -> Router {
         .merge(events::routes())
         .merge(polls::routes())
         .merge(attachments::routes())
-        .merge(large::routes());
+        .merge(large::routes())
+        .merge(voice_status::routes());
     if let Some(web_app) = web_app {
         app = app
             .nest_service("/app", web_app)

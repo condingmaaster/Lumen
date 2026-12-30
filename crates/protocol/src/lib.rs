@@ -10,6 +10,8 @@ pub const PROTOCOL_VERSION: u32 = 1;
 pub const MAX_MESSAGE_LEN: usize = 4000;
 pub const MAX_BIO_LEN: usize = 190;
 pub const MAX_CUSTOM_STATUS_LEN: usize = 128;
+/// Longest voice channel status text, in chars (after trimming).
+pub const MAX_VOICE_STATUS_LEN: usize = 60;
 pub const MAX_DISPLAY_NAME_LEN: usize = 32;
 pub const MAX_PRONOUNS_LEN: usize = 40;
 /// Reply previews are truncated to this many characters.
@@ -260,6 +262,10 @@ pub struct Channel {
     pub position: i64,
     pub space_id: String,
     pub category_id: Option<String>,
+    /// Voice channels only: short status text set by someone connected (≤ `MAX_VOICE_STATUS_LEN`
+    /// chars). Live state like voice states: cleared when the last Lumen user leaves.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice_status: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -640,6 +646,9 @@ pub enum ServerFrame {
     FriendRemove { user_id: String },
     VoiceStateUpdate { state: VoiceState },
     VoiceStateRemove { user_id: String, channel_id: String },
+    /// A voice channel's status text changed; `None` = cleared. `user_id`: who set/cleared it
+    /// (`None` when it was cleared because the channel emptied).
+    VoiceStatusUpdate { channel_id: String, status: Option<String>, user_id: Option<String> },
     CallUpdate { call: Call },
     CallEnd { channel_id: String },
     /// A space's soundboard changed (full list).

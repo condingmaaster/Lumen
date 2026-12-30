@@ -44,6 +44,7 @@ interface Category { id: string; name: string; position: number; channels: Chann
 interface Channel {
   id: string; kind: 'text' | 'voice'; name: string; topic: string | null; position: number
   space_id: string; category_id: string | null
+  voice_status?: string | null   // voice channels only: live status text (≤ 60 chars), see PUT /channels/{id}/voice-status
 }
 interface DmChannel {
   id: string; kind: 'dm' | 'group_dm'
@@ -138,6 +139,8 @@ interface ReadState {             // one DM member's progress in one DM / group 
 | POST | `/spaces/{id}/channels` | `{name, kind, category_id, topic?}` → 201 `Space` (owner only; text names become lowercase-with-dashes) |
 | PATCH | `/spaces/{id}/channels/{cid}` | `{name?, topic?}` (`topic: ""` clears) → `Space` (owner only) |
 | DELETE | `/spaces/{id}/channels/{cid}` | → `Space` (owner only; drops cached messages; never the last text channel, never an occupied voice channel) |
+| PUT | `/channels/{id}/voice-status` | `{status}` → `{channel_id, status}`. Space voice channels only. Control characters dropped, trimmed; ≤ 60 chars (else 400 `invalid_voice_status`); empty/null clears. Only Lumen users connected to that channel (voice state, not a bridge member) may set it (else 403 `not_in_voice`); the space owner may also clear it without being connected. Live state in memory like voice states: cleared automatically when the last Lumen user leaves (bridge members don't count) and by a restart. Changes broadcast `voice_status_update`; the current value is in `Channel.voice_status` of every space snapshot (READY, `GET /spaces`, `space_update`). |
+| DELETE | `/channels/{id}/voice-status` | clears it, same rules → `{channel_id, status: null}` |
 | GET | `/channels/{id}/messages?before=&after=&limit=50` | → `Message[]` ascending, from the relay cache only (≤ 7 days) |
 | POST | `/channels/{id}/attachments` | raw file body (≤ 100 MB), headers `X-Filename` (percent-encoded), optional `X-Width`/`X-Height` → 201 `Attachment` (pending: must be sent within 1 h, max 30 pending per user) |
 | GET | `/attachments/{id}/{filename}` | the file (no auth, ids are random); images inline, everything else as download; 404 once expired. Large files need `?d=<token>` (see below) |
@@ -254,6 +257,7 @@ Server → client:
 {op:'friend_remove', user_id}
 {op:'voice_state_update', state: VoiceState}
 {op:'voice_state_remove', user_id, channel_id}
+{op:'voice_status_update', channel_id, status: string | null, user_id: string | null}   // voice channel status changed; user_id null = cleared because the channel emptied
 {op:'call_update', call}                               // ringing list changed
 {op:'call_end', channel_id}                            // nobody left in the call
 {op:'soundboard_update', space_id, sounds: Sound[]}    // soundboard changed (full list)

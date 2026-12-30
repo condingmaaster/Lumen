@@ -50,7 +50,11 @@ export interface Channel {
   position: number
   space_id: string
   category_id: string | null
+  /** Voice channels only: live status text ("Bauen am Spawn"); missing from older gateways. */
+  voice_status?: string | null
 }
+/** Longest voice channel status, in characters (same as the gateway). */
+export const MAX_VOICE_STATUS_LEN = 60
 export interface Category {
   id: string
   name: string
@@ -274,6 +278,8 @@ export type ServerFrame =
   | { op: 'friend_remove'; user_id: string }
   | { op: 'voice_state_update'; state: VoiceState }
   | { op: 'voice_state_remove'; user_id: string; channel_id: string }
+  /** `user_id` null: cleared because the channel emptied. */
+  | { op: 'voice_status_update'; channel_id: string; status: string | null; user_id: string | null }
   | { op: 'call_update'; call: Call }
   | { op: 'call_end'; channel_id: string }
   | { op: 'soundboard_update'; space_id: string; sounds: Sound[] }

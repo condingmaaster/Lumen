@@ -11,6 +11,7 @@ import {
   MonitorOff,
   MonitorUp,
   PhoneCall,
+  PencilLine,
   PhoneOff,
   PictureInPicture2,
   RotateCcw,
@@ -51,6 +52,7 @@ import {
 } from '../../lib/voice'
 import type { BridgedParticipant } from '../../lib/voice'
 import { SoundboardButton } from './Soundboard'
+import { VoiceStatusEditor, VoiceStatusLine, useVoiceStatus } from './VoiceStatus'
 import { RoundButton, clamp, useChannelLabel } from './shared'
 import { useTileFlight } from './tileFlight'
 import { SpeakHalo, VoiceWave } from './Wave'
@@ -626,6 +628,9 @@ export function VoiceStage({
   const [menu, setMenu] = useState<MenuState | null>(null)
   const gridRef = useRef<HTMLDivElement>(null)
   const ringing = useStore(useShallow((s) => s.calls[channelId]?.ringing ?? []))
+  const voiceStatus = useVoiceStatus(channelId)
+  const [editingStatus, setEditingStatus] = useState(false)
+  const statusHere = !compact && label?.kind === 'voice'
 
   const tiles: Tile[] = []
   for (const s of states) {
@@ -727,6 +732,25 @@ export function VoiceStage({
           <Volume2 size={18} className="text-muted" />
         )}
         <span className="lm-stage-title truncate font-semibold">{compact ? 'Anruf' : (label?.name ?? 'Sprachkanal')}</span>
+        {statusHere &&
+          (editingStatus && here ? (
+            <VoiceStatusEditor channelId={channelId} current={voiceStatus} onDone={() => setEditingStatus(false)} className="w-64 max-w-[45%]" />
+          ) : (
+            <>
+              <VoiceStatusLine status={voiceStatus} className="min-w-0 max-w-[40%] text-sm" />
+              {here && (
+                <button
+                  type="button"
+                  title="Status setzen"
+                  aria-label="Status setzen"
+                  onClick={() => setEditingStatus(true)}
+                  className="shrink-0 rounded p-1 text-faint transition-colors hover:bg-surface-2 hover:text-fg"
+                >
+                  <PencilLine size={14} />
+                </button>
+              )}
+            </>
+          ))}
         {states.length + extraBridged.length > 0 && (
           <span className="flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-xs text-muted">
             <Users size={12} /> {states.length + extraBridged.length}
