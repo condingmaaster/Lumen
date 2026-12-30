@@ -14,6 +14,7 @@ import type {
   ReadState,
   ServerFrame,
   Space,
+  Thread,
   VoiceState,
 } from './protocol'
 
@@ -44,6 +45,12 @@ export interface LumenState {
   /** channel_id → its pinned messages, newest pin first; missing until fetched (again, see lib/pins.ts). */
   pins: Record<string, Message[]>
   activeChannelId: string | null
+  /** Threads by id (from `Space.threads` and the thread frames). */
+  threads: Record<string, Thread>
+  /** Root message id → thread id. */
+  threadByRoot: Record<string, string>
+  /** The thread open in the side panel (counts as read like the active channel). */
+  activeThreadId: string | null
 
   setConn: (c: ConnState) => void
   apply: (frame: ServerFrame) => void
@@ -57,6 +64,7 @@ export interface LumenState {
   /** Merge the device's stored history (doesn't mark channels as loaded from the gateway). */
   loadLocal: (byChannel: Record<string, Message[]>) => void
   setActiveChannel: (id: string | null) => void
+  setActiveThread: (id: string | null) => void
   upsertDm: (dm: DmChannel) => void
   upsertFriend: (f: Friend) => void
   removeFriend: (userId: string) => void
@@ -81,6 +89,9 @@ const empty = {
   readStates: {},
   pins: {},
   activeChannelId: null,
+  threads: {},
+  threadByRoot: {},
+  activeThreadId: null,
 }
 
 function rememberUsers(users: Record<string, PublicUser>, list: PublicUser[]) {
@@ -145,6 +156,29 @@ function mergeReadState(all: LumenState['readStates'], r: ReadState): LumenState
   return { ...all, [r.channel_id]: { ...all[r.channel_id], [r.user_id]: next } }
 }
 
+/** Threads and the root index from a list of spaces (READY). */
+function threadsOf(spaces: Space[]): Pick<LumenState, 'threads' | 'threadByRoot'> {
+  const threads: Record<string, Thread> = {}
+  const threadByRoot: Record<string, string> = {}
+  for (const sp of spaces)
+    for (const t of sp.threads ?? []) {
+      threads[t.id] = t
+      threadByRoot[t.root_message_id] = t.id
+    }
+  return { threads, threadByRoot }
+}
+
+/** Replaces one space's threads (a `space_update` snapshot carries them all). */
+function threadsAfterSpace(s: LumenState, space: Space): Pick<LumenState, 'threads' | 'threadByRoot'> {
+  const threads = Object.fromEntries(Object.entries(s.threads).filter(([, t]) => t.space_id !== space.id))
+  const threadByRoot = Object.fromEntries(Object.entries(s.threadByRoot).filter(([, id]) => threads[id]))
+  for (const t of space.threads ?? []) {
+    threads[t.id] = t
+    threadByRoot[t.root_message_id] = t.id
+  }
+  return { threads, threadByRoot }
+}
+
 function upsertMessage(list: Message[] = [], m: Message): Message[] {
   const byNonce = m.nonce ? list.findIndex((x) => x.pending && x.nonce === m.nonce) : -1
   const byId = list.findIndex((x) => x.id === m.id)
@@ -191,6 +225,7 @@ export const useStore = create<LumenState>((set, get) => ({
           calls: Object.fromEntries(f.calls.map((c) => [c.channel_id, c])),
           users,
           messages,
+          ...threadsOf(f.spaces),
           historyLoaded: {},
           readStates: (f.read_states ?? []).reduce(mergeReadState, {}),
           // Pins may have changed while offline: fetched again when shown.
@@ -205,7 +240,7 @@ export const useStore = create<LumenState>((set, get) => ({
       }
       case 'message_create': {
         const m = f.message
-        const isActive = s.activeChannelId === m.channel_id
+        const isActive = s.activeChannelId === m.channel_id || s.activeThreadId === m.channel_id
         const mine = m.author.id === s.me?.id
         const dm = s.dms[m.channel_id]
         set({
@@ -294,7 +329,31 @@ export const useStore = create<LumenState>((set, get) => ({
         set({
           spaces: exists ? s.spaces.map((x) => (x.id === f.space.id ? f.space : x)) : [...s.spaces, f.space],
           users: rememberUsers(s.users, f.space.members ?? []),
+          ...threadsAfterSpace(s, f.space),
         })
+        break
+      }
+      case 'thread_create':
+      case 'thread_update':
+        set({
+          threads: { ...s.threads, [f.thread.id]: f.thread },
+          threadByRoot: { ...s.threadByRoot, [f.thread.root_message_id]: f.thread.id },
+        })
+        break
+      case 'thread_delete': {
+        const gone = s.threads[f.thread_id]
+        const threads = { ...s.threads }
+        delete threads[f.thread_id]
+        const threadByRoot = { ...s.threadByRoot }
+        if (gone && threadByRoot[gone.root_message_id] === f.thread_id) delete threadByRoot[gone.root_message_id]
+        const messages = { ...s.messages }
+        const files = (messages[f.thread_id] ?? []).flatMap((m) => m.attachments?.map((a) => a.id) ?? [])
+        for (const m of messages[f.thread_id] ?? []) deletedIds.add(m.id)
+        if (files.length) void forgetAttachments(files)
+        delete messages[f.thread_id]
+        const unread = { ...s.unread }
+        delete unread[f.thread_id]
+        set({ threads, threadByRoot, messages, unread, activeThreadId: s.activeThreadId === f.thread_id ? null : s.activeThreadId })
         break
       }
       case 'emoji_update':
@@ -448,6 +507,10 @@ export const useStore = create<LumenState>((set, get) => ({
   setActiveChannel: (id) => {
     const s = get()
     set({ activeChannelId: id, unread: id ? { ...s.unread, [id]: 0 } : s.unread })
+  },
+  setActiveThread: (id) => {
+    const s = get()
+    set({ activeThreadId: id, unread: id ? { ...s.unread, [id]: 0 } : s.unread })
   },
 
   upsertDm: (dm) => {

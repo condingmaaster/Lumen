@@ -10,6 +10,7 @@ import { GroupMemberList, SpaceMemberList } from './components/MemberList'
 import { useLayer } from './components/Overlay'
 import { DmProfilePanel, ProfileModalHost, UserPopoutHost } from './components/Profile'
 import { NicknameDialogHost } from './components/NicknameDialog'
+import { ThreadDialogHost, ThreadPanel } from './components/ThreadPanel'
 import { QuickListHost } from './components/QuickLists'
 import { QuickSwitcherHost } from './components/QuickSwitcher'
 import { ServerRail } from './components/ServerRail'
@@ -90,6 +91,7 @@ function Client() {
       <UserPopoutHost />
       <ProfileModalHost />
       <NicknameDialogHost />
+      <ThreadDialogHost />
       <GroupDialogHost />
       <CallOverlay />
       <CallHost />
@@ -115,6 +117,10 @@ function Shell({ mobile, mobileMain }: { mobile: boolean; mobileMain: boolean })
   const space = view.kind === 'space' ? spaces.find((s) => s.id === view.spaceId) : undefined
   const channel = view.kind === 'space' && view.channelId ? findChannel(spaces, view.channelId) : undefined
   const dm = view.kind === 'home' && view.dmId ? dms[view.dmId] : undefined
+  // The open thread, shown only beside its own parent channel.
+  const threadId = useUi((s) => s.thread)
+  const threadParent = useStore((s) => (threadId ? s.threads[threadId]?.parent_id : undefined))
+  const openThreadId = threadId && channel && channel.kind === 'text' && threadParent === channel.id ? threadId : null
 
   useEffect(() => {
     const ui = useUi.getState()
@@ -138,7 +144,10 @@ function Shell({ mobile, mobileMain }: { mobile: boolean; mobileMain: boolean })
     if (channel?.kind === 'voice') main = <VoiceStage key={channel.id} channelId={channel.id} />
     else if (channel) {
       main = <ChatView key={channel.id} channelId={channel.id} />
-      if (showMembers) side = <SpaceMemberList space={space} />
+      // Phones: the thread takes the whole main view (its back button returns to the channel).
+      if (mobile && openThreadId) main = <ThreadPanel key={openThreadId} threadId={openThreadId} mobile />
+      // Desktop: the thread panel takes the member list's place while it is open.
+      else if (showMembers && !openThreadId) side = <SpaceMemberList space={space} />
     } else main = <div className="flex-1 bg-surface" />
   } else if (dm) {
     main = <ChatView key={dm.id} channelId={dm.id} />
@@ -186,6 +195,7 @@ function Shell({ mobile, mobileMain }: { mobile: boolean; mobileMain: boolean })
               <div data-lm-center className="flex min-h-0 min-w-0 flex-1">
                 {main}
               </div>
+              {!mobile && openThreadId && <ThreadPanel key={openThreadId} threadId={openThreadId} mobile={false} />}
               {!mobile && mid && side && <MembersDrawer>{side}</MembersDrawer>}
             </div>
           </div>

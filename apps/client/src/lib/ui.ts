@@ -79,6 +79,8 @@ interface UiState {
   focusRequest: FocusRequest | null
   /** A search hit in another channel: the chat that opens scrolls to it. */
   pendingJump: { channelId: string; messageId: string; at?: number } | null
+  /** Thread open in the side panel (next to its parent channel); closed when the channel changes. */
+  thread: string | null
 
   openHome: (dmId?: string | null) => void
   openSpace: (spaceId: string, channelId?: string | null) => void
@@ -96,6 +98,8 @@ interface UiState {
   setMobileMain: (main: boolean) => void
   requestFocus: (r: FocusRequest | null) => void
   setPendingJump: (j: { channelId: string; messageId: string } | null) => void
+  /** Use lib/threads `openThread` to also show its parent channel. */
+  setThread: (id: string | null) => void
 }
 
 export const useUi = create<UiState>((set, get) => ({
@@ -114,13 +118,14 @@ export const useUi = create<UiState>((set, get) => ({
   mobileMain: false,
   focusRequest: null,
   pendingJump: null,
+  thread: null,
 
   // Opening a concrete DM or channel shows it full screen on phones; a bare space/home shows the list.
   openHome: (dmId = null) =>
     set((s) => {
       const view: View = { kind: 'home', dmId }
       if (samePlace(s.view, view)) return { lastDm: dmId, mobileMain: dmId != null }
-      return { view, lastDm: dmId, mobileMain: dmId != null, back: remember(s.back, s.view), forward: [] }
+      return { view, lastDm: dmId, mobileMain: dmId != null, back: remember(s.back, s.view), forward: [], thread: null }
     }),
   openSpace: (spaceId, channelId) => {
     const ch = channelId === undefined ? (get().lastChannel[spaceId] ?? null) : channelId
@@ -133,6 +138,7 @@ export const useUi = create<UiState>((set, get) => ({
         forward: same ? s.forward : [],
         lastChannel: ch ? { ...s.lastChannel, [spaceId]: ch } : s.lastChannel,
         mobileMain: channelId != null,
+        thread: same ? s.thread : null,
       }
     })
   },
@@ -140,13 +146,13 @@ export const useUi = create<UiState>((set, get) => ({
     set((s) => {
       const view = s.back[s.back.length - 1]
       if (!view) return {}
-      return { view, back: s.back.slice(0, -1), forward: [...s.forward, s.view], ...restore(s, view) }
+      return { view, back: s.back.slice(0, -1), forward: [...s.forward, s.view], thread: null, ...restore(s, view) }
     }),
   goForward: () =>
     set((s) => {
       const view = s.forward[s.forward.length - 1]
       if (!view) return {}
-      return { view, forward: s.forward.slice(0, -1), back: [...s.back, s.view], ...restore(s, view) }
+      return { view, forward: s.forward.slice(0, -1), back: [...s.back, s.view], thread: null, ...restore(s, view) }
     }),
   openSettings: (page = 'account') => set({ settings: page, popout: null }),
   closeSettings: () => set({ settings: null }),
@@ -163,6 +169,7 @@ export const useUi = create<UiState>((set, get) => ({
   setMobileMain: (mobileMain) => set({ mobileMain }),
   requestFocus: (focusRequest) => set({ focusRequest: focusRequest && { ...focusRequest, at: Date.now() } }),
   setPendingJump: (pendingJump) => set({ pendingJump: pendingJump && { ...pendingJump, at: Date.now() } }),
+  setThread: (thread) => set({ thread }),
 }))
 
 useUi.subscribe((s) => {

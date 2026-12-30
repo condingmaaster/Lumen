@@ -74,6 +74,29 @@ export interface Space {
   stickers?: Sticker[]
   /** user_id → per-space nickname (1–32 chars); absent when nobody has one (and from older gateways). */
   nicknames?: Record<string, string>
+  /** Threads of its text channels (never in `categories`); absent when there are none (and from older gateways). */
+  threads?: Thread[]
+}
+/** Longest thread name, in characters (same as the gateway). */
+export const MAX_THREAD_NAME_LEN = 60
+/** Default thread name: this many characters of the root message. */
+export const THREAD_NAME_FROM_ROOT_LEN = 40
+/** A side conversation off one message of a space text channel; its messages use the thread id as channel id. */
+export interface Thread {
+  id: string
+  space_id: string
+  /** The text channel. */
+  parent_id: string
+  /** The message it hangs off (one thread per message). */
+  root_message_id: string
+  name: string
+  creator_id: string | null
+  created_at: number
+  /** Messages still on the server (7-day relay cache). */
+  message_count: number
+  last_message_at: number | null
+  /** The root message was deleted (or purged); the thread stays readable. */
+  root_deleted?: boolean
 }
 export interface DmChannel {
   id: string
@@ -289,6 +312,9 @@ export type ServerFrame =
   | { op: 'emoji_update'; space_id: string; emojis: CustomEmoji[] }
   | { op: 'sticker_update'; space_id: string; stickers: Sticker[] }
   | { op: 'nickname_update'; space_id: string; user_id: string; nickname: string | null }
+  | { op: 'thread_create'; thread: Thread }
+  | { op: 'thread_update'; thread: Thread }
+  | { op: 'thread_delete'; thread_id: string; parent_id: string; space_id: string }
   | ({ op: 'read_state' } & ReadState)
 
 export const displayName = (u: Pick<PublicUser, 'username' | 'display_name'>) => u.display_name || u.username

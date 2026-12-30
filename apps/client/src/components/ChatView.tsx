@@ -1,8 +1,8 @@
-import { ArrowDown, AtSign, Check, CheckCheck, Hash, LogOut, MoreHorizontal, Pencil, Search, UserPlus, Users, X } from 'lucide-react'
+import { ArrowDown, AtSign, Check, CheckCheck, ChevronLeft, Hash, LogOut, MessagesSquare, MoreHorizontal, Pencil, Search, Trash2, UserPlus, Users, X } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { removeGroupMember, renameGroup } from '../lib/actions'
 import { isDemoMode, loadHistory, loadOlder } from '../lib/connection'
-import type { Channel, DmChannel, Message, PublicUser } from '../lib/protocol'
+import type { Channel, DmChannel, Message, PublicUser, Thread } from '../lib/protocol'
 import { displayName } from '../lib/protocol'
 import { markNewestDelivered, markRead, receiptStatus } from '../lib/receipts'
 import type { ReceiptStatus } from '../lib/receipts'
@@ -27,6 +27,9 @@ import { animating, arrive, awaitsLanding, collapseRow, dropFlights, glowTarget,
 import './chatfx.css'
 import { useChannelSpaceId, useMemberNamer } from '../lib/nicknames'
 import { HAS_FILTERS, foldText, highlightRanges, matches, parseQuery } from '../lib/search'
+import { canManageThread, closeThread, ensureRoot, openThreadDialog, useThreadRoots } from '../lib/threads'
+import { isMobile, useIsMobile } from '../lib/mobile'
+import { plainText } from '../lib/customEmoji'
 
 const EMPTY: Message[] = []
 const GROUP_GAP_MS = 7 * 60_000
@@ -62,15 +65,22 @@ let lastDir = '15px'
 let lastTitle: { text: string; rect: DOMRect } | null = null
 let titleGhost: HTMLElement | null = null
 
-export function ChatView({ channelId }: { channelId: string }) {
-  const channel = useStore((s) => findChannel(s.spaces, channelId))
-  const dm = useStore((s) => s.dms[channelId])
-  const space = useStore((s) => (channel ? s.spaces.find((x) => x.id === channel.space_id) : undefined))
+/**
+ * A channel, DM or (`thread`) a thread's messages with its composer. In thread mode the view lives in the
+ * side panel next to its parent channel: it marks itself as the active thread (not the active channel),
+ * has its own header and skips the channel switch effects.
+ */
+export function ChatView({ channelId, thread: inThread = false }: { channelId: string; thread?: boolean }) {
+  const channel = useStore((s) => (inThread ? undefined : findChannel(s.spaces, channelId)))
+  const thread = useStore((s) => (inThread ? s.threads[channelId] : undefined))
+  const parent = useStore((s) => (thread ? findChannel(s.spaces, thread.parent_id) : undefined))
+  const dm = useStore((s) => (inThread ? undefined : s.dms[channelId]))
+  const home = channel ?? parent
+  const space = useStore((s) => (home ? s.spaces.find((x) => x.id === home.space_id) : undefined))
   const me = useStore((s) => s.me)
   const conn = useStore((s) => s.conn)
   const messages = useStore((s) => s.messages[channelId] ?? EMPTY)
   const loaded = useStore((s) => !!s.historyLoaded[channelId])
-  const setActiveChannel = useStore((s) => s.setActiveChannel)
   const setReply = useUi((s) => s.setReply)
   const [editing, setEditing] = useState<string | null>(null)
   const [historyError, setHistoryError] = useState<string | null>(null)
@@ -91,15 +101,18 @@ export function ChatView({ channelId }: { channelId: string }) {
   }, [firstUnread, messages])
 
   useEffect(() => {
-    setActiveChannel(channelId)
+    const activate = () => (inThread ? useStore.getState().setActiveThread(channelId) : useStore.getState().setActiveChannel(channelId))
+    activate()
     setEditing(null)
-    const onFocus = () => useStore.getState().setActiveChannel(channelId)
-    addEventListener('focus', onFocus)
+    addEventListener('focus', activate)
     return () => {
-      removeEventListener('focus', onFocus)
-      if (useStore.getState().activeChannelId === channelId) useStore.getState().setActiveChannel(null)
+      removeEventListener('focus', activate)
+      const s = useStore.getState()
+      if (inThread) {
+        if (s.activeThreadId === channelId) s.setActiveThread(null)
+      } else if (s.activeChannelId === channelId) s.setActiveChannel(null)
     }
-  }, [channelId, setActiveChannel])
+  }, [channelId, inThread])
 
   // (Re)load cached history on open and after every reconnect (READY resets historyLoaded).
   useEffect(() => {
@@ -381,6 +394,11 @@ export function ChatView({ channelId }: { channelId: string }) {
   // unmounts, which is after this render) and only once (dev runs effects twice).
   const prevTitle = useRef<typeof lastTitle | undefined>(undefined)
   useLayoutEffect(() => {
+    // The thread panel opens beside the chat: no channel switch (direction, title morph) to show.
+    if (inThread) {
+      play(feed.current, [{ opacity: 0.2 }, { opacity: 1 }], { duration: 320, easing: EASE.out, key: 'enter' })
+      return
+    }
     if (prevTitle.current === undefined) prevTitle.current = lastTitle
     const rows = [...document.querySelectorAll('.lm-chan')]
     const row = rows.findIndex((r) => r.hasAttribute('data-active'))
@@ -406,10 +424,10 @@ export function ChatView({ channelId }: { channelId: string }) {
     stagger(rows, [{ opacity: 0, transform: `translateY(${dy}px)` }, { opacity: 1, transform: 'none' }], { step: 22, max: 8, duration: 340, easing: EASE.out })
   }
 
-  if (!channel && !dm) {
+  if (!channel && !dm && !thread) {
     return (
       <main className="grid min-w-0 flex-1 place-items-center bg-surface text-muted">
-        <p>Dieser Kanal existiert nicht mehr.</p>
+        <p>{inThread ? 'Dieser Thread existiert nicht mehr.' : 'Dieser Kanal existiert nicht mehr.'}</p>
       </main>
     )
   }
@@ -421,12 +439,12 @@ export function ChatView({ channelId }: { channelId: string }) {
     </Leaving>
   )
 
-  const title = channel ? `#${channel.name}` : dmTitle(dm!, me)
-  const placeholder = channel ? `Nachricht an #${channel.name}` : dm!.kind === 'dm' ? `Nachricht an @${displayName(dm!.recipients[0] ?? { username: '?', display_name: null })}` : `Nachricht an ${title}`
+  const title = thread ? thread.name : channel ? `#${channel.name}` : dmTitle(dm!, me)
+  const placeholder = thread ? `Nachricht an „${thread.name}“` : channel ? `Nachricht an #${channel.name}` : dm!.kind === 'dm' ? `Nachricht an @${displayName(dm!.recipients[0] ?? { username: '?', display_name: null })}` : `Nachricht an ${title}`
 
   return (
-    <main ref={mainRef} className="lm-main flex min-w-0 flex-1 flex-col bg-surface">
-      {channel ? <ChannelHeader channel={channel} search={search} onSearch={setSearch} /> : <DmHeader dm={dm!} search={search} onSearch={setSearch} />}
+    <main ref={mainRef} className={`${thread ? 'lm-thread-main' : 'lm-main'} flex min-w-0 flex-1 flex-col bg-surface`}>
+      {thread ? <ThreadHeader thread={thread} parent={parent} /> : channel ? <ChannelHeader channel={channel} search={search} onSearch={setSearch} /> : <DmHeader dm={dm!} search={search} onSearch={setSearch} />}
       {dm && <DmCall channelId={dm.id} />}
 
       <div className="relative flex min-h-0 flex-1">
@@ -448,6 +466,8 @@ export function ChatView({ channelId }: { channelId: string }) {
               <button type="button" onClick={() => setOlder('idle')} className="py-4 text-center text-xs text-faint hover:text-fg">
                 Ältere Nachrichten konnten nicht geladen werden – nochmal versuchen
               </button>
+            ) : thread ? (
+              <ThreadWelcome thread={thread} />
             ) : channel ? (
               <ChannelWelcome channel={channel} />
             ) : (
@@ -1034,6 +1054,113 @@ function DmHeader({ dm, search, onSearch }: { dm: DmChannel } & SearchProps) {
         </ConfirmDialog>
       )}
     </header>
+  )
+}
+
+/** Thread panel header: name, parent channel, rename/delete for its creator and the owner, close (phones: back). */
+function ThreadHeader({ thread, parent }: { thread: Thread; parent?: Channel }) {
+  const mobile = useIsMobile()
+  const manage = useStore((s) => canManageThread(thread, s.me?.id, s.spaces))
+  const [menu, setMenu] = useState<Anchor | null>(null)
+  return (
+    <header className="lm-head glass flex h-12 shrink-0 items-center gap-2.5 border-b border-line px-4 shadow-sm">
+      {mobile && (
+        <button type="button" onClick={closeThread} aria-label="Zurück zum Kanal" className="-ml-2 grid h-9 w-9 shrink-0 place-items-center rounded-lg text-muted active:bg-surface-2">
+          <ChevronLeft size={24} />
+        </button>
+      )}
+      <MessagesSquare size={20} className="shrink-0 text-accent" />
+      <div className="min-w-0 flex-1 leading-tight">
+        <h2 className="truncate font-display font-semibold" title={thread.name}>
+          {thread.name}
+        </h2>
+        {parent && (
+          <button
+            type="button"
+            onClick={() => (mobile ? closeThread() : useUi.getState().requestFocus({ kind: 'composer', channelId: parent.id }))}
+            className="flex max-w-full items-center gap-0.5 truncate text-[11px] text-muted hover:text-fg"
+            title={`Thread in #${parent.name}`}
+          >
+            <Hash size={11} className="shrink-0" />
+            <span className="truncate">{parent.name}</span>
+          </button>
+        )}
+      </div>
+      <div className="flex shrink-0 items-center gap-1">
+        <PinsButton channelId={thread.id} />
+        {manage && (
+          <HeaderButton title="Mehr" onClick={(el) => setMenu(anchorOf(el))}>
+            <MoreHorizontal size={20} />
+          </HeaderButton>
+        )}
+        {!mobile && (
+          <HeaderButton title="Thread schließen (Esc)" onClick={closeThread}>
+            <X size={20} />
+          </HeaderButton>
+        )}
+      </div>
+      {menu && (
+        <Floating anchor={menu} side="bottom" align="end" onClose={() => setMenu(null)}>
+          <MenuPanel>
+            <MenuItem icon={<Pencil size={15} />} label="Thread umbenennen" onClick={() => (setMenu(null), openThreadDialog({ mode: 'rename', threadId: thread.id }))} />
+            <div className="my-1 h-px bg-line" />
+            <MenuItem icon={<Trash2 size={15} />} label="Thread löschen" danger onClick={() => (setMenu(null), openThreadDialog({ mode: 'delete', threadId: thread.id }))} />
+          </MenuPanel>
+        </Floating>
+      )}
+    </header>
+  )
+}
+
+/** Start of a thread: its name, the reply count and the message it hangs off (or that it was deleted). */
+function ThreadWelcome({ thread }: { thread: Thread }) {
+  const local = useStore((s) => s.messages[thread.parent_id]?.find((m) => m.id === thread.root_message_id))
+  const fetched = useThreadRoots((s) => s.roots[thread.id])
+  const creator = useStore((s) => (thread.creator_id ? s.users[thread.creator_id] : undefined))
+  const nameOf = useMemberNamer(thread.space_id)
+  const root = thread.root_deleted ? undefined : (local ?? fetched ?? undefined)
+  useEffect(() => {
+    if (!local && !thread.root_deleted) ensureRoot(thread)
+  }, [local, thread])
+  const count = thread.message_count
+  const jump = () => {
+    // The parent channel is open next to the panel: scroll it to the root message (phones: back to it first).
+    useUi.getState().setPendingJump({ channelId: thread.parent_id, messageId: thread.root_message_id })
+    if (isMobile()) closeThread()
+  }
+  return (
+    <div className="lm-hero relative mb-4 overflow-hidden rounded-2xl p-5 animate-in">
+      <div className="mb-3 flex flex-wrap gap-1.5">
+        <Chip tone="accent">
+          <MessagesSquare size={12} /> Thread
+        </Chip>
+        <Chip>
+          {count} {count === 1 ? 'Antwort' : 'Antworten'}
+        </Chip>
+      </div>
+      <h2 className="font-display text-2xl leading-tight font-bold break-words">{thread.name}</h2>
+      {creator && <p className="mt-1 text-sm text-muted">Gestartet von {nameOf(creator)}</p>}
+      {root ? (
+        <button type="button" onClick={jump} className="lm-card mt-4 flex w-full gap-3 rounded-xl p-3 text-left" title="Im Kanal anzeigen">
+          <UserAvatar user={root.author} size={32} />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-baseline gap-2 text-sm">
+              <span className="truncate font-semibold" style={root.author.accent_color ? { color: root.author.accent_color } : undefined}>
+                {nameOf(root.author)}
+              </span>
+              <span className="shrink-0 text-[11px] text-faint">{stampOf(root.created_at)}</span>
+            </div>
+            <p className="mt-0.5 line-clamp-4 text-sm break-words whitespace-pre-wrap text-fg/90">
+              {plainText(root.content) || (root.poll ? `Umfrage: ${root.poll.question}` : root.event ? `Termin: ${root.event.title}` : root.attachments?.length ? 'Anhang' : '')}
+            </p>
+          </div>
+        </button>
+      ) : (
+        <p className="mt-4 rounded-xl border border-dashed border-line px-3 py-2.5 text-sm text-muted italic">
+          {thread.root_deleted || fetched === null ? 'Ursprüngliche Nachricht gelöscht' : 'Ursprüngliche Nachricht wird geladen …'}
+        </p>
+      )}
+    </div>
   )
 }
 

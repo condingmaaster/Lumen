@@ -34,7 +34,8 @@ export function canPin(m: Message): boolean {
   const s = useStore.getState()
   if (s.dms[m.channel_id]) return true
   if (m.author.id === s.me?.id) return true
-  return s.spaces.some((sp) => sp.owner_id === s.me?.id && sp.categories.some((c) => c.channels.some((ch) => ch.id === m.channel_id)))
+  const thread = s.threads[m.channel_id]
+  return s.spaces.some((sp) => sp.owner_id === s.me?.id && (thread ? sp.id === thread.space_id : sp.categories.some((c) => c.channels.some((ch) => ch.id === m.channel_id))))
 }
 
 /** `n` counts my own pins and unpins, so the header button can answer each one; it is not stored. */
