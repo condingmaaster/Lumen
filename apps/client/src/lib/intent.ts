@@ -119,24 +119,43 @@ function look() {
   } else aimedAt = null
 }
 
+let still = 0
+
 function onMove(e: PointerEvent) {
   if (e.pointerType !== 'mouse') return
   const t = e.timeStamp
-  samples.push({ t, x: e.clientX, y: e.clientY })
+  const x = e.clientX
+  const y = e.clientY
+  samples.push({ t, x, y })
   samples = samples.filter((s) => t - s.t < 100)
   if (!frame) frame = requestAnimationFrame(look)
+  // A pointer that stops dead sends no more moves: still on a row after a moment, that's where it goes.
+  clearTimeout(still)
+  still = window.setTimeout(() => {
+    const at = targetAt(document.elementFromPoint(x, y))
+    if (at) get(at)
+  }, 90)
 }
 
 /* ---------------------------------------------------------------- habit */
 
 type Habits = Record<string, Record<string, number>>
-let habits = load<Habits>(KEY, {})
+const valid = (v: unknown): v is Habits =>
+  !!v && typeof v === 'object' && !Array.isArray(v) && Object.values(v).every((m) => !!m && typeof m === 'object' && Object.values(m).every((n) => typeof n === 'number'))
+let habits: Habits = (() => {
+  const v = load<unknown>(KEY, {})
+  return valid(v) ? v : {}
+})()
 
 /** Counts "from → to"; old habits fade as new ones come (each count halves past 50). */
 function learn(from: string, to: string) {
   const next = { ...(habits[from] ?? {}) }
   next[to] = (next[to] ?? 0) + 1
   if (next[to] > 50) for (const k of Object.keys(next)) next[k] = Math.floor(next[k] / 2)
+  // Faded to nothing, or more than 20 places to go: the rarest go.
+  for (const k of Object.keys(next)) if (!next[k]) delete next[k]
+  const ranked = Object.keys(next).sort((a, b) => next[b] - next[a])
+  for (const k of ranked.slice(20)) delete next[k]
   // Most recently used last; room for 150 chats.
   const all = { ...habits }
   delete all[from]
@@ -159,6 +178,13 @@ function usualNext(from: string): string | null {
 
 if (typeof window !== 'undefined') {
   addEventListener('pointermove', onMove, { passive: true })
+  // A reconnect forgets loaded history (READY): the chats can be fetched ahead again.
+  let conn = useStore.getState().conn
+  useStore.subscribe((s) => {
+    if (s.conn === conn) return
+    conn = s.conn
+    if (conn === 'online') for (const k of [...done]) if (k !== 'voice' && !k.startsWith('u:')) done.delete(k)
+  })
   // Switching passes through "nothing open" (A → null → B): the last chat really open is what counts.
   let prev = useStore.getState().activeChannelId
   useStore.subscribe((s) => {

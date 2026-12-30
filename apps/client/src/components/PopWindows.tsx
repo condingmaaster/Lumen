@@ -122,7 +122,7 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
   }, [id])
 
   const open = () => {
-    closePop(pop.channelId)
+    closePop(pop.channelId, false)
     openInMain(pop)
   }
 

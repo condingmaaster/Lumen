@@ -313,7 +313,7 @@ function DockedChatPanel({ chat, first, last }: { chat: DockedChat; first: boole
   const vertical = chat.side === 'left' || chat.side === 'right'
   const folded = vertical && !!chat.collapsed && !useContext(TabbedZone)
   const open = () => {
-    undockChat(chat.channelId)
+    undockChat(chat.channelId, false)
     openInMain(chat)
   }
   // Let go at an edge: dock there; anywhere else: pop out as a window right there.

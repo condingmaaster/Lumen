@@ -74,14 +74,14 @@ const HISTORY_PAGE = 100
 const historyDone = new Set<string>()
 // One page request per channel at a time; a chat opened again meanwhile waits for the same one.
 const olderLoading = new Map<string, Promise<boolean>>()
+// A first page fetched ahead (lib/intent) and opened meanwhile: both wait for the one request.
+const historyLoading = new Map<string, Promise<void>>()
 // Bumped on sign-out: a page that arrives later belongs to the old session and is dropped.
 let session = 0
 
 /** Load the newest server history for a channel once (again after every reconnect). */
-const historyLoading = new Map<string, Promise<void>>()
 export function loadHistory(channelId: string): Promise<void> {
   if (useStore.getState().historyLoaded[channelId]) return Promise.resolve()
-  // Fetched ahead (lib/intent) and opened meanwhile: both wait for the one request.
   let p = historyLoading.get(channelId)
   if (!p) {
     p = fetchHistory(channelId).finally(() => historyLoading.delete(channelId))
@@ -260,6 +260,7 @@ export function useConnection() {
       session++
       historyDone.clear()
       olderLoading.clear()
+      historyLoading.clear()
       stopHistory()
       useStore.getState().reset()
     }

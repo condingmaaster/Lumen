@@ -210,10 +210,11 @@ function tooMany(gone: (typeof closed)[number][]) {
   toast(gone.some((g) => 'pop' in g) ? `Höchstens ${MAX_POPS} Fenster: das älteste ist zu. Strg+Shift+T holt es zurück.` : `Höchstens ${MAX_DOCKED_CHATS} angedockte Felder: das älteste ist zu. Strg+Shift+T holt es zurück.`, { kind: 'info' })
 }
 
-export const undockChat = (channelId: string) =>
+/** Closes a docked panel; `keep` false when it only moves on (into the main view), so Ctrl+Shift+T skips it. */
+export const undockChat = (channelId: string, keep = true) =>
   useDock.setState((s) => {
     const me = s.chats.find((c) => c.channelId === channelId)
-    if (me) remember({ chat: me, at: s.chats.indexOf(me) })
+    if (me && keep) remember({ chat: me, at: s.chats.indexOf(me) })
     return { chats: s.chats.filter((c) => c !== me) }
   })
 
@@ -230,7 +231,8 @@ export function reopenClosed(): string | null {
       useDock.setState({ pops: next.slice(-MAX_POPS) })
     }
     else if (chats.length < MAX_DOCKED_CHATS) useDock.setState({ chats: [...chats.slice(0, e.at), e.chat, ...chats.slice(e.at)] })
-    else continue
+    // The dock is full: it comes back as a window instead.
+    else popChat(key, e.chat.thread)
     return key
   }
   return null
@@ -303,10 +305,10 @@ export function popChat(channelId: string, thread = false, at?: { x: number; y: 
   })
 }
 
-export const closePop = (channelId: string) =>
+export const closePop = (channelId: string, keep = true) =>
   useDock.setState((s) => {
     const me = s.pops.find((p) => p.channelId === channelId)
-    if (me) remember({ pop: me })
+    if (me && keep) remember({ pop: me })
     return { pops: s.pops.filter((p) => p !== me) }
   })
 
