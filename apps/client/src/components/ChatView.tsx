@@ -19,6 +19,7 @@ import { DmCall } from './voice/VoiceStage'
 import { dmTitle, GroupIcon } from './DmList'
 import { MobileBack } from './MobileBack'
 import { ActivityBell } from './QuickLists'
+import { MediaButton } from './MediaList'
 import { PinsButton } from './Pins'
 import { ThreadsButton } from './ThreadList'
 import { useBookmarks } from '../lib/bookmarks'
@@ -939,6 +940,7 @@ function ChannelHeader({ channel, search, onSearch }: { channel: Channel } & Sea
           <Users size={20} />
         </HeaderButton>
         <ThreadsButton channelId={channel.id} />
+        <MediaButton channelId={channel.id} />
         <PinsButton channelId={channel.id} />
         <SearchField channelId={channel.id} value={search} onChange={onSearch} />
         <ActivityBell />
@@ -1030,6 +1032,7 @@ function DmHeader({ dm, search, onSearch }: { dm: DmChannel } & SearchProps) {
             <AtSign size={20} />
           </HeaderButton>
         )}
+        <MediaButton channelId={dm.id} />
         <PinsButton channelId={dm.id} />
         <SearchField channelId={dm.id} value={search} onChange={onSearch} />
         <ActivityBell />

@@ -73,7 +73,7 @@ export function AttachmentList({ attachments, pending, mine }: { attachments: At
   )
 }
 
-function ImageTile({ a, single, onOpen }: { a: Attachment; single: boolean; onOpen: () => void }) {
+export function ImageTile({ a, single, onOpen }: { a: Attachment; single: boolean; onOpen: () => void }) {
   // Keeps loading in Bildarm too, so the lightbox opens at once and the local copy stays as before.
   const src = useAttachmentSrc(a)
   const fewImages = useFewImages((s) => s.fewImages)
@@ -133,7 +133,7 @@ function fileIcon(name: string) {
   return File
 }
 
-function FileCard({ a }: { a: Attachment }) {
+export function FileCard({ a }: { a: Attachment }) {
   const [state, setState] = useState<'idle' | 'busy' | 'expired' | 'offline'>('idle')
   const Icon = fileIcon(a.filename)
   const download = async () => {
@@ -183,7 +183,7 @@ function useNow(ms = 60_000) {
  * the server, and to the sender who already has it. Once the server dropped it, it still looks like
  * a file if this device has it (sent or saved here; the desktop app can open it), else "Abgelaufen".
  */
-function LargeFileCard({ a, mine }: { a: Attachment; mine: boolean }) {
+export function LargeFileCard({ a, mine }: { a: Attachment; mine: boolean }) {
   const now = useNow()
   const [state, setState] = useState<'idle' | 'busy' | 'started' | 'done' | 'expired' | 'offline'>('idle')
   const [progress, setProgress] = useState<number | null>(null)
@@ -318,7 +318,7 @@ function flight(at: DOMRect, tile: DOMRect, toTile: boolean): Keyframe[] {
 // Portal events still bubble through the React tree into the message; keep them inside the lightbox.
 const stop = (e: { stopPropagation: () => void }) => e.stopPropagation()
 
-function Lightbox({
+export function Lightbox({
   images,
   index,
   onIndex,
