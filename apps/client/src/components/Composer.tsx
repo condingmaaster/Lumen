@@ -25,6 +25,8 @@ import { EASE, motionOk, play, springFrames } from '../lib/anim'
 import { animating, launchSend, nowFrame, usePresence } from './chatFx'
 
 const MAX = 4000
+/** The composer focused last (channel or thread panel): "Erwähnen" inserts there. */
+let lastComposer: HTMLTextAreaElement | null = null
 
 /** "um 14:30 Uhr" / "morgen um 9:05 Uhr" (for the daily large-file limit). */
 function clockText(at: number) {
@@ -141,10 +143,12 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
     setUploads((list) => list.filter((x) => x.key !== u.key))
   }
 
-  // Drop files anywhere in the window (only one composer is mounted at a time).
+  // Drop files anywhere in the window. With a thread panel open two composers are mounted: each one
+  // takes the drops on its own side (the panel's, or everything outside it).
   useEffect(() => {
     let depth = 0
-    const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes('Files') ?? false
+    const mySide = (e: DragEvent) => !!ref.current?.closest('.lm-thread') === !!(e.target as Element | null)?.closest?.('.lm-thread')
+    const hasFiles = (e: DragEvent) => (e.dataTransfer?.types.includes('Files') ?? false) && mySide(e)
     const enter = (e: DragEvent) => {
       if (!hasFiles(e)) return
       depth++
@@ -196,12 +200,16 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
   useEffect(() => {
     if (replyId) ref.current?.focus()
   }, [replyId])
-  // "Erwähnen" from a user menu inserts at the caret.
+  // "Erwähnen" from a user menu inserts at the caret (of the composer used last, when a thread is open too).
   useEffect(() => {
+    const el0 = ref.current
+    const mark = () => (lastComposer = el0)
+    el0?.addEventListener('focus', mark)
     const on = (e: Event) => {
       const value = (e as CustomEvent<string>).detail
       const el = ref.current
       if (!el) return
+      if (lastComposer && lastComposer !== el && lastComposer.isConnected) return
       const start = el.selectionStart ?? el.value.length
       const end = el.selectionEnd ?? el.value.length
       const next = el.value.slice(0, start) + value + el.value.slice(end)
@@ -213,7 +221,10 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
       })
     }
     addEventListener('lumen:insert', on)
-    return () => removeEventListener('lumen:insert', on)
+    return () => {
+      removeEventListener('lumen:insert', on)
+      el0?.removeEventListener('focus', mark)
+    }
   }, [])
 
   useLayoutEffect(() => {

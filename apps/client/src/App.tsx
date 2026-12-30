@@ -144,8 +144,8 @@ function Shell({ mobile, mobileMain }: { mobile: boolean; mobileMain: boolean })
     if (channel?.kind === 'voice') main = <VoiceStage key={channel.id} channelId={channel.id} />
     else if (channel) {
       main = <ChatView key={channel.id} channelId={channel.id} />
-      // Phones: the thread takes the whole main view (its back button returns to the channel).
-      if (mobile && openThreadId) main = <ThreadPanel key={openThreadId} threadId={openThreadId} mobile />
+      // Phones and narrow windows: the thread takes the whole main view (back button / X return to the channel).
+      if ((mobile || mid) && openThreadId) main = <ThreadPanel key={openThreadId} threadId={openThreadId} mobile />
       // Desktop: the thread panel takes the member list's place while it is open.
       else if (showMembers && !openThreadId) side = <SpaceMemberList space={space} />
     } else main = <div className="flex-1 bg-surface" />
@@ -195,7 +195,7 @@ function Shell({ mobile, mobileMain }: { mobile: boolean; mobileMain: boolean })
               <div data-lm-center className="flex min-h-0 min-w-0 flex-1">
                 {main}
               </div>
-              {!mobile && openThreadId && <ThreadPanel key={openThreadId} threadId={openThreadId} mobile={false} />}
+              {!mobile && !mid && openThreadId && <ThreadPanel key={openThreadId} threadId={openThreadId} mobile={false} />}
               {!mobile && mid && side && <MembersDrawer>{side}</MembersDrawer>}
             </div>
           </div>

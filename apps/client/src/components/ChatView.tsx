@@ -1057,6 +1057,9 @@ function DmHeader({ dm, search, onSearch }: { dm: DmChannel } & SearchProps) {
   )
 }
 
+/** The parent channel is on screen next to the thread panel (not on phones or narrow windows, where the panel replaces it). */
+const parentShown = () => !!document.querySelector('.lm-main')
+
 /** Thread panel header: name, parent channel, rename/delete for its creator and the owner, close (phones: back). */
 function ThreadHeader({ thread, parent }: { thread: Thread; parent?: Channel }) {
   const mobile = useIsMobile()
@@ -1077,7 +1080,7 @@ function ThreadHeader({ thread, parent }: { thread: Thread; parent?: Channel }) 
         {parent && (
           <button
             type="button"
-            onClick={() => (mobile ? closeThread() : useUi.getState().requestFocus({ kind: 'composer', channelId: parent.id }))}
+            onClick={() => (mobile || !parentShown() ? closeThread() : useUi.getState().requestFocus({ kind: 'composer', channelId: parent.id }))}
             className="flex max-w-full items-center gap-0.5 truncate text-[11px] text-muted hover:text-fg"
             title={`Thread in #${parent.name}`}
           >
@@ -1126,7 +1129,7 @@ function ThreadWelcome({ thread }: { thread: Thread }) {
   const jump = () => {
     // The parent channel is open next to the panel: scroll it to the root message (phones: back to it first).
     useUi.getState().setPendingJump({ channelId: thread.parent_id, messageId: thread.root_message_id })
-    if (isMobile()) closeThread()
+    if (isMobile() || !parentShown()) closeThread()
   }
   return (
     <div className="lm-hero relative mb-4 overflow-hidden rounded-2xl p-5 animate-in">
