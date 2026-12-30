@@ -380,7 +380,7 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
       dockChat(pop.channelId, zone, pop.thread)
       return
     }
-    const other = d.resize || e.type !== 'pointerup' || !d.pair ? null : useDock.getState().pops.find((p) => p.channelId === d.pair!.key)
+    const other = d.resize || e.type !== 'pointerup' || !d.pair ? null : useDock.getState().pops.find((p) => p.channelId === d.pair!.key && !p.minimized)
     if (other) {
       // Dropped on another window's title bar: side by side in that window's place, at least each its smallest.
       const w = Math.max(POP_MIN.width, Math.round(other.width / 2))
@@ -485,7 +485,8 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
           else if (next) snapPop(pop.channelId, next)
         }
         // Alt+Umschalt+arrows move it a step (with Strg: larger or smaller), no mouse needed.
-        if (e.altKey && e.shiftKey && e.key.startsWith('Arrow')) {
+        // Not while typing: there (on a Mac) Option+Shift+arrows select words.
+        if (e.altKey && e.shiftKey && e.key.startsWith('Arrow') && !(e.target as Element).closest('input, textarea, select, [contenteditable="true"]')) {
           e.preventDefault()
           const dx = e.key === 'ArrowLeft' ? -STEP : e.key === 'ArrowRight' ? STEP : 0
           const dy = e.key === 'ArrowUp' ? -STEP : e.key === 'ArrowDown' ? STEP : 0

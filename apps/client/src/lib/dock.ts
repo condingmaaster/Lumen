@@ -66,6 +66,10 @@ export interface PoppedChat {
   snap?: SnapSpot
 }
 
+/** The least of a see-through window that still shows (Alt + mouse wheel). Up here: the stored windows use it on load. */
+export const FADE_MIN = 0.15
+const clampFade = (v: number) => Math.round(Math.min(1, Math.max(FADE_MIN, v)) * 100) / 100
+
 /** Where a window can snap: a half of the screen or a quarter (a corner). */
 export type SnapSpot = 'left' | 'right' | 'tl' | 'tr' | 'bl' | 'br'
 const SNAP_SPOTS: readonly string[] = ['left', 'right', 'tl', 'tr', 'bl', 'br']
@@ -330,10 +334,10 @@ type PopBox = { left: number; top: number; width: number; height: number }
 
 /** Where each chat's floating window was last (only on this device), so it comes back there. */
 const POP_BOXES = 'lumen.popboxes'
-const popBoxes = load<Record<string, PopBox>>(POP_BOXES, {})
+const popBoxes: Record<string, PopBox> = Object.fromEntries(Object.entries(load<Record<string, unknown>>(POP_BOXES, {}) ?? {}).filter((e): e is [string, PopBox] => validBox(e[1])))
 function keepPopBox(p: PoppedChat) {
-  // A maximised or snapped window comes back at its own size, not filling the screen.
-  const b = p.restore ? { ...p.restore, left: p.left, top: p.top } : p
+  // A maximised or snapped window comes back where it was before, not filling the screen.
+  const b = p.restore ?? p
   delete popBoxes[p.channelId]
   popBoxes[p.channelId] = { left: b.left, top: b.top, width: b.width, height: b.height }
   for (const k of Object.keys(popBoxes).slice(0, -30)) delete popBoxes[k]
@@ -400,9 +404,6 @@ export function setPopFlag(channelId: string, flag: 'collapsed' | 'faded' | 'pin
   if (flag === 'collapsed' && !on && me) placePop(channelId, me)
 }
 
-export const FADE_MIN = 0.15
-const clampFade = (v: number) => Math.round(Math.min(1, Math.max(FADE_MIN, v)) * 100) / 100
-
 /** A step more or less see-through (Alt + mouse wheel on the title bar); all the way solid it stops fading. */
 export function stepPopFade(channelId: string, step: number) {
   useDock.setState((s) => ({
@@ -423,7 +424,8 @@ export function shakePop(channelId: string) {
   const { pops } = useDock.getState()
   const others = pops.filter((p) => p.channelId !== channelId && !p.minimized).map((p) => p.channelId)
   const back = others.length ? [] : shaken.filter((id) => pops.some((p) => p.channelId === id))
-  shaken = others.length ? others : []
+  // Put away again before bringing back: those from the shake before stay on the list too.
+  shaken = others.length ? [...new Set([...shaken.filter((id) => id !== channelId && pops.some((p) => p.minimized && p.channelId === id)), ...others])] : []
   const flip = others.length ? others : back
   if (!flip.length) return
   useDock.setState({ pops: pops.map((p) => (flip.includes(p.channelId) ? { ...p, minimized: others.length ? true : undefined } : p)) })
@@ -451,7 +453,7 @@ export function arrangePops(mode: 'tile' | 'cascade') {
     const room = Math.max(1, Math.floor((vh - POP_MIN.height - 80) / step))
     const w = Math.min(460, vw - 160)
     const h = Math.min(560, vh - 160)
-    useDock.setState({ pops: pops.map((p, i) => ({ ...p, restore: undefined, snap: undefined, ...fitPop(80 + (i % room) * step, 64 + (i % room) * step, Math.min(p.width, w), Math.min(p.height, h)) })) })
+    useDock.setState({ pops: pops.map((p, i) => ({ ...p, minimized: undefined, restore: undefined, snap: undefined, ...fitPop(80 + (i % room) * step, 64 + (i % room) * step, Math.min(p.width, w), Math.min(p.height, h)) })) })
     return
   }
   const cols = Math.ceil(Math.sqrt(pops.length * (vw / vh) * 0.75))
