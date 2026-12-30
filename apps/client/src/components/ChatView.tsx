@@ -103,6 +103,8 @@ export function ChatView({ channelId, thread: inThread = false }: { channelId: s
     }
     return runs
   }, [messages, blockedIds])
+  const blockRunsRef = useRef(blockRuns)
+  blockRunsRef.current = blockRuns
   const [historyError, setHistoryError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   // First unread message when the channel was opened: the "Neu" divider goes above it.
@@ -368,6 +370,9 @@ export function ChatView({ channelId, thread: inThread = false }: { channelId: s
       const list = useStore.getState().messages[channelId] ?? []
       const i = list.findIndex((m) => m.id === id)
       if (i < 0) return
+      // A hidden message of a blocked person (a reply or search hit): show its run.
+      const run = blockRunsRef.current.get(keyOf(list[i]))
+      if (run) setShownBlocked((s) => (s.has(run.start) ? s : new Set(s).add(run.start)))
       setLimit(list.length - i + 20)
       requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById(`msg-${id}`) && jumpToRef.current(id)))
       return
