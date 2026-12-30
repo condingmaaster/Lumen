@@ -5,15 +5,15 @@ import { Play } from 'lucide-react'
 import { useState } from 'react'
 import { fenceParts } from '../lib/tasks'
 
-const YT = /https?:\/\/(?:www\.|m\.|music\.)?(?:youtube\.com\/(?:watch\?(?:[^\s#]*&)?v=|shorts\/|live\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{11})(?:[^\s<]*?[?&#](?:t|start)=(\d+)s?)?/g
+const YT = /https?:\/\/(?:www\.|m\.|music\.)?(?:youtube\.com\/(?:watch\?(?:[^\s#]*&)?v=|shorts\/|live\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])(?:[^\s<]*?[?&#](?:t|start)=(\d+)s?)?/g
 
 /** YouTube video ids (and start seconds) linked in the text, outside code blocks and spoilers, at most three. */
 export function youtubeLinks(text: string): { id: string; start: number }[] {
   const out: { id: string; start: number }[] = []
   for (const part of fenceParts(text)) {
     if (part.code) continue
-    // Spoilers stay hidden, and "<link>" asks for no preview (as in Discord).
-    for (const m of part.text.replace(/\|\|[\s\S]*?\|\|/g, ' ').matchAll(YT)) {
+    // Spoilers stay hidden, inline `code` stays text, and "<link>" asks for no preview (as in Discord).
+    for (const m of part.text.replace(/\|\|[\s\S]*?\|\||`[^`\n]+`/g, ' ').matchAll(YT)) {
       if (m.input[(m.index ?? 0) - 1] === '<' || out.some((x) => x.id === m[1])) continue
       out.push({ id: m[1], start: Number(m[2] ?? 0) })
       if (out.length === 3) return out

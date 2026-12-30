@@ -114,7 +114,7 @@ export function useNavShortcuts() {
         ui.openSettings('shortcuts')
         return
       }
-      if (e.key !== 'Escape' || mod || ui.settings || hasOpenLayer() || useReading.getState().reading) return
+      if (e.key !== 'Escape' || e.isComposing || mod || ui.settings || hasOpenLayer() || useReading.getState().reading) return
       // Only from the chat itself: an empty composer or nothing focused (other fields use Esc for themselves).
       const t = e.target as HTMLElement | null
       const field = t?.closest?.('input, textarea, select, [contenteditable="true"]')

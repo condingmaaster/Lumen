@@ -95,15 +95,16 @@ function handle(m: Message) {
 }
 
 /** "Später erinnern" is due: a notice with a way to the message, and a desktop notification in the background. */
-function remind(b: Bookmark) {
+function remind(b: Bookmark, more: number) {
   const go = () => openMessageLink(b.channelId, b.messageId)
-  toast(`⏰ Erinnerung – ${b.author}: ${b.text}`, { ttl: 30_000, action: { label: 'Zur Nachricht', run: go } })
+  const rest = more ? ` (und ${more} weitere unter „Gemerkt“)` : ''
+  toast(`⏰ Erinnerung – ${b.author}: ${b.text}${rest}`, { ttl: 30_000, action: { label: 'Zur Nachricht', run: go } })
   const prefs = usePrefs.getState()
   if (prefs.status === 'dnd') return
   playMessageSound(true)
   if (document.hasFocus() || !prefs.desktopNotifications || typeof Notification === 'undefined' || Notification.permission !== 'granted') return
   try {
-    const n = new Notification('Erinnerung', { body: `${b.author}: ${b.text}`, tag: `remind-${b.messageId}`, silent: true })
+    const n = new Notification('Erinnerung', { body: `${b.author}: ${b.text}${rest}`, tag: `remind-${b.messageId}`, silent: true })
     n.onclick = () => {
       window.focus()
       go()

@@ -26,7 +26,16 @@ const MAX = 500
 
 /** `pulse` counts saves, so the rail button can answer each one; it is not stored. */
 /** Valid JSON of the wrong shape (hand-edited or from an old version) counts as empty. */
-const objectOr = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, Bookmark>) : {})
+const objectOr = (v: unknown): Record<string, Bookmark> => {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return {}
+  const out: Record<string, Bookmark> = {}
+  for (const [id, b] of Object.entries(v as Record<string, unknown>)) {
+    if (!b || typeof b !== 'object' || typeof (b as Bookmark).messageId !== 'string') continue
+    const { remindAt, ...rest } = b as Bookmark
+    out[id] = typeof remindAt === 'number' && Number.isFinite(remindAt) ? { ...rest, remindAt } : rest
+  }
+  return out
+}
 
 export const useBookmarks = create<{ items: Record<string, Bookmark>; pulse: number }>(() => ({
   items: objectOr(load<unknown>('lumen.bookmarks', {})),
@@ -70,8 +79,8 @@ export function cancelReminder(messageId: string) {
 }
 
 /** Called when a reminder is due (set by the app: notice, notification, jump). */
-let onDue: ((b: Bookmark) => void) | null = null
-export const onReminder = (fn: ((b: Bookmark) => void) | null) => {
+let onDue: ((b: Bookmark, more: number) => void) | null = null
+export const onReminder = (fn: ((b: Bookmark, more: number) => void) | null) => {
   onDue = fn
   due()
 }
@@ -89,12 +98,13 @@ function due() {
       next[b.messageId] = rest
     }
     useBookmarks.setState({ items: next })
-    for (const b of ready) onDue(b)
   }
   clearTimeout(timer)
   const soonest = Math.min(...Object.values(useBookmarks.getState().items).map((b) => b.remindAt ?? Infinity))
   // setTimeout holds at most ~24.8 days; a later reminder is checked again then.
   if (Number.isFinite(soonest)) timer = setTimeout(due, Math.min(Math.max(soonest - Date.now(), 1000), 2 ** 31 - 1))
+  // Several at once (the app was closed meanwhile): one notice for the latest, not one sound each.
+  if (ready.length) onDue(ready.reduce((a, b) => ((b.remindAt ?? 0) > (a.remindAt ?? 0) ? b : a)), ready.length - 1)
 }
 
 export function removeBookmark(messageId: string) {
