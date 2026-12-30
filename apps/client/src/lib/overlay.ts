@@ -30,14 +30,18 @@ export function setOverlay(patch: Partial<OverlaySettings>) {
 /** What the desktop app offers for it (main.cjs / preload.cjs). */
 export interface OverlayBridge {
   show: (on: boolean) => void
-  /** Older desktop apps have no shortcut. */
-  shortcut?: (on: boolean) => Promise<boolean>
+  /** Takes the hide/show key system-wide: which key, or null when another app has it. Older desktop apps have none. */
+  shortcut?: (on: boolean) => Promise<string | null>
   onToggle?: (cb: () => void) => () => void
   onHover: (cb: (inside: boolean) => void) => () => void
 }
 
 export const overlayBridge = (): OverlayBridge | null =>
-  (window as unknown as { lumenDesktop?: { overlay?: OverlayBridge } }).lumenDesktop?.overlay ?? null
+  // false on Wayland (no overlay possible there), see main.cjs.
+  (window as unknown as { lumenDesktop?: { overlay?: OverlayBridge | false } }).lumenDesktop?.overlay || null
+
+/** The hide/show key the desktop app got, for the settings text. */
+export const useOverlayKey = create<{ key: string | null }>(() => ({ key: null }))
 
 /* ------------------------------------------------------------ new messages */
 

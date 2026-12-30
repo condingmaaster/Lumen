@@ -6,12 +6,12 @@ import { Headphones, HeadphoneOff, Mic, MicOff, PhoneOff } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { dress } from '../lib/osWindows'
-import { NOTE_MS, dropOverlayNotes, overlayBridge, useOverlayNotes, useOverlaySettings } from '../lib/overlay'
+import { NOTE_MS, dropOverlayNotes, overlayBridge, useOverlayKey, useOverlayNotes, useOverlaySettings } from '../lib/overlay'
 import type { OverlayBridge, OverlayCorner, OverlayNote } from '../lib/overlay'
 import { usePrefs } from '../lib/prefs'
 import { useStore } from '../lib/store'
 import { useStreamerHides } from '../lib/streamer'
-import { useInVoice, useSpeaking, useVoice } from '../lib/voice'
+import { useAnyoneSpeaking, useSpeaking, useVoice } from '../lib/voice'
 import type { VoiceState } from '../lib/protocol'
 import { Avatar } from './Avatar'
 import { DockBody } from './DockBody'
@@ -20,6 +20,7 @@ import { PortalHome } from './Overlay'
 const GAP = 16
 /** The mouse left: it folds back up after this (a short slip off the edge doesn't close the chat). */
 const LEAVE_MS = 700
+const SPEECH_LINGER_MS = 1500
 
 export function GameOverlay() {
   const on = useOverlaySettings((s) => s.on)
@@ -44,7 +45,14 @@ function OverlayHost({ bridge }: { bridge: OverlayBridge }) {
   const [home, setHome] = useState<{ win: Window; root: HTMLElement } | null>(null)
   const [focused, setFocused] = useState(() => document.hasFocus())
   const [hover, setHover] = useState(false)
-  const inVoice = useInVoice()
+  // Someone speaking keeps it up a moment longer (speech has short pauses; no flicker).
+  const speaking = useAnyoneSpeaking()
+  const [voiceUp, setVoiceUp] = useState(false)
+  useEffect(() => {
+    if (speaking) return setVoiceUp(true)
+    const t = setTimeout(() => setVoiceUp(false), SPEECH_LINGER_MS)
+    return () => clearTimeout(t)
+  }, [speaking])
   const notes = useOverlayNotes((s) => s.notes)
 
   // The window itself, for as long as the overlay is switched on.
@@ -116,20 +124,22 @@ function OverlayHost({ bridge }: { bridge: OverlayBridge }) {
     return () => clearInterval(t)
   }, [hover, notes.length])
 
-  // Ctrl+Shift+O (system-wide, main.cjs): hidden until pressed again.
+  // Its key (system-wide, main.cjs): hidden until pressed again.
   const [away, setAway] = useState(false)
   useEffect(() => {
-    void bridge.shortcut?.(true)
+    void bridge.shortcut?.(true).then((key) => useOverlayKey.setState({ key }))
     const off = bridge.onToggle?.(() => setAway((v) => !v))
     return () => {
       off?.()
       void bridge.shortcut?.(false)
+      useOverlayKey.setState({ key: null })
     }
   }, [bridge])
 
   // Streamer mode (e.g. while sharing the screen) keeps it out of the picture entirely.
   const streaming = useStreamerHides('notifications')
-  const show = !!home && !away && !streaming && ((!focused && (inVoice || notes.length > 0)) || hover)
+  // Only when there is something to see: an empty see-through window would still catch the mouse.
+  const show = !!home && !away && !streaming && ((!focused && (voiceUp || notes.length > 0)) || hover)
   useEffect(() => bridge.show(show), [bridge, show])
 
   // The window takes the size of what it shows, held in its corner.

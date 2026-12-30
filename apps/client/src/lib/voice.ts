@@ -251,6 +251,8 @@ const NO_BRIDGED: BridgedParticipant[] = []
 const useLive = create<VoiceLive>(() => ({ speaking: {}, media: {}, bridged: NO_BRIDGED, quality: 'unknown', rtt: null }))
 
 export const useSpeaking = (userId: string) => useLive((s) => !!s.speaking[userId])
+/** Anyone in the current voice channel speaking right now (read-only, for the overlay). */
+export const useAnyoneSpeaking = () => useLive((s) => Object.values(s.speaking).some(Boolean))
 /** Someone other than `self` is speaking in the current voice channel (for the keyboard light). */
 export const someoneSpeaking = (self?: string) => Object.entries(useLive.getState().speaking).some(([id, on]) => on && id !== self)
 const NO_MEDIA: ParticipantMedia = {}

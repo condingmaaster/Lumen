@@ -156,11 +156,18 @@ const overlay = {
     child.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
     child.setIgnoreMouseEvents(true, { forward: true })
     let inside = false
+    let last = null
     const timer = setInterval(() => {
-      if (child.isDestroyed() || (!inside && !child.isVisible())) return
+      if (child.isDestroyed()) return
+      // Only a mouse moved onto it counts: the window appearing or growing (a new message) under a resting
+      // mouse doesn't. So the mouse is followed also while it is hidden.
       const p = screen.getCursorScreenPoint()
+      const moved = !!last && (last.x !== p.x || last.y !== p.y)
+      last = p
+      if (!inside && !child.isVisible()) return
       const b = child.getBounds()
-      const now = child.isVisible() && p.x >= b.x && p.x < b.x + b.width && p.y >= b.y && p.y < b.y + b.height
+      const over = child.isVisible() && p.x >= b.x && p.x < b.x + b.width && p.y >= b.y && p.y < b.y + b.height
+      const now = over && (inside || moved)
       if (now === inside) return
       inside = now
       child.setIgnoreMouseEvents(!now, { forward: true })
@@ -172,14 +179,17 @@ const overlay = {
     })
   },
 }
-// Ctrl+Shift+O hides and shows it from inside a game; only taken while the overlay is switched on.
-const OVERLAY_KEY = 'CommandOrControl+Shift+O'
+// Alt+Shift+L hides and shows it from inside a game; only taken while the overlay is switched on (a
+// combination few apps use, as it is taken from all of them meanwhile). The key, or null when another app has it.
+const OVERLAY_KEY = 'Alt+Shift+L'
 ipcMain.handle('overlay:shortcut', (event, on) => {
   const sender = event.sender
   if (globalShortcut.isRegistered(OVERLAY_KEY)) globalShortcut.unregister(OVERLAY_KEY)
-  if (!on) return true
-  return globalShortcut.register(OVERLAY_KEY, () => !sender.isDestroyed() && sender.send('overlay:toggle'))
+  if (!on) return null
+  return globalShortcut.register(OVERLAY_KEY, () => !sender.isDestroyed() && sender.send('overlay:toggle')) ? OVERLAY_KEY : null
 })
+// Wayland lets no app see the mouse outside its own windows or keep one on top: no overlay there.
+ipcMain.on('overlay:supported', (event) => (event.returnValue = !isWayland()))
 ipcMain.on('overlay:show', (_event, on) => {
   const w = overlay.win
   if (!w || w.isDestroyed()) return

@@ -22,9 +22,9 @@ contextBridge.exposeInMainWorld('lumenDesktop', {
   // A picture dragged out of the window: handed to the system as a real file.
   startDrag: (name, bytes) => ipcRenderer.send('share:drag', String(name), bytes),
   // Einblendung über anderen Apps (client lib/overlay): show/hide it, and hear when the mouse is over it.
-  overlay: {
+  overlay: ipcRenderer.sendSync('overlay:supported') && {
     show: (on) => ipcRenderer.send('overlay:show', !!on),
-    /** Takes Ctrl+Shift+O system-wide (false: another app has it). */
+    /** Takes the overlay key system-wide; which key, or null when another app has it. */
     shortcut: (on) => ipcRenderer.invoke('overlay:shortcut', !!on),
     onToggle: (cb) => {
       const h = () => cb()

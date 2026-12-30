@@ -10,7 +10,7 @@ import { hasDiscordActivity } from '../lib/discord-activity'
 import type { DiscordReturn } from '../lib/discord'
 import { isDemoMode, mediaUrl, rest } from '../lib/connection'
 import { inQuietHours, usePrefs } from '../lib/prefs'
-import { overlayBridge, setOverlay, useOverlaySettings } from '../lib/overlay'
+import { overlayBridge, setOverlay, useOverlayKey, useOverlaySettings } from '../lib/overlay'
 import type { OverlayCorner } from '../lib/overlay'
 import { useNow } from '../lib/timestamps'
 import { MESSAGE_TONES, messageTone, previewTone, setMessageTone } from '../lib/sounds'
@@ -1220,6 +1220,7 @@ function QuietNow() {
 /** Einblendung über anderen Apps (lib/overlay); only the desktop app can lay a window over games. */
 function OverlayRows() {
   const { on, corner } = useOverlaySettings()
+  const key = useOverlayKey((s) => s.key)
   if (!overlayBridge()) return null
   const corners: [OverlayCorner, string][] = [
     ['top-left', 'Oben links'],
@@ -1230,10 +1231,11 @@ function OverlayRows() {
   return (
     <ToggleRow
       title="Einblendung über anderen Apps"
-      desc="Während Lumen im Hintergrund ist (z. B. beim Spielen): wer gerade spricht und neue Nachrichten. Mit der Maus drüber kommen Anrufsteuerung und ein kleiner Chat dazu, sonst gehen Klicks durch. Strg+Shift+O blendet sie aus und wieder ein."
+      desc="Während Lumen im Hintergrund ist (z. B. beim Spielen): wer gerade spricht und neue Nachrichten. Mit der Maus drüber kommen Anrufsteuerung und ein kleiner Chat dazu, sonst gehen Klicks durch."
       on={on}
       onChange={(v) => setOverlay({ on: v })}
     >
+      {on && key && <p className="mt-2 text-sm text-faint">{key.replace('Shift', 'Umschalt')} blendet sie aus und wieder ein, auch im Spiel.</p>}
       {on && (
         <div className="mt-3 flex flex-wrap gap-2 text-sm">
           {corners.map(([c, label]) => (
