@@ -728,6 +728,7 @@ function ThreadRow({ threadId, muted, open, hidden }: { threadId: string; muted:
     <button
       type="button"
       onClick={() => openThread(threadId)}
+      data-intent-chat={threadId}
       data-active={open || undefined}
       aria-current={open ? 'page' : undefined}
       title={`Thread „${thread.name}“`}

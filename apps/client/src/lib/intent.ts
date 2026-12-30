@@ -3,7 +3,7 @@
  * so opening it is instant. Two signals, both only on this device (nothing of it goes to the server):
  *  - the pointer: resting on a channel or conversation, or slowing down on its way to one;
  *  - habit: after chat A this person mostly opens B next, so B is fetched as soon as A opens.
- * A text channel or conversation gets its newest history, a voice channel the voice engine's code (only
+ * A text channel, thread or conversation gets its newest history, a voice channel the voice engine's code (only
  * the code; nothing about the call itself changes), a name or avatar the banner and profile effect of the card. Each thing once per session, a few per minute at most.
  */
 import { loaderOf } from '../components/profileFx/meta'
@@ -42,7 +42,7 @@ export function setIntentOn(on: boolean) {
 
 function kindOf(id: string): 'text' | 'voice' | null {
   const s = useStore.getState()
-  if (s.dms[id]) return 'text'
+  if (s.dms[id] || s.threads[id]) return 'text'
   for (const sp of s.spaces) for (const cat of sp.categories) for (const ch of cat.channels) if (ch.id === id) return ch.kind === 'voice' ? 'voice' : 'text'
   return null
 }
@@ -86,11 +86,11 @@ export function prefetch(id: string) {
 
 /** The channel or conversation row an element belongs to, a person ("u:<id>": name or avatar), or a server (the channel last open there). */
 function targetAt(el: Element | null): string | null {
-  const row = el?.closest<HTMLElement>('[data-channel-row], [data-dm-row], [data-intent-user], [data-intent-space]')
+  const row = el?.closest<HTMLElement>('[data-channel-row], [data-dm-row], [data-intent-chat], [data-intent-user], [data-intent-space]')
   if (!row) return null
   if (row.dataset.intentUser) return `u:${row.dataset.intentUser}`
   if (row.dataset.intentSpace) return useUi.getState().lastChannel[row.dataset.intentSpace] ?? null
-  return row.dataset.channelRow ?? row.dataset.flipId ?? null
+  return row.dataset.channelRow ?? row.dataset.intentChat ?? row.dataset.flipId ?? null
 }
 
 const get = (target: string) => (target.startsWith('u:') ? prefetchUser(target.slice(2)) : prefetch(target))

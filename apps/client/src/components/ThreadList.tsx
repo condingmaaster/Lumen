@@ -93,6 +93,7 @@ function ThreadItems({ threads, onPicked }: { threads: Thread[]; onPicked?: () =
         onPicked?.()
         openThread(t.id)
       }}
+      data-intent-chat={t.id}
       className={`lm-card block w-full rounded-xl p-2.5 text-left ${t.id === openId ? 'ring-1 ring-accent' : ''}`}
     >
       <div className="flex items-center gap-2">

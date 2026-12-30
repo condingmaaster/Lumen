@@ -436,6 +436,7 @@ function ThreadChip({ thread }: { thread: Thread }) {
     <button
       type="button"
       onClick={() => openThread(thread.id)}
+      data-intent-chat={thread.id}
       title={`Thread „${thread.name}“ öffnen`}
       className={`lm-thread-chip group/thread mt-1.5 flex max-w-full items-center gap-2 rounded-xl border px-2.5 py-1.5 text-left text-sm transition-colors ${
         open ? 'border-accent/60 bg-accent/15' : 'border-line bg-surface-2/70 hover:border-accent/40 hover:bg-accent/10'
