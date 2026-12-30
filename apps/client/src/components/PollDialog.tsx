@@ -22,6 +22,8 @@ export function PollDialog({ channelId, onClose }: { channelId: string; onClose:
     const answers = options.map((o) => o.trim()).filter(Boolean)
     if (!question.trim()) return setError('Gib der Umfrage eine Frage.')
     if (answers.length < MIN_OPTIONS) return setError('Eine Umfrage braucht mindestens zwei Antworten.')
+    // The server refuses equal answers (ignoring case); its refusal would only show as a failed message.
+    if (new Set(answers.map((a) => a.toLowerCase())).size < answers.length) return setError('Zwei Antworten sind gleich.')
     sendMessage(channelId, '', undefined, [], undefined, { question: question.trim(), options: answers, multi })
     onClose()
   }

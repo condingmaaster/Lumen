@@ -20,6 +20,7 @@ export function EventDialog({ channelId, onClose }: { channelId: string; onClose
     const starts = new Date(`${date}T${time}`).getTime()
     if (!title.trim()) return setError('Gib dem Termin einen Titel.')
     if (!Number.isFinite(starts)) return setError('Datum und Uhrzeit fehlen.')
+    if (starts < Date.now() - 60_000) return setError('Dieser Zeitpunkt liegt schon in der Vergangenheit.')
     sendMessage(channelId, '', undefined, [], { title: title.trim(), starts_at: starts, place: place.trim() || null })
     onClose()
   }
