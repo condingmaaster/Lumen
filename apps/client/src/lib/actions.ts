@@ -418,7 +418,10 @@ export function markUnreadFrom(m: Message) {
   const list = useStore.getState().messages[m.channel_id] ?? []
   const i = list.findIndex((x) => x.id === m.id)
   if (i < 0) return
-  useStore.setState((s) => ({ unread: { ...s.unread, [m.channel_id]: list.length - i } }))
+  // Counted like live messages (store.ts): not my own, not from blocked people.
+  const { me, friends } = useStore.getState()
+  const count = list.slice(i).filter((x) => x.author.id !== me?.id && friends[x.author.id]?.kind !== 'blocked').length
+  useStore.setState((s) => ({ unread: { ...s.unread, [m.channel_id]: Math.max(1, count) } }))
   dispatchEvent(new CustomEvent('lm-unread-from', { detail: { channelId: m.channel_id, messageId: m.id } }))
 }
 

@@ -186,7 +186,10 @@ function upsertMessage(list: Message[] = [], m: Message): Message[] {
   const i = byNonce >= 0 ? byNonce : byId
   if (i >= 0) {
     const copy = list.slice()
+    const moved = copy[i].created_at !== m.created_at
     copy[i] = m
+    // The confirmation carries the server's time instead of this device's clock: it may belong further up.
+    if (moved) copy.sort((a, b) => a.created_at - b.created_at)
     return copy
   }
   const copy = [...list, m]
@@ -255,6 +258,10 @@ export const useStore = create<LumenState>((set, get) => ({
         break
       }
       case 'message_update': {
+        // A late answer to an edit must not bring back a deleted message or undo a newer edit.
+        if (deletedIds.has(f.message.id)) break
+        const have = s.messages[f.message.channel_id]?.find((m) => m.id === f.message.id)
+        if (have && (have.edited_at ?? 0) > (f.message.edited_at ?? 0)) break
         const pins = s.pins[f.message.channel_id]
         set({
           messages: { ...s.messages, [f.message.channel_id]: upsertMessage(s.messages[f.message.channel_id], f.message) },
