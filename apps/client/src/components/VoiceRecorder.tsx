@@ -3,6 +3,7 @@
 
 import { Mic, SendHorizontal, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { toast } from '../lib/toast'
 
 /** A voice message stops (and goes out) by itself after this long. */
 const MAX_SECS = 5 * 60
@@ -21,11 +22,14 @@ export function VoiceRecorder({ onSend, onClose }: { onSend: (file: File) => voi
   send.current = onSend
   const close = useRef(onClose)
   close.current = onClose
+  // Only a stop the user asked for sends; the browser ending the recording (microphone unplugged) does not.
+  const wanted = useRef(false)
 
   const finish = (keep: boolean) => {
     const r = rec.current
     if (r && r.state !== 'inactive') {
-      r.onstop = keep ? r.onstop : () => r.stream.getTracks().forEach((t) => t.stop())
+      wanted.current = keep
+      if (!keep) r.onstop = () => r.stream.getTracks().forEach((t) => t.stop())
       r.stop()
     }
     close.current()
@@ -45,6 +49,10 @@ export function VoiceRecorder({ onSend, onClose }: { onSend: (file: File) => voi
         r.ondataavailable = (e) => e.data.size && chunks.push(e.data)
         r.onstop = () => {
           stream.getTracks().forEach((t) => t.stop())
+          if (!wanted.current) {
+            toast('Die Aufnahme wurde unterbrochen (Mikrofon weg?) und nicht gesendet.', { kind: 'error' })
+            return close.current()
+          }
           const mime = (r.mimeType || type || 'audio/webm').split(';')[0]
           const ext = mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'weba'
           const now = new Date()

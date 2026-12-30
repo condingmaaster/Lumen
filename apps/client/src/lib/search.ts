@@ -70,10 +70,14 @@ export function dayStart(t: string, now = new Date()): number | null {
     guessYear = !de[3]
     y = !de[3] ? d.getFullYear() : de[3].length === 2 ? 2000 + Number(de[3]) : Number(de[3])
   } else return null
-  d.setFullYear(y, mo - 1, da)
-  if (d.getMonth() !== mo - 1 || d.getDate() !== da) return null
-  if (guessYear && d.getTime() > now.getTime()) d.setFullYear(y - 1)
-  return d.getTime()
+  // Without a year: the latest such day that is not in the future (29.02. may lie up to 8 years back).
+  for (let back = 0; back <= (guessYear ? 8 : 0); back++) {
+    d.setFullYear(y - back, mo - 1, da)
+    if (d.getMonth() !== mo - 1 || d.getDate() !== da) continue
+    if (guessYear && d.getTime() > now.getTime()) continue
+    return d.getTime()
+  }
+  return null
 }
 const nextDay = (start: number) => {
   const d = new Date(start)

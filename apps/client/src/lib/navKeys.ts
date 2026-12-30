@@ -102,6 +102,7 @@ export function useNavShortcuts() {
         const ui = useUi.getState()
         if (ui.settings || hasOpenLayer()) return
         e.preventDefault()
+        if (e.repeat) return
         const spaces = sortByOrder(useStore.getState().spaces, (s) => s.id, useOrder.getState().lists.servers, 'end')
         const stops = [null, ...spaces.map((s) => s.id)]
         const at = ui.view.kind === 'space' ? stops.indexOf(ui.view.spaceId) : 0

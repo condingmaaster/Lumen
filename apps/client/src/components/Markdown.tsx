@@ -402,10 +402,13 @@ function MessageLink({ url }: { url: string }) {
   )
 }
 
-/** Hidden until clicked; another click hides it again. */
 // Sites the user said not to ask about again (this device only).
 const TRUSTED_KEY = 'lumen.trustedDomains'
-const trusted = (host: string) => host === location.hostname || host === 'lumen.cousinsmp.de' || load<string[]>(TRUSTED_KEY, []).includes(host)
+const trustedList = () => {
+  const v = load<unknown>(TRUSTED_KEY, [])
+  return Array.isArray(v) ? v.filter((h): h is string => typeof h === 'string') : []
+}
+const trusted = (host: string) => !!host && (host === location.hostname || host === 'lumen.cousinsmp.de' || trustedList().includes(host))
 
 /**
  * A [text](address) link: its text can pretend to be anything, so the first click shows where it really goes
@@ -437,14 +440,15 @@ function MaskedLink({ url, children }: { url: string; children: ReactNode }) {
           danger={false}
           onClose={() => setAsk(false)}
           onConfirm={() => {
-            if (remember) save(TRUSTED_KEY, [...new Set([...load<string[]>(TRUSTED_KEY, []), host])])
+            if (remember) save(TRUSTED_KEY, [...new Set([...trustedList(), host])])
             window.open(url, '_blank', 'noreferrer')
           }}
         >
           <p>Dieser Link führt zu:</p>
+          {/* The real host on its own (as the browser will see it), then the full address. */}
           <p className="mt-2 rounded-lg bg-surface-2 px-3 py-2 font-mono text-[13px] break-all text-fg">
-            <span className="font-bold">{host}</span>
-            {url.slice(url.indexOf(host) + host.length)}
+            <span className="block font-bold">{host || '?'}</span>
+            <span className="text-muted">{url}</span>
           </p>
           <p className="mt-2">Öffne ihn nur, wenn du der Seite vertraust.</p>
           <label className="mt-3 flex items-center gap-2 text-fg">
@@ -457,6 +461,7 @@ function MaskedLink({ url, children }: { url: string; children: ReactNode }) {
   )
 }
 
+/** Hidden until clicked; another click hides it again. */
 function Spoiler({ children }: { children: ReactNode }) {
   const [shown, setShown] = useState(false)
   return (
