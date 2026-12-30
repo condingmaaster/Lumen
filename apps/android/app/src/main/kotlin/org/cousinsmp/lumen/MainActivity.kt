@@ -22,6 +22,7 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -55,6 +56,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
     private lateinit var downloads: Downloads
     private lateinit var updater: Updater
+    private lateinit var share: Share
 
     /** Host of the page currently shown (read from the JavaScript bridge thread). */
     @Volatile
@@ -132,6 +134,10 @@ class MainActivity : ComponentActivity() {
             storagePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
         }
         updater = Updater(this)
+        share = Share(this)
+        // Opened through "Teilen → Lumen": the page picks it up once someone is signed in. (Not again when
+        // Android recreates the screen: that intent was handled already.)
+        if (savedInstanceState == null) share.take(intent)
 
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         CookieManager.getInstance().setAcceptCookie(true)
@@ -168,6 +174,12 @@ class MainActivity : ComponentActivity() {
 
         updater.register()
         updater.checkDaily()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // Shared again while Lumen is open: tell the page (if it isn't listening yet, it asks on sign-in).
+        if (share.take(intent)) webView.evaluateJavascript("window.lumenSharePoke && window.lumenSharePoke()", null)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -238,6 +250,9 @@ class MainActivity : ComponentActivity() {
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
             pageHost = url?.let { Uri.parse(it).host }
         }
+
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+            share.intercept(request.url)
 
         override fun onPageFinished(view: WebView, url: String?) {
             pageHost = url?.let { Uri.parse(it).host }
@@ -422,6 +437,13 @@ class MainActivity : ComponentActivity() {
         fun saveFailed() {
             if (pageHost != HOST) return
             downloads.toast("Die Datei konnte nicht gespeichert werden.")
+        }
+
+        /** What was shared to Lumen and not yet picked up (JSON), or "". */
+        @JavascriptInterface
+        fun takeShared(): String {
+            if (pageHost != HOST) return ""
+            return share.takeJson()
         }
 
         @JavascriptInterface

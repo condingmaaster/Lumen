@@ -12,6 +12,8 @@ Was die App kann:
   „Downloads“.
 - **Links:** Nur Lumen selbst (und die Discord-Anmeldeseiten für „Mit Discord anmelden“) bleiben in
   der App, alle anderen Links öffnen sich im Browser.
+- **Teilen:** In jeder App „Teilen → Lumen“ (Text, Links, Bilder, Dateien); Lumen fragt dann, in welchen
+  Chat es soll. Die Dateien liest Lumen direkt aus der anderen App, nichts wird vorher kopiert.
 - **Zurück-Taste** geht in Lumen einen Schritt zurück.
 - **Updates:** Höchstens einmal am Tag schaut die App bei GitHub nach der neuesten Version. Gibt es
   eine neuere, fragt sie „Neue Version … – Jetzt laden?“. Nach dem Download fragt Android selbst noch

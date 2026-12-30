@@ -62,12 +62,27 @@ declare global {
   interface Window {
     /** Called by the Android app when something was shared to it. */
     lumenShareIn?: (p: Incoming) => void
+    /** Called by the Android app when something new was shared while Lumen is open. */
+    lumenSharePoke?: () => void
+    LumenAndroid?: { takeShared?: () => string }
   }
 }
 
 /** Starts listening for shares; call once after sign-in. */
 export function startShareIn() {
   window.lumenShareIn = (p) => void receive(p)
+  // Android app: what was shared to it waits there until asked for.
+  const android = () => {
+    let json = ''
+    try {
+      json = window.LumenAndroid?.takeShared?.() ?? ''
+    } catch {
+      /* older app without sharing */
+    }
+    if (json) void receive(JSON.parse(json) as Incoming)
+  }
+  window.lumenSharePoke = android
+  android()
   const desktop = (window as unknown as { lumenDesktop?: { onShareIn?: (cb: (p: Incoming) => void) => void } }).lumenDesktop
   desktop?.onShareIn?.((p) => void receive(p))
   const url = new URL(location.href)
