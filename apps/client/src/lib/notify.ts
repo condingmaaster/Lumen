@@ -53,6 +53,8 @@ function handle(m: Message) {
   const s = useStore.getState()
   const me = s.me
   if (!me || m.author.id === me.id) return
+  // Blocked people stay quiet: no pop-up, sound, badge or mentions entry.
+  if (s.friends[m.author.id]?.kind === 'blocked') return
   const prefs = usePrefs.getState()
   const info = channelInfo(m.channel_id)
   const mentioned = mentions(m.content, me.username) || m.reply_to?.author.id === me.id

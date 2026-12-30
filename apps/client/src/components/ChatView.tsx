@@ -1,4 +1,4 @@
-import { ArrowDown, AtSign, Check, CheckCheck, ChevronLeft, Hash, LogOut, MessagesSquare, MoreHorizontal, Pencil, Search, Trash2, UserPlus, Users, X } from 'lucide-react'
+import { ArrowDown, Ban, AtSign, Check, CheckCheck, ChevronLeft, Hash, LogOut, MessagesSquare, MoreHorizontal, Pencil, Search, Trash2, UserPlus, Users, X } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { removeGroupMember, renameGroup } from '../lib/actions'
 import { isDemoMode, loadHistory, loadOlder } from '../lib/connection'
@@ -85,6 +85,24 @@ export function ChatView({ channelId, thread: inThread = false }: { channelId: s
   const loaded = useStore((s) => !!s.historyLoaded[channelId])
   const setReply = useUi((s) => s.setReply)
   const [editing, setEditing] = useState<string | null>(null)
+  // Messages of blocked people collapse into one bar per run, as in Discord; a click shows that run.
+  const blockedIds = useStore(useShallow((s) => Object.values(s.friends).filter((f) => f.kind === 'blocked').map((f) => f.user.id)))
+  const [shownBlocked, setShownBlocked] = useState<Set<string>>(() => new Set())
+  const blockRuns = useMemo(() => {
+    const runs = new Map<string, { start: string; count: number }>()
+    if (!blockedIds.length) return runs
+    let run: { start: string; count: number } | null = null
+    for (const m of messages) {
+      if (!blockedIds.includes(m.author.id)) {
+        run = null
+        continue
+      }
+      if (!run) run = { start: keyOf(m), count: 0 }
+      run.count++
+      runs.set(keyOf(m), run)
+    }
+    return runs
+  }, [messages, blockedIds])
   const [historyError, setHistoryError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   // First unread message when the channel was opened: the "Neu" divider goes above it.
@@ -523,6 +541,8 @@ export function ChatView({ channelId, thread: inThread = false }: { channelId: s
               const newDay = !prev || new Date(prev.created_at).toDateString() !== new Date(m.created_at).toDateString()
               const grouped = isGrouped(prev, m)
               const key = keyOf(m)
+              const run = blockRuns.get(key)
+              const open = !run || shownBlocked.has(run.start)
               return [
                 <div key={key} data-row>
                   {m.id === firstUnread && <NewDivider />}
@@ -533,7 +553,20 @@ export function ChatView({ channelId, thread: inThread = false }: { channelId: s
                       <div className="h-px flex-1 bg-line" />
                     </div>
                   )}
-                  <MessageItem
+                  {run?.start === key && (
+                    <BlockedBar
+                      count={run.count}
+                      open={open}
+                      onToggle={() =>
+                        setShownBlocked((s) => {
+                          const n = new Set(s)
+                          if (!n.delete(run.start)) n.add(run.start)
+                          return n
+                        })
+                      }
+                    />
+                  )}
+                  {open && <MessageItem
                     message={m}
                     grouped={grouped}
                     me={me}
@@ -543,7 +576,7 @@ export function ChatView({ channelId, thread: inThread = false }: { channelId: s
                     onReply={onReply}
                     onJump={jumpTo}
                     status={statuses[m.id]}
-                  />
+                  />}
                 </div>,
                 ...gone.filter((g) => g.after === key).map((g) => leavingRow(g)),
               ]
@@ -652,6 +685,19 @@ function morphTitle(h1: Element | null, prev: typeof lastTitle, dir: number) {
 }
 
 /** "Neu" divider (B9): the line grows from its middle, then the label drops in. */
+function BlockedBar({ count, open, onToggle }: { count: number; open: boolean; onToggle: () => void }) {
+  return (
+    <div className="my-1 flex items-center gap-2 py-1 pl-14 text-sm text-faint">
+      <Ban size={15} className="shrink-0" />
+      {count === 1 ? '1 blockierte Nachricht' : `${count} blockierte Nachrichten`}
+      <span aria-hidden>–</span>
+      <button type="button" onClick={onToggle} className="text-accent hover:underline">
+        {open ? 'Ausblenden' : 'Anzeigen'}
+      </button>
+    </div>
+  )
+}
+
 function NewDivider() {
   const line = useRef<HTMLDivElement>(null)
   const label = useRef<HTMLSpanElement>(null)
