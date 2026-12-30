@@ -54,11 +54,12 @@ function OptionRow({
   return (
     <button
       type="button"
-      onClick={(e) => onVote(e.currentTarget)}
-      disabled={disabled}
+      // aria-disabled instead of disabled: the voter names (title) still show on a closed poll.
+      onClick={(e) => !disabled && onVote(e.currentTarget)}
+      aria-disabled={disabled || undefined}
       title={voters ? `${voters} ${voters === 1 ? 'Stimme' : 'Stimmen'}: ${names}` : 'Noch keine Stimmen'}
       aria-pressed={mine}
-      className="lm-poll-option group/opt relative flex w-full items-center gap-2 overflow-hidden rounded-lg border border-line bg-surface/60 px-3 py-2 text-left text-sm transition-colors enabled:hover:border-accent/50 disabled:cursor-default"
+      className="lm-poll-option group/opt relative flex w-full items-center gap-2 overflow-hidden rounded-lg border border-line bg-surface/60 px-3 py-2 text-left text-sm transition-colors hover:border-accent/50 aria-disabled:cursor-default aria-disabled:hover:border-line"
       data-mine={mine || undefined}
       data-leading={leading || undefined}
     >

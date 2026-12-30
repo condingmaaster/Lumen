@@ -43,7 +43,7 @@
 .lm-poll-option[data-leading] .lm-poll-bar {
   background: color-mix(in srgb, var(--lm-success) 24%, transparent);
 }
-.lm-poll-option:enabled:active {
+.lm-poll-option:not([aria-disabled]):active {
   transform: scale(0.99);
 }
 [data-motion="reduced"] .lm-poll,
@@ -52,6 +52,6 @@
 [data-saver="on"] .lm-poll-option {
   transition: none;
 }
-[data-motion="reduced"] .lm-poll-option:enabled:active {
+[data-motion="reduced"] .lm-poll-option:not([aria-disabled]):active {
   transform: none;
 }
