@@ -8,6 +8,7 @@ import { GATEWAY_URL } from './config'
 import { useStore } from './store'
 import type { LumenState } from './store'
 import { openThread } from './threads'
+import { toast } from './toast'
 import { useUi } from './ui'
 
 const ID = '[0-9A-Za-z-]{1,64}'
@@ -78,7 +79,7 @@ export function useMessageLinkOnStart() {
     const go = () => {
       const s = useStore.getState()
       if (!s.spaces.length) return false
-      openMessageLink(m.channelId, m.messageId)
+      if (!openMessageLink(m.channelId, m.messageId)) toast('Diesen Kanal gibt es nicht mehr, oder du hast keinen Zugriff darauf.', { kind: 'error' })
       history.replaceState(null, '', location.pathname + location.search)
       return true
     }

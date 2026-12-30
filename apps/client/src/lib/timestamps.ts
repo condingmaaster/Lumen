@@ -48,9 +48,13 @@ const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
   ['second', 1],
 ]
 
+const midnight = (t: number) => new Date(t).setHours(0, 0, 0, 0)
+
 function relative(at: number, now: number): string {
   const secs = Math.round((at - now) / 1000)
   const rtf = new Intl.RelativeTimeFormat('de', { numeric: 'auto' })
+  // Days by the calendar, not by hours gone: 46 h before 10:00 is "vorgestern", not "gestern".
+  if (Math.abs(secs) >= 24 * 3600 && Math.abs(secs) < 30 * 24 * 3600) return rtf.format(Math.round((midnight(at) - midnight(now)) / 86_400_000), 'day')
   for (const [unit, size] of UNITS) if (Math.abs(secs) >= size || unit === 'second') return rtf.format(Math.trunc(secs / size), unit)
   return ''
 }
@@ -73,7 +77,7 @@ const DAYS: Record<string, number> = { heute: 0, morgen: 1, übermorgen: 2, uebe
  * Without a day: today, or tomorrow when that time has already passed.
  */
 export function timeTokenFrom(arg: string, now = new Date()): { token: string } | { error: string } {
-  const m = /^(?:(heute|morgen|übermorgen|uebermorgen|(\d{1,2})\.(\d{1,2})\.(\d{2,4})?)\s+)?(\d{1,2})(?:[:.](\d{2}))?(?:\s*uhr)?$/i.exec(arg.trim())
+  const m = /^(?:(heute|morgen|übermorgen|uebermorgen|(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})?)\s+)?(\d{1,2})(?:[:.](\d{2}))?(?:\s*uhr)?$/i.exec(arg.trim())
   if (!m) return { error: 'So geht’s: /zeit 20:00, /zeit morgen 18:30 oder /zeit 24.12. 19:00' }
   const hour = Number(m[5])
   const minute = Number(m[6] ?? 0)
@@ -81,8 +85,10 @@ export function timeTokenFrom(arg: string, now = new Date()): { token: string } 
   const d = new Date(now)
   d.setSeconds(0, 0)
   if (m[2]) {
-    const year = m[4] ? (m[4].length === 2 ? 2000 + Number(m[4]) : Number(m[4])) : now.getFullYear()
+    let year = m[4] ? (m[4].length === 2 ? 2000 + Number(m[4]) : Number(m[4])) : now.getFullYear()
     d.setFullYear(year, Number(m[3]) - 1, Number(m[2]))
+    // "29.02." without a year: the next year that has one.
+    for (let k = 0; !m[4] && k < 8 && d.getDate() !== Number(m[2]); k++) d.setFullYear(++year, Number(m[3]) - 1, Number(m[2]))
     if (d.getDate() !== Number(m[2]) || d.getMonth() !== Number(m[3]) - 1) return { error: 'Dieses Datum gibt es nicht.' }
     d.setHours(hour, minute)
     // "24.12." without a year means the next one once that day is over (today stays today).
