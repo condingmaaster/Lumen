@@ -831,10 +831,10 @@ function SearchResults({
     }
     return ids
       .flatMap((id) => all[id] ?? EMPTY)
-      .filter((m) => matches(m, q) && (!q.has.includes('stern') || Object.hasOwn(bookmarks, m.id)))
+      .filter((m) => matches(m, q, nameOf) && (!q.has.includes('stern') || Object.hasOwn(bookmarks, m.id)))
       .sort((a, b) => b.created_at - a.created_at)
       .slice(0, 100)
-  }, [all, q, channelId, channelNames, bookmarks])
+  }, [all, q, channelId, channelNames, bookmarks, nameOf])
   const toggle = (token: string) => {
     const tokens = query.split(/\s+/).filter(Boolean)
     const has = tokens.some((t) => foldText(t) === token)

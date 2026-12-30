@@ -1,4 +1,5 @@
-// Local message search: free words plus `von:name` (or `from:`), `hat:bild|datei|reaktion|pin|antwort|ort|stern|aufgabe` and `#kanal`.
+// Local message search: free words plus `von:name` (or `from:`, also matching the server nickname),
+// `hat:bild|video|datei|link|reaktion|pin|antwort|ort|stern|aufgabe|umfrage|event` and `#kanal`.
 // Everything is compared "folded": lower case, without accents or umlaut dots, ß as ss.
 
 import { isBookmarked } from './bookmarks'
@@ -6,7 +7,7 @@ import type { Message } from './protocol'
 import { hasTask } from './tasks'
 
 /** `hat:` filters that the data on this device can answer. */
-export const HAS_FILTERS = ['bild', 'datei', 'reaktion', 'pin', 'antwort', 'ort', 'stern', 'aufgabe'] as const
+export const HAS_FILTERS = ['bild', 'video', 'datei', 'link', 'reaktion', 'pin', 'antwort', 'ort', 'stern', 'aufgabe', 'umfrage', 'event'] as const
 
 const XYZ_BODY = String.raw`xyz(?:\s*:)?\s+(-?\d{1,8})[,\s]+(-?\d{1,4})[,\s]+(-?\d{1,8})(?=\s|$)`
 
@@ -67,18 +68,29 @@ export function parseQuery(query: string, withChannels: boolean): Query {
 
 const HAS_TEST: Record<string, (m: Message) => boolean> = {
   bild: (m) => !!m.attachments?.some((a) => a.content_type.startsWith('image/')),
+  video: (m) => !!m.attachments?.some((a) => a.content_type.startsWith('video/')),
   datei: (m) => !!m.attachments?.length,
+  link: (m) => /https?:\/\/\S/.test(m.content),
   reaktion: (m) => m.reactions.some((r) => r.user_ids.length > 0),
   pin: (m) => !!m.pinned,
   antwort: (m) => m.reply_to != null,
   ort: (m) => hasCoords(m.content),
   stern: (m) => isBookmarked(m.id),
   aufgabe: (m) => hasTask(m.content),
+  umfrage: (m) => !!m.poll,
+  event: (m) => !!m.event,
 }
 
-/** Whether a message passes every condition. The channel is the caller's business. */
-export function matches(m: Message, q: Query): boolean {
-  if (q.from && !foldText(m.author.username).startsWith(q.from) && !foldText(m.author.display_name ?? '').startsWith(q.from)) return false
+/** Whether a message passes every condition. The channel is the caller's business. `nameOf` gives the name shown
+ *  for the author here (the server nickname), which `von:` matches as well. */
+export function matches(m: Message, q: Query, nameOf?: (u: Message['author']) => string): boolean {
+  if (
+    q.from &&
+    !foldText(m.author.username).startsWith(q.from) &&
+    !foldText(m.author.display_name ?? '').startsWith(q.from) &&
+    !(nameOf && foldText(nameOf(m.author)).startsWith(q.from))
+  )
+    return false
   if (!q.has.every((h) => Object.hasOwn(HAS_TEST, h) && HAS_TEST[h](m))) return false
   if (!q.words.length) return true
   const hay = foldText([m.content, ...(m.attachments ?? []).map((a) => a.filename)].join(' '))
