@@ -19,6 +19,7 @@ const MEDIA: Record<string, string> = {
   m4v: 'video/mp4',
   webm: 'video/webm',
   mov: 'video/mp4',
+  weba: 'audio/webm',
   mp3: 'audio/mpeg',
   ogg: 'audio/ogg',
   opus: 'audio/ogg',

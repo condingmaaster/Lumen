@@ -15,6 +15,7 @@ import { setNickname, useChannelSpaceId, useMemberNamer } from '../lib/nicknames
 import { runSlash, slashSuggestions } from '../lib/slash'
 import type { SlashCommand } from '../lib/slash'
 import { toast } from '../lib/toast'
+import { MicButton, VoiceRecorder, canRecord } from './VoiceRecorder'
 import { UserAvatar } from './Avatar'
 import { EmojiImage } from './CustomEmoji'
 import { EventDialog } from './EventDialog'
@@ -157,6 +158,22 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
     const next: Upload = { ...u, key: crypto.randomUUID(), file: new File([u.file], name, { type: u.file.type, lastModified: u.file.lastModified }), progress: 0, att: undefined, error: undefined, abort: new AbortController() }
     setUploads((list) => list.map((x) => (x.key === u.key ? next : x)))
     runUpload(next)
+  }
+  // Voice message: recorded in the bar over the input row, then uploaded and sent at once (as on Discord).
+  const [voice, setVoice] = useState(false)
+  const [voiceSending, setVoiceSending] = useState(false)
+  useEffect(() => setVoice(false), [channelId])
+  const sendVoice = (file: File) => {
+    const to = channelId
+    const replyTo = reply ? replyId : undefined
+    setVoiceSending(true)
+    uploadAttachment(to, file, () => {}, new AbortController().signal)
+      .then((att) => {
+        sendMessage(to, '', replyTo, [att])
+        if (replyTo) setReply(to, undefined)
+      })
+      .catch((e) => toast(e instanceof Error ? e.message : 'Die Sprachnachricht ließ sich nicht senden.', { kind: 'error' }))
+      .finally(() => setVoiceSending(false))
   }
   const removeUpload = (u: Upload) => {
     u.abort.abort()
@@ -545,7 +562,8 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
             ))}
           </div>
         )}
-        <div className="flex items-end gap-2 px-3 py-2">
+        <div className={`relative flex items-end gap-2 px-3 py-2 ${voice ? '[&>:not([role=group])]:invisible' : ''}`}>
+        {voice && <VoiceRecorder onSend={sendVoice} onClose={() => (setVoice(false), ref.current?.focus())} />}
         <button
           onClick={() => fileInput.current?.click()}
           disabled={offline || uploads.length >= MAX_ATTACHMENTS}
@@ -697,6 +715,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
         >
           <Smile size={22} className="transition-transform group-hover/emoji:scale-110 group-hover/emoji:rotate-6" />
         </button>
+        {!text.trim() && !uploads.length && canRecord() && <MicButton onClick={() => setVoice(true)} disabled={offline || voiceSending} />}
         <button
           onClick={submit}
           disabled={(!text.trim() && !ready.length) || uploading || offline || text.length > MAX}
