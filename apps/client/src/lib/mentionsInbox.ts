@@ -49,4 +49,5 @@ export function recordMention(m: Message) {
 export const removeMention = (messageId: string) =>
   useMentionsInbox.setState((s) => ({ items: s.items.filter((e) => e.messageId !== messageId), dismissed: [messageId, ...s.dismissed].slice(0, 300) }))
 
-export const markMentionsSeen = () => useMentionsInbox.setState({ seenAt: Date.now() })
+// The newest mention's own (server) time, not this device's clock: a clock running ahead would mark later mentions seen.
+export const markMentionsSeen = () => useMentionsInbox.setState((s) => ({ seenAt: Math.max(s.seenAt, ...s.items.map((e) => e.at)) }))
