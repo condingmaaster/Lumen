@@ -13,10 +13,10 @@ import { TextFxRun } from './TextFx'
 import { FX_TOKEN, parseFx } from '../lib/textfx'
 
 // Small, safe subset: ```code blocks```, **bold**, *italic*, __underline__, ~~strike~~, `code`, ||spoiler||,
-// links, @mentions, <:name:id> custom emoji, {effect:text} text effects (lib/textfx.ts), "XYZ 80 64 -30" coordinates and "[ ] task" lines. Builds React nodes, never HTML strings.
+// links and [masked](https://…) links, "# / ## / ###" headings, "-# " small text, "- " and "1. " lists, @mentions, <:name:id> custom emoji, {effect:text} text effects (lib/textfx.ts), "XYZ 80 64 -30" coordinates and "[ ] task" lines. Builds React nodes, never HTML strings.
 // The coordinate alternative has to stay in step with XYZ in lib/search.ts.
 const BASE_TOKEN =
-  /([xX][yY][zZ](?:\s*:)?\s+-?\d{1,8}[,\s]+-?\d{1,4}[,\s]+-?\d{1,8}(?=\s|$)|<a?:[a-z0-9_]{2,32}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}>|\*\*[^*]+\*\*|__[^_]+__|~~[^~]+~~|\*[^*\s][^*]*\*|`[^`]+`|\|\|[^|]+\|\||https?:\/\/[^\s<]+|@[a-zA-Z0-9_.-]{2,32})/
+  /([xX][yY][zZ](?:\s*:)?\s+-?\d{1,8}[,\s]+-?\d{1,4}[,\s]+-?\d{1,8}(?=\s|$)|<a?:[a-z0-9_]{2,32}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}>|\*\*[^*]+\*\*|__[^_]+__|~~[^~]+~~|\*[^*\s][^*]*\*|`[^`]+`|\|\|[^|]+\|\||\[[^\]\n]{1,200}\]\(https?:\/\/[^\s)<]+\)|https?:\/\/[^\s<]+|@[a-zA-Z0-9_.-]{2,32})/
 const TOKEN = new RegExp(`(${FX_TOKEN}|${BASE_TOKEN.source.slice(1)}`, 'g')
 
 interface Props {
@@ -43,7 +43,17 @@ export function Markdown({ text, self, onMention, known, jumbo, taskId }: Props)
           </pre>
         ) : (
           quoteBlocks(part.text, part.line).map((b, j) =>
-            b.task ? (
+            b.heading ? (
+              <div key={`${i}.${j}`} role="heading" aria-level={b.heading} className={`lm-h lm-h${b.heading}`}>
+                <Inline text={b.text} self={self} onMention={onMention} known={known} />
+              </div>
+            ) : b.sub ? (
+              <div key={`${i}.${j}`} className="lm-subtext">
+                <Inline text={b.text} self={self} onMention={onMention} known={known} />
+              </div>
+            ) : b.list ? (
+              <List key={`${i}.${j}`} list={b.list} self={self} onMention={onMention} known={known} />
+            ) : b.task ? (
               <TaskLine key={`${i}.${j}`} id={taskId} line={b.line} text={b.task.text} checked={b.task.checked}>
                 <Inline text={b.task.text} self={self} onMention={onMention} known={known} />
               </TaskLine>
@@ -61,27 +71,66 @@ export function Markdown({ text, self, onMention, known, jumbo, taskId }: Props)
   )
 }
 
+interface ListItem {
+  text: string
+  /** Indented by two or more spaces: one level deeper. */
+  deep: boolean
+}
+
 interface Block {
   quote: boolean
   text: string
+  /** "# ", "## ", "### " line. */
+  heading?: 1 | 2 | 3
+  /** "-# " small, muted line. */
+  sub?: boolean
+  /** Consecutive "- " / "* " or "1. " lines; `start` is the first number of a numbered list. */
+  list?: { ordered: boolean; start: number; items: ListItem[] }
   /** A "[ ] task" line (alone in its block) and its line index within the message. */
   task?: { text: string; checked: boolean }
   line: number
 }
 
-/** Splits text into plain runs, "> quote" blocks (consecutive quoted lines) and task lines. Block boundaries swallow their newline. */
+const BLOCK_START = /^(?:> |#{1,3} |-# |\s*[-*] |\s*\d{1,3}\. )|\[/m
+
+/** Splits text into plain runs, "> quote" blocks (consecutive quoted lines), headings, small text, lists and task
+ *  lines. Block boundaries swallow their newline. */
 function quoteBlocks(text: string, firstLine: number): Block[] {
-  if (!text.includes('>') && !text.includes('[')) return [{ quote: false, text, line: firstLine }]
+  if (!BLOCK_START.test(text)) return [{ quote: false, text, line: firstLine }]
   const out: Block[] = []
   text.split('\n').forEach((line, n) => {
     const q = /^> (.*)$/.exec(line)
     const task = q ? null : taskOf(line)
+    const h = q || task ? null : /^(#{1,3}) (.*\S.*)$/.exec(line)
+    const sub = q || task || h ? null : /^-# (.*\S.*)$/.exec(line)
+    const li = q || task || h || sub ? null : /^( *)(?:([-*])|(\d{1,3})\.) (.*\S.*)$/.exec(line)
     const prev = out[out.length - 1]
     if (task) out.push({ quote: false, text: line, task, line: firstLine + n })
-    else if (prev && !prev.task && prev.quote === !!q) prev.text += `\n${q ? q[1] : line}`
+    else if (h) out.push({ quote: false, text: h[2], heading: h[1].length as 1 | 2 | 3, line: firstLine + n })
+    else if (sub) out.push({ quote: false, text: sub[1], sub: true, line: firstLine + n })
+    else if (li) {
+      const ordered = !li[2]
+      const item = { text: li[4], deep: li[1].length >= 2 }
+      // A deeper item continues the list above whatever its marker; a top-level one only a list of its own kind.
+      if (prev?.list && (item.deep || prev.list.ordered === ordered)) prev.list.items.push(item)
+      else out.push({ quote: false, text: '', list: { ordered, start: ordered ? Number(li[3]) : 1, items: [item] }, line: firstLine + n })
+    } else if (prev && !prev.task && !prev.heading && !prev.sub && !prev.list && prev.quote === !!q) prev.text += `\n${q ? q[1] : line}`
     else out.push({ quote: !!q, text: q ? q[1] : line, line: firstLine + n })
   })
   return out
+}
+
+function List({ list, ...inline }: { list: NonNullable<Block['list']> } & Omit<Props, 'text' | 'jumbo' | 'taskId'>) {
+  const Tag = list.ordered ? 'ol' : 'ul'
+  return (
+    <Tag className={`lm-list ${list.ordered ? 'lm-ol' : 'lm-ul'}`} start={list.ordered && list.start !== 1 ? list.start : undefined}>
+      {list.items.map((it, k) => (
+        <li key={k} data-deep={it.deep || undefined}>
+          <Inline text={it.text} {...inline} />
+        </li>
+      ))}
+    </Tag>
+  )
 }
 
 /** One "[ ] task" line as a checkbox. A tick is local to this device; a message that is not sent yet has no id to keep it under. */
@@ -153,7 +202,16 @@ function Inline({ text, self, onMention, known }: Omit<Props, 'jumbo' | 'taskId'
         </code>,
       )
     else if (t.startsWith('||')) out.push(<Spoiler key={i}>{t.slice(2, -2)}</Spoiler>)
-    else if (t.startsWith('http') && parseMessageLink(t)) out.push(<MessageLink key={i} url={t} />)
+    else if (t.startsWith('[')) {
+      const at = t.indexOf('](')
+      const url = t.slice(at + 2, -1)
+      // The real address stays visible on hover: the text alone could pretend to be another site.
+      out.push(
+        <a key={i} href={url} target="_blank" rel="noreferrer" title={url} className="text-accent hover:underline">
+          {t.slice(1, at)}
+        </a>,
+      )
+    } else if (t.startsWith('http') && parseMessageLink(t)) out.push(<MessageLink key={i} url={t} />)
     else if (t.startsWith('http'))
       out.push(
         <a key={i} href={t} target="_blank" rel="noreferrer" className="text-accent hover:underline">

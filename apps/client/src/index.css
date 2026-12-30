@@ -1637,6 +1637,44 @@ body::after {
   padding-left: 9px;
   border-left: 2px solid color-mix(in srgb, var(--lm-accent) 55%, var(--lm-text-muted));
 }
+/* Message headings, small text and lists (Markdown.tsx) */
+.lm-h {
+  margin: 6px 0 2px;
+  font-family: var(--font-display, inherit);
+  font-weight: 700;
+  line-height: 1.25;
+}
+.lm-h1 {
+  font-size: 1.5em;
+}
+.lm-h2 {
+  font-size: 1.25em;
+}
+.lm-h3 {
+  font-size: 1.08em;
+}
+.lm-subtext {
+  font-size: 0.8em;
+  color: var(--lm-text-faint, var(--lm-text-muted));
+}
+.lm-list {
+  margin: 2px 0;
+  padding-left: 1.4em;
+  white-space: normal;
+}
+.lm-ul {
+  list-style: disc;
+}
+.lm-ol {
+  list-style: decimal;
+}
+.lm-list li[data-deep] {
+  margin-left: 1.2em;
+  list-style-type: circle;
+}
+.lm-ol li[data-deep] {
+  list-style-type: lower-alpha;
+}
 /* Composer */
 .lm-focusline {
   position: absolute;
