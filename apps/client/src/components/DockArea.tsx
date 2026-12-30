@@ -289,11 +289,15 @@ function DockedChatPanel({ chat, first, last }: { chat: DockedChat; first: boole
     else useUi.getState().openHome(chat.channelId)
   }
   // Let go at an edge: dock there; anywhere else: pop out as a window right there.
+  const self = useRef<HTMLElement>(null)
   const drag = useDockDrag((side, x, y) => {
     // Its own side again: it stays where it is in the zone (the menu moves it within the zone).
     if (side === chat.side) return
-    if (side) dockChat(chat.channelId, side, chat.thread)
-    else popChat(chat.channelId, chat.thread, { x, y })
+    if (side) return dockChat(chat.channelId, side, chat.thread)
+    // Let go on itself (a drag given up): nothing. Only outside its panel it pops out as a window.
+    const r = self.current?.getBoundingClientRect()
+    if (r && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return
+    popChat(chat.channelId, chat.thread, { x, y })
   })
   const Icon = chatIcon(info.kind)
   const items = (close: () => void) => (
@@ -310,7 +314,7 @@ function DockedChatPanel({ chat, first, last }: { chat: DockedChat; first: boole
     </>
   )
   return (
-    <section data-chat-id={chat.channelId} data-chat-thread={chat.thread ? 'yes' : undefined} className="lm-dockpanel flex min-h-0 min-w-0 flex-1 flex-col" aria-label={`Angedockt: ${info.name}`} onContextMenu={(e) => (e.target as Element).closest('.lm-dockpanel-head') && menu.open(e)}>
+    <section ref={self} data-chat-id={chat.channelId} data-chat-thread={chat.thread ? 'yes' : undefined} className="lm-dockpanel flex min-h-0 min-w-0 flex-1 flex-col" aria-label={`Angedockt: ${info.name}`} onContextMenu={(e) => (e.target as Element).closest('.lm-dockpanel-head') && menu.open(e)}>
       <div className="lm-dockpanel-head" {...drag} title="Ziehen zum Umdocken oder als Fenster lösen · Rechtsklick für mehr">
         <span className="lm-dockpanel-grip" data-dock-grip aria-hidden="true">
           <GripVertical size={14} />
