@@ -242,6 +242,16 @@
 .lm-pop-head {
   touch-action: none;
 }
+.lm-pop > .lm-dockpanel[hidden] {
+  display: none;
+}
+/* "Durchsichtig ohne Maus": a window to keep an eye on while playing; solid again under the pointer. */
+.lm-pop[data-faded='yes'] {
+  transition: opacity 0.2s;
+}
+.lm-pop[data-faded='yes']:not(:hover, :focus-within, [data-drag='yes']) {
+  opacity: 0.4;
+}
 .lm-pop > .lm-dockpanel {
   animation: none;
 }

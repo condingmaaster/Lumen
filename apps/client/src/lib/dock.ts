@@ -47,6 +47,10 @@ export interface PoppedChat {
   top: number
   width: number
   height: number
+  /** Folded up to its title bar (the height stays for unfolding). */
+  collapsed?: boolean
+  /** See-through while the pointer is elsewhere. */
+  faded?: boolean
 }
 
 export const MAX_POPS = 4
@@ -102,10 +106,17 @@ function validPops(v: unknown): PoppedChat[] {
   const out: PoppedChat[] = []
   for (const c of v) {
     if (!c || typeof c !== 'object') continue
-    const { channelId, thread, left, top, width, height } = c as Record<string, unknown>
+    const { channelId, thread, left, top, width, height, collapsed, faded } = c as Record<string, unknown>
     const nums = [left, top, width, height]
     if (typeof channelId !== 'string' || !nums.every((n) => typeof n === 'number' && Number.isFinite(n)) || out.some((x) => x.channelId === channelId)) continue
-    out.push({ channelId, ...(thread === true ? { thread: true } : {}), ...fitPop(left as number, top as number, width as number, height as number) })
+    out.push({
+      channelId,
+      ...(thread === true ? { thread: true } : {}),
+      ...fitPop(left as number, top as number, width as number, height as number),
+      // A folded window may sit lower than its full height allows.
+      ...(collapsed === true ? { collapsed: true, top: Math.round(Math.max(8, Math.min(top as number, (typeof innerHeight === 'number' ? innerHeight : 800) - 48))) } : {}),
+      ...(faded === true ? { faded: true } : {}),
+    })
     if (out.length >= MAX_POPS) break
   }
   return out
@@ -230,6 +241,14 @@ export function popChat(channelId: string, thread = false, at?: { x: number; y: 
 
 export const closePop = (channelId: string) => useDock.setState((s) => ({ pops: s.pops.filter((p) => p.channelId !== channelId) }))
 
+/** Folds a floating window up to its title bar or opens it again; makes it see-through or solid. */
+export function setPopFlag(channelId: string, flag: 'collapsed' | 'faded', on: boolean) {
+  useDock.setState((s) => ({ pops: s.pops.map((p) => (p.channelId === channelId ? { ...p, [flag]: on || undefined } : p)) }))
+  // Unfolded near the bottom: it moves up until it fits again.
+  const me = useDock.getState().pops.find((p) => p.channelId === channelId)
+  if (flag === 'collapsed' && !on && me) placePop(channelId, me)
+}
+
 /** Brings a floating window to the front. */
 export function raisePop(channelId: string) {
   const { pops } = useDock.getState()
@@ -243,6 +262,8 @@ export function placePop(channelId: string, box: { left: number; top: number; wi
   const me = pops.find((p) => p.channelId === channelId)
   if (!me) return
   const next = fitPop(box.left, box.top, box.width, box.height)
+  // Folded up to its title bar it may go down to the bottom edge; it keeps the height it unfolds to.
+  if (me.collapsed) next.top = Math.round(Math.max(8, Math.min(box.top, (typeof innerHeight === 'number' ? innerHeight : 800) - 48)))
   if (next.left === me.left && next.top === me.top && next.width === me.width && next.height === me.height) return
   useDock.setState({ pops: pops.map((p) => (p === me ? { ...p, ...next } : p)) })
 }

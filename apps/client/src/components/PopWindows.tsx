@@ -2,11 +2,11 @@
 // Each window drags by its title bar, resizes at its corner, comes to the front on a click and docks
 // into a zone when let go at an edge of the middle. Desktop and tablet only; positions stay on this device.
 
-import { ExternalLink, GripVertical, PanelRight, X } from 'lucide-react'
+import { ChevronDown, ChevronUp, Droplet, ExternalLink, GripVertical, PanelRight, X } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react'
 import { chatRect } from '../lib/callWindow'
-import { POP_MIN, closePop, dockChat, placePop, raisePop, setDockHover, snapZone, useDock, parsePanel } from '../lib/dock'
+import { POP_MIN, closePop, dockChat, placePop, raisePop, setDockHover, setPopFlag, snapZone, useDock, parsePanel } from '../lib/dock'
 import type { PoppedChat } from '../lib/dock'
 import { DockBody } from './DockBody'
 import { chatIcon, openInMain, useChatName } from './dockParts'
@@ -113,7 +113,8 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
       return
     }
     const r = el.getBoundingClientRect()
-    placePop(pop.channelId, { left: r.left, top: r.top, width: r.width, height: r.height })
+    // Folded up, the window keeps the height it unfolds to.
+    placePop(pop.channelId, { left: r.left, top: r.top, width: r.width, height: pop.collapsed ? pop.height : r.height })
   }
   const pointer = (resize: boolean) => ({
     onPointerDown: (e: ReactPointerEvent<HTMLElement>) => start(e, resize),
@@ -127,6 +128,9 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
       <MenuItem icon={<ExternalLink size={16} />} label="Als Hauptansicht öffnen" onClick={() => (close(), open())} />
       <MenuSeparator />
       <DockSideItems current={null} onPick={(s) => dockChat(pop.channelId, s, pop.thread)} close={close} />
+      <MenuSeparator />
+      <MenuItem icon={pop.collapsed ? <ChevronDown size={16} /> : <ChevronUp size={16} />} label={pop.collapsed ? 'Ausklappen' : 'Einklappen'} onClick={() => (close(), setPopFlag(pop.channelId, 'collapsed', !pop.collapsed))} />
+      <MenuItem icon={<Droplet size={16} />} label={pop.faded ? 'Nicht mehr durchsichtig' : 'Durchsichtig ohne Maus'} onClick={() => (close(), setPopFlag(pop.channelId, 'faded', !pop.faded))} />
       <MenuSeparator />
       <MenuItem icon={<X size={16} />} label="Fenster schließen" onClick={() => (close(), closePop(pop.channelId))} danger />
     </>
@@ -142,7 +146,9 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
       aria-label={`Fenster: ${info.name}`}
       className="lm-pop"
       data-top={top ? 'yes' : undefined}
-      style={{ left: pop.left, top: pop.top, width: pop.width, height: pop.height, zIndex: 40 + z }}
+      data-collapsed={pop.collapsed ? 'yes' : undefined}
+      data-faded={pop.faded ? 'yes' : undefined}
+      style={{ left: pop.left, top: pop.top, width: pop.width, height: pop.collapsed ? 'auto' : pop.height, zIndex: 40 + z }}
       onPointerDownCapture={() => raisePop(pop.channelId)}
       onKeyDown={(e) => {
         if (e.key === 'Escape' && e.target === e.currentTarget) closePop(pop.channelId)
@@ -157,6 +163,16 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
           {info.name}
         </button>
         <span className="min-w-2 flex-1 self-stretch" aria-hidden="true" />
+        <button
+          type="button"
+          className="lm-win-btn"
+          title={pop.collapsed ? 'Ausklappen' : 'Einklappen'}
+          aria-label={pop.collapsed ? 'Ausklappen' : 'Einklappen'}
+          aria-expanded={!pop.collapsed}
+          onClick={() => setPopFlag(pop.channelId, 'collapsed', !pop.collapsed)}
+        >
+          {pop.collapsed ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
+        </button>
         <button type="button" className="lm-win-btn" title="Andocken" aria-label="Andocken" onClick={() => dockChat(pop.channelId, 'right', pop.thread)} onContextMenu={(e) => (e.preventDefault(), e.stopPropagation(), menu.open(e))}>
           <PanelRight size={15} />
         </button>
@@ -164,10 +180,11 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
           <X size={15} />
         </button>
       </div>
-      <div className="lm-dockpanel flex min-h-0 min-w-0 flex-1">
+      {/* Folded: hidden, not gone, so a search or a draft in it stays. */}
+      <div className="lm-dockpanel flex min-h-0 min-w-0 flex-1" hidden={pop.collapsed}>
         <DockBody chat={pop} />
       </div>
-      <span className="lm-win-sizer" aria-hidden="true" {...pointer(true)} />
+      {!pop.collapsed && <span className="lm-win-sizer" aria-hidden="true" {...pointer(true)} />}
       {menu.render(items)}
     </div>
   )
