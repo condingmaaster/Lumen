@@ -14,6 +14,67 @@ import { DockLayoutItems, DockSideItems } from './DockMenu'
 import { MenuItem, MenuSeparator, useContextMenu } from './Overlay'
 
 /** All floating chat windows; the ones showing the main view's chat or open thread wait hidden. */
+/** How close (px) a dragged window's edge gets pulled onto the screen edge or a neighbour's edge. */
+const PULL = 12
+const GAP = 8
+
+/** The other windows' boxes, as shown (a folded one is just its title bar). */
+const otherPops = (el: HTMLElement) => [...document.querySelectorAll<HTMLElement>('.lm-pop')].filter((o) => o !== el).map((o) => o.getBoundingClientRect())
+
+/** The nearest of `targets` to `v` within PULL, as the shift to get there (0 for none). */
+const pull = (v: number, targets: number[]) => {
+  let best = 0
+  let dist = PULL + 1
+  for (const t of targets) {
+    if (Math.abs(t - v) >= dist) continue
+    dist = Math.abs(t - v)
+    best = t - v
+  }
+  return dist <= PULL ? best : 0
+}
+
+/** Two spans [a1, a2] and [b1, b2] touch or come within PULL of each other. */
+const near = (a1: number, a2: number, b1: number, b2: number) => a1 <= b2 + PULL && b1 <= a2 + PULL
+
+/** Windows-style magnets while moving: edges stick to the screen edge and to the edges of other windows (hold Alt to move freely). */
+function magnet(el: HTMLElement, left: number, top: number) {
+  const { width: w, height: h } = el.getBoundingClientRect()
+  const xs: number[] = [GAP]
+  const xe: number[] = [innerWidth - GAP]
+  const ys: number[] = [GAP]
+  const ye: number[] = [innerHeight - GAP]
+  for (const o of otherPops(el)) {
+    if (near(top, top + h, o.top, o.bottom)) {
+      xs.push(o.right + GAP, o.left)
+      xe.push(o.left - GAP, o.right)
+    }
+    if (near(left, left + w, o.left, o.right)) {
+      ys.push(o.bottom + GAP, o.top)
+      ye.push(o.top - GAP, o.bottom)
+    }
+  }
+  const dxs = pull(left, xs)
+  const dxe = pull(left + w, xe)
+  const dys = pull(top, ys)
+  const dye = pull(top + h, ye)
+  return {
+    left: left + (dxs && (!dxe || Math.abs(dxs) <= Math.abs(dxe)) ? dxs : dxe),
+    top: top + (dys && (!dye || Math.abs(dys) <= Math.abs(dye)) ? dys : dye),
+  }
+}
+
+/** The same magnets for the right and bottom edge while resizing. */
+function magnetEdges(el: HTMLElement, right: number, bottom: number) {
+  const r = el.getBoundingClientRect()
+  const xe: number[] = [innerWidth - GAP]
+  const ye: number[] = [innerHeight - GAP]
+  for (const o of otherPops(el)) {
+    if (near(r.top, bottom, o.top, o.bottom)) xe.push(o.left - GAP, o.right)
+    if (near(r.left, right, o.left, o.right)) ye.push(o.top - GAP, o.bottom)
+  }
+  return { right: right + pull(right, xe), bottom: bottom + pull(bottom, ye) }
+}
+
 export function PopLayer({ hide }: { hide: (string | null)[] }) {
   const pops = useDock((s) => s.pops)
   return (
@@ -85,13 +146,19 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
       document.body.classList.add('lm-moving')
     }
     if (d.resize) {
-      const w = Math.min(innerWidth - d.box.left - 8, Math.max(POP_MIN.width, d.box.width + dx))
-      const h = Math.min(innerHeight - d.box.top - 8, Math.max(POP_MIN.height, d.box.height + dy))
+      let w = Math.min(innerWidth - d.box.left - 8, Math.max(POP_MIN.width, d.box.width + dx))
+      let h = Math.min(innerHeight - d.box.top - 8, Math.max(POP_MIN.height, d.box.height + dy))
+      if (!e.altKey) {
+        const m = magnetEdges(el, d.box.left + w, d.box.top + h)
+        w = Math.max(POP_MIN.width, m.right - d.box.left)
+        h = Math.max(POP_MIN.height, m.bottom - d.box.top)
+      }
       Object.assign(el.style, { width: `${w}px`, height: `${h}px` })
       return
     }
-    el.style.left = `${d.box.left + dx}px`
-    el.style.top = `${Math.max(8, d.box.top + dy)}px`
+    const at = e.altKey ? { left: d.box.left + dx, top: d.box.top + dy } : magnet(el, d.box.left + dx, d.box.top + dy)
+    el.style.left = `${at.left}px`
+    el.style.top = `${Math.max(8, at.top)}px`
     const zone = snapZone(e.clientX, e.clientY, chatRect())
     setDockHover(zone)
     el.dataset.docking = zone ? 'yes' : 'no'
@@ -156,7 +223,7 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
         if (e.key === 'Escape' && e.target === e.currentTarget) closePop(pop.channelId)
       }}
     >
-      <div className="lm-dockpanel-head lm-pop-head" {...pointer(false)} onContextMenu={(e: ReactMouseEvent) => menu.open(e)} onDoubleClick={(e) => !(e.target as Element).closest('button') && open()} title="Ziehen zum Verschieben, an einen Rand zum Andocken · Doppelklick öffnet groß">
+      <div className="lm-dockpanel-head lm-pop-head" {...pointer(false)} onContextMenu={(e: ReactMouseEvent) => menu.open(e)} onDoubleClick={(e) => !(e.target as Element).closest('button') && open()} title="Ziehen zum Verschieben (rastet an Rändern ein, Alt: frei), an einen Rand zum Andocken · Doppelklick öffnet groß">
         <span className="lm-dockpanel-grip" aria-hidden="true">
           <GripVertical size={14} />
         </span>
