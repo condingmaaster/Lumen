@@ -3,15 +3,15 @@
 // into a zone when let go at an edge of the middle. Desktop and tablet only; positions stay on this device.
 
 import { ChevronDown, ChevronUp, Droplet, ExternalLink, GripVertical, Layers, LayoutGrid, Maximize2, Minimize2, PanelRight, Pin, PinOff, X } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react'
 import { chatRect } from '../lib/callWindow'
-import { MAX_POPS, POP_MIN, arrangePops, toggleMaxPop, closePop, dockChat, placePop, raisePop, setDockHover, setPopFlag, snapZone, useDock, parsePanel } from '../lib/dock'
+import { MAX_POPS, POP_MIN, arrangePops, toggleMaxPop, closePop, dockChat, placePop, raisePop, setDockHover, setPopFlag, snapPop, snapZone, useDock, parsePanel } from '../lib/dock'
 import type { PoppedChat } from '../lib/dock'
 import { DockBody, UnreadBadge } from './DockBody'
 import { chatIcon, openInMain, useChatName } from './dockParts'
 import { DockLayoutItems, DockSideItems } from './DockMenu'
-import { MenuItem, MenuSeparator, useContextMenu } from './Overlay'
+import { MenuItem, MenuSeparator, Portal, useContextMenu } from './Overlay'
 
 /** All floating chat windows; the ones showing the main view's chat or open thread wait hidden. */
 /** How close (px) a dragged window's edge gets pulled onto the screen edge or a neighbour's edge. */
@@ -84,6 +84,21 @@ export function PopLayer({ hide }: { hide: (string | null)[] }) {
   )
 }
 
+type Edge = 'left' | 'right' | 'max'
+/** The pointer right at the screen's left or right edge (half the screen) or top (all of it), Windows-style. */
+function screenEdge(x: number, y: number): Edge | null {
+  if (y <= 4) return 'max'
+  if (x <= 4) return 'left'
+  if (x >= innerWidth - 5) return 'right'
+  return null
+}
+const EDGE_NAMES: Record<Edge, string> = { left: 'Linke Hälfte', right: 'Rechte Hälfte', max: 'Maximieren' }
+function edgeRect(edge: Edge) {
+  const half = Math.floor(innerWidth / 2) - 12
+  if (edge === 'max') return { left: 8, top: 8, width: innerWidth - 16, height: innerHeight - 16 }
+  return { left: edge === 'left' ? 8 : innerWidth - 8 - half, top: 8, width: half, height: innerHeight - 16 }
+}
+
 interface Drag {
   id: number
   x: number
@@ -91,11 +106,13 @@ interface Drag {
   box: { left: number; top: number; width: number; height: number }
   resize: boolean
   moved: boolean
+  edge?: Edge | null
 }
 
 function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
   const drag = useRef<Drag | null>(null)
+  const [edge, setEdge] = useState<Edge | null>(null)
   const info = useChatName(pop)
   const menu = useContextMenu()
   const Icon = chatIcon(info.kind)
@@ -160,9 +177,15 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
     const at = e.altKey ? { left: d.box.left + dx, top: d.box.top + dy } : magnet(el, d.box.left + dx, d.box.top + dy)
     el.style.left = `${at.left}px`
     el.style.top = `${Math.max(8, at.top)}px`
-    const zone = snapZone(e.clientX, e.clientY, chatRect())
+    // Right at the screen's edge beats docking at the chat's edge (they can be the same line).
+    const near = e.altKey ? null : screenEdge(e.clientX, e.clientY)
+    const zone = near ? null : snapZone(e.clientX, e.clientY, chatRect())
     setDockHover(zone)
-    el.dataset.docking = zone ? 'yes' : 'no'
+    el.dataset.docking = zone || near ? 'yes' : 'no'
+    if (near !== (d.edge ?? null)) {
+      d.edge = near
+      setEdge(near)
+    }
   }
   const finish = (e: ReactPointerEvent<HTMLElement>) => {
     const d = drag.current
@@ -175,9 +198,17 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
     delete el.dataset.docking
     // A cancelled pointer (system gesture, pen lifted away) never docks; the window stays where it is.
     const zone = d.resize || e.type !== 'pointerup' ? null : useDock.getState().hover
+    const snap = d.resize || e.type !== 'pointerup' ? null : (d.edge ?? null)
     setDockHover(null)
+    setEdge(null)
     if (zone) {
       dockChat(pop.channelId, zone, pop.thread)
+      return
+    }
+    if (snap) {
+      // The drag moved it by hand: put it back where React has it, then snap.
+      Object.assign(el.style, { left: `${pop.left}px`, top: `${pop.top}px` })
+      snapPop(pop.channelId, snap)
       return
     }
     const r = el.getBoundingClientRect()
@@ -234,7 +265,7 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
         if (e.key === 'Escape' && e.target === e.currentTarget) closePop(pop.channelId)
       }}
     >
-      <div className="lm-dockpanel-head lm-pop-head" {...pointer(false)} onContextMenu={(e: ReactMouseEvent) => menu.open(e)} onDoubleClick={(e) => !(e.target as Element).closest('button') && open()} title="Ziehen zum Verschieben (rastet an Rändern ein, Alt: frei), an einen Rand zum Andocken · Doppelklick öffnet groß">
+      <div className="lm-dockpanel-head lm-pop-head" {...pointer(false)} onContextMenu={(e: ReactMouseEvent) => menu.open(e)} onDoubleClick={(e) => !(e.target as Element).closest('button') && open()} title="Ziehen zum Verschieben (rastet an Rändern ein, Alt: frei), an einen Rand des Chats zum Andocken, an den Bildschirmrand für halben oder ganzen Bildschirm · Doppelklick öffnet groß">
         <span className="lm-dockpanel-grip" aria-hidden="true">
           <GripVertical size={14} />
         </span>
@@ -275,6 +306,13 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
       </div>
       {!pop.collapsed && <span className="lm-win-sizer" aria-hidden="true" {...pointer(true)} />}
       {menu.render(items)}
+      {edge && (
+        <Portal>
+          <div className="lm-dock-drop" style={edgeRect(edge)} aria-hidden="true">
+            <span className="lm-dock-drop-label">{edge === 'max' ? <Maximize2 size={18} /> : <PanelRight size={18} className={edge === 'left' ? 'rotate-180' : ''} />} {EDGE_NAMES[edge]}</span>
+          </div>
+        </Portal>
+      )}
     </div>
   )
 }
