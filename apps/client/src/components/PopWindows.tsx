@@ -6,7 +6,7 @@ import { AppWindow, ChevronDown, ChevronUp, Droplet, ExternalLink, GripVertical,
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, WheelEvent as ReactWheelEvent } from 'react'
 import { chatRect } from '../lib/callWindow'
-import { MAX_POPS, POP_BASE, POP_MIN, arrangePops, restorePop, toggleMaxPop, closePop, dockChat, placePop, raisePop, setDockHover, setPopFlag, shakePop, stepPopFade, snapBox, snapPop, snapZone, useDock, parsePanel } from '../lib/dock'
+import { MAX_POPS, POP_BASE, POP_MIN, arrangePops, restorePop, toggleMaxPop, closePop, dockChat, placePop, raisePop, setDockHover, parkPop, setPopFlag, shakePop, stepPopFade, snapBox, snapPop, snapZone, useDock, parsePanel } from '../lib/dock'
 import type { PoppedChat, SnapSpot } from '../lib/dock'
 import { lastBox, onScreen, osWindowsPossible, popOut } from '../lib/osWindows'
 import { toast } from '../lib/toast'
@@ -434,6 +434,15 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
       <MenuSeparator />
       <MenuItem icon={pop.restore ? <Minimize2 size={16} /> : <Maximize2 size={16} />} label={pop.restore ? 'Wiederherstellen' : 'Maximieren'} onClick={() => (close(), toggleMaxPop(pop.channelId))} />
       <MenuItem icon={pop.collapsed ? <ChevronDown size={16} /> : <ChevronUp size={16} />} label={pop.collapsed ? 'Ausklappen' : 'Einklappen'} onClick={() => (close(), setPopFlag(pop.channelId, 'collapsed', !pop.collapsed))} />
+      <MenuItem icon={<Minus size={16} />} label="Minimieren" onClick={() => (close(), setPopFlag(pop.channelId, 'minimized', true))} />
+      {pop.parked ? (
+        <MenuItem icon={<PanelRight size={16} />} label="Nicht mehr am Rand parken" onClick={() => (close(), parkPop(pop.channelId, null))} />
+      ) : (
+        <>
+          <MenuItem icon={<PanelRight size={16} className="rotate-180" />} label="Links am Rand parken" onClick={() => (close(), parkPop(pop.channelId, 'left'))} />
+          <MenuItem icon={<PanelRight size={16} />} label="Rechts am Rand parken" onClick={() => (close(), parkPop(pop.channelId, 'right'))} />
+        </>
+      )}
       <MenuItem icon={<Droplet size={16} />} label={pop.faded ? 'Nicht mehr durchsichtig' : 'Durchsichtig ohne Maus'} onClick={() => (close(), setPopFlag(pop.channelId, 'faded', !pop.faded))} />
       <MenuItem icon={pop.pinned ? <PinOff size={16} /> : <Pin size={16} />} label={pop.pinned ? 'Nicht mehr im Vordergrund' : 'Immer im Vordergrund'} onClick={() => (close(), setPopFlag(pop.channelId, 'pinned', !pop.pinned))} />
       <MenuSeparator />
@@ -464,6 +473,7 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
       data-collapsed={pop.collapsed ? 'yes' : undefined}
       data-faded={pop.faded ? 'yes' : undefined}
       data-pinned={pop.pinned ? 'yes' : undefined}
+      data-parked={pop.parked}
       style={{ left: pop.left, top: pop.top, width: pop.width, height: pop.collapsed ? 'auto' : pop.height, zIndex: 40 + z + (pop.pinned ? MAX_POPS : 0), ...(pop.fade ? { '--lm-pop-fade': pop.fade } : {}) } as CSSProperties}
       onPointerDownCapture={() => raisePop(pop.channelId)}
       onKeyDown={(e) => {

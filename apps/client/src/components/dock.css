@@ -292,6 +292,27 @@
 .lm-pop > .lm-dockpanel {
   animation: none;
 }
+/* Parked at a screen edge: only a strip shows; the pointer (or the keyboard) slides it in. */
+.lm-pop[data-parked]:not([data-drag='yes']) {
+  transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.lm-pop[data-parked='right']:not([data-drag='yes']) {
+  left: auto !important;
+  right: 0;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.lm-pop[data-parked='left']:not([data-drag='yes']) {
+  left: 0 !important;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+.lm-pop[data-parked='right']:not(:hover, :focus-within, [data-drag='yes']) {
+  transform: translateX(calc(100% - 28px));
+}
+.lm-pop[data-parked='left']:not(:hover, :focus-within, [data-drag='yes']) {
+  transform: translateX(calc(-100% + 28px));
+}
 /* Minimised windows: a small bar at the bottom right, one chip each (like a taskbar; not over the composer). */
 .lm-popbar {
   position: fixed;
@@ -336,7 +357,8 @@
   .lm-dock-drop {
     animation: none;
   }
-  .lm-pop[data-faded='yes'] {
+  .lm-pop[data-faded='yes'],
+  .lm-pop[data-parked] {
     transition: none;
   }
 }

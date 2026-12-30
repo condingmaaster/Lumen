@@ -60,6 +60,8 @@ export interface PoppedChat {
   pinned?: boolean
   /** Put away into the bar at the bottom (PopWindows), keeping its place for when it comes back. */
   minimized?: boolean
+  /** Parked at a screen edge: pushed out but for a strip, it slides in under the pointer. */
+  parked?: 'left' | 'right'
   /** Maximised: the box it goes back to. */
   restore?: { left: number; top: number; width: number; height: number }
   /** Snapped to half the screen (it has `restore` too, and goes back there like a maximised one). */
@@ -127,7 +129,7 @@ function validPops(v: unknown): PoppedChat[] {
   const out: PoppedChat[] = []
   for (const c of v) {
     if (!c || typeof c !== 'object') continue
-    const { channelId, thread, left, top, width, height, collapsed, faded, fade, pinned, minimized, restore, snap } = c as Record<string, unknown>
+    const { channelId, thread, left, top, width, height, collapsed, faded, fade, pinned, minimized, parked, restore, snap } = c as Record<string, unknown>
     const nums = [left, top, width, height]
     if (typeof channelId !== 'string' || !nums.every((n) => typeof n === 'number' && Number.isFinite(n)) || out.some((x) => x.channelId === channelId)) continue
     out.push({
@@ -139,6 +141,7 @@ function validPops(v: unknown): PoppedChat[] {
       ...(faded === true ? { faded: true, ...(typeof fade === 'number' && Number.isFinite(fade) ? { fade: clampFade(fade) } : {}) } : {}),
       ...(pinned === true ? { pinned: true } : {}),
       ...(minimized === true ? { minimized: true } : {}),
+      ...(parked === 'left' || parked === 'right' ? { parked } : {}),
       ...(validBox(restore) ? { restore: fitPop(restore.left, restore.top, restore.width, restore.height) } : {}),
       ...(validBox(restore) && typeof snap === 'string' && SNAP_SPOTS.includes(snap) ? { snap: snap as SnapSpot, ...snapBox(snap as SnapSpot) } : {}),
     })
@@ -416,6 +419,11 @@ export function stepPopFade(channelId: string, step: number) {
   }))
 }
 
+/** Parks a window at the left or right screen edge (null takes it back to where it was). */
+export function parkPop(channelId: string, side: 'left' | 'right' | null) {
+  useDock.setState((s) => ({ pops: s.pops.map((p) => (p.channelId === channelId ? { ...p, parked: side ?? undefined, collapsed: side ? undefined : p.collapsed } : p)) }))
+}
+
 /** The windows the last shake put away, to bring back on the next one. */
 let shaken: string[] = []
 
@@ -554,7 +562,7 @@ export function placePop(channelId: string, box: { left: number; top: number; wi
   if (me.collapsed) next.top = Math.round(Math.max(8, Math.min(box.top, (typeof innerHeight === 'number' ? innerHeight : 800) - 48)))
   if (next.left === me.left && next.top === me.top && next.width === me.width && next.height === me.height) return
   // Moved or resized by hand, it no longer counts as maximised.
-  useDock.setState({ pops: pops.map((p) => (p === me ? { ...p, ...next, ...(byHand ? { restore: undefined, snap: undefined } : {}) } : p)) })
+  useDock.setState({ pops: pops.map((p) => (p === me ? { ...p, ...next, ...(byHand ? { restore: undefined, snap: undefined, parked: undefined } : {}) } : p)) })
 }
 
 /** Tabs on or off for a zone. */
