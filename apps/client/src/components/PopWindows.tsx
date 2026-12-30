@@ -2,12 +2,14 @@
 // Each window drags by its title bar, resizes at its corner, comes to the front on a click and docks
 // into a zone when let go at an edge of the middle. Desktop and tablet only; positions stay on this device.
 
-import { ChevronDown, ChevronUp, Droplet, ExternalLink, GripVertical, Layers, LayoutGrid, Maximize2, Minimize2, PanelRight, Pin, PinOff, X } from 'lucide-react'
+import { AppWindow, ChevronDown, ChevronUp, Droplet, ExternalLink, GripVertical, Layers, LayoutGrid, Maximize2, Minimize2, PanelRight, Pin, PinOff, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react'
 import { chatRect } from '../lib/callWindow'
 import { MAX_POPS, POP_BASE, POP_MIN, arrangePops, restorePop, toggleMaxPop, closePop, dockChat, placePop, raisePop, setDockHover, setPopFlag, snapBox, snapPop, snapZone, useDock, parsePanel } from '../lib/dock'
 import type { PoppedChat, SnapSpot } from '../lib/dock'
+import { onScreen, osWindowsPossible, popOut } from '../lib/osWindows'
+import { toast } from '../lib/toast'
 import { DockBody, UnreadBadge } from './DockBody'
 import { chatIcon, openInMain, useChatName } from './dockParts'
 import { DockLayoutItems, DockSideItems } from './DockMenu'
@@ -119,7 +121,13 @@ interface Drag {
   resize: boolean
   moved: boolean
   edge?: Edge | null
+  /** Pulled out over the edge of Lumen: let go there, it becomes a window of its own (multi-screen). */
+  out?: boolean
 }
+
+/** How far (px) past Lumen's edge the pointer has to go before a window comes out as one of its own. */
+const TEAR = 24
+const outside = (x: number, y: number) => x < -TEAR || y < -TEAR || x > innerWidth + TEAR || y > innerHeight + TEAR
 
 function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -193,12 +201,17 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
       Object.assign(el.style, { width: `${w}px`, height: `${h}px` })
       return
     }
+    const out = osWindowsPossible() && outside(e.clientX, e.clientY)
+    if (out !== !!d.out) {
+      d.out = out
+      el.dataset.tear = out ? 'yes' : 'no'
+    }
     const at = e.altKey ? { left: d.box.left + dx, top: d.box.top + dy } : magnet(el, d.box.left + dx, d.box.top + dy)
     el.style.left = `${at.left}px`
     el.style.top = `${Math.max(8, at.top)}px`
     // Right at the screen's edge beats docking at the chat's edge (they can be the same line).
     const near = e.altKey ? null : screenEdge(e.clientX, e.clientY)
-    const zone = near ? null : snapZone(e.clientX, e.clientY, chatRect())
+    const zone = near || out ? null : snapZone(e.clientX, e.clientY, chatRect())
     setDockHover(zone)
     el.dataset.docking = zone || near ? 'yes' : 'no'
     if (near !== (d.edge ?? null)) {
@@ -215,6 +228,18 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
     document.body.classList.remove('lm-moving')
     delete el.dataset.drag
     delete el.dataset.docking
+    delete el.dataset.tear
+    // Let go outside Lumen (on another monitor, say): a window of its own, where the pointer is, held at the same spot.
+    if (d.out && e.type === 'pointerup') {
+      setDockHover(null)
+      setEdge(null)
+      const r = el.getBoundingClientRect()
+      const box = { left: e.screenX - (d.x - d.box.left), top: e.screenY - (d.y - d.box.top), width: r.width, height: pop.collapsed ? pop.height : r.height }
+      if (popOut(pop.channelId, box)) return
+      // Blocked by the browser: it stays a floating window, back inside.
+      placePop(pop.channelId, { left: d.box.left, top: d.box.top, width: d.box.width, height: d.box.height })
+      return
+    }
     // A cancelled pointer (system gesture, pen lifted away) never docks; the window stays where it is.
     const zone = d.resize || e.type !== 'pointerup' ? null : useDock.getState().hover
     const snap = d.resize || e.type !== 'pointerup' ? null : (d.edge ?? null)
@@ -234,6 +259,10 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
     // Folded up, the window keeps the height it unfolds to.
     placePop(pop.channelId, { left: r.left, top: r.top, width: r.width, height: pop.collapsed ? pop.height : r.height })
   }
+  const ownWindow = () => {
+    const r = ref.current?.getBoundingClientRect()
+    if (!popOut(pop.channelId, onScreen(r ?? { left: pop.left, top: pop.top, width: pop.width, height: pop.height }))) toast('Das Fenster wurde vom Browser blockiert.', { kind: 'error' })
+  }
   const pointer = (resize: boolean) => ({
     onPointerDown: (e: ReactPointerEvent<HTMLElement>) => start(e, resize),
     onPointerMove: move,
@@ -244,6 +273,7 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
   const items = (close: () => void) => (
     <>
       <MenuItem icon={<ExternalLink size={16} />} label="Als Hauptansicht öffnen" onClick={() => (close(), open())} />
+      {osWindowsPossible() && <MenuItem icon={<AppWindow size={16} />} label="In eigenem Fenster öffnen" onClick={() => (close(), ownWindow())} />}
       <MenuSeparator />
       <DockSideItems current={null} onPick={(s) => dockChat(pop.channelId, s, pop.thread)} close={close} />
       <MenuSeparator />

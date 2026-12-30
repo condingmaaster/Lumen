@@ -4,7 +4,9 @@
 // within its zone, opened as the main view or closed. While something is dragged, the zone it would
 // land in lights up. Phones show the main view only.
 
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, ChevronUp, ExternalLink, GripVertical, Maximize2, Minus, Phone, PictureInPicture2, Rows3, X } from 'lucide-react'
+import { AppWindow, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, ChevronUp, ExternalLink, GripVertical, Maximize2, Minus, Phone, PictureInPicture2, Rows3, X } from 'lucide-react'
+import { toast } from '../lib/toast'
+import { onScreen, osWindowsPossible, popOut } from '../lib/osWindows'
 import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { chatRect, useCallWindow } from '../lib/callWindow'
@@ -19,6 +21,7 @@ import { findChannel } from './ChatView'
 import { MenuItem, MenuSeparator, useContextMenu } from './Overlay'
 import { DockLayoutItems, DockSideItems, SIDE_ICONS } from './DockMenu'
 import { PopLayer } from './PopWindows'
+import { OsWindowLayer } from './OsWindows'
 import { DockBody, UnreadBadge } from './DockBody'
 import { chatIcon, openInMain, useChatName, useDockDrag } from './dockParts'
 import { VoiceStage } from './voice/VoiceStage'
@@ -86,6 +89,7 @@ export function DockArea({ children }: { children: ReactNode }) {
       </div>
       {zone('bottom')}
       <PopLayer hide={[mainChannel, thread]} />
+      <OsWindowLayer />
       <DropPreview />
     </div>
   )
@@ -343,6 +347,17 @@ function DockedChatPanel({ chat, first, last }: { chat: DockedChat; first: boole
     <>
       <MenuItem icon={<ExternalLink size={16} />} label="Als Hauptansicht öffnen" onClick={() => (close(), open())} />
       <MenuItem icon={<PictureInPicture2 size={16} />} label="Als Fenster lösen" onClick={() => (close(), popChat(chat.channelId, chat.thread))} />
+      {osWindowsPossible() && (
+        <MenuItem
+          icon={<AppWindow size={16} />}
+          label="In eigenem Fenster öffnen"
+          onClick={() => {
+            close()
+            const r = self.current?.getBoundingClientRect()
+            if (!r || !popOut(chat.channelId, onScreen({ left: r.left, top: r.top, width: Math.max(r.width, 420), height: Math.max(r.height, 520) }))) toast('Das Fenster wurde vom Browser blockiert.', { kind: 'error' })
+          }}
+        />
+      )}
       <MenuSeparator />
       <DockSideItems current={chat.side} onPick={(s) => dockChat(chat.channelId, s, chat.thread)} close={close} />
       {vertical && <MenuItem icon={folded ? <ChevronDown size={16} /> : <ChevronUp size={16} />} label={folded ? 'Ausklappen' : 'Einklappen'} onClick={() => (close(), setDockedCollapsed(chat.channelId, !folded))} />}

@@ -50,9 +50,27 @@ function createWindow() {
   win.once('ready-to-show', () => win.show())
 
   // Open external links in the system browser, never inside the app.
-  win.webContents.setWindowOpenHandler(({ url }) => {
+  win.webContents.setWindowOpenHandler(({ url, frameName }) => {
+    // Multi-screen: a chat pulled out into a window of its own (client lib/osWindows). An empty page the
+    // client draws the chat into itself; nothing is ever loaded into it.
+    if (/^lumen-pop-[\w-]+$/.test(frameName) && (url === '' || url === 'about:blank'))
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: { minWidth: 320, minHeight: 240, backgroundColor: '#0b0a12', autoHideMenuBar: true, icon: path.join(__dirname, 'icon.png') },
+      }
     if (/^https?:\/\//.test(url)) shell.openExternal(url)
     return { action: 'deny' }
+  })
+  win.webContents.on('did-create-window', (child) => {
+    // It stays the empty page: links open in the browser, nothing navigates it, nothing opens from it.
+    child.webContents.setWindowOpenHandler(({ url }) => {
+      if (/^https?:\/\//.test(url)) shell.openExternal(url)
+      return { action: 'deny' }
+    })
+    child.webContents.on('will-navigate', (event, url) => {
+      event.preventDefault()
+      if (/^https?:\/\//.test(url)) shell.openExternal(url)
+    })
   })
   win.webContents.on('will-navigate', (event, url) => {
     // Only the app's own page: not another local file (it would get the desktop bridge), not a look-alike host.

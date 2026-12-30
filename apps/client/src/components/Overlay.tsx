@@ -1,7 +1,7 @@
 // Shared overlay primitives. Everything is portalled to <body> because `.glass` (backdrop-filter)
 // creates a containing block that would clip and misplace fixed-position children.
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ComponentProps, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
@@ -20,8 +20,11 @@ import './overlay.css'
 const stop = (e: { stopPropagation: () => void }) => e.stopPropagation()
 const stopBubbling = { onClick: stop, onKeyDown: stop, onDoubleClick: stop, onContextMenu: stop }
 
+/** Where overlays go: the app's <body>, or that of a separate window a chat was pulled out into (OsWindows). */
+export const PortalHome = createContext<HTMLElement | null>(null)
+
 export function Portal({ children }: { children: ReactNode }) {
-  return createPortal(children, document.body)
+  return createPortal(children, useContext(PortalHome) ?? document.body)
 }
 
 // Stack of open overlay layers (modals, popouts, menus), newest last. Only the topmost layer reacts to
@@ -53,14 +56,16 @@ export function useLayer(ref: { current: HTMLElement | null }, onClose: () => vo
       if (layers.slice(i).some((l) => l.contains(t))) return
       cb.current()
     }
-    addEventListener('keydown', onKey, true)
+    // The window it is shown in (a chat pulled out into its own window has its own keys and clicks).
+    const win = el.ownerDocument.defaultView ?? window
+    win.addEventListener('keydown', onKey, true)
     // Defer so the click that opened the layer doesn't close it right away.
-    const timer = closeOnOutside ? setTimeout(() => addEventListener('mousedown', onDown), 0) : undefined
+    const timer = closeOnOutside ? setTimeout(() => win.addEventListener('mousedown', onDown), 0) : undefined
     return () => {
       layers.splice(layers.indexOf(el), 1)
-      removeEventListener('keydown', onKey, true)
+      win.removeEventListener('keydown', onKey, true)
       clearTimeout(timer)
-      removeEventListener('mousedown', onDown)
+      win.removeEventListener('mousedown', onDown)
     }
   }, [ref, closeOnOutside])
 }
