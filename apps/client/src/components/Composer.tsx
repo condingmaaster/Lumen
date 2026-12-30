@@ -1,6 +1,6 @@
-import { CalendarPlus, ListChecks, FileUp, Paperclip, PlusCircle, SendHorizontal, Smile, Sparkles, X } from 'lucide-react'
+import { CalendarPlus, EyeOff, ListChecks, FileUp, Paperclip, PlusCircle, SendHorizontal, Smile, Sparkles, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { LargeUploadError, MAX_ATTACHMENTS, formatSize, uploadAttachment } from '../lib/attachments'
+import { LargeUploadError, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, SPOILER, formatSize, isSpoiler, uploadAttachment } from '../lib/attachments'
 import { ApiError } from '../lib/api'
 import { notifyTyping, resetTyping } from '../lib/actions'
 import { sendMessage } from '../lib/connection'
@@ -148,6 +148,15 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
       runUpload(u)
     }
     ref.current?.focus()
+  }
+  // Spoiler like in Discord: the file name starts with "SPOILER_". The name is fixed once uploaded, so the
+  // file goes up again under the other name (the server drops the unsent first upload by itself).
+  const toggleSpoiler = (u: Upload) => {
+    u.abort.abort()
+    const name = isSpoiler(u.file.name) ? u.file.name.slice(SPOILER.length) : SPOILER + u.file.name
+    const next: Upload = { ...u, key: crypto.randomUUID(), file: new File([u.file], name, { type: u.file.type, lastModified: u.file.lastModified }), progress: 0, att: undefined, error: undefined, abort: new AbortController() }
+    setUploads((list) => list.map((x) => (x.key === u.key ? next : x)))
+    runUpload(next)
   }
   const removeUpload = (u: Upload) => {
     u.abort.abort()
@@ -532,7 +541,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
               />
             )}
             {uploads.map((u) => (
-              <UploadCard key={u.key} u={u} onRemove={() => removeUpload(u)} />
+              <UploadCard key={u.key} u={u} onRemove={() => removeUpload(u)} onSpoiler={u.file.size <= MAX_ATTACHMENT_BYTES ? () => toggleSpoiler(u) : undefined} />
             ))}
           </div>
         )}
@@ -747,7 +756,8 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
 }
 
 /** B11: the card springs in, fills with its progress and gets a shine once it's up. */
-function UploadCard({ u, onRemove }: { u: Upload; onRemove: () => void }) {
+function UploadCard({ u, onRemove, onSpoiler }: { u: Upload; onRemove: () => void; onSpoiler?: () => void }) {
+  const spoiler = isSpoiler(u.file.name)
   const card = useRef<HTMLDivElement>(null)
   const shine = useRef<HTMLSpanElement>(null)
   useLayoutEffect(() => {
@@ -776,7 +786,7 @@ function UploadCard({ u, onRemove }: { u: Upload; onRemove: () => void }) {
       <span ref={shine} aria-hidden className="lm-up-shine pointer-events-none absolute inset-0 z-[2]" />
       <div className="grid h-24 place-items-center bg-app/50">
         {u.preview ? (
-          <img src={u.preview} alt="" className="h-full w-full object-cover" />
+          <img src={u.preview} alt="" className={`h-full w-full object-cover ${spoiler ? 'blur-lg' : ''}`} />
         ) : (
           <Paperclip size={28} className="text-accent" />
         )}
@@ -801,6 +811,17 @@ function UploadCard({ u, onRemove }: { u: Upload; onRemove: () => void }) {
       >
         <X size={14} />
       </button>
+      {onSpoiler && (
+        <button
+          onClick={onSpoiler}
+          aria-pressed={spoiler}
+          className={`absolute top-1.5 right-9 z-[3] rounded-full p-1 text-white opacity-90 transition-opacity group-hover/up:opacity-100 ${spoiler ? 'bg-accent' : 'bg-black/60 hover:bg-black/80'}`}
+          title={spoiler ? 'Kein Spoiler mehr' : 'Als Spoiler markieren'}
+        >
+          <EyeOff size={14} />
+        </button>
+      )}
+      {spoiler && <span className="absolute top-1.5 left-1.5 z-[3] rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-white">SPOILER</span>}
     </div>
   )
 }

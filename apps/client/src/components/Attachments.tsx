@@ -26,6 +26,7 @@ import {
   formatRemaining,
   formatSize,
   isImage,
+  isSpoiler,
   largeGone,
   localCopy,
   openLocalCopy,
@@ -77,6 +78,7 @@ export function ImageTile({ a, single, onOpen }: { a: Attachment; single: boolea
   // Keeps loading in Bildarm too, so the lightbox opens at once and the local copy stays as before.
   const src = useAttachmentSrc(a)
   const fewImages = useFewImages((s) => s.fewImages)
+  const [hidden, setHidden] = useState(() => isSpoiler(a.filename))
   if (fewImages) {
     return (
       <button
@@ -102,6 +104,22 @@ export function ImageTile({ a, single, onOpen }: { a: Attachment; single: boolea
           Bild nicht auf diesem Gerät
         </span>
       </div>
+    )
+  }
+  if (hidden) {
+    // The first click only uncovers the picture; the next one opens it.
+    return (
+      <button
+        onClick={() => setHidden(false)}
+        style={style}
+        className="lm-att-tile relative block w-full overflow-hidden rounded-xl border border-line bg-surface-2/60"
+        title="Spoiler anzeigen"
+      >
+        {src.state === 'ready' && <img src={src.url} alt="" draggable={false} className="h-full w-full scale-110 object-cover blur-2xl brightness-75" />}
+        <span className="absolute inset-0 grid place-items-center">
+          <span className="rounded-full bg-black/75 px-3 py-1 text-xs font-bold tracking-wider text-white">SPOILER</span>
+        </span>
+      </button>
     )
   }
   return (

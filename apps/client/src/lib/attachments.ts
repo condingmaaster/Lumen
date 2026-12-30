@@ -12,6 +12,10 @@ export const MAX_ATTACHMENTS = 10
 
 export const isImage = (a: Pick<Attachment, 'content_type' | 'large'>) => !a.large && a.content_type.startsWith('image/')
 
+/** Discord's spoiler marker: a picture whose file name starts with it stays hidden until clicked. */
+export const SPOILER = 'SPOILER_'
+export const isSpoiler = (filename: string) => filename.startsWith(SPOILER)
+
 export function formatSize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0).replace('.', ',')} KB`
