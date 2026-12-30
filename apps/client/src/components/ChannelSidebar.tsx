@@ -418,7 +418,7 @@ export function NotifyLevelItems({ spaceId, close }: { spaceId: string; close: (
   )
 }
 
-const MUTE_TIMES: [string, number | null][] = [
+export const MUTE_TIMES: [string, number | null][] = [
   ['15 Minuten', 15 * 60_000],
   ['1 Stunde', 3600_000],
   ['8 Stunden', 8 * 3600_000],
@@ -427,7 +427,7 @@ const MUTE_TIMES: [string, number | null][] = [
 ]
 
 /** "14:30" today, "morgen 9:05", else the date. */
-function untilText(at: number) {
+export function untilText(at: number) {
   const d = new Date(at)
   const time = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })
   const days = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86_400_000)

@@ -1,11 +1,11 @@
-import { Bookmark, CheckCheck, Copy, Eye, EyeOff, MessageCircle, Search, Tag } from 'lucide-react'
+import { Bookmark, CheckCheck, Copy, Eye, EyeOff, HeadphoneOff, MessageCircle, Search, Tag } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { HTMLAttributes, ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useBookmarks } from '../lib/bookmarks'
 import { motionOk, play, springFrames } from '../lib/anim'
 import { mediaUrl } from '../lib/connection'
-import { toggleHideMuted, useHideMuted, useMuted } from '../lib/muted'
+import { muteFor, toggleHideMuted, unmute, useHideMuted, useMuted } from '../lib/muted'
 import { replay } from '../lib/fx'
 import { moveInScope, useOrdered } from '../lib/order'
 import { useReorder } from '../lib/reorder'
@@ -14,7 +14,7 @@ import { openQuickList } from '../lib/quickList'
 import { useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { Badge } from './DmList'
-import { markSpaceRead, NotifyLevelItems } from './ChannelSidebar'
+import { MUTE_TIMES, markSpaceRead, NotifyLevelItems, untilText } from './ChannelSidebar'
 import { MenuItem, MenuSeparator, Portal, copyText, useContextMenu } from './Overlay'
 import { useSwitcher } from './QuickSwitcher'
 
@@ -119,17 +119,16 @@ const initials = (name: string) =>
 function SpaceButton({ space, active, sortProps }: { space: Space; active: boolean; sortProps: HTMLAttributes<HTMLDivElement> }) {
   const channelIds = space.categories.flatMap((c) => c.channels.filter((ch) => ch.kind === 'text').map((ch) => ch.id))
   const muted = useMuted((s) => s.ids)
-  const unread = useStore(
-    (s) =>
-      channelIds.reduce((n, id) => n + (muted.includes(id) ? 0 : (s.unread[id] ?? 0)), 0) +
-      // Threads follow their channel's mute.
-      Object.values(s.threads).reduce(
-        (n, t) => n + (t.space_id !== space.id || muted.includes(t.parent_id) ? 0 : (s.unread[t.id] ?? 0)),
-        0,
-      ),
+  // A muted server (rail menu) shows no unread mark; @mentions still notify.
+  const spaceMuted = muted.includes(space.id)
+  const unread = useStore((s) =>
+    spaceMuted
+      ? 0
+      : channelIds.reduce((n, id) => n + (muted.includes(id) ? 0 : (s.unread[id] ?? 0)), 0) +
+        // Threads follow their channel's mute.
+        Object.values(s.threads).reduce((n, t) => n + (t.space_id !== space.id || muted.includes(t.parent_id) ? 0 : (s.unread[t.id] ?? 0)), 0),
   )
   const openSpace = useUi((s) => s.openSpace)
-  const hideMuted = useHideMuted((s) => s.spaces.includes(space.id))
   const menu = useContextMenu()
   const icon = mediaUrl(space.icon_url)
   return (
@@ -146,28 +145,56 @@ function SpaceButton({ space, active, sortProps }: { space: Space; active: boole
       </RailButton>
       {/* Right click, as in Discord: the server menu without opening the server. */}
       {menu.render((close) => (
-        <>
-          {unread > 0 && <MenuItem icon={<CheckCheck size={16} />} label="Als gelesen markieren" onClick={() => (close(), markSpaceRead(space))} />}
-          <MenuItem
-            icon={hideMuted ? <Eye size={16} /> : <EyeOff size={16} />}
-            label={hideMuted ? 'Stummgeschaltete Kanäle zeigen' : 'Stummgeschaltete Kanäle verbergen'}
-            onClick={() => (close(), toggleHideMuted(space.id))}
-          />
-          <MenuSeparator />
-          <NotifyLevelItems spaceId={space.id} close={close} />
-          <MenuSeparator />
-          <MenuItem
-            icon={<Tag size={16} />}
-            label="Server-Profil bearbeiten"
-            onClick={() => {
-              close()
-              openSpace(space.id)
-              useUi.getState().openSettings('server-profile')
-            }}
-          />
-          <MenuItem icon={<Copy size={16} />} label="Server-ID kopieren" onClick={() => (close(), copyText(space.id))} />
-        </>
+        <SpaceMenu space={space} unread={unread} close={close} />
       ))}
+    </>
+  )
+}
+
+/** The rail's right-click menu for a server. */
+function SpaceMenu({ space, unread, close }: { space: Space; unread: number; close: () => void }) {
+  const openSpace = useUi((s) => s.openSpace)
+  const hideMuted = useHideMuted((s) => s.spaces.includes(space.id))
+  const muted = useMuted((s) => s.ids.includes(space.id))
+  const mutedUntil = useMuted((s) => s.until[space.id])
+  // "Server stummschalten" first asks how long, in place of the menu (as for channels).
+  const [muteChoice, setMuteChoice] = useState(false)
+  if (muteChoice)
+    return (
+      <>
+        <p className="px-2.5 pt-1 pb-1.5 text-[11px] font-bold tracking-wider text-faint uppercase">Server stummschalten für</p>
+        {MUTE_TIMES.map(([label, ms]) => (
+          <MenuItem key={label} icon={<HeadphoneOff size={16} />} label={label} onClick={() => (close(), muteFor(space.id, ms))} />
+        ))}
+      </>
+    )
+  return (
+    <>
+      {unread > 0 && <MenuItem icon={<CheckCheck size={16} />} label="Als gelesen markieren" onClick={() => (close(), markSpaceRead(space))} />}
+      <MenuItem
+        icon={<HeadphoneOff size={16} />}
+        label={muted ? 'Stummschaltung aufheben' : 'Server stummschalten …'}
+        hint={muted && mutedUntil ? <span className="shrink-0 text-xs opacity-70">bis {untilText(mutedUntil)}</span> : undefined}
+        onClick={() => (muted ? (close(), unmute(space.id)) : setMuteChoice(true))}
+      />
+      <MenuItem
+        icon={hideMuted ? <Eye size={16} /> : <EyeOff size={16} />}
+        label={hideMuted ? 'Stummgeschaltete Kanäle zeigen' : 'Stummgeschaltete Kanäle verbergen'}
+        onClick={() => (close(), toggleHideMuted(space.id))}
+      />
+      <MenuSeparator />
+      <NotifyLevelItems spaceId={space.id} close={close} />
+      <MenuSeparator />
+      <MenuItem
+        icon={<Tag size={16} />}
+        label="Server-Profil bearbeiten"
+        onClick={() => {
+          close()
+          openSpace(space.id)
+          useUi.getState().openSettings('server-profile')
+        }}
+      />
+      <MenuItem icon={<Copy size={16} />} label="Server-ID kopieren" onClick={() => (close(), copyText(space.id))} />
     </>
   )
 }

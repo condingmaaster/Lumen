@@ -62,6 +62,8 @@ function handle(m: Message) {
   // The server's notification setting: "Nichts" keeps even mentions quiet (the unread dot stays).
   const level = info.spaceId ? notifyLevel(info.spaceId) : null
   if (level === 'none') return
+  // A muted server is quiet like a muted channel: only a mention gets through.
+  if (info.spaceId && isMuted(info.spaceId) && !mentioned) return
   if (mentioned && usePrefs.getState().status !== 'dnd') auraBloom()
   const shown = s.activeChannelId === m.channel_id || s.activeThreadId === m.channel_id
   if (mentioned && !info.isDm && !shown) {
