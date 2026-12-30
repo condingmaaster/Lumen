@@ -375,6 +375,16 @@ export const markRead = (channelId: string) => useStore.setState((s) => ({ unrea
 export const markUnread = (channelId: string) =>
   useStore.setState((s) => (s.activeChannelId === channelId || s.unread[channelId] ? {} : { unread: { ...s.unread, [channelId]: 1 } }))
 
+/** "Ab hier ungelesen": everything from `m` on counts as unread again (local only). The open chat moves its
+ *  "Neu" divider there at once; the badge shows once the chat is left. */
+export function markUnreadFrom(m: Message) {
+  const list = useStore.getState().messages[m.channel_id] ?? []
+  const i = list.findIndex((x) => x.id === m.id)
+  if (i < 0) return
+  useStore.setState((s) => ({ unread: { ...s.unread, [m.channel_id]: list.length - i } }))
+  dispatchEvent(new CustomEvent('lm-unread-from', { detail: { channelId: m.channel_id, messageId: m.id } }))
+}
+
 // ---------- custom emoji and stickers (space owner) ----------
 
 const noDemo = () => {

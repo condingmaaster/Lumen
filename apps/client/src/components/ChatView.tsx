@@ -87,7 +87,7 @@ export function ChatView({ channelId, thread: inThread = false }: { channelId: s
   const [historyError, setHistoryError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   // First unread message when the channel was opened: the "Neu" divider goes above it.
-  const [firstUnread] = useState<string | null>(() => {
+  const [firstUnread, setFirstUnread] = useState<string | null>(() => {
     const s = useStore.getState()
     const n = s.unread[channelId] ?? 0
     const list = s.messages[channelId] ?? []
@@ -95,6 +95,17 @@ export function ChatView({ channelId, thread: inThread = false }: { channelId: s
   })
 
   const [unreadBar, setUnreadBar] = useState(() => !!firstUnread)
+  // "Ab hier ungelesen" from the message menu: the divider moves to that message.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const { channelId: c, messageId } = (e as CustomEvent<{ channelId: string; messageId: string }>).detail
+      if (c !== channelId) return
+      setFirstUnread(messageId)
+      setUnreadBar(true)
+    }
+    addEventListener('lm-unread-from', on)
+    return () => removeEventListener('lm-unread-from', on)
+  }, [channelId])
   const unreadInfo = useMemo(() => {
     if (!firstUnread) return null
     const i = messages.findIndex((m) => m.id === firstUnread)

@@ -1,7 +1,7 @@
-import { Bookmark, ChevronRight, Copy, CornerUpLeft, Hash, Link, MessagesSquare, Pencil, Pin, PinOff, Plus, SmilePlus, Trash2, Zap } from 'lucide-react'
+import { Bookmark, ChevronRight, Copy, CornerUpLeft, Hash, Link, MailOpen, MessagesSquare, Pencil, Pin, PinOff, Plus, SmilePlus, Trash2, Zap } from 'lucide-react'
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { deleteMessage, editMessage, togglePin, toggleReaction } from '../lib/actions'
+import { deleteMessage, editMessage, markUnreadFrom, togglePin, toggleReaction } from '../lib/actions'
 import { sendMessage } from '../lib/connection'
 import type { ReceiptStatus } from '../lib/receipts'
 import { AttachmentList } from './Attachments'
@@ -327,6 +327,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
           <MenuItem icon={<Bookmark size={16} />} label={saved ? 'Aus Gemerkt entfernen' : 'Merken'} onClick={() => (close(), remember())} />
           {pinnable && <MenuItem icon={m.pinned ? <PinOff size={16} /> : <Pin size={16} />} label={m.pinned ? 'Lösen' : 'Anheften'} onClick={() => (close(), pin())} />}
           <MenuItem icon={<Copy size={16} />} label="Text kopieren" onClick={() => (close(), copyText(m.content))} />
+          <MenuItem icon={<MailOpen size={16} />} label="Ab hier ungelesen" onClick={() => (close(), markUnreadFrom(m))} />
           <MenuSeparator />
           <MenuItem icon={<Link size={16} />} label="Nachrichtenlink kopieren" onClick={() => (close(), copyText(messageLink(m.channel_id, m.id)))} />
           <MenuItem icon={<Hash size={16} />} label="Nachrichten-ID kopieren" onClick={() => (close(), copyText(m.id))} />
