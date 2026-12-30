@@ -255,6 +255,37 @@
 .lm-pop > .lm-dockpanel {
   animation: none;
 }
+/* Minimised windows: a small bar at the bottom right, one chip each (like a taskbar; not over the composer). */
+.lm-popbar {
+  position: fixed;
+  bottom: 12px;
+  right: 16px;
+  flex-wrap: wrap-reverse;
+  justify-content: flex-end;
+  z-index: 60;
+  display: flex;
+  gap: 6px;
+  max-width: calc(100vw - 32px);
+  padding: 5px;
+  border-radius: 14px;
+  border: 1px solid var(--lm-border);
+  background: linear-gradient(var(--lm-elevated), var(--lm-elevated)), var(--lm-bg);
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.4);
+  animation: lm-pop-in 0.2s ease-out;
+}
+.lm-popbar-chip {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  max-width: 200px;
+  padding: 3px 3px 3px 9px;
+  border-radius: 10px;
+  color: var(--lm-text);
+}
+.lm-popbar-chip:hover {
+  background: color-mix(in srgb, var(--lm-text) 8%, transparent);
+}
 @keyframes lm-pop-in {
   from {
     opacity: 0;

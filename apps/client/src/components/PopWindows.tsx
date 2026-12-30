@@ -2,11 +2,11 @@
 // Each window drags by its title bar, resizes at every edge and corner, comes to the front on a click and docks
 // into a zone when let go at an edge of the middle. Desktop and tablet only; positions stay on this device.
 
-import { AppWindow, ChevronDown, ChevronUp, Droplet, ExternalLink, GripVertical, Layers, LayoutGrid, Maximize2, Minimize2, PanelRight, Pin, PinOff, X } from 'lucide-react'
+import { AppWindow, ChevronDown, ChevronUp, Droplet, ExternalLink, GripVertical, Layers, LayoutGrid, Maximize2, Minimize2, Minus, PanelRight, Pin, PinOff, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react'
 import { chatRect } from '../lib/callWindow'
-import { MAX_POPS, POP_BASE, POP_MIN, arrangePops, restorePop, toggleMaxPop, closePop, dockChat, placePop, raisePop, setDockHover, setPopFlag, snapBox, snapPop, snapZone, useDock, parsePanel } from '../lib/dock'
+import { MAX_POPS, POP_BASE, POP_MIN, arrangePops, restorePop, toggleMaxPop, closePop, dockChat, placePop, raisePop, setDockHover, setPopFlag, shakePop, snapBox, snapPop, snapZone, useDock, parsePanel } from '../lib/dock'
 import type { PoppedChat, SnapSpot } from '../lib/dock'
 import { lastBox, onScreen, osWindowsPossible, popOut } from '../lib/osWindows'
 import { toast } from '../lib/toast'
@@ -79,10 +79,37 @@ function magnetEdges(el: HTMLElement, right: number, bottom: number) {
 
 export function PopLayer({ hide }: { hide: (string | null)[] }) {
   const pops = useDock((s) => s.pops)
+  const shown = pops.filter((p) => !p.minimized)
+  const away = pops.filter((p) => p.minimized && !hide.includes(p.channelId))
   return (
     <>
-      {pops.map((p, i) => (hide.includes(p.channelId) ? null : <PopWindow key={p.channelId} pop={p} z={i} top={i === pops.length - 1} />))}
+      {pops.map((p, i) => (hide.includes(p.channelId) || p.minimized ? null : <PopWindow key={p.channelId} pop={p} z={i} top={p === shown[shown.length - 1]} />))}
+      {away.length > 0 && (
+        <div className="lm-popbar" role="toolbar" aria-label="Minimierte Fenster">
+          {away.map((p) => (
+            <PopChip key={p.channelId} pop={p} />
+          ))}
+        </div>
+      )}
     </>
+  )
+}
+
+/** A window put away in the bar: a click brings it back, the middle button or × closes it. */
+function PopChip({ pop }: { pop: PoppedChat }) {
+  const info = useChatName(pop)
+  const Icon = chatIcon(info.kind)
+  return (
+    <div className="lm-popbar-chip" onAuxClick={(e) => e.button === 1 && closePop(pop.channelId)}>
+      <button type="button" className="flex min-w-0 flex-1 items-center gap-1.5" title={`${info.name} wieder öffnen`} onClick={() => setPopFlag(pop.channelId, 'minimized', false)}>
+        <Icon size={14} className="shrink-0 text-faint" />
+        <span className="truncate text-[12px] font-semibold">{info.name}</span>
+        <UnreadBadge channelId={pop.channelId} />
+      </button>
+      <button type="button" className="lm-win-btn" title="Schließen" aria-label={`${info.name} schließen`} onClick={() => closePop(pop.channelId)}>
+        <X size={13} />
+      </button>
+    </div>
   )
 }
 
@@ -129,10 +156,40 @@ interface Drag {
   edge?: Edge | null
   /** Pulled out over the edge of Lumen: let go there, it becomes a window of its own (multi-screen). */
   out?: boolean
+  /** Shaking it: the way it goes across, where it last turned, and when the recent turns were. */
+  shake?: { dir: number; at: number; turns: number[] }
+}
+
+/** Shaking: this many turns across, each at least SHAKE_PX long, within SHAKE_MS, puts the other windows away. */
+const SHAKE_TURNS = 4
+const SHAKE_PX = 24
+const SHAKE_MS = 900
+
+/** Counts a turn of a shake; true when it adds up to one. */
+function shook(d: Drag, x: number) {
+  const s = (d.shake ??= { dir: 0, at: x, turns: [] })
+  const dir = Math.sign(x - s.at)
+  if (!dir) return false
+  // Still going the same way: the turning point moves along.
+  if (dir === s.dir || !s.dir) {
+    if (!s.dir && Math.abs(x - s.at) >= SHAKE_PX) s.dir = dir
+    if (dir === s.dir) s.at = x
+    return false
+  }
+  if (Math.abs(x - s.at) < SHAKE_PX) return false
+  const now = performance.now()
+  s.turns = [...s.turns.filter((t) => now - t < SHAKE_MS), now]
+  s.dir = dir
+  s.at = x
+  if (s.turns.length < SHAKE_TURNS) return false
+  s.turns = []
+  return true
 }
 
 /** How far (px) past Lumen's edge the pointer has to go before a window comes out as one of its own. */
 const TEAR = 24
+/** One Alt+Umschalt+arrow step (moving or resizing a window by keyboard). */
+const STEP = 32
 const outside = (x: number, y: number) => x < -TEAR || y < -TEAR || x > innerWidth + TEAR || y > innerHeight + TEAR
 
 function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }) {
@@ -224,6 +281,7 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
       d.out = out
       el.dataset.tear = out ? 'yes' : 'no'
     }
+    if (shook(d, e.clientX)) shakePop(pop.channelId)
     const at = e.altKey ? { left: d.box.left + dx, top: d.box.top + dy } : magnet(el, d.box.left + dx, d.box.top + dy)
     el.style.left = `${at.left}px`
     el.style.top = `${Math.max(8, at.top)}px`
@@ -347,6 +405,16 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
           if (next === 'back') restorePop(pop.channelId)
           else if (next) snapPop(pop.channelId, next)
         }
+        // Alt+Umschalt+arrows move it a step (with Strg: larger or smaller), no mouse needed.
+        if (e.altKey && e.shiftKey && e.key.startsWith('Arrow')) {
+          e.preventDefault()
+          const dx = e.key === 'ArrowLeft' ? -STEP : e.key === 'ArrowRight' ? STEP : 0
+          const dy = e.key === 'ArrowUp' ? -STEP : e.key === 'ArrowDown' ? STEP : 0
+          // From the store, not this render: a held key repeats faster than it redraws.
+          const b = useDock.getState().pops.find((p) => p.channelId === pop.channelId) ?? pop
+          if (e.ctrlKey) placePop(pop.channelId, { left: b.left, top: b.top, width: b.width + dx, height: b.height + dy })
+          else placePop(pop.channelId, { left: b.left + dx, top: b.top + dy, width: b.width, height: b.height })
+        }
       }}
     >
       <div className="lm-dockpanel-head lm-pop-head" {...pointer(false)} onContextMenu={(e: ReactMouseEvent) => menu.open(e)} onDoubleClick={(e) => !(e.target as Element).closest('button') && open()} title="Ziehen zum Verschieben (rastet an Rändern ein, Alt: frei), an einen Rand des Chats zum Andocken, an den Bildschirmrand für halben oder ganzen Bildschirm · Doppelklick öffnet groß">
@@ -364,6 +432,9 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
             <Pin size={14} />
           </button>
         )}
+        <button type="button" className="lm-win-btn" title="Minimieren (in die Leiste unten)" aria-label="Minimieren" onClick={() => setPopFlag(pop.channelId, 'minimized', true)}>
+          <Minus size={14} />
+        </button>
         <button
           type="button"
           className="lm-win-btn"

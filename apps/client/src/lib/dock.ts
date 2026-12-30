@@ -56,6 +56,8 @@ export interface PoppedChat {
   faded?: boolean
   /** Always in front of the windows that aren't. */
   pinned?: boolean
+  /** Put away into the bar at the bottom (PopWindows), keeping its place for when it comes back. */
+  minimized?: boolean
   /** Maximised: the box it goes back to. */
   restore?: { left: number; top: number; width: number; height: number }
   /** Snapped to half the screen (it has `restore` too, and goes back there like a maximised one). */
@@ -119,7 +121,7 @@ function validPops(v: unknown): PoppedChat[] {
   const out: PoppedChat[] = []
   for (const c of v) {
     if (!c || typeof c !== 'object') continue
-    const { channelId, thread, left, top, width, height, collapsed, faded, pinned, restore, snap } = c as Record<string, unknown>
+    const { channelId, thread, left, top, width, height, collapsed, faded, pinned, minimized, restore, snap } = c as Record<string, unknown>
     const nums = [left, top, width, height]
     if (typeof channelId !== 'string' || !nums.every((n) => typeof n === 'number' && Number.isFinite(n)) || out.some((x) => x.channelId === channelId)) continue
     out.push({
@@ -130,6 +132,7 @@ function validPops(v: unknown): PoppedChat[] {
       ...(collapsed === true ? { collapsed: true, top: Math.round(Math.max(8, Math.min(top as number, (typeof innerHeight === 'number' ? innerHeight : 800) - 48))) } : {}),
       ...(faded === true ? { faded: true } : {}),
       ...(pinned === true ? { pinned: true } : {}),
+      ...(minimized === true ? { minimized: true } : {}),
       ...(validBox(restore) ? { restore: fitPop(restore.left, restore.top, restore.width, restore.height) } : {}),
       ...(validBox(restore) && typeof snap === 'string' && SNAP_SPOTS.includes(snap) ? { snap: snap as SnapSpot, ...snapBox(snap as SnapSpot) } : {}),
     })
@@ -339,8 +342,8 @@ export function popChat(channelId: string, thread = false, at?: { x: number; y: 
     const last = popBoxes[channelId]
     // Pulled out to a spot: there. Else where this chat's window was last, else a free place.
     const base = had ?? (at ? { left: at.x - 120, top: at.y - 18, ...POP_BASE } : last ? { ...last } : { ...freeSpot(rest), ...POP_BASE })
-    // Already floating: it comes to the front as it is (pinned, maximised, folded or see-through).
-    const win: PoppedChat = had ?? { channelId, ...(thread ? { thread: true } : {}), ...fitPop(base.left, base.top, base.width, base.height) }
+    // Already floating: it comes to the front as it is (pinned, maximised, folded or see-through), out of the bar.
+    const win: PoppedChat = had ? { ...had, minimized: undefined } : { channelId, ...(thread ? { thread: true } : {}), ...fitPop(base.left, base.top, base.width, base.height) }
     tooMany([...rest, win].slice(0, -MAX_POPS).map((pop) => ({ pop })))
     return { pops: [...rest, win].slice(-MAX_POPS), chats: s.chats.filter((c) => c.channelId !== channelId) }
   })
@@ -358,12 +361,28 @@ export const closePop = (channelId: string, keep = true) =>
 export const setDockedCollapsed = (channelId: string, on: boolean) =>
   useDock.setState((s) => ({ chats: s.chats.map((c) => (c.channelId === channelId ? { ...c, collapsed: on || undefined } : c)) }))
 
-/** Folds a floating window up to its title bar or opens it again; makes it see-through or solid. */
-export function setPopFlag(channelId: string, flag: 'collapsed' | 'faded' | 'pinned', on: boolean) {
+/** Folds a floating window up to its title bar or opens it again; makes it see-through or solid; puts it away in the bar or back. */
+export function setPopFlag(channelId: string, flag: 'collapsed' | 'faded' | 'pinned' | 'minimized', on: boolean) {
   useDock.setState((s) => ({ pops: s.pops.map((p) => (p.channelId === channelId ? { ...p, [flag]: on || undefined } : p)) }))
+  // Back from the bar: in front.
+  if (flag === 'minimized' && !on) raisePop(channelId)
   // Unfolded near the bottom: it moves up until it fits again.
   const me = useDock.getState().pops.find((p) => p.channelId === channelId)
   if (flag === 'collapsed' && !on && me) placePop(channelId, me)
+}
+
+/** The windows the last shake put away, to bring back on the next one. */
+let shaken: string[] = []
+
+/** A window shaken while dragged, like on Windows: all the others go into the bar, or come back from it. */
+export function shakePop(channelId: string) {
+  const { pops } = useDock.getState()
+  const others = pops.filter((p) => p.channelId !== channelId && !p.minimized).map((p) => p.channelId)
+  const back = others.length ? [] : shaken.filter((id) => pops.some((p) => p.channelId === id))
+  shaken = others.length ? others : []
+  const flip = others.length ? others : back
+  if (!flip.length) return
+  useDock.setState({ pops: pops.map((p) => (flip.includes(p.channelId) ? { ...p, minimized: others.length ? true : undefined } : p)) })
 }
 
 /** Brings a floating window to the front. */
@@ -397,7 +416,7 @@ export function arrangePops(mode: 'tile' | 'cascade') {
   const w = (vw - 8 * (c + 1)) / c
   const h = (vh - 8 * (rows + 1)) / rows
   useDock.setState({
-    pops: pops.map((p, i) => ({ ...p, collapsed: undefined, restore: undefined, snap: undefined, ...fitPop(8 + (i % c) * (w + 8), 8 + Math.floor(i / c) * (h + 8), w, h) })),
+    pops: pops.map((p, i) => ({ ...p, collapsed: undefined, minimized: undefined, restore: undefined, snap: undefined, ...fitPop(8 + (i % c) * (w + 8), 8 + Math.floor(i / c) * (h + 8), w, h) })),
   })
 }
 
@@ -405,7 +424,10 @@ export function arrangePops(mode: 'tile' | 'cascade') {
 export function cyclePops(back = false, shown: (key: string) => boolean = () => true): string | null {
   let pops = useDock.getState().pops
   if (!pops.some((p) => shown(p.channelId))) return null
-  // Windows not on screen right now (their chat is the main view) are passed over.
+  // Windows not on screen right now (their chat is the main view, or put away in the bar) are passed over.
+  const was = shown
+  shown = (k) => was(k) && !pops.find((p) => p.channelId === k)?.minimized
+  if (!pops.some((p) => shown(p.channelId))) return null
   do pops = back ? [pops[pops.length - 1], ...pops.slice(0, -1)] : [...pops.slice(1), pops[0]]
   while (!shown(pops[pops.length - 1].channelId))
   useDock.setState({ pops })
