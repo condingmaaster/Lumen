@@ -433,13 +433,17 @@ function MessageLink({ url }: { url: string }) {
         e.preventDefault()
         openMessageLink(channelId, messageId)
       }}
-      title="Zur Nachricht springen"
+      title={messageId ? 'Zur Nachricht springen' : 'Kanal öffnen'}
       className="lm-msglink inline-flex items-center gap-1 rounded-md bg-accent-soft px-1.5 py-px align-baseline text-[0.92em] font-medium text-accent no-underline hover:underline"
     >
       <Icon size={13} className="shrink-0" />
       {target.name}
-      <span className="text-faint">›</span>
-      Nachricht
+      {messageId && (
+        <>
+          <span className="text-faint">›</span>
+          Nachricht
+        </>
+      )}
     </a>
   )
 }

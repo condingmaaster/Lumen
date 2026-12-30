@@ -1,4 +1,4 @@
-import { Bell, BellOff, BellRing, Check, CheckCheck, ChevronDown, ChevronsDownUp, ChevronsUpDown, Copy, Eye, EyeOff, Search, HeadphoneOff, Hash, Mail, MessageSquare, MessagesSquare, MicOff, Pencil, PencilLine, Plus, Settings, Star, Tag, Trash2, Users, Video, Volume2 } from 'lucide-react'
+import { Bell, BellOff, BellRing, Check, CheckCheck, ChevronDown, ChevronsDownUp, ChevronsUpDown, Copy, Eye, EyeOff, Search, HeadphoneOff, Hash, Link2, Mail, MessageSquare, MessagesSquare, MicOff, Pencil, PencilLine, Plus, Settings, Star, Tag, Trash2, Users, Video, Volume2 } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { HTMLAttributes } from 'react'
 import { useShallow } from 'zustand/react/shallow'
@@ -14,6 +14,7 @@ import { angleOf, nowFrame } from '../lib/navFx'
 import { categoriesScope, channelsScope, moveInScope, sortedCategories, sortedChannels, useOrder } from '../lib/order'
 import { useReorder } from '../lib/reorder'
 import { load, save } from '../lib/storage'
+import { channelLink } from '../lib/links'
 import { useChannelSpaceId, useMemberName } from '../lib/nicknames'
 import { useStore, voiceIn } from '../lib/store'
 import { useUi } from '../lib/ui'
@@ -557,6 +558,7 @@ function ChannelMenu({
         </>
       )}
       <MenuSeparator />
+      <MenuItem icon={<Link2 size={16} />} label="Link kopieren" onClick={() => (close(), copyText(channelLink(channel.id)))} />
       <MenuItem icon={<Copy size={16} />} label="Kanal-ID kopieren" onClick={() => (close(), copyText(channel.id))} />
     </>
   )

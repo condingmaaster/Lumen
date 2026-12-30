@@ -1,6 +1,7 @@
 // Message links: `<gateway>/app/#/m/<channel>/<message>`. Copied from the message menu; inside a message the link
 // becomes a chip that opens the chat (channel, thread or DM) and scrolls to the message. Opened in a browser, the web
-// app does the same once it is connected.
+// app does the same once it is connected. Channel links (`#/c/<channel>`, from the channel menu) work the same
+// way, without a message to scroll to.
 
 import { useEffect } from 'react'
 import { GATEWAY_URL } from './config'
@@ -11,11 +12,13 @@ import { useUi } from './ui'
 
 const ID = '[0-9A-Za-z-]{1,64}'
 const HASH = new RegExp(`^#/m/(${ID})/(${ID})$`)
+const CHANNEL_HASH = new RegExp(`^#/c/(${ID})$`)
 
 /** Where the web app lives: the gateway serves it under /app/. */
 const webBase = () => `${GATEWAY_URL.replace(/\/+$/, '')}/app/`
 
 export const messageLink = (channelId: string, messageId: string) => `${webBase()}#/m/${channelId}/${messageId}`
+export const channelLink = (channelId: string) => `${webBase()}#/c/${channelId}`
 
 /** The bases a message link of ours may start with: the gateway's web app, and this page when it is the web app. */
 function bases(): string[] {
@@ -24,12 +27,18 @@ function bases(): string[] {
   return out
 }
 
-/** Channel and message of a link to a message here, else null. */
-export function parseMessageLink(url: string): { channelId: string; messageId: string } | null {
+/** Channel and message of a link to a message here (message null for a channel link), else null. */
+export function parseMessageLink(url: string): { channelId: string; messageId: string | null } | null {
   const base = bases().find((b) => url.startsWith(b))
   if (!base) return null
-  const m = HASH.exec(url.slice(base.length))
-  return m ? { channelId: m[1], messageId: m[2] } : null
+  return fromHash(url.slice(base.length))
+}
+
+function fromHash(hash: string): { channelId: string; messageId: string | null } | null {
+  const m = HASH.exec(hash)
+  if (m) return { channelId: m[1], messageId: m[2] }
+  const c = CHANNEL_HASH.exec(hash)
+  return c ? { channelId: c[1], messageId: null } : null
 }
 
 /** What the link points at, as far as this client knows: a space channel, a thread or a DM. */
@@ -43,13 +52,13 @@ export function linkTarget(s: LumenState, channelId: string): { kind: 'channel' 
   return null
 }
 
-/** Opens the chat of the link and scrolls to the message. False when that chat isn't known here. */
-export function openMessageLink(channelId: string, messageId: string): boolean {
+/** Opens the chat of the link and scrolls to the message (if any). False when that chat isn't known here. */
+export function openMessageLink(channelId: string, messageId: string | null): boolean {
   const s = useStore.getState()
   const target = linkTarget(s, channelId)
   if (!target) return false
   const ui = useUi.getState()
-  ui.setPendingJump({ channelId, messageId })
+  if (messageId) ui.setPendingJump({ channelId, messageId })
   if (target.kind === 'thread') {
     openThread(channelId)
     return true
@@ -64,12 +73,12 @@ export function openMessageLink(channelId: string, messageId: string): boolean {
 /** A link opened in the browser (`…/app/#/m/…`): jump there once the spaces are in, then drop the hash. */
 export function useMessageLinkOnStart() {
   useEffect(() => {
-    const m = HASH.exec(location.hash)
+    const m = fromHash(location.hash)
     if (!m) return
     const go = () => {
       const s = useStore.getState()
       if (!s.spaces.length) return false
-      openMessageLink(m[1], m[2])
+      openMessageLink(m.channelId, m.messageId)
       history.replaceState(null, '', location.pathname + location.search)
       return true
     }
