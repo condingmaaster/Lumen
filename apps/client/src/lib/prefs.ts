@@ -15,6 +15,10 @@ interface PrefsState {
   customStatusUntil: number | null
   /** Desktop app: show "Lumen" as activity in Discord (Rich Presence). */
   discordActivity: boolean
+  /** Quiet hours: every day from `quietFrom` to `quietTo` ("HH:MM", may wrap past midnight) this device stays as quiet as "Nicht stören". */
+  quiet: boolean
+  quietFrom: string
+  quietTo: string
   set: (p: Partial<Omit<PrefsState, 'set'>>) => void
 }
 
@@ -26,6 +30,9 @@ export const usePrefs = create<PrefsState>((set) => ({
   customStatus: load<string | null>('lumen.presence.custom', null),
   customStatusUntil: ((v) => (typeof v === 'number' && Number.isFinite(v) ? v : null))(load<unknown>('lumen.presence.customUntil', null)),
   discordActivity: load('lumen.discord.activity', true),
+  quiet: load('lumen.notify.quiet', false),
+  quietFrom: load('lumen.notify.quietFrom', '22:00'),
+  quietTo: load('lumen.notify.quietTo', '07:00'),
   set: (p) => set(p),
 }))
 
@@ -37,4 +44,25 @@ usePrefs.subscribe((s) => {
   save('lumen.presence.custom', s.customStatus)
   save('lumen.presence.customUntil', s.customStatusUntil)
   save('lumen.discord.activity', s.discordActivity)
+  save('lumen.notify.quiet', s.quiet)
+  save('lumen.notify.quietFrom', s.quietFrom)
+  save('lumen.notify.quietTo', s.quietTo)
 })
+
+const minutes = (hhmm: string) => {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm)
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null
+}
+
+/** Whether the quiet hours are on right now. */
+export function inQuietHours(now = new Date()): boolean {
+  const { quiet, quietFrom, quietTo } = usePrefs.getState()
+  const from = minutes(quietFrom)
+  const to = minutes(quietTo)
+  if (!quiet || from === null || to === null || from === to) return false
+  const t = now.getHours() * 60 + now.getMinutes()
+  return from < to ? t >= from && t < to : t >= from || t < to
+}
+
+/** No message sounds or desktop notifications now: "Nicht stören" or the quiet hours. */
+export const keepQuiet = () => usePrefs.getState().status === 'dnd' || inQuietHours()

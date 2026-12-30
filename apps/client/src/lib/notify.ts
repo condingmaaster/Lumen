@@ -9,7 +9,7 @@ import { mentions } from '../components/Markdown'
 import { mediaUrl, onFrame } from './connection'
 import { openMessageLink } from './links'
 import { channelNotifyLevel, isMuted, notifyLevel, useMuted } from './muted'
-import { usePrefs } from './prefs'
+import { keepQuiet, usePrefs } from './prefs'
 import { displayName } from './protocol'
 import { memberName, spaceOfChannel } from './nicknames'
 import type { Message } from './protocol'
@@ -64,7 +64,7 @@ function handle(m: Message) {
   if (level === 'none') return
   // A muted server is quiet like a muted channel: only a mention gets through.
   if (info.spaceId && isMuted(info.spaceId) && !mentioned) return
-  if (mentioned && usePrefs.getState().status !== 'dnd') auraBloom()
+  if (mentioned && !keepQuiet()) auraBloom()
   const shown = s.activeChannelId === m.channel_id || s.activeThreadId === m.channel_id
   if (mentioned && !info.isDm && !shown) {
     mentionCounts[m.channel_id] = (mentionCounts[m.channel_id] ?? 0) + 1
@@ -72,7 +72,7 @@ function handle(m: Message) {
   }
 
   const relevant = level === 'all' || (prefs.mentionsOnly ? mentioned : info.isDm || mentioned)
-  if (!relevant || prefs.status === 'dnd') return
+  if (!relevant || keepQuiet()) return
   const focused = document.hasFocus()
   const viewing = focused && shown
   if (viewing) return
@@ -105,7 +105,7 @@ function remind(b: Bookmark, more: number) {
   const rest = more ? ` (und ${more} weitere unter „Gemerkt“)` : ''
   toast(`⏰ Erinnerung – ${b.author}: ${b.text}${rest}`, { ttl: 30_000, action: { label: 'Zur Nachricht', run: go } })
   const prefs = usePrefs.getState()
-  if (prefs.status === 'dnd') return
+  if (keepQuiet()) return
   playMessageSound(true)
   if (document.hasFocus() || !prefs.desktopNotifications || typeof Notification === 'undefined' || Notification.permission !== 'granted') return
   try {

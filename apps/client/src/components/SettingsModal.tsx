@@ -9,7 +9,7 @@ import { discordErrorMessage, runDiscordFlow, takePendingDiscord } from '../lib/
 import { hasDiscordActivity } from '../lib/discord-activity'
 import type { DiscordReturn } from '../lib/discord'
 import { isDemoMode, mediaUrl, rest } from '../lib/connection'
-import { usePrefs } from '../lib/prefs'
+import { inQuietHours, usePrefs } from '../lib/prefs'
 import { ToggleRow } from './Toggle'
 import { useIsMobile } from '../lib/mobile'
 import type { Me, Session } from '../lib/protocol'
@@ -1158,6 +1158,34 @@ function NotificationsPage() {
         onChange={(v) => prefs.set({ mentionsOnly: v })}
       />
       <ToggleRow title="Sounds" desc="Töne für Nachrichten, Anrufe und Sprachkanäle abspielen." on={prefs.sounds} onChange={(v) => prefs.set({ sounds: v })} />
+      <ToggleRow
+        title="Ruhezeit"
+        desc="Jeden Tag zur gleichen Zeit still wie bei „Nicht stören“: keine Nachrichtentöne und keine Desktop-Benachrichtigungen. Ungelesen-Zähler bleiben."
+        on={prefs.quiet}
+        onChange={(v) => prefs.set({ quiet: v })}
+      >
+        {prefs.quiet && (
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+            <span className="text-muted">Von</span>
+            <input
+              type="time"
+              aria-label="Ruhezeit von"
+              value={prefs.quietFrom}
+              onChange={(e) => e.target.value && prefs.set({ quietFrom: e.target.value })}
+              className="rounded-lg border border-line bg-surface-2 px-2 py-1 outline-none focus:border-accent"
+            />
+            <span className="text-muted">bis</span>
+            <input
+              type="time"
+              aria-label="Ruhezeit bis"
+              value={prefs.quietTo}
+              onChange={(e) => e.target.value && prefs.set({ quietTo: e.target.value })}
+              className="rounded-lg border border-line bg-surface-2 px-2 py-1 outline-none focus:border-accent"
+            />
+            <span className="text-faint">Uhr{inQuietHours() ? ' · gerade aktiv' : ''}</span>
+          </div>
+        )}
+      </ToggleRow>
       <p className="mt-4 text-xs text-faint">Im Status „Nicht stören“ werden keine Desktop-Benachrichtigungen und Nachrichtentöne ausgegeben.</p>
     </>
   )
