@@ -1,4 +1,4 @@
-import { CalendarPlus, EyeOff, ListChecks, FileUp, Paperclip, PlusCircle, SendHorizontal, Smile, Sparkles, X } from 'lucide-react'
+import { CalendarPlus, EyeOff, Hash, ListChecks, FileUp, Paperclip, PlusCircle, SendHorizontal, Smile, Sparkles, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { LargeUploadError, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, SPOILER, formatSize, isSpoiler, uploadAttachment } from '../lib/attachments'
 import { ApiError } from '../lib/api'
@@ -8,7 +8,7 @@ import { getDraft, setDraft } from '../lib/drafts'
 import { plainText, resolveShortcodes, stickerMarker, useEmojiIndex } from '../lib/customEmoji'
 import { pushRecent, searchEmojis, shortName, shortcodeQuery } from '../lib/emoji'
 import type { Emoji } from '../lib/emoji'
-import type { Attachment, CustomEmoji, PublicUser } from '../lib/protocol'
+import type { Attachment, Channel, CustomEmoji, PublicUser } from '../lib/protocol'
 import { useStore } from '../lib/store'
 import { staleFocus, useUi } from '../lib/ui'
 import { setNickname, useChannelSpaceId, useMemberNamer } from '../lib/nicknames'
@@ -60,6 +60,7 @@ type Suggestion =
   | { kind: 'custom'; emoji: CustomEmoji }
   | { kind: 'user'; user: PublicUser }
   | { kind: 'command'; command: SlashCommand }
+  | { kind: 'channel'; channel: Channel }
 
 interface Props {
   channelId: string
@@ -107,6 +108,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
     play(el, [{ ...from, overflow: 'hidden' }, { height: `${h}px`, opacity: 1, transform: 'none', overflow: 'hidden' }], { duration: 300, easing: EASE.out, key: 'presence' })
   }, [replyVisible, replyBar.leaving, replyBar.ref])
   const meId = useStore((s) => s.me?.id)
+  const space = useStore((s) => s.spaces.find((x) => x.id === spaceId))
   const offline = conn !== 'online'
   const customEmojis = useEmojiIndex().emojis
   const [allUploads, setUploads] = useState<Upload[]>([])
@@ -301,13 +303,22 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
     el.style.height = `${Math.min(el.scrollHeight, 288)}px`
   }, [text])
 
-  // Autocomplete for /command (at the very start), :shortcode and @mention right before the caret.
+  // Autocomplete for /command (at the very start), :shortcode, @mention and #channel right before the caret.
   const before = text.slice(0, caret)
   const inSpace = !!spaceId
   const slash = slashSuggestions(before, inSpace)
   const emojiQ = slash ? null : shortcodeQuery(before)
   const mentionQ = slash ? null : (/(^|\s)@([\w.-]{0,32})$/.exec(before)?.[2] ?? null)
-  const token = slash ? `/${slash.query}` : emojiQ !== null ? `:${emojiQ}` : mentionQ !== null ? `@${mentionQ}` : null
+  const channelQ = slash || !space ? null : (/(^|\s)#([\wäöüß-]{0,32})$/.exec(before)?.[2] ?? null)
+  const token = slash
+    ? `/${slash.query}`
+    : emojiQ !== null
+      ? `:${emojiQ}`
+      : mentionQ !== null
+        ? `@${mentionQ}`
+        : channelQ !== null
+          ? `#${channelQ}`
+          : null
   const suggestions = useMemo<Suggestion[]>(() => {
     if (token === null || token === dismissed) return []
     if (slash) return slash.commands.map((command) => ({ kind: 'command' as const, command }))
@@ -320,13 +331,21 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
         .map((emoji) => ({ kind: 'custom' as const, emoji }))
       return [...custom, ...searchEmojis(emojiQ, 8 - custom.length).map((emoji) => ({ kind: 'emoji' as const, emoji }))]
     }
+    if (channelQ !== null) {
+      const q = channelQ.toLowerCase()
+      return (space?.categories ?? [])
+        .flatMap((c) => c.channels)
+        .filter((c) => c.kind === 'text' && c.name.startsWith(q))
+        .slice(0, 8)
+        .map((channel) => ({ kind: 'channel' as const, channel }))
+    }
     const q = (mentionQ ?? '').toLowerCase()
     return mentionable
       .filter((u) => u.id !== meId && (u.username.toLowerCase().startsWith(q) || (u.display_name ?? '').toLowerCase().startsWith(q) || nameOf(u).toLowerCase().startsWith(q)))
       .slice(0, 8)
       .map((user) => ({ kind: 'user' as const, user }))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- slash follows token and inSpace
-  }, [token, dismissed, emojiQ, mentionQ, mentionable, meId, customEmojis, nameOf, inSpace])
+  }, [token, dismissed, emojiQ, mentionQ, channelQ, space, mentionable, meId, customEmojis, nameOf, inSpace])
 
   useEffect(() => setSel(0), [token])
 
@@ -351,6 +370,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
       insertAt(start, caret, s.emoji.char + ' ')
     } else if (s.kind === 'custom') insertAt(start, caret, `:${s.emoji.name}: `)
     else if (s.kind === 'command') insertAt(start, caret, `/${s.command.name}${s.command.args ? ' ' : ''}`)
+    else if (s.kind === 'channel') insertAt(start, caret, `#${s.channel.name} `)
     else insertAt(start, caret, `@${s.user.username} `)
   }
 
@@ -469,11 +489,21 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
       {suggestions.length > 0 && (
         <div className="glass absolute right-4 bottom-full left-4 z-20 mb-2 overflow-hidden rounded-card border border-line bg-elevated p-1.5 shadow-2xl animate-in">
           <div className="px-2 pt-1 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-faint">
-            {suggestions[0].kind === 'command' ? 'Befehle' : suggestions[0].kind !== 'user' ? <>Emojis passend zu <span className="text-fg normal-case">{token}</span></> : 'Mitglieder'}
+            {suggestions[0].kind === 'command' ? (
+              'Befehle'
+            ) : suggestions[0].kind === 'channel' ? (
+              'Kanäle'
+            ) : suggestions[0].kind !== 'user' ? (
+              <>
+                Emojis passend zu <span className="text-fg normal-case">{token}</span>
+              </>
+            ) : (
+              'Mitglieder'
+            )}
           </div>
           {suggestions.map((s, i) => (
             <button
-              key={s.kind === 'emoji' ? s.emoji.char : s.kind === 'custom' ? s.emoji.id : s.kind === 'command' ? s.command.name : s.user.id}
+              key={s.kind === 'emoji' ? s.emoji.char : s.kind === 'custom' ? s.emoji.id : s.kind === 'command' ? s.command.name : s.kind === 'channel' ? s.channel.id : s.user.id}
               onMouseDown={(e) => {
                 e.preventDefault()
                 accept(s)
@@ -489,6 +519,11 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
                     {s.command.args && <span className="ml-1.5 font-normal text-faint">{s.command.args}</span>}
                   </span>
                   <span className="ml-auto truncate pl-3 text-xs text-faint">{s.command.description}</span>
+                </>
+              ) : s.kind === 'channel' ? (
+                <>
+                  <Hash size={18} className="w-6 shrink-0 text-faint" />
+                  <span className="font-medium text-fg">{s.channel.name}</span>
                 </>
               ) : s.kind === 'custom' ? (
                 <>
@@ -650,8 +685,8 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
                 setSel((i) => (i + (e.key === 'ArrowDown' ? 1 : -1) + suggestions.length) % suggestions.length)
                 return
               }
-              // Tab only completes a clear pick; with several @matches it keeps its normal focus move.
-              const clear = suggestions.length === 1 || suggestions[0].kind !== 'user'
+              // Tab only completes a clear pick; with several @ or # matches it keeps its normal focus move.
+              const clear = suggestions.length === 1 || (suggestions[0].kind !== 'user' && suggestions[0].kind !== 'channel')
               // "/shrug" typed out in full: Enter sends it rather than completing it again.
               const cur = suggestions[sel]
               const typedOut = cur.kind === 'command' && token === `/${cur.command.name}`

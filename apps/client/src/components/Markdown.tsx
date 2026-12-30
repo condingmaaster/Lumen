@@ -7,6 +7,7 @@ import { XYZ, startsWord } from '../lib/search'
 import { fenceParts, taskDone, taskKey, taskOf, toggleTask, useTasks } from '../lib/tasks'
 import { linkTarget, openMessageLink, parseMessageLink } from '../lib/links'
 import { useStore } from '../lib/store'
+import { useUi } from '../lib/ui'
 import { toast } from '../lib/toast'
 import { ConfirmDialog, copyText } from './Overlay'
 import { load, save } from '../lib/storage'
@@ -17,10 +18,10 @@ import { TIME_TOKEN, formatTime, parseTimeToken, useNow } from '../lib/timestamp
 import type { TimeStyle } from '../lib/timestamps'
 
 // Small, safe subset: ```code blocks```, **bold**, *italic*, __underline__, ~~strike~~, `code`, ||spoiler||,
-// links and [masked](https://…) links, "# / ## / ###" headings, "-# " small text, "- " and "1. " lists, @mentions, <:name:id> custom emoji, {effect:text} text effects (lib/textfx.ts), "XYZ 80 64 -30" coordinates and "[ ] task" lines. Builds React nodes, never HTML strings.
+// links and [masked](https://…) links, "# / ## / ###" headings, "-# " small text, "- " and "1. " lists, @mentions, #channel links, <:name:id> custom emoji, {effect:text} text effects (lib/textfx.ts), "XYZ 80 64 -30" coordinates and "[ ] task" lines. Builds React nodes, never HTML strings.
 // The coordinate alternative has to stay in step with XYZ in lib/search.ts.
 const BASE_TOKEN =
-  /([xX][yY][zZ](?:\s*:)?\s+-?\d{1,8}[,\s]+-?\d{1,4}[,\s]+-?\d{1,8}(?=\s|$)|<a?:[a-z0-9_]{2,32}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}>|\*\*\*[^*]+\*\*\*|\*\*[^*]+\*\*|__[^_]+__|~~[^~]+~~|\*[^*\s][^*]*\*|`[^`]+`|\|\|[^|]+\|\||\[[^\]\n]{1,200}\]\(https?:\/\/(?:[^\s()<]|\([^\s()<]*\))+\)|<https?:\/\/[^\s<>]+>|https?:\/\/[^\s<]+|@[a-zA-Z0-9_.-]{2,32})/
+  /([xX][yY][zZ](?:\s*:)?\s+-?\d{1,8}[,\s]+-?\d{1,4}[,\s]+-?\d{1,8}(?=\s|$)|<a?:[a-z0-9_]{2,32}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}>|\*\*\*[^*]+\*\*\*|\*\*[^*]+\*\*|__[^_]+__|~~[^~]+~~|\*[^*\s][^*]*\*|`[^`]+`|\|\|[^|]+\|\||\[[^\]\n]{1,200}\]\(https?:\/\/(?:[^\s()<]|\([^\s()<]*\))+\)|<https?:\/\/[^\s<>]+>|https?:\/\/[^\s<]+|@[a-zA-Z0-9_.-]{2,32}|#[\wäöüß-]{1,32})/
 const TOKEN = new RegExp(`(${FX_TOKEN}|${TIME_TOKEN}|${BASE_TOKEN.source.slice(1)}`, 'g')
 
 interface Props {
@@ -260,6 +261,7 @@ function Inline({ text, self, onMention, known }: Omit<Props, 'jumbo' | 'taskId'
           {t}
         </a>,
       )
+    else if (t.startsWith('#')) out.push(startsWord(text, i) ? <ChannelRef key={i} name={t.slice(1)} /> : t)
     else if (t.startsWith('@')) {
       // Only treat as a mention at a word boundary (not inside e-mail addresses).
       const before = text[i - 1]
@@ -373,6 +375,34 @@ function Coords({ x, y, z }: { x: number; y: number; z: number }) {
 }
 
 /** A link to a message here: a chip with the chat's name that jumps there; an unknown chat keeps the plain link. */
+/** "#name": a link to the text channel of that name in the open server; anything else stays plain text. */
+function ChannelRef({ name }: { name: string }) {
+  const lower = name.toLowerCase()
+  const spaceId = useUi((s) => (s.view.kind === 'space' ? s.view.spaceId : null))
+  const channelId = useStore(
+    (s) =>
+      s.spaces
+        .find((x) => x.id === spaceId)
+        ?.categories.flatMap((c) => c.channels)
+        .find((c) => c.kind === 'text' && c.name === lower)?.id ?? null,
+  )
+  if (!spaceId || !channelId) return <>#{name}</>
+  const open = () => useUi.getState().openSpace(spaceId, channelId)
+  return (
+    <span
+      role="link"
+      tabIndex={0}
+      onClick={open}
+      onKeyDown={(e) => e.key === 'Enter' && open()}
+      title="Kanal öffnen"
+      className="lm-msglink inline-flex cursor-pointer items-center gap-0.5 rounded-md bg-accent-soft px-1 py-px align-baseline text-[0.92em] font-medium text-accent hover:underline"
+    >
+      <Hash size={13} className="shrink-0" />
+      {lower}
+    </span>
+  )
+}
+
 function MessageLink({ url }: { url: string }) {
   const { channelId, messageId } = parseMessageLink(url)!
   const target = useStore(useShallow((s) => linkTarget(s, channelId)))
