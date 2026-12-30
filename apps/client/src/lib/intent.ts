@@ -14,6 +14,7 @@ import { useStore } from './store'
 import { preloadLiveKit } from './voice'
 
 const KEY = 'lumen.intent'
+const OFF_KEY = 'lumen.intentOff'
 /** At most this many fetches per minute, so a mouse sweeping over the sidebar fetches nothing much. */
 const PER_MINUTE = 12
 
@@ -28,7 +29,15 @@ function allowed() {
   return true
 }
 
-const saveData = () => !!(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData
+let off = load<boolean>(OFF_KEY, false) === true
+/** Switched off in the settings, or the connection asks to save data: nothing is fetched ahead and nothing learned. */
+const saveData = () => off || !!(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData
+
+export const intentOn = () => !off
+export function setIntentOn(on: boolean) {
+  off = !on
+  save(OFF_KEY, off)
+}
 
 function kindOf(id: string): 'text' | 'voice' | null {
   const s = useStore.getState()
@@ -166,6 +175,15 @@ function learn(from: string, to: string) {
   save(KEY, habits)
 }
 
+/** How many chats it has learned something about. */
+export const habitCount = () => Object.keys(habits).length
+
+/** Forgets every habit learned on this device. */
+export function forgetHabits() {
+  habits = {}
+  save(KEY, habits)
+}
+
 /** What usually follows: at least 3 times and at least 40 % of the time. */
 function usualNext(from: string): string | null {
   const counts = habits[from]
@@ -190,7 +208,7 @@ if (typeof window !== 'undefined') {
   useStore.subscribe((s) => {
     const now = s.activeChannelId
     if (!now || now === prev) return
-    if (prev) learn(prev, now)
+    if (prev && !off) learn(prev, now)
     prev = now
     const next = usualNext(now)
     if (next) prefetch(next)

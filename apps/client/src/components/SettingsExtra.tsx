@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { clearAttachmentCopies, formatSize } from '../lib/attachments'
 import { isDemoMode, rest } from '../lib/connection'
 import { clearHistory } from '../lib/history'
+import { forgetHabits, habitCount, intentOn, setIntentOn } from '../lib/intent'
 import { updateProfile } from '../lib/actions'
 import { useStore } from '../lib/store'
 import { ConfirmDialog } from './Overlay'
@@ -59,6 +60,42 @@ function ReadReceiptsRow() {
   )
 }
 
+/** Vorausladen: on or off, and forgetting what it learned. All of it stays on this device. */
+function IntentRow() {
+  const [on, setOn] = useState(intentOn)
+  const [learned, setLearned] = useState(habitCount)
+  return (
+    <ToggleRow
+      title="Vorausladen"
+      desc={
+        <>
+          Lumen lädt einen Chat schon, wenn deine Maus auf dem Weg dorthin ist, und merkt sich, welchen Chat du meistens als Nächstes öffnest. Was es
+          lernt, bleibt auf diesem Gerät – der Server erfährt davon nichts.
+          <span className="mt-1.5 flex flex-wrap items-center gap-2">
+            <span>{learned === 0 ? 'Noch keine Gewohnheiten gelernt.' : `Gewohnheiten zu ${learned} ${learned === 1 ? 'Chat' : 'Chats'} gelernt.`}</span>
+            {learned > 0 && (
+              <button
+                onClick={() => {
+                  forgetHabits()
+                  setLearned(0)
+                }}
+                className="rounded-md border border-line px-2 py-0.5 text-xs font-semibold text-fg transition-colors hover:bg-white/5"
+              >
+                Gewohnheiten vergessen
+              </button>
+            )}
+          </span>
+        </>
+      }
+      on={on}
+      onChange={(v) => {
+        setIntentOn(v)
+        setOn(v)
+      }}
+    />
+  )
+}
+
 export function DataPage() {
   const me = useStore((s) => s.me)
   const count = useStore((s) => Object.values(s.messages).reduce((n, l) => n + l.length, 0))
@@ -96,6 +133,9 @@ export function DataPage() {
 
       <h3 className="mt-8 mb-2 text-[11px] font-bold uppercase tracking-wider text-faint">Lesebestätigungen</h3>
       <ReadReceiptsRow />
+
+      <h3 className="mt-8 mb-2 text-[11px] font-bold uppercase tracking-wider text-faint">Vorausladen</h3>
+      <IntentRow />
 
       <h3 className="mt-8 mb-2 text-[11px] font-bold uppercase tracking-wider text-faint">Meine Nachrichten</h3>
       <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-danger/30 bg-danger/[0.06] p-4">
