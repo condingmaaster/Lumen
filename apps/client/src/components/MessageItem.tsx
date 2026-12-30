@@ -1,4 +1,4 @@
-import { Bookmark, ChevronRight, Copy, CornerUpLeft, Forward, Hash, Link, MailOpen, MessagesSquare, Pencil, Pin, PinOff, Plus, SmilePlus, Trash2, Zap } from 'lucide-react'
+import { Bookmark, ChevronRight, Copy, CornerUpLeft, Forward, Hash, Link, MailOpen, MessagesSquare, Pencil, Pin, PinOff, Plus, SmilePlus, TextQuote, Trash2, Zap } from 'lucide-react'
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { deleteMessage, editMessage, markUnreadFrom, togglePin, toggleReaction } from '../lib/actions'
@@ -21,6 +21,7 @@ import { burst, replay, superBurst } from '../lib/fx'
 import { EASE, flip, height, motionOk, play, settled, springFrames } from '../lib/anim'
 import { takeSlot } from './chatFx'
 import { messageLink } from '../lib/links'
+import { quoteInComposer } from './Composer'
 import { openForward } from './ForwardDialog'
 import { useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
@@ -323,6 +324,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
           </div>
           <MenuItem icon={<SmilePlus size={16} />} label="Reaktion hinzufügen" onClick={() => (close(), setReactAnchor(anchorOf(document.getElementById(`msg-${m.id}`)!)))} />
           <MenuItem icon={<CornerUpLeft size={16} />} label="Antworten" onClick={() => (close(), onReply(m.id))} />
+          {m.content.trim() && <MenuItem icon={<TextQuote size={16} />} label="Zitieren" onClick={() => (close(), quoteInComposer(m.channel_id, m.content))} />}
           {threadable && <MenuItem icon={<MessagesSquare size={16} />} label={threadLabel} onClick={() => (close(), startThreadFrom(m))} />}
           {mine && <MenuItem icon={<Pencil size={16} />} label="Nachricht bearbeiten" onClick={() => (close(), onEdit(m.id))} />}
           {!m.pending && !m.failed && <MenuItem icon={<Forward size={16} />} label="Weiterleiten" onClick={() => (close(), openForward(m))} />}

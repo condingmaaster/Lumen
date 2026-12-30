@@ -31,6 +31,10 @@ const MAX = 4000
 /** The composer focused last (channel or thread panel): "Erwähnen" inserts there. */
 let lastComposer: HTMLTextAreaElement | null = null
 
+/** "Zitieren" from the message menu: the text as a "> " quote into the composer of that chat. */
+export const quoteInComposer = (channelId: string, text: string) =>
+  dispatchEvent(new CustomEvent('lumen:quote', { detail: { channelId, text } }))
+
 /** "um 14:30 Uhr" / "morgen um 9:05 Uhr" (for the daily large-file limit). */
 function clockText(at: number) {
   const d = new Date(at)
@@ -234,6 +238,35 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
       el0?.removeEventListener('focus', mark)
     }
   }, [])
+
+  // "Zitieren": the quote goes in at the caret, on lines of its own; the caret ends up below it.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const { channelId: target, text: quoted } = (e as CustomEvent<{ channelId: string; text: string }>).detail
+      const el = ref.current
+      if (!el || target !== channelId) return
+      const start = el.selectionStart ?? el.value.length
+      const end = el.selectionEnd ?? el.value.length
+      const lead = start > 0 && el.value[start - 1] !== '\n' ? '\n' : ''
+      const room = MAX - (el.value.length - (end - start)) - lead.length - 1
+      let block = quoted
+        .trim()
+        .split('\n')
+        .map((l) => `> ${l}`)
+        .join('\n')
+      if ([...block].length > room) block = [...block].slice(0, Math.max(0, room - 1)).join('') + '…'
+      if (room < 3) return
+      const value = `${lead}${block}\n`
+      setText(el.value.slice(0, start) + value + el.value.slice(end))
+      requestAnimationFrame(() => {
+        el.focus()
+        el.setSelectionRange(start + value.length, start + value.length)
+        setCaret(start + value.length)
+      })
+    }
+    addEventListener('lumen:quote', on)
+    return () => removeEventListener('lumen:quote', on)
+  }, [channelId])
 
   useLayoutEffect(() => {
     const el = ref.current
