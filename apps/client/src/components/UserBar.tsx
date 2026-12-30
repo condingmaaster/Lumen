@@ -1,4 +1,4 @@
-import { Check, Copy, MessageSquareText, Pencil, Settings, Smile, X } from 'lucide-react'
+import { Check, Copy, MessageSquareText, Pencil, Radio, Settings, Smile, X } from 'lucide-react'
 import { useState } from 'react'
 import { setCustomStatus, setOwnPresence } from '../lib/actions'
 import { usePrefs } from '../lib/prefs'
@@ -13,6 +13,7 @@ import { Banner, CardEffect } from './Profile'
 import { Floating, Modal, ModalHeader, useAnchor } from './Overlay'
 import { EmojiPicker } from './EmojiPicker'
 import { toast } from '../lib/toast'
+import { toggleStreamer, useStreamerActive } from '../lib/streamer'
 
 const OPTIONS: { id: OwnStatus; hint?: string }[] = [
   { id: 'online' },
@@ -33,6 +34,7 @@ export function UserBar() {
   const openSettings = useUi((s) => s.openSettings)
   const { anchor: menu, toggle, close: closeMenu } = useAnchor()
   const [editCustom, setEditCustom] = useState(false)
+  const streamer = useStreamerActive()
   if (!me) return null
 
   const sub = conn !== 'online' ? (conn === 'connecting' ? 'Verbinde…' : 'Offline') : custom || STATUS_LABEL[autoIdle ? 'idle' : status]
@@ -52,6 +54,19 @@ export function UserBar() {
           <div className="truncate text-xs text-muted">{sub}</div>
         </div>
       </button>
+      {streamer && (
+        <button
+          onClick={() => openSettings('streamer')}
+          onContextMenu={(e) => {
+            e.preventDefault()
+            toggleStreamer()
+          }}
+          title="Streamer-Modus ist an (Rechtsklick: ausschalten)"
+          className="lm-streamer-pill flex shrink-0 items-center gap-1 rounded-md bg-danger px-1.5 py-1 text-[10px] font-bold tracking-wide text-white uppercase"
+        >
+          <Radio size={12} /> Live
+        </button>
+      )}
       <button onClick={() => openSettings('account')} title="Benutzereinstellungen" className="group rounded-lg p-2 text-muted hover:bg-surface-2 hover:text-fg">
         <Settings size={19} className="lm-gear" />
       </button>
@@ -117,6 +132,17 @@ export function UserBar() {
                 className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm hover:bg-surface-2"
               >
                 <Copy size={16} className="text-muted" /> Benutzernamen kopieren
+              </button>
+              <button
+                onClick={() => {
+                  toggleStreamer()
+                  closeMenu()
+                }}
+                className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm hover:bg-surface-2"
+              >
+                <Radio size={16} className={streamer ? 'text-danger' : 'text-muted'} />
+                <span className="min-w-0 flex-1">Streamer-Modus</span>
+                {streamer && <Check size={16} className="text-accent" />}
               </button>
             </div>
           </div>

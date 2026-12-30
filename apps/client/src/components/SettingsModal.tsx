@@ -1,4 +1,4 @@
-import { Bell, Check, ChevronLeft, ImagePlus, Keyboard, Laptop, Lightbulb, LockKeyhole, LogOut, Monitor, Moon, Palette, Play, Shield, Smile, Sparkles, Sticker, Sun, Tag, Trash2, User, UserCircle, Volume2, X } from 'lucide-react'
+import { Bell, Check, ChevronLeft, ImagePlus, Keyboard, Laptop, Lightbulb, LockKeyhole, LogOut, Monitor, Moon, Palette, Play, Radio, Shield, Smile, Sparkles, Sticker, Sun, Tag, Trash2, User, UserCircle, Volume2, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -45,6 +45,8 @@ import { ConfirmDialog, Portal, useLayer, useOpenFx } from './Overlay'
 import { DataPage, ShortcutsPage } from './SettingsExtra'
 import { UpdateSettings } from './UpdateSettings'
 import { LightSettings } from './LightSettings'
+import { StreamerSettings } from './StreamerSettings'
+import { useStreamerHides } from '../lib/streamer'
 import { rgbBridge } from '../lib/rgb/bridge'
 import { SoundboardSettings } from './SoundboardSettings'
 import { EmojisPage, ServerProfilePage, StickersPage } from './SpaceSettings'
@@ -66,6 +68,7 @@ const NAV: { group: string; items: [SettingsPage, string, LucideIcon][] }[] = [
       ['voice', 'Sprache & Video', Volume2],
       ['light', 'Licht', Lightbulb],
       ['data', 'Daten & Privatsphäre', LockKeyhole],
+      ['streamer', 'Streamer-Modus', Radio],
       ['shortcuts', 'Tastenkürzel', Keyboard],
     ],
   },
@@ -211,6 +214,7 @@ function Settings({ page }: { page: SettingsPage }) {
             {page === 'stickers' && <StickersPage />}
             {page === 'server-profile' && <ServerProfilePage />}
             {page === 'light' && <LightSettings />}
+            {page === 'streamer' && <StreamerSettings />}
             {page === 'voice' && (
               <>
                 <PageTitle>Sprache & Video</PageTitle>
@@ -271,7 +275,9 @@ function AccountPage({ onLogout }: { onLogout: () => void }) {
   const me = useStore((s) => s.me)
   const { user } = useSession()
   const open = useUi((s) => s.openSettings)
-  const [showEmail, setShowEmail] = useState(false)
+  const [showEmailRaw, setShowEmail] = useState(false)
+  const hidePersonal = useStreamerHides('personal')
+  const showEmail = showEmailRaw && !hidePersonal
   if (!me) return null
   const email = me.email ?? user?.email ?? ''
   const masked = email.replace(/^(.).*?(@.*)$/, (_, a: string, b: string) => `${a}${'•'.repeat(6)}${b}`)
@@ -301,9 +307,13 @@ function AccountPage({ onLogout }: { onLogout: () => void }) {
             value={
               <>
                 {showEmail ? email : masked}{' '}
-                <button onClick={() => setShowEmail((v) => !v)} className="ml-1 text-sm text-accent hover:underline">
-                  {showEmail ? 'Verbergen' : 'Anzeigen'}
-                </button>
+                {hidePersonal ? (
+                  <span className="ml-1 text-sm text-faint">Streamer-Modus</span>
+                ) : (
+                  <button onClick={() => setShowEmail((v) => !v)} className="ml-1 text-sm text-accent hover:underline">
+                    {showEmail ? 'Verbergen' : 'Anzeigen'}
+                  </button>
+                )}
               </>
             }
           />

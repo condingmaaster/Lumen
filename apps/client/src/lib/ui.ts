@@ -8,7 +8,7 @@ export type View =
   | { kind: 'home'; dmId: string | null } // dmId null = friends page
   | { kind: 'space'; spaceId: string; channelId: string | null }
 
-export type SettingsPage = 'account' | 'profile' | 'appearance' | 'notifications' | 'voice' | 'data' | 'shortcuts' | 'emojis' | 'stickers' | 'light' | 'server-profile'
+export type SettingsPage = 'account' | 'profile' | 'appearance' | 'notifications' | 'voice' | 'data' | 'shortcuts' | 'emojis' | 'stickers' | 'light' | 'server-profile' | 'streamer'
 
 export interface Popout {
   userId: string

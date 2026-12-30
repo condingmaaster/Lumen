@@ -21,6 +21,7 @@ import { ApiError } from './api'
 import { dispatchLocal, isDemoMode, rest, send } from './connection'
 import { configureSounds, playSound } from './sounds'
 import { pickScreenSource, screenBridge, startDesktopShare } from './screenshare'
+import { setStreamerSharing } from './streamer'
 import type { ScreenShareHandle } from './screenshare'
 import { load, save } from './storage'
 import type { ClientFrame, VoiceState } from './protocol'
@@ -209,6 +210,9 @@ const useCore = create<VoiceCore>(() => ({
   pttActive: false,
   notice: null,
 }))
+
+// Streamer-Modus can switch on by itself while this device shares its screen (lib/streamer.ts).
+useCore.subscribe((s) => setStreamerSharing(s.streaming))
 
 export interface ParticipantMedia {
   camera?: Track

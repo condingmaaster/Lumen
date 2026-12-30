@@ -20,6 +20,7 @@ import { plainFx } from './textfx'
 import { toast } from './toast'
 import { openThread } from './threads'
 import { useUi } from './ui'
+import { streamerHides } from './streamer'
 
 /** Mentions per (space) channel since it was last opened. */
 const mentionCounts: Record<string, number> = {}
@@ -84,7 +85,7 @@ function handle(m: Message) {
 
   playMessageSound(mentioned)
 
-  if (focused || !prefs.desktopNotifications || typeof Notification === 'undefined' || Notification.permission !== 'granted') return
+  if (focused || !prefs.desktopNotifications || streamerHides('notifications') || typeof Notification === 'undefined' || Notification.permission !== 'granted') return
   const text = plainFx(plainText(m.content)) || (m.event ? `Termin: ${m.event.title}` : m.poll ? `Umfrage: ${m.poll.question}` : '')
   const body = prefs.hidePreview ? 'Neue Nachricht' : text.length > 180 ? `${[...text].slice(0, 180).join('')}…` : text
   try {
@@ -112,7 +113,7 @@ function remind(b: Bookmark, more: number) {
   const prefs = usePrefs.getState()
   if (keepQuiet()) return
   playMessageSound(true)
-  if (document.hasFocus() || !prefs.desktopNotifications || typeof Notification === 'undefined' || Notification.permission !== 'granted') return
+  if (document.hasFocus() || !prefs.desktopNotifications || streamerHides('notifications') || typeof Notification === 'undefined' || Notification.permission !== 'granted') return
   try {
     const n = new Notification('Erinnerung', { body: prefs.hidePreview ? `Nachricht von ${b.author}` : `${b.author}: ${b.text}${rest}`, tag: `remind-${b.messageId}`, silent: true })
     n.onclick = () => {

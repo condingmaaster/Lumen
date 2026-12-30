@@ -16,6 +16,7 @@ import { useReorder } from '../lib/reorder'
 import { isMobile } from '../lib/mobile'
 import { load, save } from '../lib/storage'
 import { channelLink, inviteLink } from '../lib/links'
+import { streamerHides } from '../lib/streamer'
 import { toast } from '../lib/toast'
 import { useChannelSpaceId, useMemberName } from '../lib/nicknames'
 import { useStore, voiceIn } from '../lib/store'
@@ -439,6 +440,7 @@ export function InviteItem({ close }: { close: () => void }) {
       onClick={async () => {
         close()
         if (await copyText(inviteLink(), false)) toast('Einladungslink kopiert. Wer sich darüber registriert, ist gleich auf dem Server.', { kind: 'ok' })
+        else if (streamerHides('invites')) toast('Kopieren ging nicht. Der Streamer-Modus zeigt den Link nicht an.', { kind: 'error', ttl: 8000 })
         else toast(`Kopieren ging nicht. Der Link: ${inviteLink()}`, { kind: 'error', ttl: 8000 })
       }}
     />

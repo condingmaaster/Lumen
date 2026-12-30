@@ -4,6 +4,7 @@
 // Volume + output device come from `lumen.voice` (soundVolume, outputDeviceId); voice.ts keeps them in sync.
 
 import { load, save } from './storage'
+import { streamerHides } from './streamer'
 
 export type SoundName =
   | 'join'
@@ -132,7 +133,7 @@ function start(c: AudioContext, out: AudioNode, buf: AudioBuffer, cue: Cue, at: 
 
 /** Play a one-shot sound (no-op when sounds are disabled). */
 export function playSound(name: SoundName, opts: { force?: boolean } = {}) {
-  if (!opts.force && !soundsEnabled()) return
+  if (!opts.force && (!soundsEnabled() || streamerHides('sounds'))) return
   const a = audio()
   if (!a) return
   const cue = CUES[name]
@@ -141,7 +142,7 @@ export function playSound(name: SoundName, opts: { force?: boolean } = {}) {
 
 /** Start a looping sound (rings). Returns a stop function; safe to call repeatedly. */
 export function startLoop(name: SoundName): () => void {
-  if (!soundsEnabled()) return () => {}
+  if (!soundsEnabled() || streamerHides('sounds')) return () => {}
   const a = audio()
   if (!a) return () => {}
   const { ctx: c, out } = a
@@ -218,7 +219,7 @@ export function previewTone(id: string) {
 }
 
 export function playMessageSound(mention = false) {
-  if (!soundsEnabled()) return
+  if (!soundsEnabled() || streamerHides('sounds')) return
   const kind = mention ? 'mention' : 'message'
   const a = audio()
   if (!a) return
