@@ -1,0 +1,171 @@
+/* Andocken (components/DockArea): zones around the main view, their panels and the drop preview. */
+
+.lm-dockzone {
+  position: relative;
+  background: var(--lm-surface);
+  gap: 1px;
+}
+.lm-dockzone[data-dock='top'] {
+  border-bottom: 1px solid var(--lm-border);
+}
+.lm-dockzone[data-dock='bottom'] {
+  border-top: 1px solid var(--lm-border);
+}
+.lm-dockzone[data-dock='left'] {
+  border-right: 1px solid var(--lm-border);
+}
+.lm-dockzone[data-dock='right'] {
+  border-left: 1px solid var(--lm-border);
+}
+.lm-dockzone > .lm-dockpanel + .lm-dockpanel {
+  box-shadow: 0 0 0 1px var(--lm-border);
+}
+
+.lm-dockpanel {
+  position: relative;
+  overflow: hidden;
+  min-width: 220px;
+  min-height: 140px;
+  animation: lm-dock-in 0.28s var(--lm-ease, ease-out);
+}
+@keyframes lm-dock-in {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lm-dockpanel {
+    animation: none;
+  }
+}
+
+.lm-dockpanel-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  flex-shrink: 0;
+  padding: 0 4px 0 2px;
+  border-bottom: 1px solid var(--lm-border);
+  background: color-mix(in srgb, var(--lm-surface-2) 70%, transparent);
+  cursor: grab;
+  user-select: none;
+}
+.lm-dockpanel-head .lm-win-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+}
+.lm-dockpanel-grip {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  opacity: 0.45;
+}
+.lm-dockpanel-head:hover .lm-dockpanel-grip,
+.lm-dock-handle:hover .lm-win-grip {
+  opacity: 0.9;
+}
+.lm-dock-handle {
+  cursor: grab;
+}
+
+/* The border towards the main view: drag for the zone's size. */
+.lm-dock-sizer {
+  position: absolute;
+  z-index: 15;
+  touch-action: none;
+}
+.lm-dockzone[data-dock='left'] > .lm-dock-sizer,
+.lm-dockzone[data-dock='right'] > .lm-dock-sizer {
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  cursor: col-resize;
+}
+.lm-dockzone[data-dock='left'] > .lm-dock-sizer {
+  right: -4px;
+}
+.lm-dockzone[data-dock='right'] > .lm-dock-sizer {
+  left: -4px;
+}
+.lm-dockzone[data-dock='top'] > .lm-dock-sizer,
+.lm-dockzone[data-dock='bottom'] > .lm-dock-sizer {
+  left: 0;
+  right: 0;
+  height: 8px;
+  cursor: row-resize;
+}
+.lm-dockzone[data-dock='top'] > .lm-dock-sizer {
+  bottom: -4px;
+}
+.lm-dockzone[data-dock='bottom'] > .lm-dock-sizer {
+  top: -4px;
+}
+.lm-dock-sizer:hover,
+.lm-dock-sizer:focus-visible {
+  background: color-mix(in srgb, var(--lm-accent) 45%, transparent);
+  outline: none;
+}
+
+/* A docked call fills its panel. */
+.lm-stage-docked {
+  height: 100%;
+}
+
+/* While dragging: the zone it would dock to. */
+.lm-dock-drop {
+  position: fixed;
+  z-index: 60;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--lm-accent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--lm-accent) 16%, transparent);
+  box-shadow: inset 0 0 40px color-mix(in srgb, var(--lm-accent) 25%, transparent);
+  animation: lm-dock-drop 0.18s ease-out;
+}
+@keyframes lm-dock-drop {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+.lm-dock-drop-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--lm-accent);
+  color: var(--lm-on-accent, #fff);
+  font-weight: 600;
+  font-size: 14px;
+  box-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.5);
+}
+/* The window being dragged over a zone turns see-through so the zone shows. */
+.lm-win[data-docking='yes'] {
+  opacity: 0.55;
+  transition: opacity 0.15s;
+}
+
+/* Narrow chats (docked panels, pop-out windows): the composer keeps room to type. */
+.lm-dockpanel .lm-main {
+  container: lmchat / inline-size;
+}
+@container lmchat (max-width: 480px) {
+  .lm-c-extra {
+    display: none;
+  }
+  .lm-composer {
+    padding-inline: 8px;
+  }
+  .lm-feed {
+    padding-inline: 10px;
+  }
+  .lm-hero {
+    display: none;
+  }
+}

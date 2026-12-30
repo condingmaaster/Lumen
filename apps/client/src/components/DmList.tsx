@@ -21,6 +21,7 @@ import { Roll } from './Roll'
 import { MUTE_TIMES, untilText } from './ChannelSidebar'
 import { ConfirmDialog, MenuItem, MenuSeparator, Modal, ModalHeader, copyText, useContextMenu } from './Overlay'
 import { FriendMenuItems } from './UserMenu'
+import { DockChatChoice, DockChatItem } from './DockMenu'
 
 export function dmTitle(dm: DmChannel, me: Me | null): string {
   if (dm.kind === 'dm') return dm.recipients[0] ? displayName(dm.recipients[0]) : 'Unbekannt'
@@ -139,6 +140,7 @@ function DmRow({ dm, active, pinned, sortProps }: { dm: DmChannel; active: boole
   const mutedUntil = useMuted((s) => s.until[dm.id])
   // "Stummschalten" first asks how long, in place of the menu (as for channels).
   const [muteChoice, setMuteChoice] = useState(false)
+  const [dockChoice, setDockChoice] = useState(false)
   const row = useRef<HTMLDivElement>(null)
   useBarTravel(row, 'home', active)
 
@@ -153,7 +155,7 @@ function DmRow({ dm, active, pinned, sortProps }: { dm: DmChannel; active: boole
       role="button"
       tabIndex={0}
       onClick={() => openHome(dm.id)}
-      onContextMenu={(e) => (setMuteChoice(false), menu.open(e))}
+      onContextMenu={(e) => (setMuteChoice(false), setDockChoice(false), menu.open(e))}
       onKeyDown={(e) => {
         sortProps?.onKeyDown?.(e)
         if (e.key === 'Enter') openHome(dm.id)
@@ -199,7 +201,9 @@ function DmRow({ dm, active, pinned, sortProps }: { dm: DmChannel; active: boole
       )}
       {/* Right click (long press on phones), as in Discord. */}
       {menu.render((close) =>
-        muteChoice ? (
+        dockChoice ? (
+          <DockChatChoice channelId={dm.id} name={dmTitle(dm, me)} close={close} />
+        ) : muteChoice ? (
           <>
             <p className="px-2.5 pt-1 pb-1.5 text-[11px] font-bold tracking-wider text-faint uppercase">Stummschalten für</p>
             {MUTE_TIMES.map(([label, ms]) => (
@@ -210,6 +214,7 @@ function DmRow({ dm, active, pinned, sortProps }: { dm: DmChannel; active: boole
           <>
             {unread > 0 && <MenuItem icon={<CheckCheck size={16} />} label="Als gelesen markieren" onClick={() => (close(), markRead(dm.id))} />}
             {other && <MenuItem icon={<UserRound size={16} />} label="Profil" onClick={() => (close(), useUi.getState().openProfile(other.id))} />}
+            <DockChatItem channelId={dm.id} onChoose={() => setDockChoice(true)} />
             <MenuItem icon={pinned ? <PinOff size={16} /> : <Pin size={16} />} label={pinned ? 'Nicht mehr anheften' : 'Oben anheften'} onClick={() => (close(), togglePin(dm.id))} />
             <MenuItem
               icon={<HeadphoneOff size={16} />}

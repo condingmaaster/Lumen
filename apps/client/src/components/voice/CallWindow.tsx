@@ -2,16 +2,21 @@
 // free window, fitted to the chat column, docked above its DM, or as a small bar. Media stays in
 // lib/voice.ts; switching only changes which surface renders the stage.
 
-import { GripVertical, Maximize2, Mic, MicOff, Minimize2, Minus, PanelTop, PhoneOff } from 'lucide-react'
+import { GripVertical, Maximize2, Mic, MicOff, Minimize2, Minus, PhoneOff, PictureInPicture2 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { HTMLAttributes, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
+import type { HTMLAttributes, KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { Avatar } from '../Avatar'
-import { hasOpenLayer } from '../Overlay'
+import { MenuItem, MenuSeparator, hasOpenLayer, useContextMenu } from '../Overlay'
+import { DockSideItems, SIDE_ICONS } from '../DockMenu'
+import { SIDE_NAMES, dockCall, setDockHover, snapZone, useDock } from '../../lib/dock'
+import type { DockSide } from '../../lib/dock'
+import { useChannelLabel } from './shared'
 import {
   type CallView,
   type Rect,
   type Slot,
+  chatRect,
   clampBox,
   closeRing,
   detach,
@@ -31,7 +36,6 @@ import { reducedMotion } from '../../lib/motion'
 import { saverOn } from '../../lib/saver'
 import { displayName } from '../../lib/protocol'
 import { useStore, voiceIn } from '../../lib/store'
-import { useUi } from '../../lib/ui'
 import { useVoice } from '../../lib/voice'
 import { useLayout } from '../../lib/layout'
 import { CallTimer, VoiceStage } from './VoiceStage'
@@ -94,6 +98,8 @@ export function FloatFrame({
   className = '',
   label,
   onEscape,
+  onDock,
+  onMenu,
   children,
 }: {
   view: CallView
@@ -103,6 +109,10 @@ export function FloatFrame({
   label: string
   /** Escape when the window isn't fitted (fitted windows go back to their free size first). */
   onEscape?: () => void
+  /** Let go over an edge of the middle: dock there (the zone lights up while dragging). */
+  onDock?: (side: DockSide) => void
+  /** Right-click on the title bar. */
+  onMenu?: (e: ReactMouseEvent) => void
   children: (h: WindowHandle) => ReactNode
 }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -261,6 +271,11 @@ export function FloatFrame({
     } else {
       const p = clampBox(d.left + dx, d.top + dy, d.w, d.h, viewport())
       Object.assign(el.style, { left: `${p.left}px`, top: `${p.top}px` })
+      if (onDock) {
+        const zone = snapZone(e.clientX, e.clientY, chatRect())
+        setDockHover(zone)
+        el.dataset.docking = zone ? 'yes' : 'no'
+      }
     }
   }
 
@@ -272,6 +287,15 @@ export function FloatFrame({
     const el = ref.current
     if (el) delete el.dataset.drag
     if (!d.moved || !el) return
+    const zone = onDock && !d.resize ? useDock.getState().hover : null
+    setDockHover(null)
+    delete el.dataset.docking
+    if (zone && onDock) {
+      // Docked: the window's spot stays what it was before this drag.
+      setGeo(slot, { anchor: { left: d.left, top: d.top } })
+      onDock(zone)
+      return
+    }
     const r = el.getBoundingClientRect()
     if (d.resize) setSize(r.width, r.height)
     setGeo(slot, { anchor: { left: r.left, top: r.top } })
@@ -344,10 +368,11 @@ export function FloatFrame({
       if (!(e.target as Element).closest('button')) toggleFit()
     },
     onKeyDown,
+    onContextMenu: onMenu,
     tabIndex: 0,
     role: 'toolbar',
     'aria-label': 'Anruffenster verschieben, Pfeiltasten zum Bewegen, Eingabe für Größenwechsel',
-    title: `Ziehen zum Verschieben · Doppelklick für ${fit ? 'Fenstergröße' : 'Chatgröße'}`,
+    title: `Ziehen zum Verschieben${onDock ? ', an einen Rand zum Andocken' : ''} · Doppelklick für ${fit ? 'Fenstergröße' : 'Chatgröße'}`,
   }
   const sizeButton = (
     <button
@@ -395,61 +420,89 @@ export const Grip = () => (
   </span>
 )
 
-/** Global host for the active DM call (desktop and tablet; phones keep the inline stage). */
+/**
+ * Global host for my running call (desktop and tablet; phones keep the inline stage). A DM call floats
+ * by default; a server voice call lives on its channel page until it is popped out as a window. Either
+ * can be docked (components/DockArea) or shrunk to the bar.
+ */
 export function CallHost() {
   const mobile = useIsMobile()
   const v = useVoice()
   const dm = useStore((s) => (v.channelId ? s.dms[v.channelId] : undefined))
-  const viewing = useUi((s) => !!dm && s.view.kind === 'home' && s.view.dmId === dm.id)
-  const { mini, docked } = useCallWindow(useShallow((s) => ({ mini: s.mini, docked: s.docked })))
-  const active = !!dm && (v.state === 'connected' || v.state === 'connecting')
+  const label = useChannelLabel(v.channelId)
+  const server = !dm && label?.kind === 'voice'
+  const { mini, popped } = useCallWindow(useShallow((s) => ({ mini: s.mini, popped: s.popped })))
+  const docked = useDock((s) => s.call != null)
+  const active = (!!dm || server) && (v.state === 'connected' || v.state === 'connecting')
+  const channelId = active ? v.channelId : null
 
   useEffect(() => {
-    if (active && dm) startCallSession(dm.id)
-    else if (!active) endCallSession()
-  }, [active, dm])
+    if (channelId) startCallSession(channelId)
+    else endCallSession()
+  }, [channelId])
   // A ring accepted from its own card whose join then failed: its kept spot must not reappear later.
   useEffect(() => {
     const ring = useCallWindow.getState().ring
     if (v.state === 'error' && ring && ring.channel === v.channelId) closeRing(ring.token)
   }, [v.state, v.channelId])
 
-  if (!active || !dm || mobile) return null
-  if (mini || (docked && !viewing)) return <MiniBar channelId={dm.id} />
+  if (!channelId || mobile) return null
+  if (mini) return <MiniBar channelId={channelId} />
   if (docked) return null
-  return <StageWindow channelId={dm.id} group={dm.kind === 'group_dm'} />
+  // A server call stays on its page unless it was popped out (the page then shows where it went).
+  if (server && !popped) return null
+  return <StageWindow channelId={channelId} view={dm ? (dm.kind === 'group_dm' ? 'group' : 'direct') : 'group'} />
 }
 
-function StageWindow({ channelId, group }: { channelId: string; group: boolean }) {
+function StageWindow({ channelId, view: base }: { channelId: string; view: 'direct' | 'group' }) {
   const sharing = useStore((s) => voiceIn(s, channelId).some((x) => x.streaming))
-  const view: CallView = sharing ? 'share' : group ? 'group' : 'direct'
+  const view: CallView = sharing ? 'share' : base
+  const lastSide = useDock((s) => s.lastCall)
+  const menu = useContextMenu()
   const minimize = () => {
     launch('mini', document.querySelector('.lm-callwin'))
     useCallWindow.setState({ mini: true, fit: false })
   }
-  const dock = () => {
-    useCallWindow.setState({ docked: true, fit: false, mini: false })
-    useUi.getState().openHome(channelId)
+  const dock = (side: DockSide = lastSide) => {
+    useCallWindow.setState({ fit: false, mini: false })
+    dockCall(side)
   }
+  const LastIcon = SIDE_ICONS[lastSide]
   return (
-    <FloatFrame view={view} className="lm-call lm-callwin" label="Anruf" onEscape={minimize}>
+    <FloatFrame view={view} className="lm-call lm-callwin" label="Anruf" onEscape={minimize} onDock={dock} onMenu={menu.open}>
       {({ handle, sizeButton }) => (
-        <VoiceStage
-          channelId={channelId}
-          variant="window"
-          handle={handle}
-          tools={
-            <div className="lm-win-tools">
-              <button type="button" className="lm-win-btn" onClick={minimize} title="Minimieren" aria-label="Minimieren">
-                <Minus size={16} />
-              </button>
-              {sizeButton}
-              <button type="button" className="lm-win-btn" onClick={dock} title="Über dem Chat andocken" aria-label="Über dem Chat andocken">
-                <PanelTop size={16} />
-              </button>
-            </div>
-          }
-        />
+        <>
+          <VoiceStage
+            channelId={channelId}
+            variant="window"
+            handle={handle}
+            tools={
+              <div className="lm-win-tools">
+                <button type="button" className="lm-win-btn" onClick={minimize} title="Minimieren" aria-label="Minimieren">
+                  <Minus size={16} />
+                </button>
+                {sizeButton}
+                <button
+                  type="button"
+                  className="lm-win-btn"
+                  onClick={() => dock()}
+                  onContextMenu={menu.open}
+                  title={`${SIDE_NAMES[lastSide]} andocken · Rechtsklick für alle Seiten · oder an einen Rand ziehen`}
+                  aria-label={`${SIDE_NAMES[lastSide]} andocken`}
+                >
+                  <LastIcon size={16} />
+                </button>
+              </div>
+            }
+          />
+          {menu.render((close) => (
+            <>
+              <DockSideItems current={null} onPick={dock} close={close} />
+              <MenuSeparator />
+              <MenuItem icon={<Minus size={16} />} label="Minimieren" onClick={() => (close(), minimize())} />
+            </>
+          ))}
+        </>
       )}
     </FloatFrame>
   )
@@ -478,11 +531,13 @@ function MiniBar({ channelId }: { channelId: string }) {
   }, [])
 
   const other = dm?.recipients[0]
-  const name = dm?.kind === 'group_dm' ? (dm.name ?? dm.recipients.map(displayName).join(', ')) : other ? displayName(other) : 'Anruf'
+  const label = useChannelLabel(channelId)
+  const name = dm?.kind === 'group_dm' ? (dm.name ?? dm.recipients.map(displayName).join(', ')) : other ? displayName(other) : (label?.name ?? 'Anruf')
   const open = () => {
     launch('window', ref.current)
-    useCallWindow.setState({ mini: false, docked: false })
+    useCallWindow.setState({ mini: false, popped: true })
   }
+  const barMenu = useContextMenu()
 
   // Without a saved spot the bar sits bottom right (CSS); a saved spot is kept on screen.
   const [box, setBox] = useState<{ left: number; top: number } | null>(null)
@@ -584,6 +639,7 @@ function MiniBar({ channelId }: { channelId: string }) {
       className="lm-callmini"
       role="region"
       aria-label="Laufender Anruf"
+      onContextMenu={barMenu.open}
       style={box ? { left: box.left, top: box.top, right: 'auto', bottom: 'auto' } : undefined}
     >
       <span
@@ -627,6 +683,14 @@ function MiniBar({ channelId }: { channelId: string }) {
       <button type="button" className="lm-callmini-hang" onClick={v.leave} title="Auflegen" aria-label="Auflegen">
         <PhoneOff size={16} />
       </button>
+      {barMenu.render((close) => (
+        <>
+          <MenuItem icon={<PictureInPicture2 size={16} />} label="Als Fenster öffnen" onClick={() => (close(), open())} />
+          <DockSideItems current={null} onPick={(side) => (useCallWindow.setState({ mini: false }), dockCall(side))} close={close} />
+          <MenuSeparator />
+          <MenuItem icon={<PhoneOff size={16} />} label="Auflegen" danger onClick={() => (close(), v.leave())} />
+        </>
+      ))}
     </div>
   )
 }

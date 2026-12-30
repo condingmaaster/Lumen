@@ -97,8 +97,8 @@ interface CallWindowState {
   fit: boolean
   /** Call shrunk to the small bar. */
   mini: boolean
-  /** Call shown inline above its DM instead of floating. */
-  docked: boolean
+  /** A server voice call shown as a window (DM calls always float unless docked or minimized). */
+  popped: boolean
   miniPos: { left: number; top: number } | null
   /** Channel of the call the window belongs to; a new call starts with a fresh window. */
   session: string | null
@@ -111,7 +111,7 @@ export const useCallWindow = create<CallWindowState>(() => ({
   sizes: {},
   fit: false,
   mini: false,
-  docked: false,
+  popped: false,
   miniPos: null,
   session: null,
   ring: null,
@@ -146,7 +146,7 @@ export function closeRing(token: number) {
 }
 
 /**
- * A new call (or ring) gets a centred, unfitted window; the bar keeps its spot. A call accepted from a
+ * A new call (or ring) gets a centred, unfitted window; the bar keeps its spot. (Docking lives in lib/dock.) A call accepted from a
  * separate ring card opens where that card was.
  */
 export function startCallSession(channelId: string) {
@@ -158,14 +158,14 @@ export function startCallSession(channelId: string) {
     anchor: r?.anchor ?? null,
     fit: r?.fit ?? false,
     mini: false,
-    docked: false,
+    popped: false,
     ...(r ? { ring: null } : {}),
   })
 }
 
 /** The running call ended. A separate ring card (another call) keeps its own geometry. */
 export function endCallSession() {
-  useCallWindow.setState({ session: null, fit: false, mini: false, docked: false })
+  useCallWindow.setState({ session: null, fit: false, mini: false, popped: false })
 }
 
 /** The free rect of a view from the slot's saved anchor and the view's size. */

@@ -1,4 +1,4 @@
-import { Bell, BellOff, BellRing, Check, CheckCheck, ChevronDown, ChevronsDownUp, ChevronsUpDown, Copy, Eye, EyeOff, Search, HeadphoneOff, Hash, Link2, Mail, MessageSquare, MessagesSquare, MicOff, Pencil, PencilLine, Plus, Settings, Star, Tag, Trash2, UserPlus, Users, Video, Volume2, VolumeX } from 'lucide-react'
+import { Bell, BellOff, BellRing, Check, CheckCheck, ChevronDown, ChevronsDownUp, ChevronsUpDown, Copy, Eye, EyeOff, Search, HeadphoneOff, Hash, Link2, Mail, MessageSquare, MessagesSquare, MicOff, PanelTop, Pencil, PencilLine, PictureInPicture2, Plus, Settings, Star, Tag, Trash2, UserPlus, Users, Video, Volume2, VolumeX } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { HTMLAttributes } from 'react'
 import { useShallow } from 'zustand/react/shallow'
@@ -30,6 +30,9 @@ import { VoicePanel } from './voice/VoicePanel'
 import { VoiceStatusEditor, VoiceStatusLine } from './voice/VoiceStatus'
 import { VoiceAudioMenuItems } from './voice/VoiceAudioMenu'
 import { UserMenuItems } from './UserMenu'
+import { DockChatChoice, DockChatItem, DockSideItems } from './DockMenu'
+import { dockCall, undockCall, useDock } from '../lib/dock'
+import { useCallWindow } from '../lib/callWindow'
 import { ChannelDialog, DeleteChannelDialog } from './ChannelDialog'
 import { useSwitcher } from './QuickSwitcher'
 import { Floating, MenuItem, MenuPanel, MenuSeparator, copyText, useAnchor, useContextMenu } from './Overlay'
@@ -497,6 +500,11 @@ function ChannelMenu({
   const mutedUntil = useMuted((s) => s.until[channel.id])
   // "Stummschalten" first opens the choice of how long, in place of the menu.
   const [muteChoice, setMuteChoice] = useState(false)
+  // "Andocken" opens the choice of side in place of the menu (a text channel, or my running voice call).
+  const [dockChoice, setDockChoice] = useState(false)
+  const voiceNow = useVoice()
+  const myCall = voiceNow.channelId === channel.id && (voiceNow.state === 'connected' || voiceNow.state === 'connecting')
+  const callSide = useDock((s) => s.call)
   // "Benachrichtigungen" likewise opens its choice in place of the menu.
   const [notifyChoice, setNotifyChoice] = useState(false)
   const own = useChannelNotify((s) => s.ids[channel.id])
@@ -523,6 +531,16 @@ function ChannelMenu({
         ))}
       </>
     )
+  if (dockChoice && text) return <DockChatChoice channelId={channel.id} name={`#${channel.name}`} close={close} />
+  if (dockChoice)
+    return (
+      <>
+        <p className="px-2.5 pt-1 pb-1.5 text-[11px] font-bold tracking-wider text-faint uppercase">Sprachkanal andocken</p>
+        <DockSideItems current={callSide} onPick={(side) => (useCallWindow.setState({ mini: false }), dockCall(side))} close={close} />
+        <MenuSeparator />
+        <MenuItem icon={<PictureInPicture2 size={16} />} label="Als Fenster öffnen" onClick={() => (close(), undockCall(), useCallWindow.setState({ popped: true, mini: false }))} />
+      </>
+    )
   if (muteChoice)
     return (
       <>
@@ -536,6 +554,8 @@ function ChannelMenu({
     <>
       {text && <MenuItem icon={<MessageSquare size={16} />} label="Schreiben" onClick={() => goAndFocus('composer')} />}
       {text && <MenuItem icon={<Search size={16} />} label="Hier suchen" onClick={() => goAndFocus('search')} />}
+      {text && <DockChatItem channelId={channel.id} onChoose={() => setDockChoice(true)} />}
+      {myCall && <MenuItem icon={<PanelTop size={16} />} label="Andocken / als Fenster …" onClick={() => setDockChoice(true)} />}
       <MenuItem
         icon={<Star size={16} className={fav ? 'fill-current' : undefined} />}
         label={fav ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen'}

@@ -1,4 +1,6 @@
 import {
+  PanelTop,
+  PictureInPicture2,
   ArrowLeftRight,
   EllipsisVertical,
   Headphones,
@@ -13,7 +15,6 @@ import {
   PhoneCall,
   PencilLine,
   PhoneOff,
-  PictureInPicture2,
   RotateCcw,
   Users,
   Video,
@@ -60,6 +61,7 @@ import { SpeakHalo, VoiceWave } from './Wave'
 import { MobileBack } from '../MobileBack'
 import { canShareScreen, useIsMobile } from '../../lib/mobile'
 import { useCallWindow } from '../../lib/callWindow'
+import { SIDE_NAMES, dockCall, undockCall, useDock } from '../../lib/dock'
 import { Grip } from './CallWindow'
 import { hasOpenLayer } from '../Overlay'
 import { Upscaler, upscaleLayout } from '../../lib/upscale'
@@ -598,34 +600,71 @@ export function DmCall({ channelId }: { channelId: string }) {
   const active = useStore((s) => !!s.calls[channelId] || voiceIn(s, channelId).length > 0)
   const mobile = useIsMobile()
   const v = useVoice()
-  const docked = useCallWindow((s) => s.docked && s.session === channelId)
   const mine = v.channelId === channelId && (v.state === 'connected' || v.state === 'connecting')
   if (!active) return null
-  // One stage only: on desktop my running call lives in the floating window unless it's docked here.
-  if (mine && !mobile && !docked) return null
-  const float = () => useCallWindow.setState({ docked: false, mini: false })
+  // One stage only: on desktop my running call lives in the window, the bar or a dock zone (DockArea).
+  if (mine && !mobile) return null
+  return <VoiceStage channelId={channelId} embedded />
+}
+
+/** A voice channel's page while my call there is docked or popped out: says where it went. */
+function ElsewhereStage({ channelId, where }: { channelId: string; where: 'dock' | 'window' }) {
+  const label = useChannelLabel(channelId)
+  const back = () => {
+    undockCall()
+    useCallWindow.setState({ popped: false, mini: false })
+  }
   return (
-    <VoiceStage
-      channelId={channelId}
-      embedded
-      tools={
-        mine && docked ? (
-          <button type="button" className="lm-win-btn" onClick={float} title="Als Fenster lösen" aria-label="Als Fenster lösen">
-            <PictureInPicture2 size={16} />
-          </button>
-        ) : undefined
-      }
-    />
+    <div className="lm-stage relative grid min-h-0 min-w-0 flex-1 place-items-center bg-black/20 p-6 text-center">
+      <div className="max-w-sm">
+        <Volume2 size={28} className="mx-auto mb-3 text-muted" />
+        <div className="font-display text-xl font-bold">{label?.name ?? 'Sprachkanal'}</div>
+        <p className="mt-2 text-sm text-muted">{where === 'dock' ? 'Der Sprachkanal ist gerade angedockt.' : 'Der Sprachkanal ist gerade als Fenster offen.'}</p>
+        <button type="button" onClick={back} className="mt-4 rounded-full bg-accent px-4 py-2 text-sm font-semibold text-on-accent hover:brightness-110">
+          Hierher zurückholen
+        </button>
+      </div>
+    </div>
   )
 }
 
+type StageProps = Parameters<typeof StageBody>[0]
+
 /** Main view of a voice channel or DM call. */
-export function VoiceStage({
+export function VoiceStage(props: StageProps) {
+  const v = useVoice()
+  const mobile = useIsMobile()
+  const page = !props.embedded && !props.variant && !props.docked
+  const mine = v.channelId === props.channelId && (v.state === 'connected' || v.state === 'connecting')
+  const docked = useDock((s) => s.call != null)
+  const popped = useCallWindow((s) => s.popped && !s.mini)
+  const lastSide = useDock((s) => s.lastCall)
+  if (page && mine && !mobile && (docked || popped)) return <ElsewhereStage channelId={props.channelId} where={docked ? 'dock' : 'window'} />
+  if (page && mine && !mobile) {
+    // My server call on its own page: take it along as a window or dock it, then go anywhere.
+    const tools = (
+      <>
+        {props.tools}
+        <button type="button" className="lm-win-btn" onClick={() => dockCall(lastSide)} title={`${SIDE_NAMES[lastSide]} andocken (bleibt sichtbar, egal wo du bist)`} aria-label={`${SIDE_NAMES[lastSide]} andocken`}>
+          <PanelTop size={16} />
+        </button>
+        <button type="button" className="lm-win-btn" onClick={() => useCallWindow.setState({ popped: true, mini: false })} title="Als Fenster lösen" aria-label="Als Fenster lösen">
+          <PictureInPicture2 size={16} />
+        </button>
+      </>
+    )
+    return <StageBody {...props} tools={tools} />
+  }
+  return <StageBody {...props} />
+}
+
+function StageBody({
   channelId,
   embedded = false,
   variant,
   handle,
   tools,
+  docked = false,
 }: {
   channelId: string
   embedded?: boolean
@@ -635,9 +674,11 @@ export function VoiceStage({
   handle?: HTMLAttributes<HTMLDivElement>
   /** Extra buttons at the right of the header. */
   tools?: ReactNode
+  /** Fills a dock zone (components/DockArea). */
+  docked?: boolean
 }) {
   const win = variant === 'window'
-  const compact = embedded || win
+  const compact = embedded || win || docked
   const v = useVoice()
   const reconnecting = useVoiceReconnecting()
   const notice = useVoiceNotice()
@@ -746,21 +787,23 @@ export function VoiceStage({
       className={`lm-stage relative flex min-w-0 flex-col bg-black/20 ${
         win
           ? 'lm-stage-win h-full min-h-0'
-          : embedded
+          : docked
+            ? 'lm-stage-docked min-h-0 flex-1'
+            : embedded
             ? 'lm-dmcall h-[clamp(250px,42vh,460px)] shrink-0 border-b border-line'
             : 'min-h-0 flex-1'
       }`}
     >
       {/* header */}
-      <div {...handle} className={`lm-stage-top flex h-12 shrink-0 items-center gap-2 ${win ? 'lm-win-handle px-2' : 'px-4'}`}>
-        {win && <Grip />}
+      <div {...handle} className={`lm-stage-top flex h-12 shrink-0 items-center gap-2 ${win ? 'lm-win-handle px-2' : docked ? 'lm-dock-handle px-2' : 'px-4'}`}>
+        {(win || docked) && <Grip />}
         {!compact && <MobileBack />}
         {compact ? (
           <PhoneCall size={17} className="text-success" />
         ) : (
           <Volume2 size={18} className="text-muted" />
         )}
-        <span className="lm-stage-title truncate font-semibold">{compact ? 'Anruf' : (label?.name ?? 'Sprachkanal')}</span>
+        <span className="lm-stage-title truncate font-semibold">{compact && label?.kind !== 'voice' ? 'Anruf' : (label?.name ?? 'Sprachkanal')}</span>
         {statusHere &&
           (editingStatus && here ? (
             <VoiceStatusEditor channelId={channelId} current={voiceStatus} onDone={() => setEditingStatus(false)} className="w-64 max-w-[45%]" />

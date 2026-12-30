@@ -13,6 +13,7 @@ import { DmProfilePanel, ProfileModalHost, UserPopoutHost } from './components/P
 import { NicknameDialogHost } from './components/NicknameDialog'
 import { FriendConfirmHost } from './components/UserMenu'
 import { ThreadDialogHost, ThreadPanel } from './components/ThreadPanel'
+import { DockArea } from './components/DockArea'
 import { QuickListHost } from './components/QuickLists'
 import { QuickSwitcherHost } from './components/QuickSwitcher'
 import { ServerRail } from './components/ServerRail'
@@ -198,9 +199,7 @@ function Shell({ mobile, mobileMain }: { mobile: boolean; mobileMain: boolean })
           <div className="flex min-w-0 flex-1 flex-col">
             <ConnectionBanner />
             <div className="flex min-h-0 flex-1">
-              <div data-lm-center className="flex min-h-0 min-w-0 flex-1">
-                {main}
-              </div>
+              <DockArea>{main}</DockArea>
               {!mobile && !mid && openThreadId && <ThreadPanel key={openThreadId} threadId={openThreadId} mobile={false} />}
               {!mobile && mid && side && <MembersDrawer>{side}</MembersDrawer>}
             </div>

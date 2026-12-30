@@ -745,7 +745,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
         <button
           onClick={() => setEventOpen(true)}
           disabled={offline}
-          className="group/event p-1 text-faint transition-colors hover:text-fg disabled:opacity-40"
+          className="group/event lm-c-extra p-1 text-faint transition-colors hover:text-fg disabled:opacity-40"
           title="Termin mit Zusagen erstellen"
         >
           <CalendarPlus size={20} className="transition-transform group-hover/event:scale-110" />
@@ -753,14 +753,14 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
         <button
           onClick={() => setPollOpen(true)}
           disabled={offline}
-          className="group/poll p-1 text-faint transition-colors hover:text-fg disabled:opacity-40"
+          className="group/poll lm-c-extra p-1 text-faint transition-colors hover:text-fg disabled:opacity-40"
           title="Umfrage erstellen"
         >
           <ListChecks size={20} className="transition-transform group-hover/poll:scale-110" />
         </button>
         <button
           onClick={(e) => setFxMenu(fxMenu ? null : anchorOf(e.currentTarget))}
-          className={`group/fx p-1 transition-colors ${fxMenu ? 'text-accent' : 'text-faint hover:text-fg'}`}
+          className={`group/fx lm-c-extra p-1 transition-colors ${fxMenu ? 'text-accent' : 'text-faint hover:text-fg'}`}
           title="Texteffekt (markierten Text umschließen)"
         >
           <Sparkles size={20} className="transition-transform group-hover/fx:scale-110 group-hover/fx:-rotate-6" />

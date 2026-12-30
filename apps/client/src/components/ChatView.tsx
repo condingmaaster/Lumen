@@ -1,4 +1,4 @@
-import { ArrowDown, Ban, AtSign, Check, CheckCheck, ChevronLeft, Hash, LogOut, MessagesSquare, MoreHorizontal, Pencil, Search, Trash2, UserPlus, Users, X } from 'lucide-react'
+import { ArrowDown, Ban, AtSign, Check, CheckCheck, ChevronLeft, Hash, LogOut, MessagesSquare, MoreHorizontal, PanelRight, Pencil, Search, Trash2, UserPlus, Users, X } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { removeGroupMember, renameGroup } from '../lib/actions'
 import { isDemoMode, loadHistory, loadOlder } from '../lib/connection'
@@ -16,6 +16,7 @@ import { ConfirmDialog, Floating, MenuItem, MenuPanel, anchorOf, hasOpenLayer } 
 import type { Anchor } from './Overlay'
 import { CallButton } from './voice/CallButton'
 import { DmCall } from './voice/VoiceStage'
+import { dockChat } from '../lib/dock'
 import { dmTitle, GroupIcon } from './DmList'
 import { MobileBack } from './MobileBack'
 import { ActivityBell, MentionsButton } from './QuickLists'
@@ -72,7 +73,7 @@ let titleGhost: HTMLElement | null = null
  * side panel next to its parent channel: it marks itself as the active thread (not the active channel),
  * has its own header and skips the channel switch effects.
  */
-export function ChatView({ channelId, thread: inThread = false }: { channelId: string; thread?: boolean }) {
+export function ChatView({ channelId, thread: inThread = false, docked = false }: { channelId: string; thread?: boolean; /** In a dock zone: its panel has the title bar. */ docked?: boolean }) {
   const channel = useStore((s) => (inThread ? undefined : findChannel(s.spaces, channelId)))
   const thread = useStore((s) => (inThread ? s.threads[channelId] : undefined))
   const parent = useStore((s) => (thread ? findChannel(s.spaces, thread.parent_id) : undefined))
@@ -517,7 +518,7 @@ export function ChatView({ channelId, thread: inThread = false }: { channelId: s
 
   return (
     <main ref={mainRef} className={`${thread ? 'lm-thread-main' : 'lm-main'} flex min-w-0 flex-1 flex-col bg-surface`}>
-      {thread ? <ThreadHeader thread={thread} parent={parent} /> : channel ? <ChannelHeader channel={channel} search={search} onSearch={setSearch} /> : <DmHeader dm={dm!} search={search} onSearch={setSearch} />}
+      {docked ? null : thread ? <ThreadHeader thread={thread} parent={parent} /> : channel ? <ChannelHeader channel={channel} search={search} onSearch={setSearch} /> : <DmHeader dm={dm!} search={search} onSearch={setSearch} />}
       {dm && <DmCall channelId={dm.id} />}
 
       <div className="relative flex min-h-0 flex-1">
@@ -1202,6 +1203,11 @@ function ThreadHeader({ thread, parent }: { thread: Thread; parent?: Channel }) 
         {manage && (
           <HeaderButton title="Mehr" onClick={(el) => setMenu(anchorOf(el))}>
             <MoreHorizontal size={20} />
+          </HeaderButton>
+        )}
+        {!mobile && (
+          <HeaderButton title="Thread rechts andocken (bleibt offen, auch in anderen Kanälen)" onClick={() => (closeThread(), dockChat(thread.id, 'right', true))}>
+            <PanelRight size={19} />
           </HeaderButton>
         )}
         {!mobile && (
