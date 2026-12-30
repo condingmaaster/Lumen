@@ -1,4 +1,4 @@
-import { Bell, BellOff, BellRing, Check, CheckCheck, ChevronDown, Copy, Eye, EyeOff, Search, HeadphoneOff, Hash, Mail, MessageSquare, MessagesSquare, MicOff, Pencil, PencilLine, Plus, Settings, Star, Tag, Trash2, Users, Video, Volume2 } from 'lucide-react'
+import { Bell, BellOff, BellRing, Check, CheckCheck, ChevronDown, ChevronsDownUp, ChevronsUpDown, Copy, Eye, EyeOff, Search, HeadphoneOff, Hash, Mail, MessageSquare, MessagesSquare, MicOff, Pencil, PencilLine, Plus, Settings, Star, Tag, Trash2, Users, Video, Volume2 } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { HTMLAttributes } from 'react'
 import { useShallow } from 'zustand/react/shallow'
@@ -107,6 +107,12 @@ export function SpaceSidebar({ space }: { space: Space }) {
       save('lumen.collapsed', next)
       return next
     })
+  const setAll = (fold: boolean) =>
+    setCollapsed((c) => {
+      const next = { ...c, ...Object.fromEntries(catIds.map((id) => [id, fold])) }
+      save('lumen.collapsed', next)
+      return next
+    })
   const manage = isOwner ? { edit: (channel: Channel) => setDialog({ channel }), remove: setRemoving } : undefined
 
   // Server switch (A3): the name rolls (Roll), the banner zooms in and the channel rows stagger in anew.
@@ -174,6 +180,7 @@ export function SpaceSidebar({ space }: { space: Space }) {
             sort={catSort}
             collapsed={!!collapsed[cat.id]}
             onToggle={() => toggle(cat.id)}
+            onSetAll={setAll}
             current={current}
             onCreate={isOwner ? () => setDialog({ category: cat }) : undefined}
             manage={manage}
@@ -223,6 +230,7 @@ function CategorySection({
   sort,
   collapsed,
   onToggle,
+  onSetAll,
   current,
   onCreate,
   manage,
@@ -233,6 +241,8 @@ function CategorySection({
   sort: ReturnType<typeof useReorder>
   collapsed: boolean
   onToggle: () => void
+  /** Folds or unfolds every category of the server. */
+  onSetAll: (fold: boolean) => void
   current: string | null
   onCreate?: () => void
   manage?: Manage
@@ -240,6 +250,8 @@ function CategorySection({
   hiddenIds: string[]
 }) {
   const ids = channels.map((c) => c.id)
+  const menu = useContextMenu()
+  const unreadHere = useStore((s) => ids.some((id) => (s.unread[id] ?? 0) > 0) || Object.values(s.threads).some((t) => ids.includes(t.parent_id) && (s.unread[t.id] ?? 0) > 0))
   const rows = useReorder({ group: `chans:${cat.id}`, ids, onMove: (id, target) => moveInScope(channelsScope(cat.id), ids, id, target) })
 
   // Open/close (A5): the rows' box changes height from wherever it is now, the rows stagger, the arrow
@@ -307,6 +319,7 @@ function CategorySection({
       <div {...sort.handle(cat.id)} className="group/cat mb-1 flex items-center pr-1">
         <button
           onClick={toggle}
+          onContextMenu={menu.open}
           aria-expanded={!collapsed}
           className="lm-cat flex min-w-0 flex-1 items-center gap-1 px-1 text-[11px] font-bold tracking-wider text-faint uppercase hover:text-muted"
         >
@@ -324,6 +337,28 @@ function CategorySection({
           </button>
         )}
       </div>
+      {/* Right click on the name, as in Discord. */}
+      {menu.render((close) => (
+        <>
+          {unreadHere && (
+            <>
+              <MenuItem
+                icon={<CheckCheck size={16} />}
+                label="Kategorie als gelesen markieren"
+                onClick={() => {
+                  close()
+                  ids.forEach(markRead)
+                  Object.values(useStore.getState().threads).forEach((t) => ids.includes(t.parent_id) && markRead(t.id))
+                }}
+              />
+              <MenuSeparator />
+            </>
+          )}
+          <MenuItem icon={<ChevronDown size={16} className={collapsed ? '' : 'rotate-180'} />} label={collapsed ? 'Kategorie ausklappen' : 'Kategorie einklappen'} onClick={() => (close(), toggle())} />
+          <MenuItem icon={<ChevronsDownUp size={16} />} label="Alle Kategorien einklappen" onClick={() => (close(), onSetAll(true))} />
+          <MenuItem icon={<ChevronsUpDown size={16} />} label="Alle Kategorien ausklappen" onClick={() => (close(), onSetAll(false))} />
+        </>
+      ))}
       <div ref={box} className="flow-root">
         {channels.filter((ch) => !hiddenIds.includes(ch.id)).map((ch) =>
           ch.kind === 'text' ? (
