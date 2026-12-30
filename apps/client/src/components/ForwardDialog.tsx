@@ -64,15 +64,21 @@ export function forwardText(m: Message, author: string, comment: string): string
   const files = m.attachments?.length ?? 0
   const head = comment.trim() ? `${comment.trim()}\n` : ''
   const tail = `${files ? `\n> 📎 ${files === 1 ? '1 Anhang' : `${files} Anhänge`} (in der Originalnachricht)` : ''}\n${source}`
-  // Too long for one message: the quote gets shortened, the comment and the source line stay.
-  const room = MAX_MESSAGE_LEN - [...head].length - [...tail].length - 4
-  let chars = [...original]
-  if (chars.length > room) chars = [...chars.slice(0, Math.max(0, room - 1)), '…']
-  const quote = chars
-    .join('')
-    .split('\n')
-    .map((l) => `> ${l}`)
-    .join('\n')
+  // Too long for one message: the quote gets shortened, the comment and the source line stay. Every quoted
+  // line costs "> " on top of its text.
+  const room = MAX_MESSAGE_LEN - [...head].length - [...tail].length
+  let quote = ''
+  let used = 0
+  for (const line of original.split('\n')) {
+    const add = [...`${quote ? '\n' : ''}> ${line}`]
+    if (used + add.length > room) {
+      const left = room - used - 1
+      if (left > 3) quote += add.slice(0, left).join('') + '…'
+      break
+    }
+    quote += add.join('')
+    used += add.length
+  }
   return `${head}${quote}${tail}`
 }
 

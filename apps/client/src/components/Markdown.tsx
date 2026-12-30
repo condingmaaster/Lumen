@@ -16,7 +16,7 @@ import { FX_TOKEN, parseFx } from '../lib/textfx'
 // links and [masked](https://…) links, "# / ## / ###" headings, "-# " small text, "- " and "1. " lists, @mentions, <:name:id> custom emoji, {effect:text} text effects (lib/textfx.ts), "XYZ 80 64 -30" coordinates and "[ ] task" lines. Builds React nodes, never HTML strings.
 // The coordinate alternative has to stay in step with XYZ in lib/search.ts.
 const BASE_TOKEN =
-  /([xX][yY][zZ](?:\s*:)?\s+-?\d{1,8}[,\s]+-?\d{1,4}[,\s]+-?\d{1,8}(?=\s|$)|<a?:[a-z0-9_]{2,32}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}>|\*\*[^*]+\*\*|__[^_]+__|~~[^~]+~~|\*[^*\s][^*]*\*|`[^`]+`|\|\|[^|]+\|\||\[[^\]\n]{1,200}\]\(https?:\/\/[^\s)<]+\)|https?:\/\/[^\s<]+|@[a-zA-Z0-9_.-]{2,32})/
+  /([xX][yY][zZ](?:\s*:)?\s+-?\d{1,8}[,\s]+-?\d{1,4}[,\s]+-?\d{1,8}(?=\s|$)|<a?:[a-z0-9_]{2,32}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}>|\*\*[^*]+\*\*|__[^_]+__|~~[^~]+~~|\*[^*\s][^*]*\*|`[^`]+`|\|\|[^|]+\|\||\[[^\]\n]{1,200}\]\(https?:\/\/(?:[^\s()<]|\([^\s()<]*\))+\)|https?:\/\/[^\s<]+|@[a-zA-Z0-9_.-]{2,32})/
 const TOKEN = new RegExp(`(${FX_TOKEN}|${BASE_TOKEN.source.slice(1)}`, 'g')
 
 interface Props {
