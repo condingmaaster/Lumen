@@ -41,7 +41,7 @@ import { useFewImages } from '../lib/fewImages'
 import { reducedMotion } from '../lib/motion'
 import { toast } from '../lib/toast'
 import type { Attachment } from '../lib/protocol'
-import { Portal, useLayer } from './Overlay'
+import { MenuItem, Portal, useContextMenu, useLayer } from './Overlay'
 import './attachments.css'
 
 /** Images as a grid (click = lightbox), other files as download cards. */
@@ -83,6 +83,7 @@ export function ImageTile({ a, single, onOpen }: { a: Attachment; single: boolea
   const src = useAttachmentSrc(a)
   const fewImages = useFewImages((s) => s.fewImages)
   const [hidden, setHidden] = useState(() => isSpoiler(a.filename))
+  const menu = useContextMenu()
   if (fewImages) {
     return (
       <button
@@ -127,8 +128,18 @@ export function ImageTile({ a, single, onOpen }: { a: Attachment; single: boolea
     )
   }
   return (
+    <>
+    {/* Right click: the picture's own menu, as in Discord (the message menu stays on the text). */}
+    {menu.render((close) => (
+      <>
+        <MenuItem icon={<Maximize2 size={16} />} label="Bild öffnen" onClick={() => (close(), onOpen())} />
+        {src.state === 'ready' && 'ClipboardItem' in window && <MenuItem icon={<Copy size={16} />} label="Bild kopieren" onClick={() => (close(), void copyImage(src.url))} />}
+        <MenuItem icon={<Download size={16} />} label="Herunterladen" onClick={() => (close(), void downloadAttachment(a))} />
+      </>
+    ))}
     <button
       onClick={onOpen}
+      onContextMenu={menu.open}
       style={style}
       className="lm-att-tile group/img relative block w-full overflow-hidden rounded-xl border border-line bg-surface-2/60 transition-[transform,box-shadow] hover:shadow-card active:scale-[0.99]"
       title={a.filename}
@@ -142,6 +153,7 @@ export function ImageTile({ a, single, onOpen }: { a: Attachment; single: boolea
         <Maximize2 size={15} />
       </span>
     </button>
+    </>
   )
 }
 
