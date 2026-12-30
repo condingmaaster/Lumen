@@ -161,7 +161,7 @@ async function chatOf(t: DropTarget): Promise<string | null> {
 export async function sendFiles(chat: string, files: File[], label: string, text = '') {
   if (!files.length) return undoToast(`Gesendet: ${label}`, chat, sendMessage(chat, text))
   const list = files.slice(0, MAX_ATTACHMENTS)
-  if (files.length > list.length) toast(`Höchstens ${MAX_ATTACHMENTS} Dateien auf einmal – der Rest bleibt hier.`)
+  if (files.length > list.length) toast(`Höchstens ${MAX_ATTACHMENTS} Dateien auf einmal – die übrigen wurden nicht gesendet.`)
   toast(list.length === 1 ? `„${list[0].name}“ wird gesendet …` : `${list.length} Dateien werden gesendet …`)
   try {
     const atts = await Promise.all(list.map((f) => uploadAttachment(chat, f, () => {}, new AbortController().signal)))

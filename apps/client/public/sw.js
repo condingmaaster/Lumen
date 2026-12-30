@@ -11,6 +11,8 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(
     (async () => {
       const form = await e.request.formData()
+      // Only the newest share: anything left from one never picked up goes.
+      await caches.delete('lumen-share')
       const cache = await caches.open('lumen-share')
       const files = []
       let i = 0

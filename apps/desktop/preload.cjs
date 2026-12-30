@@ -14,8 +14,10 @@ contextBridge.exposeInMainWorld('lumenDesktop', {
   setIcon: (png) => ipcRenderer.send('app:set-icon', png),
   // "Senden an Lumen" / "Öffnen mit Lumen" (share.cjs): files waiting from the start, then new ones as they come.
   onShareIn: (cb) => {
-    ipcRenderer.on('share:in', (_e, p) => cb(p))
+    const h = (_e, p) => cb(p)
+    ipcRenderer.on('share:in', h)
     ipcRenderer.invoke('share:take').then((list) => list.forEach(cb))
+    return () => ipcRenderer.removeListener('share:in', h)
   },
   // A picture dragged out of the window: handed to the system as a real file.
   startDrag: (name, bytes) => ipcRenderer.send('share:drag', String(name), bytes),

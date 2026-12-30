@@ -68,7 +68,7 @@ declare global {
   }
 }
 
-/** Starts listening for shares; call once after sign-in. */
+/** Starts listening for shares after sign-in; returns the stop. */
 export function startShareIn() {
   window.lumenShareIn = (p) => void receive(p)
   // Android app: what was shared to it waits there until asked for.
@@ -83,8 +83,8 @@ export function startShareIn() {
   }
   window.lumenSharePoke = android
   android()
-  const desktop = (window as unknown as { lumenDesktop?: { onShareIn?: (cb: (p: Incoming) => void) => void } }).lumenDesktop
-  desktop?.onShareIn?.((p) => void receive(p))
+  const desktop = (window as unknown as { lumenDesktop?: { onShareIn?: (cb: (p: Incoming) => void) => (() => void) | void } }).lumenDesktop
+  const stopDesktop = desktop?.onShareIn?.((p) => void receive(p))
   const url = new URL(location.href)
   if (url.searchParams.has('share')) {
     url.searchParams.delete('share')
@@ -92,6 +92,10 @@ export function startShareIn() {
     void fromCache()
       .then((s) => s && (s.text || s.files.length) && openShareIn(s))
       .catch(() => toast('Das Geteilte ließ sich nicht öffnen.', { kind: 'error' }))
+  }
+  return () => {
+    stopDesktop?.()
+    if (window.lumenSharePoke === android) delete window.lumenSharePoke
   }
 }
 

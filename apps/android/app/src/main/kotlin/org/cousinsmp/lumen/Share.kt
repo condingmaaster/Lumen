@@ -28,13 +28,15 @@ class Share(private val context: Context) {
     private val served = ConcurrentHashMap<String, Uri>()
 
     /** Keeps what an ACTION_SEND / ACTION_SEND_MULTIPLE intent carries; true if there was something. */
+    @Synchronized
     fun take(intent: Intent?): Boolean {
         if (intent == null) return false
         val uris = when (intent.action) {
             Intent.ACTION_SEND -> listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
             Intent.ACTION_SEND_MULTIPLE -> IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
             else -> return false
-        }.filter { it.scheme == "content" || it.scheme == "file" }.take(MAX_FILES)
+        // content:// only: a file:// path would be read with Lumen's own rights (its cookies, its storage).
+        }.filter { it.scheme == "content" }.take(MAX_FILES)
         val text = listOfNotNull(intent.getStringExtra(Intent.EXTRA_SUBJECT), intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString())
             .map { it.trim() }
             .filter { it.isNotEmpty() }
@@ -46,6 +48,7 @@ class Share(private val context: Context) {
     }
 
     /** What is waiting, as JSON for the page ({ text, files: [{ name, type, url }] }), or "" when nothing. */
+    @Synchronized
     fun takeJson(): String {
         val p = pending ?: return ""
         pending = null

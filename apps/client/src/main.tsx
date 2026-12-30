@@ -26,7 +26,8 @@ for (const type of ['dragover', 'drop'] as const)
   })
 // The installed web app receives shares from the phone's share menu (public/sw.js). Only over https: the
 // desktop app (file://) and the dev server have no use for it.
-if ('serviceWorker' in navigator && location.protocol === 'https:') void navigator.serviceWorker.register('./sw.js').catch(() => {})
+// Not in the Android app: it receives shares itself (Share.kt), and its file handover must not pass a worker.
+if ('serviceWorker' in navigator && location.protocol === 'https:' && !/LumenAndroid/.test(navigator.userAgent)) void navigator.serviceWorker.register('./sw.js').catch(() => {})
 trackViewport()
 enableLongPress()
 startAutoIdle()

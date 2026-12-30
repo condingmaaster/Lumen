@@ -11,7 +11,10 @@ const { fileURLToPath } = require('node:url')
 
 const MAX_FILES = 10
 const MAX_BYTES = 100 * 1024 * 1024
-const DRAG_DIR = path.join(os.tmpdir(), `lumen-drag-${process.pid}`)
+/** All files of one share together (they travel to the page in one piece). */
+const MAX_TOTAL = 250 * 1024 * 1024
+/** Our own fresh folder for dragged-out copies (made on first use, private to this user). */
+let dragDir = null
 
 /** Absolute paths (or file:// URIs from a .desktop %U) of real files among the arguments. */
 function filesIn(argv) {
@@ -47,14 +50,20 @@ function register({ ipcMain, nativeImage, iconPath }) {
     return queue.splice(0)
   })
 
-  /** Hands the files among these arguments to the client. */
-  function fromArgs(argv) {
+  /** Hands the files among these arguments to the client (read without blocking the app). */
+  async function fromArgs(argv) {
     const files = []
     const skipped = []
+    let total = 0
     for (const f of filesIn(argv).slice(0, MAX_FILES)) {
       try {
-        if (fs.statSync(f).size > MAX_BYTES) skipped.push(path.basename(f))
-        else files.push({ name: path.basename(f), data: fs.readFileSync(f) })
+        const size = (await fs.promises.stat(f)).size
+        if (size > MAX_BYTES || total + size > MAX_TOTAL) {
+          skipped.push(path.basename(f))
+          continue
+        }
+        total += size
+        files.push({ name: path.basename(f), data: await fs.promises.readFile(f) })
       } catch {
         skipped.push(path.basename(f))
       }
@@ -68,10 +77,10 @@ function register({ ipcMain, nativeImage, iconPath }) {
   let icon = null
   ipcMain.on('share:drag', (event, name, bytes) => {
     try {
-      fs.mkdirSync(DRAG_DIR, { recursive: true })
+      dragDir ??= fs.mkdtempSync(path.join(os.tmpdir(), 'lumen-drag-'))
       // Only the bare file name, inside our own folder.
       const safe = path.basename(String(name || 'datei')).replace(/[\\/:*?"<>|]/g, '_') || 'datei'
-      const file = path.join(DRAG_DIR, safe)
+      const file = path.join(dragDir, safe)
       fs.writeFileSync(file, Buffer.from(bytes))
       icon ??= nativeImage.createFromPath(iconPath).resize({ width: 48 })
       event.sender.startDrag({ file, icon })
@@ -85,8 +94,9 @@ function register({ ipcMain, nativeImage, iconPath }) {
 
 /** Removes the temporary copies of dragged-out files. */
 function cleanup() {
+  if (!dragDir) return
   try {
-    fs.rmSync(DRAG_DIR, { recursive: true, force: true })
+    fs.rmSync(dragDir, { recursive: true, force: true })
   } catch {
     /* already gone */
   }
