@@ -76,7 +76,7 @@ export function captureInstallPrompt() {
   })
 }
 
-const isIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
+export const isIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
 
 /** What the phone can do to install Lumen: the browser's own dialog, Apple's share-sheet route, or nothing. */
 export function useInstallOffer(): 'prompt' | 'ios' | null {

@@ -12,10 +12,12 @@ import { ThemeProvider } from './lib/theme'
 import { captureInstallPrompt, trackViewport } from './lib/mobile'
 import { applyAppIcon } from './lib/appIcon'
 import { bootLight } from './lib/rgb/engine'
+import { enableLongPress } from './lib/longPress'
 
 // A file dropped outside the composer would otherwise make the window navigate to it.
 for (const type of ['dragover', 'drop'] as const) addEventListener(type, (e) => e.preventDefault())
 trackViewport()
+enableLongPress()
 captureInstallPrompt()
 void applyAppIcon()
 // RGB lighting (Lumen Desktop on Linux only; no-op elsewhere): resumes the chosen effect.
