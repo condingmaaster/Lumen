@@ -221,3 +221,32 @@ async fn stored_bytes_and_parallel_uploads_are_capped_per_user() {
     let (s, err) = upload(&app, &alice, "noch-eins.png", PNG, &[]).await;
     assert_eq!((s, err["error"].as_str()), (StatusCode::TOO_MANY_REQUESTS, Some("too_many_parallel_uploads")));
 }
+
+#[tokio::test]
+async fn removed_group_member_no_longer_waits_for_its_files() {
+    let app = TestApp::new().await;
+    let (_, alice) = app.user("alice").await;
+    let (bob_id, bob) = app.user("bob").await;
+    let (carol_id, carol) = app.user("carol").await;
+    let (s, group) = app.call("POST", "/dms", Some(json!({ "user_ids": [bob_id, carol_id] })), Some(&alice)).await;
+    assert_eq!(s, StatusCode::OK, "{group}");
+    let gid = group["id"].as_str().unwrap();
+    let auth = format!("Bearer {alice}");
+    let (s, _, bytes) = app
+        .raw("POST", &format!("/channels/{gid}/attachments"), &[("authorization", auth.as_str()), ("x-filename", "bild.png")], PNG.to_vec())
+        .await;
+    assert_eq!(s, StatusCode::CREATED);
+    let img: Value = serde_json::from_slice(&bytes).unwrap();
+    let body = json!({ "content": "", "attachments": [img["id"]] });
+    let (s, _) = app.call("POST", &format!("/channels/{gid}/messages"), Some(body), Some(&alice)).await;
+    assert_eq!(s, StatusCode::OK);
+    let (_, w) = app.call("GET", "/attachments/waiting", None, Some(&bob)).await;
+    assert_eq!(w[0]["id"], img["id"]);
+
+    let (s, _) = app.call("DELETE", &format!("/dms/{gid}/recipients/{bob_id}"), None, Some(&alice)).await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let (_, w) = app.call("GET", "/attachments/waiting", None, Some(&bob)).await;
+    assert!(w.as_array().unwrap().is_empty(), "{w}");
+    let (_, w) = app.call("GET", "/attachments/waiting", None, Some(&carol)).await;
+    assert_eq!(w[0]["id"], img["id"]);
+}

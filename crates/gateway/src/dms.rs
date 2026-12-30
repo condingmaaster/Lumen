@@ -306,6 +306,16 @@ async fn remove_recipient(
         .bind(&user_id)
         .execute(&mut *tx)
         .await?;
+    // Files from this group still waiting for them are no longer theirs to fetch; the cleanup removes a file
+    // nobody is waiting for any more.
+    sqlx::query(
+        "DELETE FROM attachment_recipients WHERE user_id = ? AND attachment_id IN \
+         (SELECT a.id FROM attachments a JOIN messages m ON m.id = a.message_id WHERE m.channel_id = ?)",
+    )
+    .bind(&user_id)
+    .bind(&id)
+    .execute(&mut *tx)
+    .await?;
     if remaining.is_empty() {
         // Nobody left: drop the group and its cached messages.
         sqlx::query("DELETE FROM messages WHERE channel_id = ?").bind(&id).execute(&mut *tx).await?;
