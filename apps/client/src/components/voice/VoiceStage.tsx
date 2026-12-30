@@ -200,6 +200,8 @@ interface MenuState {
   userId: string
   x: number
   y: number
+  /** set for a Discord/Minecraft person from the voice bridge (no Lumen user behind the id) */
+  bridged?: BridgedParticipant
 }
 
 function UserMenu({ menu, onClose }: { menu: MenuState; onClose: () => void }) {
@@ -233,7 +235,9 @@ function UserMenu({ menu, onClose }: { menu: MenuState; onClose: () => void }) {
     }
   }, [onClose])
 
-  const name = useVoiceMemberName(menu.userId, user) ?? 'Benutzer'
+  const memberName = useVoiceMemberName(menu.userId, user)
+  const b = menu.bridged
+  const name = b?.name ?? memberName ?? 'Benutzer'
   return createPortal(
     <div
       ref={ref}
@@ -243,8 +247,9 @@ function UserMenu({ menu, onClose }: { menu: MenuState; onClose: () => void }) {
       onContextMenu={(e) => e.preventDefault()}
     >
       <div className="mb-3 flex items-center gap-2">
-        <Avatar name={name} src={user?.avatar_url} size={28} />
+        <Avatar name={name} src={b ? b.avatarUrl : user?.avatar_url} size={28} />
         <div className="min-w-0 truncate text-sm font-semibold">{name}</div>
+        {b && <span className="shrink-0 rounded bg-surface-2 px-1 text-[10px] font-semibold text-faint">{bridgeLabel(b.kind)}</span>}
       </div>
       <div className="mb-1.5 flex items-center justify-between text-xs font-bold uppercase tracking-wider text-faint">
         <span>Benutzerlautstärke</span>
@@ -517,27 +522,46 @@ type Tile =
   | { key: string; kind: 'ring'; userId: string }
   | { key: string; kind: 'bridge'; p: BridgedParticipant }
 
-/** A Discord/Minecraft person carried in by the voice bridge: name + origin tag, no menu (display only).
- * Talking lights up through their LiveKit participant (same identity), so only while I'm in the room. */
-function BridgeTile({ p, live, compact }: { p: BridgedParticipant; live: boolean; compact?: boolean }) {
-  const speaking = useSpeaking(p.identity) && live
+/** A Discord/Minecraft person carried in by the voice bridge: name + origin tag; the menu sets their volume
+ * or mutes them for me (they talk on an own LiveKit track with this identity, so only while I'm in the room). */
+function BridgeTile({ p, live, compact, onMenu }: { p: BridgedParticipant; live: boolean; compact?: boolean; onMenu: (e: ReactMouseEvent, p: BridgedParticipant) => void }) {
+  const muted = useUserAudioPref(p.identity).muted
+  const speaking = useSpeaking(p.identity) && live && !muted
   const avatarSize = compact ? 44 : 80
   return (
     <div
+      onContextMenu={(e) => onMenu(e, p)}
       data-speak={speaking || undefined}
-      className={`lm-tile relative h-full w-full overflow-hidden rounded-card border transition-[box-shadow,border-color] duration-150 ${
+      className={`lm-tile group relative h-full w-full overflow-hidden rounded-card border transition-[box-shadow,border-color] duration-150 ${
         speaking ? 'border-success shadow-[0_0_0_2px_var(--lm-success),0_0_24px_-4px_var(--lm-success)]' : 'border-line'
       } bg-elevated`}
     >
       <div className={`absolute inset-0 grid place-items-center ${compact ? '' : 'pb-8 pt-2'}`}>
         <div className="flex flex-col items-center">
           <div className={`lm-tile-av relative rounded-full transition-transform duration-300 ${speaking ? 'lm-speaking scale-105' : ''}`}>
-            {live && <SpeakHalo read={() => getUserLevel(p.identity)} />}
+            {live && !muted && <SpeakHalo read={() => getUserLevel(p.identity)} />}
             <Avatar name={p.name} src={p.avatarUrl} size={avatarSize} />
           </div>
           {live && !compact && <VoiceWave read={() => getUserLevel(p.identity)} bars={34} className="lm-tile-wave" />}
         </div>
       </div>
+      {muted && (
+        <span title="Von dir stummgeschaltet" className="absolute left-2 top-2 grid h-7 w-7 place-items-center rounded-full bg-black/55 text-danger">
+          <VolumeX size={15} />
+        </span>
+      )}
+      <button
+        type="button"
+        title="Optionen"
+        aria-label={`Optionen für ${p.name}`}
+        onClick={(e) => {
+          e.stopPropagation()
+          onMenu(e, p)
+        }}
+        className="absolute right-2 top-2 grid h-7 w-7 place-items-center rounded-full bg-black/55 text-white opacity-0 transition-opacity hover:bg-black/75 focus:opacity-100 group-hover:opacity-100"
+      >
+        <EllipsisVertical size={15} />
+      </button>
       <div className="lm-tile-label absolute bottom-2 left-2 flex max-w-[calc(100%-16px)] items-center gap-1.5 rounded-lg bg-black/55 px-2 py-1 text-white backdrop-blur-sm">
         <span className={`truncate font-medium ${compact ? 'text-[11px]' : 'text-xs'}`}>{p.name}</span>
         <span className="shrink-0 rounded bg-white/15 px-1 text-[9px] font-semibold uppercase leading-4 tracking-wide">{bridgeLabel(p.kind)}</span>
@@ -686,12 +710,16 @@ export function VoiceStage({
     e.preventDefault()
     setMenu({ userId, x: e.clientX, y: e.clientY })
   }
+  const openBridgeMenu = (e: ReactMouseEvent, p: BridgedParticipant) => {
+    e.preventDefault()
+    setMenu({ userId: p.identity, x: e.clientX, y: e.clientY, bridged: p })
+  }
 
   const renderTile = (t: Tile, opts: { compact?: boolean; focused?: boolean }) =>
     t.kind === 'ring' ? (
       <RingTile userId={t.userId} />
     ) : t.kind === 'bridge' ? (
-      <BridgeTile p={t.p} live={live} compact={opts.compact} />
+      <BridgeTile p={t.p} live={live} compact={opts.compact} onMenu={openBridgeMenu} />
     ) : t.kind === 'screen' ? (
       <ScreenTile
         userId={t.userId}

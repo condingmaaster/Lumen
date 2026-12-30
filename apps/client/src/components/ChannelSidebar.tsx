@@ -1,4 +1,4 @@
-import { Bell, BellOff, BellRing, Check, CheckCheck, ChevronDown, ChevronsDownUp, ChevronsUpDown, Copy, Eye, EyeOff, Search, HeadphoneOff, Hash, Link2, Mail, MessageSquare, MessagesSquare, MicOff, Pencil, PencilLine, Plus, Settings, Star, Tag, Trash2, Users, Video, Volume2 } from 'lucide-react'
+import { Bell, BellOff, BellRing, Check, CheckCheck, ChevronDown, ChevronsDownUp, ChevronsUpDown, Copy, Eye, EyeOff, Search, HeadphoneOff, Hash, Link2, Mail, MessageSquare, MessagesSquare, MicOff, Pencil, PencilLine, Plus, Settings, Star, Tag, Trash2, Users, Video, Volume2, VolumeX } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { HTMLAttributes } from 'react'
 import { useShallow } from 'zustand/react/shallow'
@@ -19,7 +19,7 @@ import { useChannelSpaceId, useMemberName } from '../lib/nicknames'
 import { useStore, voiceIn } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { isActiveThread, lastActivity, openThread } from '../lib/threads'
-import { bridgeLabel, bridgedOfState, useSpeaking, useVoice } from '../lib/voice'
+import { bridgeLabel, bridgedOfState, useSpeaking, useUserAudioPref, useVoice } from '../lib/voice'
 import type { BridgedParticipant } from '../lib/voice'
 import { Avatar, UserAvatar } from './Avatar'
 import { Badge, DmList } from './DmList'
@@ -27,6 +27,8 @@ import { Roll } from './Roll'
 import { UserBar } from './UserBar'
 import { VoicePanel } from './voice/VoicePanel'
 import { VoiceStatusEditor, VoiceStatusLine } from './voice/VoiceStatus'
+import { VoiceAudioMenuItems } from './voice/VoiceAudioMenu'
+import { UserMenuItems } from './UserMenu'
 import { ChannelDialog, DeleteChannelDialog } from './ChannelDialog'
 import { useSwitcher } from './QuickSwitcher'
 import { Floating, MenuItem, MenuPanel, MenuSeparator, copyText, useAnchor, useContextMenu } from './Overlay'
@@ -769,18 +771,33 @@ function VoiceChannelRow({
   )
 }
 
-/** Someone from Discord or Minecraft, carried in by the voice bridge (display only: no profile, no DM).
- * Speaking comes from their LiveKit participant, which has the same identity while they talk. */
+/** Someone from Discord or Minecraft, carried in by the voice bridge: no profile, no DM. Right click mutes them
+ * for me or sets their volume (each talking bridged person has an own LiveKit track with this identity). */
 function BridgedMember({ p }: { p: BridgedParticipant }) {
   const speaking = useSpeaking(p.identity)
+  const muted = useUserAudioPref(p.identity).muted
+  const menu = useContextMenu()
   return (
-    <div className="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-sm text-muted animate-in">
-      <span className="shrink-0">
-        <Avatar name={p.name} src={p.avatarUrl} size={22} speaking={speaking} />
-      </span>
-      <span className="min-w-0 flex-1 truncate text-left">{p.name}</span>
-      <span className="shrink-0 rounded bg-surface-2 px-1 text-[10px] font-semibold text-faint">{bridgeLabel(p.kind)}</span>
-    </div>
+    <>
+      <div
+        onContextMenu={menu.open}
+        className="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-sm text-muted animate-in hover:bg-surface-2 hover:text-fg"
+      >
+        <span className="shrink-0">
+          <Avatar name={p.name} src={p.avatarUrl} size={22} speaking={speaking && !muted} />
+        </span>
+        <span className="min-w-0 flex-1 truncate text-left">{p.name}</span>
+        {muted && <VolumeX size={14} aria-label="Von dir stummgeschaltet" className="shrink-0 text-danger/80" />}
+        <span className="shrink-0 rounded bg-surface-2 px-1 text-[10px] font-semibold text-faint">{bridgeLabel(p.kind)}</span>
+      </div>
+      {menu.render((close) => (
+        <>
+          <VoiceAudioMenuItems userId={p.identity} name={p.name} />
+          <MenuSeparator />
+          <MenuItem icon={<Copy size={16} />} label="Namen kopieren" onClick={() => (close(), copyText(p.name))} />
+        </>
+      ))}
+    </>
   )
 }
 
@@ -867,24 +884,41 @@ function VoiceMember({ state: v }: { state: VoiceState }) {
   const mine = useStore((s) => s.me?.id === v.user_id)
   const name = useMemberName(useChannelSpaceId(v.channel_id), user)
   const openPopout = useUi((s) => s.openPopout)
+  const localMuted = useUserAudioPref(v.user_id).muted && !mine
+  const menu = useContextMenu()
   const avatar = useRef<HTMLSpanElement>(null)
   useJoinFlight(avatar, v, mine)
   if (!user) return null
   return (
-    <button
-      onClick={(e) => openPopout(user.id, e.currentTarget)}
-      className="group/vm flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-sm text-muted animate-in hover:bg-surface-2 hover:text-fg"
-    >
-      <span ref={avatar} className="shrink-0 transition-transform duration-200 group-hover/vm:scale-[1.13]">
-        <UserAvatar user={user} size={22} />
-      </span>
-      <span className="min-w-0 flex-1 truncate text-left">{name}</span>
-      <span className="flex shrink-0 items-center gap-1 text-faint">
-        {v.streaming && <span className="rounded bg-danger px-1 text-[10px] font-bold text-white">LIVE</span>}
-        {v.video && <Video size={14} />}
-        {v.self_mute && <MicOff size={14} className="text-danger/80" />}
-        {v.self_deaf && <HeadphoneOff size={14} className="text-danger/80" />}
-      </span>
-    </button>
+    <>
+      <button
+        onClick={(e) => openPopout(user.id, e.currentTarget)}
+        onContextMenu={menu.open}
+        className="group/vm flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-sm text-muted animate-in hover:bg-surface-2 hover:text-fg"
+      >
+        <span ref={avatar} className="shrink-0 transition-transform duration-200 group-hover/vm:scale-[1.13]">
+          <UserAvatar user={user} size={22} />
+        </span>
+        <span className="min-w-0 flex-1 truncate text-left">{name}</span>
+        <span className="flex shrink-0 items-center gap-1 text-faint">
+          {v.streaming && <span className="rounded bg-danger px-1 text-[10px] font-bold text-white">LIVE</span>}
+          {v.video && <Video size={14} />}
+          {localMuted && <VolumeX size={14} aria-label="Von dir stummgeschaltet" className="text-danger/80" />}
+          {v.self_mute && <MicOff size={14} className="text-danger/80" />}
+          {v.self_deaf && <HeadphoneOff size={14} className="text-danger/80" />}
+        </span>
+      </button>
+      {menu.render((close) => (
+        <>
+          {!mine && (
+            <>
+              <VoiceAudioMenuItems userId={user.id} name={name ?? user.username} />
+              <MenuSeparator />
+            </>
+          )}
+          <UserMenuItems user={user} close={close} />
+        </>
+      ))}
+    </>
   )
 }

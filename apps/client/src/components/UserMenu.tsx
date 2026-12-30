@@ -1,11 +1,35 @@
-import { AtSign, Copy, IdCard, MessageCircle, Tag, UserRound } from 'lucide-react'
-import { openDm } from '../lib/actions'
+import { AtSign, Ban, Copy, IdCard, MessageCircle, Tag, UserCheck, UserPlus, UserRound, UserX } from 'lucide-react'
+import { create } from 'zustand'
+import { acceptFriend, addFriend, blockUser, openDm, removeFriend, unblockUser } from '../lib/actions'
+import { displayName } from '../lib/protocol'
 import type { PublicUser } from '../lib/protocol'
 import { useStore } from '../lib/store'
+import { toast } from '../lib/toast'
 import { useUi } from '../lib/ui'
 import { canEditNickname, useViewSpaceId } from '../lib/nicknames'
 import { openNicknameDialog } from './NicknameDialog'
-import { MenuItem, MenuSeparator, copyText } from './Overlay'
+import { ConfirmDialog, MenuItem, MenuSeparator, copyText } from './Overlay'
+
+/** "Freund entfernen" / "Blockieren" from a right-click menu ask first; the menu closes before the dialog opens. */
+const useFriendConfirm = create<{ ask: { user: PublicUser; what: 'remove' | 'block' } | null }>(() => ({ ask: null }))
+const closeFriendConfirm = () => useFriendConfirm.setState({ ask: null })
+
+export function FriendConfirmHost() {
+  const ask = useFriendConfirm((s) => s.ask)
+  if (!ask) return null
+  const name = displayName(ask.user)
+  return ask.what === 'remove' ? (
+    <ConfirmDialog title={`${name} entfernen`} confirmLabel="Freund entfernen" onConfirm={() => removeFriend(ask.user.id)} onClose={closeFriendConfirm}>
+      Willst du <strong className="text-fg">{name}</strong> wirklich aus deiner Freundesliste entfernen?
+    </ConfirmDialog>
+  ) : (
+    <ConfirmDialog title={`${name} blockieren`} confirmLabel="Blockieren" onConfirm={() => blockUser(ask.user)} onClose={closeFriendConfirm}>
+      Blockierte Nutzer können dir keine Nachrichten schicken. Eine bestehende Freundschaft wird dabei entfernt.
+    </ConfirmDialog>
+  )
+}
+
+const failed = (e: unknown) => toast(e instanceof Error ? e.message : 'Das hat nicht geklappt.', { kind: 'error' })
 
 /** Asks the open composer to insert text at its caret (used by "Erwähnen"). */
 export const insertIntoComposer = (text: string) => dispatchEvent(new CustomEvent('lumen:insert', { detail: text }))
@@ -17,6 +41,8 @@ export function UserMenuItems({ user, close, mention = true }: { user: PublicUse
   const spaceId = useViewSpaceId()
   const space = useStore((s) => (spaceId ? s.spaces.find((x) => x.id === spaceId) : undefined))
   const nick = !!spaceId && canEditNickname(space, meId, user.id)
+  const friend = useStore((s) => s.friends[user.id]?.kind)
+  const confirm = (what: 'remove' | 'block') => (close(), useFriendConfirm.setState({ ask: { user, what } }))
   return (
     <>
       <MenuItem icon={<UserRound size={16} />} label="Profil" onClick={() => (close(), useUi.getState().openProfile(user.id))} />
@@ -34,6 +60,29 @@ export function UserMenuItems({ user, close, mention = true }: { user: PublicUse
       )}
       {nick && <MenuItem icon={<Tag size={16} />} label="Spitzname ändern" onClick={() => (close(), openNicknameDialog(spaceId!, user.id))} />}
       {mention && <MenuItem icon={<AtSign size={16} />} label="Erwähnen" onClick={() => (close(), insertIntoComposer(`@${user.username} `))} />}
+      {!self && !user.bot && (
+        <>
+          <MenuSeparator />
+          {friend === 'friend' ? (
+            <MenuItem icon={<UserX size={16} />} label="Freund entfernen" onClick={() => confirm('remove')} />
+          ) : friend === 'incoming' ? (
+            <MenuItem icon={<UserCheck size={16} />} label="Freundschaftsanfrage annehmen" onClick={() => (close(), acceptFriend(user.id).catch(failed))} />
+          ) : friend === 'outgoing' ? (
+            <MenuItem icon={<UserX size={16} />} label="Anfrage zurückziehen" onClick={() => (close(), removeFriend(user.id).catch(failed))} />
+          ) : friend !== 'blocked' ? (
+            <MenuItem
+              icon={<UserPlus size={16} />}
+              label="Freund hinzufügen"
+              onClick={() => (close(), addFriend(user.username).then(() => toast('Freundschaftsanfrage gesendet', { kind: 'ok', ttl: 2200 }), failed))}
+            />
+          ) : null}
+          {friend === 'blocked' ? (
+            <MenuItem icon={<Ban size={16} />} label="Blockierung aufheben" onClick={() => (close(), unblockUser(user.id).catch(failed))} />
+          ) : (
+            <MenuItem icon={<Ban size={16} />} label="Blockieren" danger onClick={() => confirm('block')} />
+          )}
+        </>
+      )}
       <MenuSeparator />
       <MenuItem icon={<Copy size={16} />} label="Benutzernamen kopieren" onClick={() => (close(), copyText(user.username))} />
       <MenuItem icon={<IdCard size={16} />} label="Benutzer-ID kopieren" onClick={() => (close(), copyText(user.id))} />

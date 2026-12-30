@@ -12,7 +12,8 @@ import { foldText } from '../lib/search'
 import { STATUS_LABEL, UserAvatar } from './Avatar'
 import { Badge } from './DmList'
 import { MobileBack } from './MobileBack'
-import { ConfirmDialog, Floating, MenuItem, MenuPanel, anchorOf } from './Overlay'
+import { ConfirmDialog, Floating, MenuItem, MenuPanel, anchorOf, useContextMenu } from './Overlay'
+import { UserMenuItems } from './UserMenu'
 import type { Anchor } from './Overlay'
 
 type Tab = 'online' | 'offline' | 'all' | 'pending' | 'blocked' | 'add'
@@ -274,6 +275,8 @@ function FriendRow({ friend: f, index }: { friend: Friend; index: number }) {
   const presence = useStore((s) => s.presences[f.user.id])
   const status = presence?.status ?? 'offline'
   const [menu, setMenu] = useState<Anchor | null>(null)
+  // Right click: the same user menu as in the member list (profile, message, friend, block, copy).
+  const ctx = useContextMenu()
   const [confirm, setConfirm] = useState<'remove' | 'block' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const { openPopout, openHome } = useUi.getState()
@@ -300,9 +303,13 @@ function FriendRow({ friend: f, index }: { friend: Friend; index: number }) {
   return (
     <div
       onClick={(e) => (f.kind === 'friend' ? message() : openPopout(f.user.id, e.currentTarget.querySelector('[data-avatar]') ?? e.currentTarget))}
+      onContextMenu={ctx.open}
       style={{ animationDelay: `${Math.min(index, 12) * 25}ms` }}
       className="group lm-card flex cursor-pointer items-center gap-3 rounded-xl border border-transparent px-3 py-2.5 transition-all animate-in hover:border-line hover:bg-surface-2/80 hover:shadow-card"
     >
+      {ctx.render((close) => (
+        <UserMenuItems user={f.user} close={close} mention={false} />
+      ))}
       <div data-avatar>
         <UserAvatar user={f.user} size={40} showStatus={f.kind === 'friend'} ring="border-surface" />
       </div>

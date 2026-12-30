@@ -11,6 +11,7 @@ import { GroupMemberList, SpaceMemberList } from './components/MemberList'
 import { useLayer } from './components/Overlay'
 import { DmProfilePanel, ProfileModalHost, UserPopoutHost } from './components/Profile'
 import { NicknameDialogHost } from './components/NicknameDialog'
+import { FriendConfirmHost } from './components/UserMenu'
 import { ThreadDialogHost, ThreadPanel } from './components/ThreadPanel'
 import { QuickListHost } from './components/QuickLists'
 import { QuickSwitcherHost } from './components/QuickSwitcher'
@@ -94,6 +95,7 @@ function Client() {
       <UserPopoutHost />
       <ProfileModalHost />
       <NicknameDialogHost />
+      <FriendConfirmHost />
       <ThreadDialogHost />
       <ForwardDialogHost />
       <GroupDialogHost />
