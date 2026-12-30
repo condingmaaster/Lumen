@@ -31,6 +31,7 @@ function RailButton({
   has,
   pulse,
   sortProps,
+  intentSpace,
   children,
 }: {
   label: string
@@ -45,6 +46,8 @@ function RailButton({
   has?: boolean
   /** A counter: every change plays a short pulse on the button. */
   pulse?: number
+  /** A server: Vorausladen fetches the channel last open there when the pointer heads for it. */
+  intentSpace?: string
   /** Drag-and-drop props for a movable entry (servers). */
   sortProps?: HTMLAttributes<HTMLDivElement>
   children: ReactNode
@@ -84,6 +87,7 @@ function RailButton({
         disabled={disabled}
         data-active={active || undefined}
         data-has={has || undefined}
+        data-intent-space={intentSpace}
         className={`${className} lm-rail-btn relative grid h-12 w-12 place-items-center transition-all duration-200 ${
           active
             ? 'rounded-2xl bg-accent text-on-accent neon-glow pixel-edge'
@@ -137,7 +141,7 @@ function SpaceButton({ space, active, sortProps }: { space: Space; active: boole
   const icon = mediaUrl(space.icon_url)
   return (
     <>
-      <RailButton label={space.name} active={active} unread={unread > 0} onClick={() => openSpace(space.id)} onContextMenu={menu.open} sortProps={sortProps}>
+      <RailButton label={space.name} active={active} unread={unread > 0} onClick={() => openSpace(space.id)} onContextMenu={menu.open} sortProps={sortProps} intentSpace={space.id}>
         {icon ? (
           <img src={icon} alt="" className="h-full w-full object-cover" />
         ) : (

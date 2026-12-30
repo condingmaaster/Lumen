@@ -11,6 +11,7 @@ import { effectOf } from './cosmetics'
 import { loadHistory, mediaUrl } from './connection'
 import { load, save } from './storage'
 import { useStore } from './store'
+import { useUi } from './ui'
 import { preloadLiveKit } from './voice'
 
 const KEY = 'lumen.intent'
@@ -83,11 +84,12 @@ export function prefetch(id: string) {
 
 /* ---------------------------------------------------------------- pointer */
 
-/** The channel or conversation row an element belongs to, or a person ("u:<id>": name or avatar). */
+/** The channel or conversation row an element belongs to, a person ("u:<id>": name or avatar), or a server (the channel last open there). */
 function targetAt(el: Element | null): string | null {
-  const row = el?.closest<HTMLElement>('[data-channel-row], [data-dm-row], [data-intent-user]')
+  const row = el?.closest<HTMLElement>('[data-channel-row], [data-dm-row], [data-intent-user], [data-intent-space]')
   if (!row) return null
   if (row.dataset.intentUser) return `u:${row.dataset.intentUser}`
+  if (row.dataset.intentSpace) return useUi.getState().lastChannel[row.dataset.intentSpace] ?? null
   return row.dataset.channelRow ?? row.dataset.flipId ?? null
 }
 
