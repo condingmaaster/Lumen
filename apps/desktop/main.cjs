@@ -157,7 +157,7 @@ const overlay = {
     child.setIgnoreMouseEvents(true, { forward: true })
     let inside = false
     const timer = setInterval(() => {
-      if (child.isDestroyed()) return
+      if (child.isDestroyed() || (!inside && !child.isVisible())) return
       const p = screen.getCursorScreenPoint()
       const b = child.getBounds()
       const now = child.isVisible() && p.x >= b.x && p.x < b.x + b.width && p.y >= b.y && p.y < b.y + b.height

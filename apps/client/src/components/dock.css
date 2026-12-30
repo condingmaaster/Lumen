@@ -452,3 +452,18 @@ main.lm-drop-hit {
   display: flex;
   flex-direction: column;
 }
+
+/* Resize grips along every edge and corner of a floating window (the bottom right one is .lm-win-sizer). */
+.lm-pop-grip {
+  position: absolute;
+  z-index: 3;
+  touch-action: none;
+}
+/* Inside the border: the window clips what sticks out. */
+.lm-pop-grip[data-side='n'] { top: 0; left: 10px; right: 10px; height: 5px; }
+.lm-pop-grip[data-side='s'] { bottom: 0; left: 10px; right: 18px; height: 5px; }
+.lm-pop-grip[data-side='e'] { right: 0; top: 10px; bottom: 18px; width: 5px; }
+.lm-pop-grip[data-side='w'] { left: 0; top: 10px; bottom: 10px; width: 5px; }
+.lm-pop-grip[data-side='ne'] { top: 0; right: 0; width: 10px; height: 10px; }
+.lm-pop-grip[data-side='nw'] { top: 0; left: 0; width: 10px; height: 10px; }
+.lm-pop-grip[data-side='sw'] { bottom: 0; left: 0; width: 10px; height: 10px; }

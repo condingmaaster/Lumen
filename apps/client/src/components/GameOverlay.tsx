@@ -8,7 +8,9 @@ import { createPortal } from 'react-dom'
 import { dress } from '../lib/osWindows'
 import { NOTE_MS, dropOverlayNotes, overlayBridge, useOverlayNotes, useOverlaySettings } from '../lib/overlay'
 import type { OverlayBridge, OverlayCorner, OverlayNote } from '../lib/overlay'
+import { usePrefs } from '../lib/prefs'
 import { useStore } from '../lib/store'
+import { useStreamerHides } from '../lib/streamer'
 import { useInVoice, useSpeaking, useVoice } from '../lib/voice'
 import type { VoiceState } from '../lib/protocol'
 import { Avatar } from './Avatar'
@@ -125,7 +127,9 @@ function OverlayHost({ bridge }: { bridge: OverlayBridge }) {
     }
   }, [bridge])
 
-  const show = !!home && !away && ((!focused && (inVoice || notes.length > 0)) || hover)
+  // Streamer mode (e.g. while sharing the screen) keeps it out of the picture entirely.
+  const streaming = useStreamerHides('notifications')
+  const show = !!home && !away && !streaming && ((!focused && (inVoice || notes.length > 0)) || hover)
   useEffect(() => bridge.show(show), [bridge, show])
 
   // The window takes the size of what it shows, held in its corner.
@@ -162,7 +166,9 @@ function OverlayContent({ hover, notes, corner }: { hover: boolean; notes: Overl
   const last = useOverlayNotes((s) => s.last)
   const [chat, setChat] = useState<string | null>(null)
   const members = voice.channelId ? Object.values(states).filter((v) => v.channel_id === voice.channelId).sort((a, b) => a.joined_at - b.joined_at) : []
-  const miniChat = hover ? (chat ?? last) : null
+  // "Nachrichtentext verbergen": the chat only on a click on its message, not by itself on hover.
+  const hidePreview = usePrefs((s) => s.hidePreview)
+  const miniChat = hover ? (chat ?? (hidePreview ? null : last)) : null
   const bottom = corner.startsWith('bottom')
   return (
     <div className="lm-overlay-card" data-hover={hover ? 'yes' : 'no'} style={{ flexDirection: bottom ? 'column-reverse' : 'column' }}>

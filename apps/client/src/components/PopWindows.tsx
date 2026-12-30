@@ -1,5 +1,5 @@
 // Ploppen: chats, channels, DMs and threads popped out into floating windows over the app (lib/dock).
-// Each window drags by its title bar, resizes at its corner, comes to the front on a click and docks
+// Each window drags by its title bar, resizes at every edge and corner, comes to the front on a click and docks
 // into a zone when let go at an edge of the middle. Desktop and tablet only; positions stay on this device.
 
 import { AppWindow, ChevronDown, ChevronUp, Droplet, ExternalLink, GripVertical, Layers, LayoutGrid, Maximize2, Minimize2, PanelRight, Pin, PinOff, X } from 'lucide-react'
@@ -113,12 +113,18 @@ function screenEdge(x: number, y: number): Edge | null {
 }
 const EDGE_NAMES: Record<Edge, string> = { left: 'Linke Hälfte', right: 'Rechte Hälfte', tl: 'Viertel oben links', tr: 'Viertel oben rechts', bl: 'Viertel unten links', br: 'Viertel unten rechts', max: 'Maximieren' }
 
+type Sides = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw'
+/** The thin grips along the edges and at the corners (the bottom right one is the visible sizer). */
+const GRIPS: Sides[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'sw']
+const CURSORS: Record<Sides, string> = { n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize', ne: 'nesw-resize', sw: 'nesw-resize', nw: 'nwse-resize', se: 'nwse-resize' }
+
 interface Drag {
   id: number
   x: number
   y: number
   box: { left: number; top: number; width: number; height: number }
-  resize: boolean
+  /** The edges being pulled ('se' for the corner grip …), or false when moving. */
+  resize: Sides | false
   moved: boolean
   edge?: Edge | null
   /** Pulled out over the edge of Lumen: let go there, it becomes a window of its own (multi-screen). */
@@ -163,7 +169,7 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
     openInMain(pop)
   }
 
-  const start = (e: ReactPointerEvent<HTMLElement>, resize: boolean) => {
+  const start = (e: ReactPointerEvent<HTMLElement>, resize: Sides | false) => {
     if (e.button !== 0 || !e.isPrimary || !ref.current) return
     if (!resize && (e.target as Element).closest('button,a,input,textarea,select')) return
     const r = ref.current.getBoundingClientRect()
@@ -191,14 +197,26 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
       }
     }
     if (d.resize) {
-      let w = Math.min(innerWidth - d.box.left - 8, Math.max(POP_MIN.width, d.box.width + dx))
-      let h = Math.min(innerHeight - d.box.top - 8, Math.max(POP_MIN.height, d.box.height + dy))
-      if (!e.altKey) {
-        const m = magnetEdges(el, d.box.left + w, d.box.top + h)
-        w = Math.max(POP_MIN.width, m.right - d.box.left)
-        h = Math.max(POP_MIN.height, m.bottom - d.box.top)
+      const s = d.resize
+      const b = d.box
+      let { left, top, width: w, height: h } = b
+      if (s.includes('e')) w = Math.min(innerWidth - b.left - 8, Math.max(POP_MIN.width, b.width + dx))
+      if (s.includes('s')) h = Math.min(innerHeight - b.top - 8, Math.max(POP_MIN.height, b.height + dy))
+      if (!e.altKey && (s.includes('e') || s.includes('s'))) {
+        const m = magnetEdges(el, b.left + w, b.top + h)
+        if (s.includes('e')) w = Math.max(POP_MIN.width, m.right - b.left)
+        if (s.includes('s')) h = Math.max(POP_MIN.height, m.bottom - b.top)
       }
-      Object.assign(el.style, { width: `${w}px`, height: `${h}px` })
+      // Left and top edges: the opposite edge stays put.
+      if (s.includes('w')) {
+        w = Math.min(b.left + b.width - 8, Math.max(POP_MIN.width, b.width - dx))
+        left = b.left + b.width - w
+      }
+      if (s.includes('n')) {
+        h = Math.min(b.top + b.height - 8, Math.max(POP_MIN.height, b.height - dy))
+        top = b.top + b.height - h
+      }
+      Object.assign(el.style, { left: `${left}px`, top: `${top}px`, width: `${w}px`, height: `${h}px` })
       return
     }
     const out = osWindowsPossible() && outside(e.clientX, e.clientY)
@@ -263,7 +281,7 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
     const r = ref.current?.getBoundingClientRect()
     if (!popOut(pop.channelId, lastBox(pop.channelId) ?? onScreen(r ?? { left: pop.left, top: pop.top, width: pop.width, height: pop.height }))) toast('Das Fenster wurde vom Browser blockiert.', { kind: 'error' })
   }
-  const pointer = (resize: boolean) => ({
+  const pointer = (resize: Sides | false) => ({
     onPointerDown: (e: ReactPointerEvent<HTMLElement>) => start(e, resize),
     onPointerMove: move,
     onPointerUp: finish,
@@ -370,11 +388,14 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
       <div className="lm-dockpanel flex min-h-0 min-w-0 flex-1" hidden={pop.collapsed}>
         <DockBody chat={pop} folded={pop.collapsed} />
       </div>
+      {!pop.collapsed &&
+        !pop.restore &&
+        GRIPS.map((s) => <span key={s} className="lm-pop-grip" data-side={s} style={{ cursor: CURSORS[s] }} aria-hidden="true" {...pointer(s)} />)}
       {!pop.collapsed && (
         <span
           className="lm-win-sizer"
           aria-hidden="true"
-          {...pointer(true)}
+          {...pointer('se')}
           // Double click: back to the usual size, where it is.
           onDoubleClick={() => placePop(pop.channelId, { left: pop.left, top: pop.top, width: POP_BASE.width, height: POP_BASE.height })}
         />
