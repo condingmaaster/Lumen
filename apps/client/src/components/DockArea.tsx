@@ -346,7 +346,13 @@ function DockedChatPanel({ chat, first, last }: { chat: DockedChat; first: boole
   )
   return (
     <section ref={self} data-chat-id={parsePanel(chat.channelId) ? undefined : chat.channelId} data-dock-key={chat.channelId} data-chat-thread={chat.thread ? 'yes' : undefined} data-collapsed={folded ? 'yes' : undefined} className="lm-dockpanel flex min-h-0 min-w-0 flex-1 flex-col" aria-label={`Angedockt: ${info.name}`} onContextMenu={(e) => (e.target as Element).closest('.lm-dockpanel-head') && menu.open(e)}>
-      <div className="lm-dockpanel-head" {...drag} title="Ziehen zum Umdocken oder als Fenster lösen · Rechtsklick für mehr">
+      <div
+        className="lm-dockpanel-head"
+        {...drag}
+        onDoubleClick={(e) => vertical && !(e.target as Element).closest('button') && setDockedCollapsed(chat.channelId, !folded)}
+        onAuxClick={(e) => e.button === 1 && !(e.target as Element).closest('button') && (e.preventDefault(), undockChat(chat.channelId))}
+        title={`Ziehen zum Umdocken oder als Fenster lösen${vertical ? ' · Doppelklick klappt ein/aus' : ''} · Mittelklick schließt · Rechtsklick für mehr`}
+      >
         <span className="lm-dockpanel-grip" data-dock-grip aria-hidden="true">
           <GripVertical size={14} />
         </span>
