@@ -38,8 +38,9 @@ export const isSpoiler = (filename: string) => filename.startsWith(SPOILER)
 
 export function formatSize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0).replace('.', ',')} KB`
-  if (bytes < 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1).replace('.', ',')} MB`
+  // Just under the next unit rounds up to it: 1023,9 KB would read "1024 KB".
+  if (bytes < 1024 * 1023.5) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0).replace('.', ',')} KB`
+  if (bytes < 1024 * 1024 * 1023.95) return `${(bytes / 1024 / 1024).toFixed(1).replace('.', ',')} MB`
   return `${(bytes / 1024 / 1024 / 1024).toFixed(2).replace('.', ',')} GB`
 }
 

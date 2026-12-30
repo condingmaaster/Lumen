@@ -117,10 +117,13 @@ export async function deleteThread(t: Thread) {
 /** Root messages fetched for threads whose parent history isn't loaded here (null = gone). */
 export const useThreadRoots = create<{ roots: Record<string, Message | null> }>(() => ({ roots: {} }))
 const fetching = new Set<string>()
+/** A failed fetch waits a minute: every message in the thread asks again otherwise. */
+const failedAt = new Map<string, number>()
 
 /** Fetches the root message once, when the parent channel's messages don't have it. */
 export function ensureRoot(t: Thread) {
   if (isDemoMode() || t.root_deleted || fetching.has(t.id) || t.id in useThreadRoots.getState().roots) return
+  if (Date.now() - (failedAt.get(t.id) ?? 0) < 60_000) return
   fetching.add(t.id)
   rest<{ thread: Thread; root: Message | null }>('GET', `/threads/${enc(t.id)}`)
     .then(
@@ -128,7 +131,7 @@ export function ensureRoot(t: Thread) {
         useThreadRoots.setState((s) => ({ roots: { ...s.roots, [t.id]: res.root } }))
         useStore.getState().apply({ op: 'thread_update', thread: res.thread })
       },
-      () => {},
+      () => void failedAt.set(t.id, Date.now()),
     )
     .finally(() => fetching.delete(t.id))
 }
