@@ -118,6 +118,17 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
   const uploading = uploads.some((u) => !u.att && !u.error)
   const ready = uploads.filter((u) => u.att).map((u) => u.att!)
 
+  // Leaving the chat drops unsent files: stop their uploads and free the previews.
+  const uploadsRef = useRef(allUploads)
+  uploadsRef.current = allUploads
+  useEffect(
+    () => () =>
+      uploadsRef.current.forEach((u) => {
+        if (!u.att) u.abort.abort()
+        if (u.preview) URL.revokeObjectURL(u.preview)
+      }),
+    [],
+  )
   const patch = (key: string, p: Partial<Upload>) => setUploads((list) => list.map((u) => (u.key === key ? { ...u, ...p } : u)))
   // A large upload hit the "files stored at once" limit: offer to delete some, then continue.
   const [limited, setLimited] = useState<{ upload: Upload; message: string } | null>(null)
@@ -245,6 +256,8 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
     const el0 = ref.current
     const mark = () => (lastComposer = el0)
     el0?.addEventListener('focus', mark)
+    // Focused on mount before the listener was there.
+    if (el0 && document.activeElement === el0) lastComposer = el0
     const on = (e: Event) => {
       const value = (e as CustomEvent<string>).detail
       const el = ref.current
@@ -282,7 +295,15 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
         .split('\n')
         .map((l) => `> ${l}`)
         .join('\n')
-      if ([...block].length > room) block = [...block].slice(0, Math.max(0, room - 1)).join('') + '…'
+      // Cut by whole characters, counted like MAX (an emoji takes two).
+      if (block.length > room) {
+        let cut = ''
+        for (const ch of block) {
+          if (cut.length + ch.length > room - 1) break
+          cut += ch
+        }
+        block = cut + '…'
+      }
       if (room < 3) return
       const value = `${lead}${block}\n`
       setText(el.value.slice(0, start) + value + el.value.slice(end))
@@ -404,8 +425,9 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
       return
     }
     const content = cmd ? cmd.content : resolveShortcodes(text.trim())
-    if (cmd && content.length > MAX) {
-      toast(`Mit dem Befehl wird die Nachricht zu lang (höchstens ${MAX} Zeichen).`, { kind: 'error' })
+    // Commands and server emoji (:name: becomes <:name:id>) make the text longer than the counter showed.
+    if (content.length > MAX) {
+      toast(`${cmd ? 'Mit dem Befehl' : 'Mit den Server-Emojis'} wird die Nachricht zu lang (höchstens ${MAX} Zeichen).`, { kind: 'error' })
       return
     }
     if ((!content && !ready.length) || uploading || offline || content.length > MAX) return
@@ -458,7 +480,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
   const quoteLines = () => {
     const el = ref.current
     if (!el) return
-    const from = text.lastIndexOf('\n', el.selectionStart - 1) + 1
+    const from = el.selectionStart ? text.lastIndexOf('\n', el.selectionStart - 1) + 1 : 0
     const nl = text.indexOf('\n', Math.max(el.selectionEnd - 1, from))
     const to = nl < 0 ? text.length : nl
     const lines = text.slice(from, to).split('\n')
@@ -688,13 +710,14 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
               // Tab only completes a clear pick; with several @ or # matches it keeps its normal focus move.
               const clear = suggestions.length === 1 || (suggestions[0].kind !== 'user' && suggestions[0].kind !== 'channel')
               // "/shrug" typed out in full: Enter sends it rather than completing it again.
-              const cur = suggestions[sel]
+              // The list can shrink under the selection (a channel renamed meanwhile): stay on its last entry.
+              const cur = suggestions[Math.min(sel, suggestions.length - 1)]
               const typedOut = cur.kind === 'command' && token === `/${cur.command.name}`
               // A bare "#" is common in ordinary text ("Platz #"): Enter sends it, only Tab or a click picks a channel.
               const bareHash = cur.kind === 'channel' && token === '#'
               if ((e.key === 'Tab' && clear) || (e.key === 'Enter' && !e.shiftKey && !typedOut && !bareHash)) {
                 e.preventDefault()
-                accept(suggestions[sel])
+                accept(cur)
                 return
               }
               if (e.key === 'Escape') {
