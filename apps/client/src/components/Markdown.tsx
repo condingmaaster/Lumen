@@ -94,14 +94,26 @@ interface Block {
   line: number
 }
 
-const BLOCK_START = /^(?:> |#{1,3} |-# |\s*[-*] |\s*\d{1,3}\. )|\[/m
+const BLOCK_START = /^(?:> |>>> |#{1,3} |-# |\s*[-*] |\s*\d{1,3}\. )|\[/m
 
 /** Splits text into plain runs, "> quote" blocks (consecutive quoted lines), headings, small text, lists and task
  *  lines. Block boundaries swallow their newline. */
 function quoteBlocks(text: string, firstLine: number, inQuote = false): Block[] {
   if (!BLOCK_START.test(text)) return [{ quote: false, text, line: firstLine }]
   const out: Block[] = []
+  // ">>> " quotes everything from there to the end of the message, as in Discord.
+  let rest = false
   text.split('\n').forEach((line, n) => {
+    if (rest) {
+      out[out.length - 1].text += `\n${line}`
+      return
+    }
+    const all = inQuote ? null : /^>>> (.*)$/.exec(line)
+    if (all) {
+      rest = true
+      out.push({ quote: true, text: all[1], line: firstLine + n })
+      return
+    }
     // Inside a quote: no nested quotes and no task boxes (a tick there would belong to someone else's list).
     const q = inQuote ? null : /^> (.*)$/.exec(line)
     const task = q || inQuote ? null : taskOf(line)
