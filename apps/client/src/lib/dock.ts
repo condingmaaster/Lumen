@@ -5,6 +5,7 @@
 
 import { create } from 'zustand'
 import { load, save } from './storage'
+import { toast } from './toast'
 import type { Rect } from './callWindow'
 
 export type DockSide = 'top' | 'bottom' | 'left' | 'right'
@@ -190,6 +191,7 @@ export function dockChat(channelId: string, side: DockSide = 'right', thread = f
   useDock.setState((s) => {
     const rest = s.chats.filter((c) => c.channelId !== channelId)
     const next = [...rest, thread ? { channelId, side, thread } : { channelId, side }]
+    tooMany(next.slice(0, -MAX_DOCKED_CHATS).map((chat) => ({ chat, at: 0 })))
     return { chats: next.slice(-MAX_DOCKED_CHATS), active: { ...s.active, [side]: channelId }, pops: s.pops.filter((p) => p.channelId !== channelId) }
   })
 }
@@ -199,6 +201,13 @@ const closed: ({ pop: PoppedChat } | { chat: DockedChat; at: number })[] = []
 const remember = (e: (typeof closed)[number]) => {
   closed.push(e)
   if (closed.length > 10) closed.shift()
+}
+
+/** Over the limit the oldest gives way; it can come back with Ctrl+Shift+T. */
+function tooMany(gone: (typeof closed)[number][]) {
+  if (!gone.length) return
+  gone.forEach(remember)
+  toast(gone.some((g) => 'pop' in g) ? `Höchstens ${MAX_POPS} Fenster: das älteste ist zu. Strg+Shift+T holt es zurück.` : `Höchstens ${MAX_DOCKED_CHATS} angedockte Felder: das älteste ist zu. Strg+Shift+T holt es zurück.`, { kind: 'info' })
 }
 
 export const undockChat = (channelId: string) =>
@@ -215,7 +224,11 @@ export function reopenClosed(): string | null {
     const { chats, pops } = useDock.getState()
     // Open again meanwhile: nothing to bring back for it.
     if (chats.some((c) => c.channelId === key) || pops.some((p) => p.channelId === key)) continue
-    if ('pop' in e) useDock.setState({ pops: [...pops, { ...e.pop, ...fitPop(e.pop.left, e.pop.top, e.pop.width, e.pop.height) }].slice(-MAX_POPS) })
+    if ('pop' in e) {
+      const next = [...pops, { ...e.pop, ...fitPop(e.pop.left, e.pop.top, e.pop.width, e.pop.height) }]
+      tooMany(next.slice(0, -MAX_POPS).map((pop) => ({ pop })))
+      useDock.setState({ pops: next.slice(-MAX_POPS) })
+    }
     else if (chats.length < MAX_DOCKED_CHATS) useDock.setState({ chats: [...chats.slice(0, e.at), e.chat, ...chats.slice(e.at)] })
     else continue
     return key
@@ -285,6 +298,7 @@ export function popChat(channelId: string, thread = false, at?: { x: number; y: 
     }
     // Already floating: it comes to the front as it is (pinned, maximised, folded or see-through).
     const win: PoppedChat = had ?? { channelId, ...(thread ? { thread: true } : {}), ...fitPop(base.left, base.top, base.width, base.height) }
+    tooMany([...rest, win].slice(0, -MAX_POPS).map((pop) => ({ pop })))
     return { pops: [...rest, win].slice(-MAX_POPS), chats: s.chats.filter((c) => c.channelId !== channelId) }
   })
 }
