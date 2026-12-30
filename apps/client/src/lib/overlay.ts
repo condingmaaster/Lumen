@@ -30,6 +30,9 @@ export function setOverlay(patch: Partial<OverlaySettings>) {
 /** What the desktop app offers for it (main.cjs / preload.cjs). */
 export interface OverlayBridge {
   show: (on: boolean) => void
+  /** Older desktop apps have no shortcut. */
+  shortcut?: (on: boolean) => Promise<boolean>
+  onToggle?: (cb: () => void) => () => void
   onHover: (cb: (inside: boolean) => void) => () => void
 }
 

@@ -24,6 +24,13 @@ contextBridge.exposeInMainWorld('lumenDesktop', {
   // Einblendung über anderen Apps (client lib/overlay): show/hide it, and hear when the mouse is over it.
   overlay: {
     show: (on) => ipcRenderer.send('overlay:show', !!on),
+    /** Takes Ctrl+Shift+O system-wide (false: another app has it). */
+    shortcut: (on) => ipcRenderer.invoke('overlay:shortcut', !!on),
+    onToggle: (cb) => {
+      const h = () => cb()
+      ipcRenderer.on('overlay:toggle', h)
+      return () => ipcRenderer.removeListener('overlay:toggle', h)
+    },
     onHover: (cb) => {
       const h = (_e, inside) => cb(!!inside)
       ipcRenderer.on('overlay:hover', h)

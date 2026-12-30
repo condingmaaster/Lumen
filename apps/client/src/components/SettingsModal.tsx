@@ -1230,7 +1230,7 @@ function OverlayRows() {
   return (
     <ToggleRow
       title="Einblendung über anderen Apps"
-      desc="Während Lumen im Hintergrund ist (z. B. beim Spielen): wer gerade spricht und neue Nachrichten. Mit der Maus drüber kommen Anrufsteuerung und ein kleiner Chat dazu, sonst gehen Klicks durch."
+      desc="Während Lumen im Hintergrund ist (z. B. beim Spielen): wer gerade spricht und neue Nachrichten. Mit der Maus drüber kommen Anrufsteuerung und ein kleiner Chat dazu, sonst gehen Klicks durch. Strg+Shift+O blendet sie aus und wieder ein."
       on={on}
       onChange={(v) => setOverlay({ on: v })}
     >

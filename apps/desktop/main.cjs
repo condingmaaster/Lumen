@@ -1,5 +1,5 @@
 // Lumen desktop shell: a hardened Electron window around the web client in apps/client.
-const { app, BrowserWindow, Menu, clipboard, desktopCapturer, ipcMain, nativeImage, powerMonitor, screen, session, shell } = require('electron')
+const { app, BrowserWindow, Menu, clipboard, desktopCapturer, globalShortcut, ipcMain, nativeImage, powerMonitor, screen, session, shell } = require('electron')
 const { randomUUID } = require('node:crypto')
 const http = require('node:http')
 const net = require('node:net')
@@ -172,6 +172,14 @@ const overlay = {
     })
   },
 }
+// Ctrl+Shift+O hides and shows it from inside a game; only taken while the overlay is switched on.
+const OVERLAY_KEY = 'CommandOrControl+Shift+O'
+ipcMain.handle('overlay:shortcut', (event, on) => {
+  const sender = event.sender
+  if (globalShortcut.isRegistered(OVERLAY_KEY)) globalShortcut.unregister(OVERLAY_KEY)
+  if (!on) return true
+  return globalShortcut.register(OVERLAY_KEY, () => !sender.isDestroyed() && sender.send('overlay:toggle'))
+})
 ipcMain.on('overlay:show', (_event, on) => {
   const w = overlay.win
   if (!w || w.isDestroyed()) return
@@ -485,6 +493,7 @@ ipcMain.on('storage:flush', () => session.defaultSession.flushStorageData())
 app.on('will-quit', () => {
   session.defaultSession.flushStorageData()
   share.cleanup()
+  globalShortcut.unregisterAll()
 })
 // Ctrl-C or kill in a terminal: quit properly (flush, lamps back to the keyboard) instead of dying on the spot.
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => app.quit())

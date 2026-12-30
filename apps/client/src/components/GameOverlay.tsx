@@ -114,7 +114,18 @@ function OverlayHost({ bridge }: { bridge: OverlayBridge }) {
     return () => clearInterval(t)
   }, [hover, notes.length])
 
-  const show = !!home && ((!focused && (inVoice || notes.length > 0)) || hover)
+  // Ctrl+Shift+O (system-wide, main.cjs): hidden until pressed again.
+  const [away, setAway] = useState(false)
+  useEffect(() => {
+    void bridge.shortcut?.(true)
+    const off = bridge.onToggle?.(() => setAway((v) => !v))
+    return () => {
+      off?.()
+      void bridge.shortcut?.(false)
+    }
+  }, [bridge])
+
+  const show = !!home && !away && ((!focused && (inVoice || notes.length > 0)) || hover)
   useEffect(() => bridge.show(show), [bridge, show])
 
   // The window takes the size of what it shows, held in its corner.
