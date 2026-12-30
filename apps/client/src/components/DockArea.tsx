@@ -70,6 +70,7 @@ export function DockArea({ children }: { children: ReactNode }) {
         node: <DockedChatPanel key={c.channelId} chat={c} first={list[0] === c && !withCall} last={list[list.length - 1] === c} />,
         collapsed: !!c.collapsed && (c.side === 'left' || c.side === 'right'),
         label: <ChatTabLabel chat={c} />,
+        chat: c,
       })),
     ]
     return <DockZone side={side} key={side} tabs={tabs} />
@@ -126,6 +127,8 @@ interface ZoneTab {
   label: ReactNode
   /** A folded panel takes no room from the others. */
   collapsed?: boolean
+  /** The docked chat or list behind the tab (not the call). */
+  chat?: DockedChat
 }
 
 /** Whether the zone shows its panels as tabs: there a panel never folds. */
@@ -207,25 +210,17 @@ function DockZone({ side, tabs }: { side: DockSide; tabs: ZoneTab[] }) {
       {tabbed ? (
         <>
           <div className="lm-docktabs" role="tablist" aria-label={`Angedockt ${SIDE_NAMES[side]}`} onContextMenu={(e) => menu.open(e)}>
-            {tabs.map((t) => (
-              <button
-                key={t.key}
-                type="button"
-                role="tab"
-                aria-selected={t === active}
-                className="lm-docktab"
-                onClick={() => showDockTab(side, t.key)}
-                onAuxClick={(e) => {
-                  if (e.button !== 1) return
-                  e.preventDefault()
-                  if (t.key === 'call') undockCall()
-                  else undockChat(t.key)
-                }}
-                title={t.key === 'call' ? undefined : 'Mittlere Maustaste schließt'}
-              >
-                {t.label}
-              </button>
-            ))}
+            {tabs.map((t) =>
+              t.chat ? (
+                <DockTab key={t.key} chat={t.chat} selected={t === active}>
+                  {t.label}
+                </DockTab>
+              ) : (
+                <button key={t.key} type="button" role="tab" aria-selected={t === active} className="lm-docktab" onClick={() => showDockTab(side, t.key)} onAuxClick={(e) => e.button === 1 && (e.preventDefault(), undockCall())}>
+                  {t.label}
+                </button>
+              ),
+            )}
           </div>
           {active.node}
         </>
@@ -272,7 +267,33 @@ function ChatTabLabel({ chat }: { chat: DockedChat }) {
     <>
       <Icon size={13} className="shrink-0" />
       <span className="truncate">{info.name}</span>
+      <UnreadBadge channelId={chat.channelId} />
     </>
+  )
+}
+
+/** A tab of a docked chat or list: pulled to another edge it docks there, let go elsewhere it pops out. */
+function DockTab({ chat, selected, children }: { chat: DockedChat; selected: boolean; children: ReactNode }) {
+  const drag = useDockDrag((side, x, y) => {
+    if (side === chat.side) return
+    if (side) return dockChat(chat.channelId, side, chat.thread)
+    // Let go on the tab row again (a drag given up): it stays.
+    if (document.elementFromPoint(x, y)?.closest('.lm-docktabs')) return
+    popChat(chat.channelId, chat.thread, { x, y })
+  }, true)
+  return (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={selected}
+      className="lm-docktab"
+      {...drag}
+      onClick={() => showDockTab(chat.side, chat.channelId)}
+      onAuxClick={(e) => e.button === 1 && (e.preventDefault(), undockChat(chat.channelId))}
+      title="Ziehen zum Umdocken oder als Fenster lösen · Mittlere Maustaste schließt"
+    >
+      {children}
+    </button>
   )
 }
 
