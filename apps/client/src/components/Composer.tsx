@@ -304,25 +304,59 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
   }
 
   // Ctrl+B / Ctrl+E / Ctrl+Shift+S: wrap the selection (or the caret) in markers and keep the selection inside them.
+  /** Puts the marker around the selection, or takes it away again when the selection already has it. */
   const wrap = (open: string, close = open) => {
     const el = ref.current
     if (!el) return
     const start = el.selectionStart
     const end = el.selectionEnd
-    const next = text.slice(0, start) + open + text.slice(start, end) + close + text.slice(end)
+    const wrapped = text.slice(start - open.length, start) === open && text.slice(end, end + close.length) === close
+    const next = wrapped
+      ? text.slice(0, start - open.length) + text.slice(start, end) + text.slice(end + close.length)
+      : text.slice(0, start) + open + text.slice(start, end) + close + text.slice(end)
+    if (next.length > MAX) return
+    const shift = wrapped ? -open.length : open.length
+    setText(next)
+    requestAnimationFrame(() => {
+      el.focus()
+      el.setSelectionRange(start + shift, end + shift)
+      setCaret(start + shift)
+      setHasSel(end > start)
+    })
+  }
+
+  /** "> " in front of every selected line (or off again when they all have it). */
+  const quoteLines = () => {
+    const el = ref.current
+    if (!el) return
+    const from = text.lastIndexOf('\n', el.selectionStart - 1) + 1
+    const nl = text.indexOf('\n', Math.max(el.selectionEnd - 1, from))
+    const to = nl < 0 ? text.length : nl
+    const lines = text.slice(from, to).split('\n')
+    const quoted = lines.every((l) => l.startsWith('> '))
+    const block = lines.map((l) => (quoted ? l.slice(2) : `> ${l}`)).join('\n')
+    const next = text.slice(0, from) + block + text.slice(to)
     if (next.length > MAX) return
     setText(next)
     requestAnimationFrame(() => {
       el.focus()
-      el.setSelectionRange(start + open.length, end + open.length)
-      setCaret(start + open.length)
+      el.setSelectionRange(from, from + block.length)
+      setCaret(from)
+      setHasSel(block.length > 0)
     })
   }
 
-  const syncCaret = () => setCaret(ref.current?.selectionStart ?? 0)
+  // A selection in the composer shows the formatting bar above it.
+  const [hasSel, setHasSel] = useState(false)
+  const syncCaret = () => {
+    const el = ref.current
+    setCaret(el?.selectionStart ?? 0)
+    setHasSel(!!el && el.selectionEnd > el.selectionStart)
+  }
 
   return (
     <div className="lm-composer relative px-4">
+      {hasSel && suggestions.length === 0 && <FormatBar wrap={wrap} quote={quoteLines} />}
       {suggestions.length > 0 && (
         <div className="glass absolute right-4 bottom-full left-4 z-20 mb-2 overflow-hidden rounded-card border border-line bg-elevated p-1.5 shadow-2xl animate-in">
           <div className="px-2 pt-1 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-faint">
@@ -437,10 +471,12 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
           onChange={(e) => {
             setText(e.target.value)
             setCaret(e.target.selectionStart)
+            setHasSel(false)
             setDismissed(null)
             if (e.target.value.trim()) notifyTyping(channelId)
           }}
           onSelect={syncCaret}
+          onBlur={() => setHasSel(false)}
           onPaste={(e) => {
             const files = Array.from(e.clipboardData.files)
             if (!files.length || offline) return
@@ -452,7 +488,21 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
             if (e.nativeEvent.isComposing || e.keyCode === 229) return
             if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.nativeEvent.isComposing) {
               const k = e.key.toLowerCase()
-              const fmt = k === 'b' && !e.shiftKey ? '**' : k === 'e' && !e.shiftKey ? '`' : k === 's' && e.shiftKey ? '||' : null
+              const fmt = e.shiftKey
+                ? k === 's'
+                  ? '||'
+                  : k === 'x'
+                    ? '~~'
+                    : null
+                : k === 'b'
+                  ? '**'
+                  : k === 'i'
+                    ? '*'
+                    : k === 'u'
+                      ? '__'
+                      : k === 'e'
+                        ? '`'
+                        : null
               if (fmt) {
                 e.preventDefault()
                 wrap(fmt)
@@ -656,6 +706,41 @@ function UploadCard({ u, onRemove }: { u: Upload; onRemove: () => void }) {
       >
         <X size={14} />
       </button>
+    </div>
+  )
+}
+
+/** Discord's selection bar: formats the selected text (a second click takes the format off again). */
+function FormatBar({ wrap, quote }: { wrap: (open: string, close?: string) => void; quote: () => void }) {
+  const items: { label: string; title: string; run: () => void; className?: string }[] = [
+    { label: 'B', title: 'Fett (Strg+B)', run: () => wrap('**'), className: 'font-bold' },
+    { label: 'I', title: 'Kursiv (Strg+I)', run: () => wrap('*'), className: 'italic font-serif' },
+    { label: 'U', title: 'Unterstrichen (Strg+U)', run: () => wrap('__'), className: 'underline' },
+    { label: 'S', title: 'Durchgestrichen (Strg+Shift+X)', run: () => wrap('~~'), className: 'line-through' },
+    { label: '‖', title: 'Spoiler (Strg+Shift+S)', run: () => wrap('||') },
+    { label: '</>', title: 'Code (Strg+E)', run: () => wrap('`'), className: 'font-mono text-[11px]' },
+    { label: '❝', title: 'Zitat', run: quote },
+  ]
+  return (
+    <div
+      role="toolbar"
+      aria-label="Formatierung"
+      className="glass absolute bottom-full left-6 z-20 mb-1.5 flex items-center gap-0.5 rounded-lg border border-line bg-elevated p-1 shadow-xl animate-in"
+    >
+      {items.map((it) => (
+        <button
+          key={it.title}
+          type="button"
+          title={it.title}
+          aria-label={it.title}
+          // Keeps the selection in the textarea.
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={it.run}
+          className={`grid h-7 min-w-7 place-items-center rounded-md px-1 text-[13px] text-muted transition-colors hover:bg-surface-2 hover:text-fg ${it.className ?? ''}`}
+        >
+          {it.label}
+        </button>
+      ))}
     </div>
   )
 }
