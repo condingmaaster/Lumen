@@ -6,7 +6,7 @@ import { markRead, markUnread, setVoiceStatus } from '../lib/actions'
 import { useBarTravel } from '../lib/barTravel'
 import { useDrafts } from '../lib/drafts'
 import { toggleFavorite, useFavorites } from '../lib/favorites'
-import { toggleMuted, useMuted } from '../lib/muted'
+import { muteFor, unmute, useMuted } from '../lib/muted'
 import type { Category, Channel, Space, Thread, VoiceState } from '../lib/protocol'
 import { EASE, cancelEffect, height, motionOk, play, settled, springFrames, stagger } from '../lib/anim'
 import { angleOf, nowFrame } from '../lib/navFx'
@@ -351,6 +351,22 @@ interface Manage {
   remove: (ch: Channel) => void
 }
 
+const MUTE_TIMES: [string, number | null][] = [
+  ['15 Minuten', 15 * 60_000],
+  ['1 Stunde', 3600_000],
+  ['8 Stunden', 8 * 3600_000],
+  ['24 Stunden', 24 * 3600_000],
+  ['Bis ich es wieder einschalte', null],
+]
+
+/** "14:30" today, "morgen 9:05", else the date. */
+function untilText(at: number) {
+  const d = new Date(at)
+  const time = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })
+  const days = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86_400_000)
+  return days === 0 ? time : days === 1 ? `morgen ${time}` : `${d.toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' })} ${time}`
+}
+
 /** Right-click menu shared by text and voice channel rows. */
 function ChannelMenu({
   channel,
@@ -369,6 +385,9 @@ function ChannelMenu({
   const open = useStore((s) => s.activeChannelId === channel.id)
   const fav = useFavorites((s) => s.ids.includes(channel.id))
   const muted = useMuted((s) => s.ids.includes(channel.id))
+  const mutedUntil = useMuted((s) => s.until[channel.id])
+  // "Stummschalten" first opens the choice of how long, in place of the menu.
+  const [muteChoice, setMuteChoice] = useState(false)
   // Opens the channel, then lands the cursor in the composer or the search field.
   const goAndFocus = (kind: 'composer' | 'search') => {
     close()
@@ -376,6 +395,15 @@ function ChannelMenu({
     ui.openSpace(channel.space_id, channel.id)
     ui.requestFocus({ kind, channelId: channel.id, text: kind === 'search' ? `#${channel.name} ` : undefined })
   }
+  if (muteChoice)
+    return (
+      <>
+        <p className="px-2.5 pt-1 pb-1.5 text-[11px] font-bold tracking-wider text-faint uppercase">Stummschalten für</p>
+        {MUTE_TIMES.map(([label, ms]) => (
+          <MenuItem key={label} icon={<HeadphoneOff size={16} />} label={label} onClick={() => (close(), muteFor(channel.id, ms))} />
+        ))}
+      </>
+    )
   return (
     <>
       {text && <MenuItem icon={<MessageSquare size={16} />} label="Schreiben" onClick={() => goAndFocus('composer')} />}
@@ -388,8 +416,9 @@ function ChannelMenu({
       {text && (
         <MenuItem
           icon={<HeadphoneOff size={16} />}
-          label={muted ? 'Stummschaltung aufheben' : 'Stummschalten'}
-          onClick={() => (close(), toggleMuted(channel.id))}
+          label={muted ? 'Stummschaltung aufheben' : 'Stummschalten …'}
+          hint={muted && mutedUntil ? <span className="shrink-0 text-xs opacity-70">bis {untilText(mutedUntil)}</span> : undefined}
+          onClick={() => (muted ? (close(), unmute(channel.id)) : setMuteChoice(true))}
         />
       )}
       {onVoiceStatus && (

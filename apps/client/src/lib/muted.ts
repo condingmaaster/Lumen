@@ -1,15 +1,52 @@
 // Muted channels: a local, per-device list (not shared with anyone). Persisted in localStorage.
 // Muted channels show no unread badge and stay out of the activity bell, Alt+U and notifications.
+// A mute can run out ("für 1 Stunde"): then the channel has an end time in `until` and comes back by itself.
 
 import { create } from 'zustand'
 import { load, save } from './storage'
 
 const stored = load<unknown>('lumen.muted', [])
-export const useMuted = create<{ ids: string[] }>(() => ({ ids: Array.isArray(stored) ? stored.filter((x) => typeof x === 'string') : [] }))
+const storedUntil = load<unknown>('lumen.mutedUntil', {})
+
+const cleanUntil = (v: unknown): Record<string, number> =>
+  v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([, at]) => typeof at === 'number' && Number.isFinite(at))) : {}
+
+export const useMuted = create<{ ids: string[]; until: Record<string, number> }>(() => ({
+  ids: Array.isArray(stored) ? stored.filter((x) => typeof x === 'string') : [],
+  until: cleanUntil(storedUntil),
+}))
 
 export const isMuted = (channelId: string) => useMuted.getState().ids.includes(channelId)
 
-export const toggleMuted = (channelId: string) =>
-  useMuted.setState((s) => ({ ids: s.ids.includes(channelId) ? s.ids.filter((x) => x !== channelId) : [...s.ids, channelId] }))
+const without = (o: Record<string, number>, key: string) => Object.fromEntries(Object.entries(o).filter(([k]) => k !== key))
 
-useMuted.subscribe((s) => save('lumen.muted', s.ids))
+/** Mutes for `ms` milliseconds, or until unmuted when null. */
+export const muteFor = (channelId: string, ms: number | null) =>
+  useMuted.setState((s) => ({
+    ids: s.ids.includes(channelId) ? s.ids : [...s.ids, channelId],
+    until: ms === null ? without(s.until, channelId) : { ...s.until, [channelId]: Date.now() + ms },
+  }))
+
+export const unmute = (channelId: string) => useMuted.setState((s) => ({ ids: s.ids.filter((x) => x !== channelId), until: without(s.until, channelId) }))
+
+export const toggleMuted = (channelId: string) => (isMuted(channelId) ? unmute(channelId) : muteFor(channelId, null))
+
+// Mutes that ran out are lifted, also while the app stays open (one timer for the next end time).
+let timer: ReturnType<typeof setTimeout> | undefined
+function expire() {
+  const now = Date.now()
+  const { ids, until } = useMuted.getState()
+  const done = Object.entries(until).filter(([, at]) => at <= now).map(([id]) => id)
+  if (done.length) useMuted.setState({ ids: ids.filter((x) => !done.includes(x)), until: Object.fromEntries(Object.entries(until).filter(([id]) => !done.includes(id))) })
+  clearTimeout(timer)
+  const next = Math.min(...Object.values(useMuted.getState().until))
+  // setTimeout holds at most ~24.8 days; a longer mute is checked again then.
+  if (Number.isFinite(next)) timer = setTimeout(expire, Math.min(Math.max(next - Date.now(), 1000), 2 ** 31 - 1))
+}
+
+useMuted.subscribe((s, prev) => {
+  save('lumen.muted', s.ids)
+  save('lumen.mutedUntil', s.until)
+  if (s.until !== prev.until) expire()
+})
+expire()
