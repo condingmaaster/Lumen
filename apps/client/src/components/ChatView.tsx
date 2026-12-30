@@ -74,7 +74,19 @@ let titleGhost: HTMLElement | null = null
  * side panel next to its parent channel: it marks itself as the active thread (not the active channel),
  * has its own header and skips the channel switch effects.
  */
-export function ChatView({ channelId, thread: inThread = false, docked = false }: { channelId: string; thread?: boolean; /** In a dock zone: its panel has the title bar. */ docked?: boolean }) {
+export function ChatView({
+  channelId,
+  thread: inThread = false,
+  docked = false,
+  folded = false,
+}: {
+  channelId: string
+  thread?: boolean
+  /** In a dock zone: its panel has the title bar. */
+  docked?: boolean
+  /** Docked or floating but folded to its title bar: not shown, so new messages count as unread. */
+  folded?: boolean
+}) {
   const channel = useStore((s) => (inThread ? undefined : findChannel(s.spaces, channelId)))
   const thread = useStore((s) => (inThread ? s.threads[channelId] : undefined))
   const parent = useStore((s) => (thread ? findChannel(s.spaces, thread.parent_id) : undefined))
@@ -157,10 +169,10 @@ export function ChatView({ channelId, thread: inThread = false, docked = false }
 
   // A docked or floating copy only counts as shown (lib/store shownChats); the main view stays the active channel.
   useEffect(() => {
-    if (!docked) return
+    if (!docked || folded) return
     useStore.getState().showChat(channelId, true)
     return () => useStore.getState().showChat(channelId, false)
-  }, [docked, channelId])
+  }, [docked, folded, channelId])
   useEffect(() => {
     if (docked) return
     const activate = () => (inThread ? useStore.getState().setActiveThread(channelId) : useStore.getState().setActiveChannel(channelId))

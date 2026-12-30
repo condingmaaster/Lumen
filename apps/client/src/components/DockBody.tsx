@@ -3,6 +3,7 @@
 
 import { parsePanel } from '../lib/dock'
 import { useStore } from '../lib/store'
+import { Badge } from './DmList'
 import { ChatView, SearchPanel } from './ChatView'
 import { GroupMemberList, SpaceMemberList } from './MemberList'
 import { DmProfilePanel } from './Profile'
@@ -13,9 +14,9 @@ import { QuickPanel } from './QuickLists'
 import { isQuickKind } from '../lib/quickList'
 import { ThreadsPanel } from './ThreadList'
 
-export function DockBody({ chat }: { chat: { channelId: string; thread?: boolean } }) {
+export function DockBody({ chat, folded }: { chat: { channelId: string; thread?: boolean }; folded?: boolean }) {
   const panel = parsePanel(chat.channelId)
-  if (!panel) return <ChatView key={chat.channelId} channelId={chat.channelId} thread={chat.thread} docked />
+  if (!panel) return <ChatView key={chat.channelId} channelId={chat.channelId} thread={chat.thread} docked folded={folded} />
   if (panel.kind === 'search') return <SearchPanel key={chat.channelId} channelId={panel.id} />
   if (panel.kind === 'friends') return <FriendsPage key={chat.channelId} docked />
   if (panel.kind === 'pins') return <PinsPanel key={chat.channelId} channelId={panel.id} />
@@ -38,4 +39,10 @@ function MembersPanel({ id }: { id: string }) {
   }
   if (!space) return <p className="flex-1 bg-surface p-6 text-center text-sm text-muted">Das gibt es hier nicht mehr.</p>
   return <SpaceMemberList space={space} fill />
+}
+
+/** Unread messages of a docked or floating chat (counted while it is folded), in its title bar. */
+export function UnreadBadge({ channelId }: { channelId: string }) {
+  const n = useStore((s) => s.unread[channelId] ?? 0)
+  return n > 0 ? <Badge count={n} className="shrink-0" /> : null
 }

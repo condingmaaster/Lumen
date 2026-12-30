@@ -5,7 +5,7 @@
 // land in lights up. Phones show the main view only.
 
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, ChevronUp, ExternalLink, GripVertical, Maximize2, Minus, Phone, PictureInPicture2, Rows3, X } from 'lucide-react'
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { chatRect, useCallWindow } from '../lib/callWindow'
 import type { Rect } from '../lib/callWindow'
@@ -19,7 +19,7 @@ import { findChannel } from './ChatView'
 import { MenuItem, MenuSeparator, useContextMenu } from './Overlay'
 import { DockLayoutItems, DockSideItems, SIDE_ICONS } from './DockMenu'
 import { PopLayer } from './PopWindows'
-import { DockBody } from './DockBody'
+import { DockBody, UnreadBadge } from './DockBody'
 import { chatIcon, openInMain, useChatName, useDockDrag } from './dockParts'
 import { VoiceStage } from './voice/VoiceStage'
 import './dock.css'
@@ -128,6 +128,9 @@ interface ZoneTab {
   collapsed?: boolean
 }
 
+/** Whether the zone shows its panels as tabs: there a panel never folds. */
+const TabbedZone = createContext(false)
+
 /** Below this many px per panel a zone switches to tabs by itself. */
 const CRAMPED = { vertical: 170, horizontal: 260 }
 
@@ -200,6 +203,7 @@ function DockZone({ side, tabs }: { side: DockSide; tabs: ZoneTab[] }) {
 
   return (
     <div ref={ref} data-dock={side} data-tabbed={tabbed ? 'yes' : undefined} className={`lm-dockzone flex min-h-0 min-w-0 shrink ${vertical || tabbed ? 'flex-col' : 'flex-row'}`} style={style}>
+      <TabbedZone.Provider value={tabbed}>
       {tabbed ? (
         <>
           <div className="lm-docktabs" role="tablist" aria-label={`Angedockt ${SIDE_NAMES[side]}`} onContextMenu={(e) => menu.open(e)}>
@@ -228,6 +232,7 @@ function DockZone({ side, tabs }: { side: DockSide; tabs: ZoneTab[] }) {
       ) : (
         tabs.map((t) => <Fragment key={t.key}>{t.node}</Fragment>)
       )}
+      </TabbedZone.Provider>
       {menu.render((close) => (
         <>
           <MenuItem
@@ -285,7 +290,7 @@ function DockedChatPanel({ chat, first, last }: { chat: DockedChat; first: boole
   const info = useChatName(chat)
   const menu = useContextMenu()
   const vertical = chat.side === 'left' || chat.side === 'right'
-  const folded = vertical && !!chat.collapsed
+  const folded = vertical && !!chat.collapsed && !useContext(TabbedZone)
   const open = () => {
     undockChat(chat.channelId)
     openInMain(chat)
@@ -328,6 +333,7 @@ function DockedChatPanel({ chat, first, last }: { chat: DockedChat; first: boole
         <button type="button" className="min-w-0 truncate text-left text-[13px] font-semibold hover:underline" onClick={open} title="Als Hauptansicht öffnen">
           {info.name}
         </button>
+        <UnreadBadge channelId={chat.channelId} />
         <span className="min-w-2 flex-1 self-stretch" aria-hidden="true" />
         {vertical && (
           <button type="button" className="lm-win-btn lm-dock-fold" title={folded ? 'Ausklappen' : 'Einklappen'} aria-label={folded ? 'Ausklappen' : 'Einklappen'} aria-expanded={!folded} onClick={() => setDockedCollapsed(chat.channelId, !folded)}>
@@ -346,7 +352,7 @@ function DockedChatPanel({ chat, first, last }: { chat: DockedChat; first: boole
       </div>
       {/* Folded: hidden, not gone, so a draft or a search in it stays. */}
       <div className="lm-dockpanel-body flex min-h-0 min-w-0 flex-1">
-        <DockBody chat={chat} />
+        <DockBody chat={chat} folded={folded} />
       </div>
       {menu.render(items)}
     </section>

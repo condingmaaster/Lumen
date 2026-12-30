@@ -8,7 +8,7 @@ import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent }
 import { chatRect } from '../lib/callWindow'
 import { POP_MIN, closePop, dockChat, placePop, raisePop, setDockHover, setPopFlag, snapZone, useDock, parsePanel } from '../lib/dock'
 import type { PoppedChat } from '../lib/dock'
-import { DockBody } from './DockBody'
+import { DockBody, UnreadBadge } from './DockBody'
 import { chatIcon, openInMain, useChatName } from './dockParts'
 import { DockLayoutItems, DockSideItems } from './DockMenu'
 import { MenuItem, MenuSeparator, useContextMenu } from './Overlay'
@@ -164,6 +164,7 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
         <button type="button" className="min-w-0 truncate text-left text-[13px] font-semibold hover:underline" onClick={open} title="Als Hauptansicht öffnen">
           {info.name}
         </button>
+        <UnreadBadge channelId={pop.channelId} />
         <span className="min-w-2 flex-1 self-stretch" aria-hidden="true" />
         <button
           type="button"
@@ -184,7 +185,7 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
       </div>
       {/* Folded: hidden, not gone, so a search or a draft in it stays. */}
       <div className="lm-dockpanel flex min-h-0 min-w-0 flex-1" hidden={pop.collapsed}>
-        <DockBody chat={pop} />
+        <DockBody chat={pop} folded={pop.collapsed} />
       </div>
       {!pop.collapsed && <span className="lm-win-sizer" aria-hidden="true" {...pointer(true)} />}
       {menu.render(items)}
