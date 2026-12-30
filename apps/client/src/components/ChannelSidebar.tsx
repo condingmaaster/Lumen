@@ -251,6 +251,10 @@ function CategorySection({
 }) {
   const ids = channels.map((c) => c.id)
   const menu = useContextMenu()
+  // "Kategorie stummschalten" mutes every text channel in it (each one can still be unmuted on its own).
+  const textIds = channels.filter((c) => c.kind === 'text').map((c) => c.id)
+  const allMuted = useMuted((s) => textIds.length > 0 && textIds.every((id) => s.ids.includes(id)))
+  const [muteChoice, setMuteChoice] = useState(false)
   const unreadHere = useStore((s) => ids.some((id) => (s.unread[id] ?? 0) > 0) || Object.values(s.threads).some((t) => ids.includes(t.parent_id) && (s.unread[t.id] ?? 0) > 0))
   const rows = useReorder({ group: `chans:${cat.id}`, ids, onMove: (id, target) => moveInScope(channelsScope(cat.id), ids, id, target) })
 
@@ -319,7 +323,7 @@ function CategorySection({
       <div {...sort.handle(cat.id)} className="group/cat mb-1 flex items-center pr-1">
         <button
           onClick={toggle}
-          onContextMenu={menu.open}
+          onContextMenu={(e) => (setMuteChoice(false), menu.open(e))}
           aria-expanded={!collapsed}
           className="lm-cat flex min-w-0 flex-1 items-center gap-1 px-1 text-[11px] font-bold tracking-wider text-faint uppercase hover:text-muted"
         >
@@ -338,27 +342,43 @@ function CategorySection({
         )}
       </div>
       {/* Right click on the name, as in Discord. */}
-      {menu.render((close) => (
-        <>
-          {unreadHere && (
-            <>
+      {menu.render((close) =>
+        muteChoice ? (
+          <>
+            <p className="px-2.5 pt-1 pb-1.5 text-[11px] font-bold tracking-wider text-faint uppercase">Kategorie stummschalten für</p>
+            {MUTE_TIMES.map(([label, ms]) => (
+              <MenuItem key={label} icon={<HeadphoneOff size={16} />} label={label} onClick={() => (close(), textIds.forEach((id) => muteFor(id, ms)))} />
+            ))}
+          </>
+        ) : (
+          <>
+            {unreadHere && (
+              <>
+                <MenuItem
+                  icon={<CheckCheck size={16} />}
+                  label="Kategorie als gelesen markieren"
+                  onClick={() => {
+                    close()
+                    ids.forEach(markRead)
+                    Object.values(useStore.getState().threads).forEach((t) => ids.includes(t.parent_id) && markRead(t.id))
+                  }}
+                />
+                <MenuSeparator />
+              </>
+            )}
+            {textIds.length > 0 && (
               <MenuItem
-                icon={<CheckCheck size={16} />}
-                label="Kategorie als gelesen markieren"
-                onClick={() => {
-                  close()
-                  ids.forEach(markRead)
-                  Object.values(useStore.getState().threads).forEach((t) => ids.includes(t.parent_id) && markRead(t.id))
-                }}
+                icon={<HeadphoneOff size={16} />}
+                label={allMuted ? 'Stummschaltung aufheben' : 'Kategorie stummschalten …'}
+                onClick={() => (allMuted ? (close(), textIds.forEach(unmute)) : setMuteChoice(true))}
               />
-              <MenuSeparator />
-            </>
-          )}
-          <MenuItem icon={<ChevronDown size={16} className={collapsed ? '' : 'rotate-180'} />} label={collapsed ? 'Kategorie ausklappen' : 'Kategorie einklappen'} onClick={() => (close(), toggle())} />
-          <MenuItem icon={<ChevronsDownUp size={16} />} label="Alle Kategorien einklappen" onClick={() => (close(), onSetAll(true))} />
-          <MenuItem icon={<ChevronsUpDown size={16} />} label="Alle Kategorien ausklappen" onClick={() => (close(), onSetAll(false))} />
-        </>
-      ))}
+            )}
+            <MenuItem icon={<ChevronDown size={16} className={collapsed ? '' : 'rotate-180'} />} label={collapsed ? 'Kategorie ausklappen' : 'Kategorie einklappen'} onClick={() => (close(), toggle())} />
+            <MenuItem icon={<ChevronsDownUp size={16} />} label="Alle Kategorien einklappen" onClick={() => (close(), onSetAll(true))} />
+            <MenuItem icon={<ChevronsUpDown size={16} />} label="Alle Kategorien ausklappen" onClick={() => (close(), onSetAll(false))} />
+          </>
+        ),
+      )}
       <div ref={box} className="flow-root">
         {channels.filter((ch) => !hiddenIds.includes(ch.id)).map((ch) =>
           ch.kind === 'text' ? (
