@@ -1,6 +1,7 @@
 import {
   ChevronLeft,
   ChevronRight,
+  Copy,
   Download,
   ImageIcon,
   File,
@@ -36,6 +37,7 @@ import {
 } from '../lib/attachments'
 import { useFewImages } from '../lib/fewImages'
 import { reducedMotion } from '../lib/motion'
+import { toast } from '../lib/toast'
 import type { Attachment } from '../lib/protocol'
 import { Portal, useLayer } from './Overlay'
 import './attachments.css'
@@ -336,6 +338,26 @@ function flight(at: DOMRect, tile: DOMRect, toTile: boolean): Keyframe[] {
 // Portal events still bubble through the React tree into the message; keep them inside the lightbox.
 const stop = (e: { stopPropagation: () => void }) => e.stopPropagation()
 
+/** Puts the picture on the clipboard, to paste anywhere. Clipboards take PNG only, so it is redrawn as one. */
+async function copyImage(url: string) {
+  try {
+    const png = (async () => {
+      const bitmap = await createImageBitmap(await (await fetch(url)).blob())
+      const canvas = document.createElement('canvas')
+      canvas.width = bitmap.width
+      canvas.height = bitmap.height
+      canvas.getContext('2d')!.drawImage(bitmap, 0, 0)
+      bitmap.close()
+      return new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('png'))), 'image/png'))
+    })()
+    // Safari wants the write started right in the click, with the picture still to come.
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])
+    toast('Bild kopiert', { kind: 'ok' })
+  } catch {
+    toast('Das Bild ließ sich nicht kopieren.', { kind: 'error' })
+  }
+}
+
 export function Lightbox({
   images,
   index,
@@ -521,6 +543,11 @@ export function Lightbox({
               {many && ` · ${index + 1} von ${images.length}`}
             </div>
           </div>
+          {ready && 'ClipboardItem' in window && (
+            <button onClick={() => void copyImage(src.url)} className="rounded-full p-2 text-white/80 hover:bg-white/10 hover:text-white" title="Bild kopieren">
+              <Copy size={20} />
+            </button>
+          )}
           <button onClick={() => void downloadAttachment(a)} className="lm-att-dl rounded-full p-2 text-white/80 hover:bg-white/10 hover:text-white" title="Herunterladen">
             <Download size={20} />
           </button>
