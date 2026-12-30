@@ -382,17 +382,20 @@ async fn update_sticker(
     if exists.is_none() {
         return Err(not_found("sticker_not_found", "Diesen Sticker gibt es nicht."));
     }
-    if let Some(name) = &req.name {
+    // Both checked first: a bad emoji must not leave the new name saved but never announced.
+    let name = req.name.as_deref().map(clean_name).transpose()?;
+    let emoji = req.emoji.as_deref().map(clean_sticker_emoji).transpose()?;
+    if let Some(name) = name {
         sqlx::query("UPDATE stickers SET name = ? WHERE id = ?")
-            .bind(clean_name(name)?)
+            .bind(name)
             .bind(&sid)
             .execute(&state.db)
             .await
             .map_err(|e| if is_unique_violation(&e) { name_taken() } else { e.into() })?;
     }
-    if let Some(emoji) = &req.emoji {
+    if let Some(emoji) = emoji {
         sqlx::query("UPDATE stickers SET emoji = ? WHERE id = ?")
-            .bind(clean_sticker_emoji(emoji)?)
+            .bind(emoji)
             .bind(&sid)
             .execute(&state.db)
             .await?;

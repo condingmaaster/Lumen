@@ -477,6 +477,8 @@ async fn edit(
     if row.author_id != claims.sub {
         return Err(forbidden());
     }
+    // Like sending: once blocked, no new text reaches the other side of a DM.
+    spaces::check_not_blocked(&state.db, &claims.sub, &scope).await?;
     let has_files: Option<i64> = sqlx::query_scalar(
         "SELECT 1 FROM attachments WHERE message_id = ?1 UNION ALL SELECT 1 FROM events WHERE message_id = ?1 UNION ALL SELECT 1 FROM polls WHERE message_id = ?1 LIMIT 1",
     )

@@ -566,3 +566,21 @@ async fn distinct_reactions_per_message_are_capped() {
     let (s, _) = app.call("PUT", &format!("{path}/{mid}/reactions/{}", enc(3)), None, Some(&a)).await;
     assert_eq!(s, StatusCode::NO_CONTENT);
 }
+
+#[tokio::test]
+async fn blocked_dm_partner_cannot_edit_old_messages() {
+    let app = TestApp::new().await;
+    let (a_id, a) = app.user("schreiber").await;
+    let (b_id, b) = app.user("blocker").await;
+    let (s, dm) = app.call("POST", "/dms", Some(json!({ "user_ids": [b_id] })), Some(&a)).await;
+    assert!(s.is_success(), "{dm}");
+    let ch = dm["id"].as_str().unwrap().to_owned();
+    let (s, m) = app.call("POST", &format!("/channels/{ch}/messages"), Some(json!({ "content": "hallo" })), Some(&a)).await;
+    assert_eq!(s, StatusCode::OK, "{m}");
+    let mid = m["id"].as_str().unwrap();
+    let (s, _) = app.call("PUT", &format!("/blocks/{a_id}"), None, Some(&b)).await;
+    assert!(s.is_success());
+    let (s, body) =
+        app.call("PATCH", &format!("/channels/{ch}/messages/{mid}"), Some(json!({ "content": "neu" })), Some(&a)).await;
+    assert_eq!((s, body["error"].as_str()), (StatusCode::FORBIDDEN, Some("user_blocked")));
+}
