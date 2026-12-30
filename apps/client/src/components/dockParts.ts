@@ -103,7 +103,7 @@ export function openInMain(chat: { channelId: string; thread?: boolean }) {
   }
   if (panel?.kind === 'quick') return isQuickKind(panel.id) ? openQuickList(panel.id) : undefined
   const id = panel ? panel.id : chat.channelId
-  if (chat.thread || (panel && useStore.getState().threads[id])) return openThread(id)
+  if (chat.thread || useStore.getState().threads[id]) return openThread(id)
   const spaceId = findChannel(useStore.getState().spaces, id)?.space_id
   if (spaceId) ui.openSpace(spaceId, id)
   else ui.openHome(id)
