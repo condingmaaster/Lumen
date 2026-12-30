@@ -1,4 +1,4 @@
-import { Bell, BellOff, BellRing, Check, CheckCheck, ChevronDown, ChevronsDownUp, ChevronsUpDown, Copy, Eye, EyeOff, Search, HeadphoneOff, Hash, Link2, Mail, MessageSquare, MessagesSquare, MicOff, Pencil, PencilLine, Plus, Settings, Star, Tag, Trash2, Users, Video, Volume2, VolumeX } from 'lucide-react'
+import { Bell, BellOff, BellRing, Check, CheckCheck, ChevronDown, ChevronsDownUp, ChevronsUpDown, Copy, Eye, EyeOff, Search, HeadphoneOff, Hash, Link2, Mail, MessageSquare, MessagesSquare, MicOff, Pencil, PencilLine, Plus, Settings, Star, Tag, Trash2, UserPlus, Users, Video, Volume2, VolumeX } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { HTMLAttributes } from 'react'
 import { useShallow } from 'zustand/react/shallow'
@@ -14,7 +14,8 @@ import { angleOf, nowFrame } from '../lib/navFx'
 import { categoriesScope, channelsScope, moveInScope, sortedCategories, sortedChannels, useOrder } from '../lib/order'
 import { useReorder } from '../lib/reorder'
 import { load, save } from '../lib/storage'
-import { channelLink } from '../lib/links'
+import { channelLink, inviteLink } from '../lib/links'
+import { toast } from '../lib/toast'
 import { useChannelSpaceId, useMemberName } from '../lib/nicknames'
 import { useStore, voiceIn } from '../lib/store'
 import { useUi } from '../lib/ui'
@@ -154,6 +155,7 @@ export function SpaceSidebar({ space }: { space: Space }) {
           {menu.anchor && (
             <Floating anchor={menu.anchor} side="bottom" align="start" gap={4} onClose={menu.close}>
               <MenuPanel className="w-[224px]">
+                <InviteItem close={menu.close} />
                 {isOwner && firstCategory && (
                   <MenuItem icon={<Plus size={16} />} label="Kanal erstellen" onClick={() => (menu.close(), setDialog({ category: firstCategory }))} />
                 )}
@@ -417,6 +419,21 @@ interface Manage {
 }
 
 /** Every channel and thread of a server read (server menu, rail menu). */
+/** Menu entry "Leute einladen" (server header and server icon). */
+export function InviteItem({ close }: { close: () => void }) {
+  return (
+    <MenuItem
+      icon={<UserPlus size={16} />}
+      label="Leute einladen"
+      onClick={async () => {
+        close()
+        if (await copyText(inviteLink(), false)) toast('Einladungslink kopiert. Wer sich darüber registriert, ist gleich auf dem Server.', { kind: 'ok' })
+        else toast(`Kopieren ging nicht. Der Link: ${inviteLink()}`, { kind: 'error', ttl: 8000 })
+      }}
+    />
+  )
+}
+
 export function markSpaceRead(space: Space) {
   space.categories.forEach((c) => c.channels.forEach((ch) => markRead(ch.id)))
   Object.values(useStore.getState().threads).forEach((t) => t.space_id === space.id && markRead(t.id))

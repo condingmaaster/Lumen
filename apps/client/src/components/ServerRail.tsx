@@ -14,7 +14,7 @@ import { openQuickList } from '../lib/quickList'
 import { useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { Badge } from './DmList'
-import { MUTE_TIMES, markSpaceRead, NotifyLevelItems, untilText } from './ChannelSidebar'
+import { InviteItem, MUTE_TIMES, markSpaceRead, NotifyLevelItems, untilText } from './ChannelSidebar'
 import { MenuItem, MenuSeparator, Portal, copyText, useContextMenu } from './Overlay'
 import { ChannelDialog } from './ChannelDialog'
 import { useSwitcher } from './QuickSwitcher'
@@ -181,6 +181,7 @@ function SpaceMenu({ space, unread, close, onCreateChannel }: { space: Space; un
     )
   return (
     <>
+      <InviteItem close={close} />
       {isOwner && space.categories.length > 0 && <MenuItem icon={<Plus size={16} />} label="Kanal erstellen" onClick={() => (close(), onCreateChannel())} />}
       {unread > 0 && <MenuItem icon={<CheckCheck size={16} />} label="Als gelesen markieren" onClick={() => (close(), markSpaceRead(space))} />}
       <MenuItem

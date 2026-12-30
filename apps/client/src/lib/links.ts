@@ -20,6 +20,9 @@ const webBase = () => `${GATEWAY_URL.replace(/\/+$/, '')}/app/`
 
 export const messageLink = (channelId: string, messageId: string) => `${webBase()}#/m/${channelId}/${messageId}`
 export const channelLink = (channelId: string) => `${webBase()}#/c/${channelId}`
+/** "Leute einladen": the gateway's website (download + web app). Whoever registers there is in the space
+ * right away (members are all verified users), so the link needs no invite code. */
+export const inviteLink = () => `${GATEWAY_URL.replace(/\/+$/, '')}/`
 
 /** The bases a message link of ours may start with: the gateway's web app, and this page when it is the web app. */
 function bases(): string[] {
