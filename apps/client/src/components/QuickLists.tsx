@@ -25,6 +25,7 @@ import { isMobile } from '../lib/mobile'
 import { stampOf } from './MessageItem'
 import { dmTitle } from './DmList'
 import { Modal, ModalHeader, hasOpenLayer, useMenuNav } from './Overlay'
+import { useButtonDock } from './dockParts'
 
 type Kind = QuickKind
 
@@ -42,8 +43,10 @@ export function ActivityBell() {
   const dms = useStore((s) => s.dms)
   // Stale ids (deleted channels) don't count.
   const count = useActivityIds().filter((id) => dms[id] || spaces.some((sp) => sp.categories.some((c) => c.channels.some((ch) => ch.id === id)))).length
+  const dockDrag = useButtonDock(panelKey('quick', 'activity'))
   return (
     <button
+      {...dockDrag}
       title={count ? `Aktivität (${count} ungelesen)` : 'Aktivität'}
       aria-label={count ? `Aktivität, ${count} ungelesene Kanäle` : 'Aktivität'}
       onClick={() => set('activity')}
@@ -65,8 +68,10 @@ export function MentionsButton() {
   const unseen = useMentionsInbox(useShallow((s) => s.items.filter((e) => e.at > s.seenAt)))
   // Only places the list can show (not a space left since, or a thread that isn't loaded).
   const fresh = useStore((s) => unseen.filter((e) => linkTarget(s, e.channelId)).length)
+  const dockDrag = useButtonDock(panelKey('quick', 'mentions'))
   return (
     <button
+      {...dockDrag}
       title={fresh ? `Erwähnungen (${fresh} neu)` : 'Erwähnungen'}
       aria-label={fresh ? `Erwähnungen, ${fresh} neu` : 'Erwähnungen'}
       onClick={() => set('mentions')}
