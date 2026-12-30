@@ -55,6 +55,8 @@ export interface PoppedChat {
   faded?: boolean
   /** Always in front of the windows that aren't. */
   pinned?: boolean
+  /** Maximised: the box it goes back to. */
+  restore?: { left: number; top: number; width: number; height: number }
 }
 
 export const MAX_POPS = 4
@@ -110,7 +112,7 @@ function validPops(v: unknown): PoppedChat[] {
   const out: PoppedChat[] = []
   for (const c of v) {
     if (!c || typeof c !== 'object') continue
-    const { channelId, thread, left, top, width, height, collapsed, faded, pinned } = c as Record<string, unknown>
+    const { channelId, thread, left, top, width, height, collapsed, faded, pinned, restore } = c as Record<string, unknown>
     const nums = [left, top, width, height]
     if (typeof channelId !== 'string' || !nums.every((n) => typeof n === 'number' && Number.isFinite(n)) || out.some((x) => x.channelId === channelId)) continue
     out.push({
@@ -121,6 +123,7 @@ function validPops(v: unknown): PoppedChat[] {
       ...(collapsed === true ? { collapsed: true, top: Math.round(Math.max(8, Math.min(top as number, (typeof innerHeight === 'number' ? innerHeight : 800) - 48))) } : {}),
       ...(faded === true ? { faded: true } : {}),
       ...(pinned === true ? { pinned: true } : {}),
+      ...(validBox(restore) ? { restore: fitPop(restore.left, restore.top, restore.width, restore.height) } : {}),
     })
     if (out.length >= MAX_POPS) break
   }
@@ -280,7 +283,7 @@ export function arrangePops(mode: 'tile' | 'cascade') {
     const room = Math.max(1, Math.floor((vh - POP_MIN.height - 80) / step))
     const w = Math.min(460, vw - 160)
     const h = Math.min(560, vh - 160)
-    useDock.setState({ pops: pops.map((p, i) => ({ ...p, ...fitPop(80 + (i % room) * step, 64 + (i % room) * step, Math.min(p.width, w), Math.min(p.height, h)) })) })
+    useDock.setState({ pops: pops.map((p, i) => ({ ...p, restore: undefined, ...fitPop(80 + (i % room) * step, 64 + (i % room) * step, Math.min(p.width, w), Math.min(p.height, h)) })) })
     return
   }
   const cols = Math.ceil(Math.sqrt(pops.length * (vw / vh) * 0.75))
@@ -289,7 +292,7 @@ export function arrangePops(mode: 'tile' | 'cascade') {
   const w = (vw - 8 * (c + 1)) / c
   const h = (vh - 8 * (rows + 1)) / rows
   useDock.setState({
-    pops: pops.map((p, i) => ({ ...p, collapsed: undefined, ...fitPop(8 + (i % c) * (w + 8), 8 + Math.floor(i / c) * (h + 8), w, h) })),
+    pops: pops.map((p, i) => ({ ...p, collapsed: undefined, restore: undefined, ...fitPop(8 + (i % c) * (w + 8), 8 + Math.floor(i / c) * (h + 8), w, h) })),
   })
 }
 
@@ -302,6 +305,25 @@ export function cyclePops(back = false): string | null {
   return next[next.length - 1].channelId
 }
 
+const validBox = (v: unknown): v is { left: number; top: number; width: number; height: number } =>
+  !!v && typeof v === 'object' && ['left', 'top', 'width', 'height'].every((k) => Number.isFinite((v as Record<string, unknown>)[k]))
+
+/** Maximise a window to the whole screen, or put it back where it was. */
+export function toggleMaxPop(channelId: string) {
+  const vw = typeof innerWidth === 'number' ? innerWidth : 1280
+  const vh = typeof innerHeight === 'number' ? innerHeight : 800
+  useDock.setState((s) => ({
+    pops: s.pops.map((p) => {
+      if (p.channelId !== channelId) return p
+      if (p.restore) {
+        const { restore, ...rest } = p
+        return { ...rest, ...fitPop(restore.left, restore.top, restore.width, restore.height) }
+      }
+      return { ...p, collapsed: undefined, restore: { left: p.left, top: p.top, width: p.width, height: p.height }, ...fitPop(8, 8, vw - 16, vh - 16) }
+    }),
+  }))
+}
+
 export function placePop(channelId: string, box: { left: number; top: number; width: number; height: number }) {
   const { pops } = useDock.getState()
   const me = pops.find((p) => p.channelId === channelId)
@@ -310,7 +332,8 @@ export function placePop(channelId: string, box: { left: number; top: number; wi
   // Folded up to its title bar it may go down to the bottom edge; it keeps the height it unfolds to.
   if (me.collapsed) next.top = Math.round(Math.max(8, Math.min(box.top, (typeof innerHeight === 'number' ? innerHeight : 800) - 48)))
   if (next.left === me.left && next.top === me.top && next.width === me.width && next.height === me.height) return
-  useDock.setState({ pops: pops.map((p) => (p === me ? { ...p, ...next } : p)) })
+  // Moved or resized by hand, it no longer counts as maximised.
+  useDock.setState({ pops: pops.map((p) => (p === me ? { ...p, ...next, restore: undefined } : p)) })
 }
 
 /** Tabs on or off for a zone. */

@@ -2,11 +2,11 @@
 // Each window drags by its title bar, resizes at its corner, comes to the front on a click and docks
 // into a zone when let go at an edge of the middle. Desktop and tablet only; positions stay on this device.
 
-import { ChevronDown, ChevronUp, Droplet, ExternalLink, GripVertical, Layers, LayoutGrid, PanelRight, Pin, PinOff, X } from 'lucide-react'
+import { ChevronDown, ChevronUp, Droplet, ExternalLink, GripVertical, Layers, LayoutGrid, Maximize2, Minimize2, PanelRight, Pin, PinOff, X } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react'
 import { chatRect } from '../lib/callWindow'
-import { MAX_POPS, POP_MIN, arrangePops, closePop, dockChat, placePop, raisePop, setDockHover, setPopFlag, snapZone, useDock, parsePanel } from '../lib/dock'
+import { MAX_POPS, POP_MIN, arrangePops, toggleMaxPop, closePop, dockChat, placePop, raisePop, setDockHover, setPopFlag, snapZone, useDock, parsePanel } from '../lib/dock'
 import type { PoppedChat } from '../lib/dock'
 import { DockBody, UnreadBadge } from './DockBody'
 import { chatIcon, openInMain, useChatName } from './dockParts'
@@ -197,6 +197,7 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
       <MenuSeparator />
       <DockSideItems current={null} onPick={(s) => dockChat(pop.channelId, s, pop.thread)} close={close} />
       <MenuSeparator />
+      <MenuItem icon={pop.restore ? <Minimize2 size={16} /> : <Maximize2 size={16} />} label={pop.restore ? 'Wiederherstellen' : 'Maximieren'} onClick={() => (close(), toggleMaxPop(pop.channelId))} />
       <MenuItem icon={pop.collapsed ? <ChevronDown size={16} /> : <ChevronUp size={16} />} label={pop.collapsed ? 'Ausklappen' : 'Einklappen'} onClick={() => (close(), setPopFlag(pop.channelId, 'collapsed', !pop.collapsed))} />
       <MenuItem icon={<Droplet size={16} />} label={pop.faded ? 'Nicht mehr durchsichtig' : 'Durchsichtig ohne Maus'} onClick={() => (close(), setPopFlag(pop.channelId, 'faded', !pop.faded))} />
       <MenuItem icon={pop.pinned ? <PinOff size={16} /> : <Pin size={16} />} label={pop.pinned ? 'Nicht mehr im Vordergrund' : 'Immer im Vordergrund'} onClick={() => (close(), setPopFlag(pop.channelId, 'pinned', !pop.pinned))} />
@@ -258,6 +259,9 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
           onClick={() => setPopFlag(pop.channelId, 'collapsed', !pop.collapsed)}
         >
           {pop.collapsed ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
+        </button>
+        <button type="button" className="lm-win-btn" title={pop.restore ? 'Wiederherstellen' : 'Maximieren'} aria-label={pop.restore ? 'Wiederherstellen' : 'Maximieren'} onClick={() => toggleMaxPop(pop.channelId)}>
+          {pop.restore ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
         </button>
         <button type="button" className="lm-win-btn" title="Andocken" aria-label="Andocken" onClick={() => dockChat(pop.channelId, 'right', pop.thread)} onContextMenu={(e) => (e.preventDefault(), e.stopPropagation(), menu.open(e))}>
           <PanelRight size={15} />
