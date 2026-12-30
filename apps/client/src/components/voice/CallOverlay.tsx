@@ -143,6 +143,8 @@ function IncomingCall({ call }: { call: Call }) {
     if (withVideo && !now.video) await voiceActions.toggleVideo()
   }
   const decline = () => {
+    // Already joining: declining now would leave me in the call while the others see a decline.
+    if (answering) return
     stopRing.current()
     answerSeq++
     accepted.current = false

@@ -120,7 +120,7 @@ export function VoiceStatusEditor({
       e.preventDefault()
       e.stopPropagation()
       onDone()
-    } else if (e.key === 'Enter') {
+    } else if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
       e.preventDefault()
       void save(text)
     }
@@ -147,6 +147,8 @@ export function VoiceStatusEditor({
           type="button"
           title="Speichern (Enter)"
           disabled={busy}
+          // Keeps the focus in the input: Safari doesn't focus a tapped button, so the blur would close the editor before the click.
+          onMouseDown={(e) => e.preventDefault()}
           onClick={() => void save(text)}
           className="shrink-0 rounded p-1 text-faint hover:bg-surface-2 hover:text-fg"
         >
@@ -157,6 +159,7 @@ export function VoiceStatusEditor({
             type="button"
             title="Status entfernen"
             disabled={busy}
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => void save('')}
             className="shrink-0 rounded px-1.5 py-1 text-xs text-faint hover:bg-surface-2 hover:text-danger"
           >

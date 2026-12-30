@@ -121,7 +121,8 @@ export function SoundboardButton({ variant }: { variant: 'panel' | 'round' }) {
   if (v.state !== 'connected' || !v.channelId) return null
   const toggle = () => setAnchor(anchor ? null : (ref.current?.getBoundingClientRect() ?? null))
   return (
-    <span ref={ref} className={variant === 'panel' ? 'flex min-w-0 flex-1' : 'flex'}>
+    // The menu closes on any mousedown outside it; on the button that would close it and the click right after reopen it.
+    <span ref={ref} onMouseDown={(e) => e.stopPropagation()} className={variant === 'panel' ? 'flex min-w-0 flex-1' : 'flex'}>
       {variant === 'panel' ? (
         <button
           type="button"
