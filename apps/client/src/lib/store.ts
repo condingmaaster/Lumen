@@ -335,6 +335,8 @@ export const useStore = create<LumenState>((set, get) => ({
       }
       case 'thread_create':
       case 'thread_update':
+        // An update (e.g. a REST reply arriving late) must not bring back a thread deleted meanwhile.
+        if (f.op === 'thread_update' && !s.threads[f.thread.id]) break
         set({
           threads: { ...s.threads, [f.thread.id]: f.thread },
           threadByRoot: { ...s.threadByRoot, [f.thread.root_message_id]: f.thread.id },

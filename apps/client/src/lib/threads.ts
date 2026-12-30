@@ -92,7 +92,7 @@ export async function createThread(m: Message, name: string): Promise<Thread> {
       else throw e
     }
     // Applied right away; the broadcast that follows is idempotent.
-    useStore.getState().apply({ op: 'thread_update', thread })
+    useStore.getState().apply({ op: 'thread_create', thread })
   }
   openThread(thread.id)
   return thread

@@ -317,3 +317,24 @@ async fn purge_removes_dead_threads_only() {
     assert_eq!(got["thread"]["root_deleted"], true);
     assert_eq!(got["thread"]["message_count"], 1);
 }
+
+#[tokio::test]
+async fn deleting_all_my_messages_updates_threads() {
+    let app = TestApp::new().await;
+    let addr = app.serve().await;
+    let (_, a) = app.user("vielschreiber").await;
+    let (_, b) = app.user("mitleser").await;
+    let mid = say(&app, &a, SPACE_TEXT, "Wurzel").await;
+    let t = thread(&app, &b, &mid, Some("Faden")).await;
+    let tid = t["id"].as_str().unwrap().to_owned();
+    say(&app, &a, &tid, "eins").await;
+    say(&app, &b, &tid, "zwei").await;
+    let (mut wb, _) = Ws::identify(addr, &b).await;
+
+    let (s, _) = app.call("DELETE", "/me/messages", None, Some(&a)).await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let f = wb.expect("thread_update").await;
+    assert_eq!(f["thread"]["id"], tid.as_str());
+    assert_eq!(f["thread"]["message_count"], 1);
+    assert_eq!(f["thread"]["root_deleted"], true);
+}

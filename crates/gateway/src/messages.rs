@@ -67,6 +67,7 @@ pub async fn author_purges(db: &SqlitePool) -> Result<Vec<AuthorPurge>, ApiError
 async fn remove_all(State(state): State<Arc<AppState>>, AuthUser(claims): AuthUser) -> Result<StatusCode, ApiError> {
     state.limiter.hit(MESSAGE_ACTION_PER_USER, &claims.sub)?;
     let now = now_millis();
+    let threads = crate::threads::touched_by_author(&state.db, &claims.sub).await?;
     let mut tx = state.db.begin().await?;
     sqlx::query("DELETE FROM messages WHERE author_id = ?").bind(&claims.sub).execute(&mut *tx).await?;
     sqlx::query("INSERT OR REPLACE INTO author_purges (user_id, purged_at) VALUES (?, ?)")
@@ -77,6 +78,10 @@ async fn remove_all(State(state): State<Arc<AppState>>, AuthUser(claims): AuthUs
     tx.commit().await?;
     attachments::purge_soon(&state);
     state.hub.send(&Audience::All, &ServerFrame::MessagesPurged { user_id: claims.sub, purged_at: now });
+    // Reply counts and `root_deleted` of the threads these messages were in or hung off.
+    if let Err(e) = crate::threads::broadcast_updates(&state, &threads).await {
+        tracing::warn!("thread updates after purge failed: {e:?}");
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -381,8 +386,11 @@ async fn send_inner(
     let mine = ServerFrame::MessageCreate { message: message.clone() };
     state.hub.send_split(&scope.audience(), user_id, &mine, &others);
     if !scope.is_dm() {
-        // After the message itself, so clients already have it when the reply count moves.
-        crate::threads::on_message(state, channel_id, created_at).await?;
+        // After the message itself, so clients already have it when the reply count moves. The message
+        // is stored and sent by now: a failure here must not make the sender retry it.
+        if let Err(e) = crate::threads::on_message(state, channel_id, created_at).await {
+            tracing::warn!("thread update after message failed: {e:?}");
+        }
     }
     Ok(message)
 }

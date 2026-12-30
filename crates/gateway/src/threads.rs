@@ -108,6 +108,26 @@ pub async fn on_message(state: &AppState, channel_id: &str, at: i64) -> Result<(
     Ok(())
 }
 
+/// The threads a user's messages are in or hang off (before `DELETE /me/messages` removes them).
+pub async fn touched_by_author(db: &SqlitePool, user_id: &str) -> Result<Vec<String>, ApiError> {
+    Ok(sqlx::query_scalar(
+        "SELECT id FROM channels WHERE kind = 'thread' AND (id IN (SELECT channel_id FROM messages WHERE author_id = ?) \
+         OR root_message_id IN (SELECT id FROM messages WHERE author_id = ?))",
+    )
+    .bind(user_id)
+    .bind(user_id)
+    .fetch_all(db)
+    .await?)
+}
+
+/// Sends the current state (reply count, `root_deleted`) of these threads to everyone.
+pub async fn broadcast_updates(state: &AppState, ids: &[String]) -> Result<(), ApiError> {
+    for id in ids {
+        broadcast_update(state, id).await?;
+    }
+    Ok(())
+}
+
 /// Message `message_id` in `channel_id` was deleted: a thread it was in (count) or that hangs off
 /// it (`root_deleted`) changed.
 pub async fn on_message_deleted(state: &AppState, channel_id: &str, message_id: &str) -> Result<(), ApiError> {
@@ -209,9 +229,11 @@ async fn create(
         None => name_from_root(&root.content),
     };
     let id = Uuid::now_v7().to_string();
+    // The parent is checked again in the insert itself: a channel deleted since would leave an orphan.
     let inserted = sqlx::query(
         "INSERT INTO channels (id, space_id, category_id, kind, name, topic, position, parent_id, root_message_id, creator_id, created_at) \
-         VALUES (?, ?, NULL, 'thread', ?, NULL, 0, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
+         SELECT ?, ?, NULL, 'thread', ?, NULL, 0, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM channels WHERE id = ? AND kind = 'text') \
+         ON CONFLICT DO NOTHING",
     )
     .bind(&id)
     .bind(&space_id)
@@ -220,11 +242,17 @@ async fn create(
     .bind(&mid)
     .bind(&claims.sub)
     .bind(now_millis())
+    .bind(&channel_id)
     .execute(&state.db)
     .await?
     .rows_affected();
     if inserted == 0 {
-        return Err(ApiError::new(StatusCode::CONFLICT, "thread_exists", "Zu dieser Nachricht gibt es schon einen Thread."));
+        let exists: Option<String> =
+            sqlx::query_scalar("SELECT id FROM channels WHERE root_message_id = ?").bind(&mid).fetch_optional(&state.db).await?;
+        return Err(match exists {
+            Some(_) => ApiError::new(StatusCode::CONFLICT, "thread_exists", "Zu dieser Nachricht gibt es schon einen Thread."),
+            None => ApiError::bad_request("threads_unsupported", "Hier kann kein Thread gestartet werden."),
+        });
     }
     let thread = find(&state.db, &id).await?.ok_or_else(ApiError::internal)?;
     state.hub.send(&Audience::All, &ServerFrame::ThreadCreate { thread: thread.clone() });
