@@ -308,8 +308,50 @@ pub struct Message {
     /// An event card ("Zusagen") attached to the message.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub event: Option<Event>,
+    /// A poll ("Umfrage") attached to the message. Missing from older gateways.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub poll: Option<Poll>,
     pub created_at: i64,
     pub edited_at: Option<i64>,
+}
+
+/// Longest poll question, in characters.
+pub const MAX_POLL_QUESTION_LEN: usize = 300;
+/// Longest poll answer option, in characters.
+pub const MAX_POLL_OPTION_LEN: usize = 80;
+/// A poll has between this many ...
+pub const MIN_POLL_OPTIONS: usize = 2;
+/// ... and this many answer options.
+pub const MAX_POLL_OPTIONS: usize = 10;
+
+/// A poll on a message: the question, its options (in order; the index is the option id) and
+/// who voted for which.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Poll {
+    pub question: String,
+    /// Several answers allowed; otherwise a new vote replaces the old one.
+    pub multi: bool,
+    /// Closed by its author: no more votes.
+    #[serde(default)]
+    pub closed: bool,
+    pub options: Vec<PollOption>,
+}
+
+/// One answer option of a poll.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct PollOption {
+    pub text: String,
+    /// Everyone who voted for this option, oldest first. "I voted" = contains my id.
+    pub voter_ids: Vec<String>,
+}
+
+/// What a client sends to attach a poll to a new message.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct NewPoll {
+    pub question: String,
+    pub options: Vec<String>,
+    #[serde(default)]
+    pub multi: bool,
 }
 
 /// Longest event title / place, in characters.
@@ -514,6 +556,9 @@ pub enum ClientFrame {
         /// An event card for the message; the text may then be empty.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         event: Option<NewEvent>,
+        /// A poll for the message; the text may then be empty.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        poll: Option<NewPoll>,
     },
     Typing {
         channel_id: String,
@@ -581,6 +626,8 @@ pub enum ServerFrame {
     PinUpdate { channel_id: String, message_id: String, pinned: bool },
     /// Someone said yes to / withdrew from an event; always the full list.
     RsvpUpdate { channel_id: String, message_id: String, rsvp_user_ids: Vec<String> },
+    /// Someone voted / unvoted, or the poll was closed; always the full poll.
+    PollUpdate { channel_id: String, message_id: String, poll: Poll },
     Typing { channel_id: String, user_id: String },
     PresenceUpdate { presence: Presence },
     UserUpdate { user: PublicUser },

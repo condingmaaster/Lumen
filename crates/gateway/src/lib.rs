@@ -15,6 +15,7 @@ pub mod large;
 pub mod mail;
 pub mod messages;
 pub mod pins;
+pub mod polls;
 pub mod ratelimit;
 pub mod realtime;
 pub mod receipts;
@@ -100,6 +101,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .merge(messages::routes())
         .merge(pins::routes())
         .merge(events::routes())
+        .merge(polls::routes())
         .merge(attachments::routes())
         .merge(large::routes());
     if let Some(web_app) = web_app {

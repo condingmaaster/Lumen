@@ -5,7 +5,7 @@ import { dispatchLocal, isDemoMode, rest, send } from './connection'
 import type { Cosmetics } from './cosmetics'
 import { pulsePin } from './pins'
 import { usePrefs } from './prefs'
-import type { Channel, CustomEmoji, DmChannel, Friend, Me, Message, OwnStatus, PublicUser, Reaction, Space, Sticker } from './protocol'
+import type { Channel, CustomEmoji, DmChannel, Friend, Me, Message, OwnStatus, Poll, PublicUser, Reaction, Space, Sticker } from './protocol'
 import { useStore } from './store'
 
 const enc = encodeURIComponent
@@ -88,6 +88,54 @@ export async function toggleRsvp(m: Message): Promise<boolean> {
     throw e
   }
   return !had
+}
+
+/**
+ * Votes for / takes back my vote on a poll option; resolves to whether I voted it now. In a
+ * single-choice poll a vote replaces my previous one. Optimistic: the gateway's poll_update frame
+ * is authoritative.
+ */
+export async function togglePollVote(m: Message, option: number): Promise<boolean> {
+  const me = useStore.getState().me
+  const find = () => useStore.getState().messages[m.channel_id]?.find((x) => x.id === m.id)?.poll
+  const poll = find() ?? m.poll
+  if (!me || !poll || poll.closed || !poll.options[option]) return false
+  const had = poll.options[option].voter_ids.includes(me.id)
+  const apply = (p: Poll) => useStore.getState().apply({ op: 'poll_update', channel_id: m.channel_id, message_id: m.id, poll: p })
+  const without = (ids: string[]) => ids.filter((u) => u !== me.id)
+  apply({
+    ...poll,
+    options: poll.options.map((o, i) =>
+      i === option ? { ...o, voter_ids: had ? without(o.voter_ids) : [...o.voter_ids, me.id] } : poll.multi || had ? o : { ...o, voter_ids: without(o.voter_ids) },
+    ),
+  })
+  if (isDemoMode()) return !had
+  try {
+    await rest<void>(had ? 'DELETE' : 'PUT', `/channels/${m.channel_id}/messages/${m.id}/poll/votes/${option}`)
+  } catch (e) {
+    // Put back what the poll looked like for me before, on the latest state, so other votes survive.
+    const latest = find()
+    if (latest)
+      apply({
+        ...latest,
+        options: latest.options.map((o, i) => {
+          const mineBefore = poll.options[i]?.voter_ids.includes(me.id)
+          const others = without(o.voter_ids)
+          return { ...o, voter_ids: mineBefore ? [...others, me.id] : others }
+        }),
+      })
+    throw e
+  }
+  return !had
+}
+
+/** Closes my poll: no more votes (the gateway answers with poll_update). */
+export async function closePoll(m: Message) {
+  if (isDemoMode()) {
+    if (m.poll) dispatchLocal({ op: 'poll_update', channel_id: m.channel_id, message_id: m.id, poll: { ...m.poll, closed: true } })
+    return
+  }
+  await rest<void>('POST', `/channels/${m.channel_id}/messages/${m.id}/poll/close`)
 }
 
 const lastTyping: Record<string, number> = {}

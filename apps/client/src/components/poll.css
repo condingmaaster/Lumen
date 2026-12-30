@@ -1,0 +1,57 @@
+/* Poll cards: the same glass card as events (concentric arcs top right), one bar per answer,
+   a mint border once I voted, the winning answers highlighted once closed. */
+.lm-poll {
+  position: relative;
+  overflow: hidden;
+  transition: border-color 0.2s;
+}
+.lm-poll::after {
+  content: '';
+  position: absolute;
+  width: 136px;
+  height: 136px;
+  right: -52px;
+  top: -56px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--lm-accent) 15%, transparent);
+  box-shadow:
+    0 0 0 12px color-mix(in srgb, var(--lm-accent) 4%, transparent),
+    0 0 0 28px color-mix(in srgb, var(--lm-accent) 2%, transparent);
+  pointer-events: none;
+}
+.lm-poll > * {
+  position: relative;
+}
+.lm-poll[data-voted] {
+  border-color: color-mix(in srgb, var(--lm-success) 38%, transparent);
+}
+.lm-poll-bar {
+  background: color-mix(in srgb, var(--lm-accent) 14%, transparent);
+  pointer-events: none;
+}
+.lm-poll-option {
+  transition:
+    border-color 0.2s,
+    transform 0.12s;
+}
+.lm-poll-option[data-mine] {
+  border-color: color-mix(in srgb, var(--lm-accent) 45%, transparent);
+}
+.lm-poll-option[data-mine] .lm-poll-bar {
+  background: color-mix(in srgb, var(--lm-accent) 24%, transparent);
+}
+.lm-poll-option[data-leading] .lm-poll-bar {
+  background: color-mix(in srgb, var(--lm-success) 24%, transparent);
+}
+.lm-poll-option:enabled:active {
+  transform: scale(0.99);
+}
+[data-motion="reduced"] .lm-poll,
+[data-motion="reduced"] .lm-poll-option,
+[data-saver="on"] .lm-poll,
+[data-saver="on"] .lm-poll-option {
+  transition: none;
+}
+[data-motion="reduced"] .lm-poll-option:enabled:active {
+  transform: none;
+}

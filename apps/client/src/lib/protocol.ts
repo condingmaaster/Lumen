@@ -116,6 +116,27 @@ export interface EventCard {
 /** What the composer sends to attach an event to a new message. */
 export type NewEvent = Pick<EventCard, 'title' | 'starts_at'> & { place?: string | null }
 
+/** One answer of a poll and who voted for it (oldest first). */
+export interface PollOption {
+  text: string
+  voter_ids: string[]
+}
+/** A poll ("Umfrage") on a message. The option index is its id. */
+export interface Poll {
+  question: string
+  /** Several answers allowed; otherwise a vote replaces the previous one. */
+  multi: boolean
+  /** Closed by its author: no more votes. */
+  closed: boolean
+  options: PollOption[]
+}
+/** What the composer sends to attach a poll to a new message. */
+export interface NewPoll {
+  question: string
+  options: string[]
+  multi: boolean
+}
+
 export interface Message {
   id: string
   channel_id: string
@@ -130,6 +151,8 @@ export interface Message {
   pinned?: boolean
   /** An event card ("Zusagen"); absent on ordinary messages. */
   event?: EventCard
+  /** A poll ("Umfrage"); absent on ordinary messages and from older gateways. */
+  poll?: Poll
   created_at: number
   edited_at: number | null
   /** Client-only: optimistic message not yet confirmed by the gateway. */
@@ -200,7 +223,7 @@ export interface AuthorPurge {
 export type ClientFrame =
   | { op: 'hello'; protocol: number; token: string; since?: number }
   | { op: 'ping' }
-  | { op: 'send_message'; channel_id: string; nonce: string; content: string; reply_to?: string; attachments?: string[]; event?: NewEvent }
+  | { op: 'send_message'; channel_id: string; nonce: string; content: string; reply_to?: string; attachments?: string[]; event?: NewEvent; poll?: NewPoll }
   | { op: 'typing'; channel_id: string }
   | { op: 'set_presence'; status: OwnStatus; custom_status?: string | null }
   | { op: 'voice_join'; channel_id: string; self_mute: boolean; self_deaf: boolean }
@@ -239,6 +262,7 @@ export type ServerFrame =
   /** A deleted or purged message is unpinned without this frame. */
   | { op: 'pin_update'; channel_id: string; message_id: string; pinned: boolean }
   | { op: 'rsvp_update'; channel_id: string; message_id: string; rsvp_user_ids: string[] }
+  | { op: 'poll_update'; channel_id: string; message_id: string; poll: Poll }
   | { op: 'typing'; channel_id: string; user_id: string }
   | { op: 'presence_update'; presence: Presence }
   | { op: 'user_update'; user: PublicUser }

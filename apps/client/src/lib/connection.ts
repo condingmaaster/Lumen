@@ -3,7 +3,7 @@
 import { useEffect } from 'react'
 import { ApiError } from './api'
 import { GATEWAY_URL, GATEWAY_WS_URL, PROTOCOL_VERSION } from './config'
-import type { Attachment, ClientFrame, Message, NewEvent, ServerFrame } from './protocol'
+import type { Attachment, ClientFrame, Message, NewEvent, NewPoll, ServerFrame } from './protocol'
 import { collectWaitingAttachments, setAttachmentOwner } from './attachments'
 import { startHistory, stopHistory } from './history'
 import { useSession } from './session'
@@ -101,7 +101,7 @@ export async function loadOlder(channelId: string): Promise<boolean> {
   }
 }
 
-export function sendMessage(channelId: string, content: string, replyTo?: string, attachments: Attachment[] = [], event?: NewEvent) {
+export function sendMessage(channelId: string, content: string, replyTo?: string, attachments: Attachment[] = [], event?: NewEvent, poll?: NewPoll) {
   const { me, addOptimistic, messages } = useStore.getState()
   if (!me) return
   const nonce = crypto.randomUUID()
@@ -116,6 +116,7 @@ export function sendMessage(channelId: string, content: string, replyTo?: string
     reactions: [],
     attachments,
     ...(event ? { event: { title: event.title, starts_at: event.starts_at, place: event.place || null, rsvp_user_ids: [] } } : {}),
+    ...(poll ? { poll: { question: poll.question, multi: poll.multi, closed: false, options: poll.options.map((text) => ({ text, voter_ids: [] })) } } : {}),
     created_at: Date.now(),
     edited_at: null,
     pending: true,
@@ -127,7 +128,7 @@ export function sendMessage(channelId: string, content: string, replyTo?: string
   addOptimistic(msg)
   const markFailed = () => useStore.getState().markFailed(channelId, nonce)
   const ids = attachments.map((a) => a.id)
-  if (!send({ op: 'send_message', channel_id: channelId, nonce, content, reply_to: replyTo, ...(ids.length ? { attachments: ids } : {}), ...(event ? { event } : {}) }))
+  if (!send({ op: 'send_message', channel_id: channelId, nonce, content, reply_to: replyTo, ...(ids.length ? { attachments: ids } : {}), ...(event ? { event } : {}), ...(poll ? { poll } : {}) }))
     markFailed()
   // Error frames carry no nonce, so an unconfirmed send (rate limit, rejection) times out instead.
   else setTimeout(markFailed, SEND_TIMEOUT_MS)

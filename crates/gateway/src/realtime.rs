@@ -808,8 +808,8 @@ async fn handle(
     match frame {
         ClientFrame::Hello { .. } => reply(error(ErrorCode::BadFrame, "already identified")),
         ClientFrame::Ping => reply(ServerFrame::Pong),
-        ClientFrame::SendMessage { channel_id, nonce, content, reply_to, attachments, event } => {
-            messages::send(state, user, &channel_id, content, Some(nonce), reply_to, attachments, event).await?;
+        ClientFrame::SendMessage { channel_id, nonce, content, reply_to, attachments, event, poll } => {
+            messages::send(state, user, &channel_id, content, Some(nonce), reply_to, attachments, event, poll).await?;
         }
         ClientFrame::Typing { channel_id } => {
             let scope = spaces::resolve(&state.db, user, &channel_id).await?;

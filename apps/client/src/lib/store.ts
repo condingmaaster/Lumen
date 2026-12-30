@@ -252,6 +252,14 @@ export const useStore = create<LumenState>((set, get) => ({
           },
         })
         break
+      case 'poll_update':
+        set({
+          messages: {
+            ...s.messages,
+            [f.channel_id]: (s.messages[f.channel_id] ?? []).map((m) => (m.id === f.message_id && m.poll ? { ...m, poll: f.poll } : m)),
+          },
+        })
+        break
       case 'reaction_update':
         set({
           messages: {
@@ -368,8 +376,8 @@ export const useStore = create<LumenState>((set, get) => ({
       if (deletedIds.has(m.id)) continue
       const have = list.find((x) => x.id === m.id)
       const keepLocal = have && !have.pending && (m.edited_at ?? 0) <= (have.edited_at ?? 0)
-      // Reactions, pins and RSVPs don't touch edited_at, so always take them from the snapshot.
-      list = upsertMessage(list, keepLocal ? { ...have, reactions: m.reactions, pinned: m.pinned, event: m.event } : m)
+      // Reactions, pins, RSVPs and poll votes don't touch edited_at, so always take them from the snapshot.
+      list = upsertMessage(list, keepLocal ? { ...have, reactions: m.reactions, pinned: m.pinned, event: m.event, poll: m.poll } : m)
     }
     set({
       messages: { ...s.messages, [channelId]: list },
