@@ -206,6 +206,7 @@ const SHORTCUTS: [string, [string, string[]][]][] = [
       ['Gespeichertes Andock-Layout laden', [mod, 'Shift', '1 … 9']],
       ['Alles Angedockte kurz ausblenden / zurückholen', [mod, 'Shift', '0']],
       ['Nächstes Fenster nach vorn', [mod, '^']],
+      ['Zuletzt geschlossenes Fenster/Feld zurückholen', [mod, 'Shift', 'T']],
     ],
   ],
   [

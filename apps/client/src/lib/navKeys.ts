@@ -5,8 +5,9 @@
 
 import { useEffect } from 'react'
 import { markRead } from './actions'
-import { SIDE_NAMES, cyclePops, dockChat, popChat } from './dock'
+import { SIDE_NAMES, cyclePops, dockChat, popChat, reopenClosed } from './dock'
 import { applyDockLayout, toggleDockFocus } from './dockLayouts'
+import { dropUnknown } from './dockPrune'
 import type { DockSide } from './dock'
 import { hasOpenLayer } from '../components/Overlay'
 import type { Space } from './protocol'
@@ -127,6 +128,13 @@ export function useNavShortcuts() {
         if (!key) return
         e.preventDefault()
         requestAnimationFrame(() => win(key)?.querySelector<HTMLElement>('textarea, [contenteditable="true"], input')?.focus())
+        return
+      }
+      // Ctrl+Shift+T, like a closed browser tab: the panel or window closed last comes back.
+      if (mod && e.shiftKey && !e.altKey && e.code === 'KeyT' && !ui.settings && !hasOpenLayer() && !isMobile()) {
+        e.preventDefault()
+        if (!reopenClosed()) flash('Nichts mehr zum Wiederherstellen.')
+        else dropUnknown()
         return
       }
       if (mod && e.shiftKey && e.code === 'Digit0' && !ui.settings && !hasOpenLayer() && !isMobile()) {

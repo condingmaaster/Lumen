@@ -194,9 +194,35 @@ export function dockChat(channelId: string, side: DockSide = 'right', thread = f
   })
 }
 
-export const undockChat = (channelId: string) => useDock.setState((s) => ({ chats: s.chats.filter((c) => c.channelId !== channelId) }))
+/** What was closed last (newest at the end), for Ctrl+Shift+T; only for this session. */
+const closed: ({ pop: PoppedChat } | { chat: DockedChat; at: number })[] = []
+const remember = (e: (typeof closed)[number]) => {
+  closed.push(e)
+  if (closed.length > 10) closed.shift()
+}
 
-/** One step earlier (-1) or later (+1) among the panels of its side. */
+export const undockChat = (channelId: string) =>
+  useDock.setState((s) => {
+    const me = s.chats.find((c) => c.channelId === channelId)
+    if (me) remember({ chat: me, at: s.chats.indexOf(me) })
+    return { chats: s.chats.filter((c) => c !== me) }
+  })
+
+/** Ctrl+Shift+T: the panel or window closed last comes back where it was; its key, or null for nothing left. */
+export function reopenClosed(): string | null {
+  for (let e = closed.pop(); e; e = closed.pop()) {
+    const key = 'pop' in e ? e.pop.channelId : e.chat.channelId
+    const { chats, pops } = useDock.getState()
+    // Open again meanwhile: nothing to bring back for it.
+    if (chats.some((c) => c.channelId === key) || pops.some((p) => p.channelId === key)) continue
+    if ('pop' in e) useDock.setState({ pops: [...pops, { ...e.pop, ...fitPop(e.pop.left, e.pop.top, e.pop.width, e.pop.height) }].slice(-MAX_POPS) })
+    else if (chats.length < MAX_DOCKED_CHATS) useDock.setState({ chats: [...chats.slice(0, e.at), e.chat, ...chats.slice(e.at)] })
+    else continue
+    return key
+  }
+  return null
+}
+
 /** Moves a docked panel within its zone to just before `before` (another panel's key there), or to the end for null. */
 export function moveDocked(channelId: string, before: string | null) {
   useDock.setState((s) => {
@@ -211,6 +237,7 @@ export function moveDocked(channelId: string, before: string | null) {
   })
 }
 
+/** One step earlier (-1) or later (+1) among the panels of its side. */
 export function shiftDocked(channelId: string, step: -1 | 1) {
   useDock.setState((s) => {
     const me = s.chats.find((c) => c.channelId === channelId)
@@ -262,7 +289,12 @@ export function popChat(channelId: string, thread = false, at?: { x: number; y: 
   })
 }
 
-export const closePop = (channelId: string) => useDock.setState((s) => ({ pops: s.pops.filter((p) => p.channelId !== channelId) }))
+export const closePop = (channelId: string) =>
+  useDock.setState((s) => {
+    const me = s.pops.find((p) => p.channelId === channelId)
+    if (me) remember({ pop: me })
+    return { pops: s.pops.filter((p) => p !== me) }
+  })
 
 /** Folds a docked panel to its title bar or opens it again. */
 export const setDockedCollapsed = (channelId: string, on: boolean) =>
