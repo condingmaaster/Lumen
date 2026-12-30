@@ -68,7 +68,8 @@ function handle(m: Message) {
   if (info.spaceId && isMuted(info.spaceId) && !mentioned) return
   if (mentioned && !keepQuiet()) auraBloom()
   const shown = s.activeChannelId === m.channel_id || s.activeThreadId === m.channel_id
-  if (mentioned && !info.isDm && !shown) {
+  // DMs count all their unread messages in the badge; a muted one only its mentions, counted here.
+  if (mentioned && (!info.isDm || isMuted(m.channel_id)) && !shown) {
     mentionCounts[m.channel_id] = (mentionCounts[m.channel_id] ?? 0) + 1
     updateBadge()
   }
@@ -125,9 +126,9 @@ function remind(b: Bookmark, more: number) {
 function updateBadge() {
   const s = useStore.getState()
   let count = 0
-  // Muted conversations stay out of the count (a mention in them still counts below).
+  // Muted conversations stay out of the count; a mention in them still counts below.
   for (const id of Object.keys(s.dms)) if (!isMuted(id)) count += s.unread[id] ?? 0
-  for (const [id, n] of Object.entries(mentionCounts)) if (n && !s.dms[id]) count += n
+  for (const [id, n] of Object.entries(mentionCounts)) if (n && (!s.dms[id] || isMuted(id))) count += n
   document.title = count ? `(${count}) Lumen` : 'Lumen'
   try {
     ;(window as unknown as { lumenDesktop?: { setBadge?: (count: number) => void } }).lumenDesktop?.setBadge?.(count)

@@ -10,6 +10,7 @@ import { hasDiscordActivity } from '../lib/discord-activity'
 import type { DiscordReturn } from '../lib/discord'
 import { isDemoMode, mediaUrl, rest } from '../lib/connection'
 import { inQuietHours, usePrefs } from '../lib/prefs'
+import { useNow } from '../lib/timestamps'
 import { ToggleRow } from './Toggle'
 import { useIsMobile } from '../lib/mobile'
 import type { Me, Session } from '../lib/protocol'
@@ -1118,6 +1119,12 @@ function MotionPicker() {
 
 // ---------- Benachrichtigungen ----------
 
+/** "Uhr · gerade aktiv", kept current while the page is open. */
+function QuietNow() {
+  useNow(true)
+  return <span className="text-faint">Uhr{inQuietHours() ? ' · gerade aktiv' : ''}</span>
+}
+
 function NotificationsPage() {
   const prefs = usePrefs()
   const supported = typeof Notification !== 'undefined'
@@ -1183,7 +1190,7 @@ function NotificationsPage() {
               onChange={(e) => e.target.value && prefs.set({ quietTo: e.target.value })}
               className="rounded-lg border border-line bg-surface-2 px-2 py-1 outline-none focus:border-accent"
             />
-            <span className="text-faint">Uhr{inQuietHours() ? ' · gerade aktiv' : ''}</span>
+            <QuietNow />
           </div>
         )}
       </ToggleRow>

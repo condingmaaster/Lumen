@@ -690,7 +690,9 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
               // "/shrug" typed out in full: Enter sends it rather than completing it again.
               const cur = suggestions[sel]
               const typedOut = cur.kind === 'command' && token === `/${cur.command.name}`
-              if ((e.key === 'Tab' && clear) || (e.key === 'Enter' && !e.shiftKey && !typedOut)) {
+              // A bare "#" is common in ordinary text ("Platz #"): Enter sends it, only Tab or a click picks a channel.
+              const bareHash = cur.kind === 'channel' && token === '#'
+              if ((e.key === 'Tab' && clear) || (e.key === 'Enter' && !e.shiftKey && !typedOut && !bareHash)) {
                 e.preventDefault()
                 accept(suggestions[sel])
                 return
