@@ -50,3 +50,12 @@ useMuted.subscribe((s, prev) => {
   if (s.until !== prev.until) expire()
 })
 expire()
+
+// "Stummgeschaltete Kanäle verbergen" (server menu): per server, on this device. The open channel stays.
+const storedHide = load<unknown>('lumen.hideMuted', [])
+export const useHideMuted = create<{ spaces: string[] }>(() => ({
+  spaces: Array.isArray(storedHide) ? storedHide.filter((x) => typeof x === 'string') : [],
+}))
+export const toggleHideMuted = (spaceId: string) =>
+  useHideMuted.setState((s) => ({ spaces: s.spaces.includes(spaceId) ? s.spaces.filter((x) => x !== spaceId) : [...s.spaces, spaceId] }))
+useHideMuted.subscribe((s) => save('lumen.hideMuted', s.spaces))

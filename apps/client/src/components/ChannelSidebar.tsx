@@ -1,4 +1,4 @@
-import { CheckCheck, ChevronDown, Copy, Search, HeadphoneOff, Hash, Mail, MessageSquare, MessagesSquare, MicOff, Pencil, PencilLine, Plus, Settings, Star, Tag, Trash2, Users, Video, Volume2 } from 'lucide-react'
+import { CheckCheck, ChevronDown, Copy, Eye, EyeOff, Search, HeadphoneOff, Hash, Mail, MessageSquare, MessagesSquare, MicOff, Pencil, PencilLine, Plus, Settings, Star, Tag, Trash2, Users, Video, Volume2 } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { HTMLAttributes } from 'react'
 import { useShallow } from 'zustand/react/shallow'
@@ -6,7 +6,7 @@ import { markRead, markUnread, setVoiceStatus } from '../lib/actions'
 import { useBarTravel } from '../lib/barTravel'
 import { useDrafts } from '../lib/drafts'
 import { toggleFavorite, useFavorites } from '../lib/favorites'
-import { muteFor, unmute, useMuted } from '../lib/muted'
+import { muteFor, toggleHideMuted, unmute, useHideMuted, useMuted } from '../lib/muted'
 import type { Category, Channel, Space, Thread, VoiceState } from '../lib/protocol'
 import { EASE, cancelEffect, height, motionOk, play, settled, springFrames, stagger } from '../lib/anim'
 import { angleOf, nowFrame } from '../lib/navFx'
@@ -94,6 +94,9 @@ export function SpaceSidebar({ space }: { space: Space }) {
   const lists = useOrder((s) => s.lists)
   const categories = sortedCategories(space, lists)
   const firstCategory = categories[0]
+  const hideMuted = useHideMuted((s) => s.spaces.includes(space.id))
+  const mutedIds = useMuted((s) => s.ids)
+  const hiddenIds = hideMuted ? mutedIds.filter((id) => id !== current) : []
   const catIds = categories.map((c) => c.id)
   const catSort = useReorder({ group: `cats:${space.id}`, ids: catIds, onMove: (id, target) => moveInScope(categoriesScope(space.id), catIds, id, target) })
 
@@ -153,6 +156,11 @@ export function SpaceSidebar({ space }: { space: Space }) {
                     Object.values(useStore.getState().threads).forEach((t) => t.space_id === space.id && markRead(t.id))
                   }}
                 />
+                <MenuItem
+                  icon={hideMuted ? <Eye size={16} /> : <EyeOff size={16} />}
+                  label={hideMuted ? 'Stummgeschaltete Kanäle zeigen' : 'Stummgeschaltete Kanäle verbergen'}
+                  onClick={() => (menu.close(), toggleHideMuted(space.id))}
+                />
                 <MenuSeparator />
                 <MenuItem icon={<Tag size={16} />} label="Server-Profil bearbeiten" onClick={() => (menu.close(), useUi.getState().openSettings('server-profile'))} />
                 <MenuItem icon={<Settings size={16} />} label="Einstellungen" onClick={() => (menu.close(), useUi.getState().openSettings('appearance'))} />
@@ -174,6 +182,7 @@ export function SpaceSidebar({ space }: { space: Space }) {
             current={current}
             onCreate={isOwner ? () => setDialog({ category: cat }) : undefined}
             manage={manage}
+            hiddenIds={hiddenIds}
           />
         ))}
       </div>
@@ -222,6 +231,7 @@ function CategorySection({
   current,
   onCreate,
   manage,
+  hiddenIds,
 }: {
   category: Category
   channels: Channel[]
@@ -231,6 +241,8 @@ function CategorySection({
   current: string | null
   onCreate?: () => void
   manage?: Manage
+  /** Muted channels the server menu hides (they keep their place in the order). */
+  hiddenIds: string[]
 }) {
   const ids = channels.map((c) => c.id)
   const rows = useReorder({ group: `chans:${cat.id}`, ids, onMove: (id, target) => moveInScope(channelsScope(cat.id), ids, id, target) })
@@ -318,7 +330,7 @@ function CategorySection({
         )}
       </div>
       <div ref={box} className="flow-root">
-        {channels.map((ch) =>
+        {channels.filter((ch) => !hiddenIds.includes(ch.id)).map((ch) =>
           ch.kind === 'text' ? (
             <TextChannelRow key={ch.id} channel={ch} active={current === ch.id} hidden={fold} leaving={leaving} manage={manage} sortProps={rows.item(ch.id)} />
           ) : (
