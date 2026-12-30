@@ -4,14 +4,14 @@
 // within its zone, opened as the main view or closed. While something is dragged, the zone it would
 // land in lights up. Phones show the main view only.
 
-import { AppWindow, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, ChevronUp, ExternalLink, GripVertical, Maximize2, Minus, Phone, PictureInPicture2, Rows3, X } from 'lucide-react'
+import { AppWindow, ArrowDown, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp, ChevronDown, ChevronUp, ExternalLink, GripVertical, Maximize2, Minus, Phone, PictureInPicture2, Rows3, X } from 'lucide-react'
 import { toast } from '../lib/toast'
 import { lastBox, onScreen, osWindowsPossible, popOut } from '../lib/osWindows'
 import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { chatRect, useCallWindow } from '../lib/callWindow'
 import type { Rect } from '../lib/callWindow'
-import { SIDE_NAMES, clampDock, dockCall, dockChat, dockSize, setDockSize, setDockTabs, setDockedCollapsed, popChat, moveDocked, shiftDocked, showDockTab, undockCall, undockChat, useDock, zoneRect, parsePanel } from '../lib/dock'
+import { OPPOSITE, SIDE_NAMES, clampDock, closeZone, swapZones, dockCall, dockChat, dockSize, setDockSize, setDockTabs, setDockedCollapsed, popChat, moveDocked, shiftDocked, showDockTab, undockCall, undockChat, useDock, zoneRect, parsePanel } from '../lib/dock'
 import type { DockSide, DockedChat } from '../lib/dock'
 import { useIsMobile } from '../lib/mobile'
 import { useStore } from '../lib/store'
@@ -364,10 +364,12 @@ function DockedChatPanel({ chat, first, last }: { chat: DockedChat; first: boole
       {(!first || !last) && <MenuSeparator />}
       {!first && <MenuItem icon={vertical ? <ArrowUp size={16} /> : <ArrowLeft size={16} />} label={vertical ? 'Nach oben' : 'Nach links'} onClick={() => (close(), shiftDocked(chat.channelId, -1))} />}
       {!last && <MenuItem icon={vertical ? <ArrowDown size={16} /> : <ArrowRight size={16} />} label={vertical ? 'Nach unten' : 'Nach rechts'} onClick={() => (close(), shiftDocked(chat.channelId, 1))} />}
+      <MenuItem icon={<ArrowLeftRight size={16} />} label={`Mit Zone ${SIDE_NAMES[OPPOSITE[chat.side]].toLowerCase()} tauschen`} onClick={() => (close(), swapZones(chat.side))} />
       <MenuSeparator />
       <DockLayoutItems close={close} />
       <MenuSeparator />
       <MenuItem icon={<X size={16} />} label="Abdocken (schließen)" onClick={() => (close(), undockChat(chat.channelId))} danger />
+      {!(first && last) && <MenuItem icon={<X size={16} />} label="Alle in dieser Zone schließen" onClick={() => (close(), closeZone(chat.side))} danger />}
     </>
   )
   return (

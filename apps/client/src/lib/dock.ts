@@ -230,6 +230,27 @@ export const undockChat = (channelId: string, keep = true) =>
     return { chats: s.chats.filter((c) => c !== me) }
   })
 
+/** The zone across from this one (left ↔ right, top ↔ bottom). */
+export const OPPOSITE: Record<DockSide, DockSide> = { left: 'right', right: 'left', top: 'bottom', bottom: 'top' }
+
+/** Everything in a zone and the zone across swap places, with their sizes and tab settings (the call too). */
+export function swapZones(side: DockSide) {
+  const o = OPPOSITE[side]
+  const flip = (x: DockSide) => (x === side ? o : x === o ? side : x)
+  useDock.setState((s) => ({
+    chats: s.chats.map((c) => (c.side === side || c.side === o ? { ...c, side: flip(c.side) } : c)),
+    sizes: { ...s.sizes, [side]: s.sizes[o], [o]: s.sizes[side] },
+    tabs: { ...s.tabs, [side]: s.tabs[o], [o]: s.tabs[side] },
+    active: { ...s.active, [side]: s.active[o], [o]: s.active[side] },
+    call: s.call ? flip(s.call) : s.call,
+  }))
+}
+
+/** Closes every panel in a zone (each can come back with Ctrl+Shift+T). */
+export function closeZone(side: DockSide) {
+  for (const c of useDock.getState().chats.filter((x) => x.side === side).reverse()) undockChat(c.channelId)
+}
+
 /** Ctrl+Shift+T: the panel or window closed last comes back where it was; its key, or null for nothing left. */
 export function reopenClosed(): string | null {
   for (let e = closed.pop(); e; e = closed.pop()) {
