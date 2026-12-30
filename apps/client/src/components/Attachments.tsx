@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { SyntheticEvent } from 'react'
 import {
   deliveryText,
   downloadAttachment,
@@ -134,7 +135,7 @@ export function ImageTile({ a, single, onOpen }: { a: Attachment; single: boolea
       <>
         <MenuItem icon={<Maximize2 size={16} />} label="Bild öffnen" onClick={() => (close(), onOpen())} />
         {src.state === 'ready' && 'ClipboardItem' in window && <MenuItem icon={<Copy size={16} />} label="Bild kopieren" onClick={() => (close(), void copyImage(src.url))} />}
-        <MenuItem icon={<Download size={16} />} label="Herunterladen" onClick={() => (close(), void downloadAttachment(a))} />
+        <MenuItem icon={<Download size={16} />} label="Herunterladen" onClick={() => (close(), void saveAttachment(a))} />
       </>
     ))}
     <button
@@ -246,10 +247,22 @@ function MediaSource({ a, type }: { a: Attachment; type: string }) {
       </p>
     )
   return type.startsWith('video/') ? (
-    <video src={url} controls autoPlay playsInline className="block max-h-[360px] w-full border-t border-line bg-black" />
+    <video src={url} controls autoPlay playsInline onPlay={pauseOthers} className="lm-att-media block max-h-[360px] w-full border-t border-line bg-black" />
   ) : (
-    <audio src={url} controls autoPlay className="block w-full border-t border-line px-2 py-1.5" />
+    <audio src={url} controls autoPlay onPlay={pauseOthers} className="lm-att-media block w-full border-t border-line px-2 py-1.5" />
   )
+}
+
+/** One clip at a time, as in Discord: starting one pauses the other chat clips (voice chat audio is not one of them). */
+function pauseOthers(e: SyntheticEvent<HTMLMediaElement>) {
+  for (const el of document.querySelectorAll<HTMLMediaElement>('.lm-att-media')) if (el !== e.currentTarget && !el.paused) el.pause()
+}
+
+/** Download with a notice when it can't happen (the file cards show their own state instead). */
+async function saveAttachment(a: Attachment) {
+  const r = await downloadAttachment(a)
+  if (r === 'offline') toast('Herunterladen geht gerade nicht – keine Verbindung.', { kind: 'error' })
+  else if (r === 'expired') toast('Diese Datei ist nicht mehr auf dem Server und nicht auf diesem Gerät.', { kind: 'error' })
 }
 
 export function FileCard({ a, preview = true }: { a: Attachment; preview?: boolean }) {
@@ -497,6 +510,9 @@ export function Lightbox({
   useLayer(ref, close, false)
   const a = images[index]
   const src = useAttachmentSrc(a)
+  // A spoiler picture reached with the arrows stays covered until clicked (the opened one was chosen on purpose).
+  const [revealed, setRevealed] = useState(() => new Set([a.id]))
+  const veiled = isSpoiler(a.filename) && !revealed.has(a.id)
   const ready = src.state === 'ready'
   const many = images.length > 1
   const step = (d: number) => onIndex((index + d + images.length) % images.length)
@@ -651,7 +667,7 @@ export function Lightbox({
               <Copy size={20} />
             </button>
           )}
-          <button onClick={() => void downloadAttachment(a)} className="lm-att-dl rounded-full p-2 text-white/80 hover:bg-white/10 hover:text-white" title="Herunterladen">
+          <button onClick={() => void saveAttachment(a)} className="lm-att-dl rounded-full p-2 text-white/80 hover:bg-white/10 hover:text-white" title="Herunterladen">
             <Download size={20} />
           </button>
           <button onClick={close} className="rounded-full p-2 text-white/80 hover:bg-white/10 hover:text-white" title="Schließen (Esc)">
@@ -665,7 +681,14 @@ export function Lightbox({
           className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden px-4 pb-6 outline-none"
           onMouseDown={(e) => e.target === e.currentTarget && close()}
         >
-          {ready ? (
+          {veiled ? (
+            <button
+              onClick={() => setRevealed((r) => new Set(r).add(a.id))}
+              className="rounded-xl bg-white/10 px-5 py-3 font-semibold text-white backdrop-blur hover:bg-white/20"
+            >
+              Spoiler – aufdecken
+            </button>
+          ) : ready ? (
             <div
               ref={frame}
               className={`lm-att-zoom flex h-full w-full items-center justify-center ${view.z > 1 ? 'is-zoomed' : ''} ${panning ? 'is-pan' : ''}`}
