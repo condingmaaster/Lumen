@@ -1,7 +1,8 @@
 // Settings → Darstellung → Layout: column order and visibility, and the way back to the default layout
-// and to the shared list orders. Everything here is local to this device (lib/layout, lib/order).
+// and to the shared list orders, plus the docked panels and floating windows (lib/dock). Everything here is local to this device (lib/layout, lib/order).
 
-import { ArrowLeft, ArrowRight, Check, RotateCcw, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, PanelsTopLeft, RotateCcw, X } from 'lucide-react'
+import { DOCK_SIDES, SIDE_NAMES, resetDock, setDockTabs, useDock } from '../lib/dock'
 import { COLUMN_NAMES, isDefaultLayout, resetLayout, setColumnHidden, shiftColumn, useLayout } from '../lib/layout'
 import type { ColumnId } from '../lib/layout'
 import { clearOrders, useOrder } from '../lib/order'
@@ -77,6 +78,48 @@ export function LayoutSettings() {
           className="flex items-center gap-2 rounded-lg border border-line px-3 py-1.5 text-sm text-muted transition-colors hover:bg-surface-2 hover:text-fg disabled:opacity-40 disabled:hover:bg-transparent"
         >
           <RotateCcw size={14} /> Eigene Reihenfolgen zurücksetzen
+        </button>
+      </div>
+      {!mobile && <DockSettings />}
+    </div>
+  )
+}
+
+/** Andocken: what is docked or floating right now, tabs per side, and the way back to an empty dock. */
+function DockSettings() {
+  const dock = useDock()
+  const empty = !dock.chats.length && !dock.pops.length && !Object.keys(dock.sizes).length && !Object.values(dock.tabs).some(Boolean)
+  return (
+    <div className="mt-6">
+      <h4 className="mb-1 flex items-center gap-2 text-sm font-semibold">
+        <PanelsTopLeft size={15} /> Andocken und Fenster
+      </h4>
+      <p className="mb-3 text-sm text-muted">
+        Kanäle, Direktnachrichten, Threads und den laufenden Anruf per Rechtsklick (oder Strg+Shift+Pfeil) oben, unten, links oder rechts neben dem Chat andocken, oder als
+        schwebendes Fenster lösen (Strg+Shift+Enter). Titelleisten lassen sich zu einem Rand ziehen. Gerade {dock.chats.length} angedockt, {dock.pops.length} als Fenster.
+      </p>
+      <ol className="overflow-hidden rounded-card border border-line">
+        {DOCK_SIDES.map((side) => {
+          const n = dock.chats.filter((c) => c.side === side).length + (dock.call === side ? 1 : 0)
+          return (
+            <li key={side} className="flex items-center gap-3 border-b border-line px-3 py-2 last:border-b-0">
+              <span className="min-w-0 flex-1 truncate text-sm font-medium">
+                {SIDE_NAMES[side]} <span className="text-xs font-normal text-faint">{n ? `${n} Feld${n === 1 ? '' : 'er'}` : 'leer'}</span>
+              </span>
+              <span className="text-xs text-muted">Als Reiter</span>
+              <Switch on={!!dock.tabs[side]} onChange={(on) => setDockTabs(side, on)} label={`${SIDE_NAMES[side]}: als Reiter zeigen`} />
+            </li>
+          )
+        })}
+      </ol>
+      <div className="mt-3">
+        <button
+          type="button"
+          disabled={empty}
+          onClick={resetDock}
+          className="flex items-center gap-2 rounded-lg border border-line px-3 py-1.5 text-sm text-muted transition-colors hover:bg-surface-2 hover:text-fg disabled:opacity-40 disabled:hover:bg-transparent"
+        >
+          <RotateCcw size={14} /> Alles abdocken und Fenster schließen
         </button>
       </div>
     </div>

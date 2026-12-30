@@ -1,16 +1,19 @@
 // Global navigation shortcuts: Alt+Left/Right walk the visit history, Alt+Up/Down cycle the text channels of the
 // current space, Alt+U jumps to the next channel or thread with unread messages, Alt+L toggles reading mode. Mounted once by the signed-in client.
 // As in Discord: Esc marks the open chat read, Shift+Esc the whole server, Ctrl+Shift+M / D mute / deafen,
-// Ctrl+/ shows the shortcuts.
+// Ctrl+/ shows the shortcuts. Ctrl+Shift+arrows dock the open chat, Ctrl+Shift+Enter pops it out (lib/dock).
 
 import { useEffect } from 'react'
 import { markRead } from './actions'
+import { SIDE_NAMES, dockChat, popChat } from './dock'
+import type { DockSide } from './dock'
 import { hasOpenLayer } from '../components/Overlay'
 import type { Space } from './protocol'
+import { isMobile } from './mobile'
 import { isMuted } from './muted'
 import { sortByOrder, sortedCategories, sortedChannels, useOrder } from './order'
 import { setReading, toggleReading, useReading } from './reading'
-import { openThread } from './threads'
+import { closeThread, openThread } from './threads'
 import { useStore } from './store'
 import { useUi } from './ui'
 import { getVoiceState, voiceActions } from './voice'
@@ -116,6 +119,31 @@ export function useNavShortcuts() {
       if (e.defaultPrevented || e.altKey || e.repeat) return
       const ui = useUi.getState()
       const mod = e.ctrlKey || e.metaKey
+      // Ctrl+Shift+arrows dock the open chat (the open thread first) to that side, Ctrl+Shift+Enter pops it
+      // out as a window. Not while typing: there Ctrl+Shift+arrows select words.
+      const dockKey = { ArrowUp: 'top', ArrowDown: 'bottom', ArrowLeft: 'left', ArrowRight: 'right' }[e.key] as DockSide | undefined
+      if (mod && e.shiftKey && (dockKey || e.key === 'Enter') && !ui.settings && !hasOpenLayer() && !isMobile()) {
+        const t = e.target as HTMLElement | null
+        if (t?.closest?.('input, textarea, select, [contenteditable="true"]')) return
+        const thread = ui.thread
+        const open = thread ?? (ui.view.kind === 'space' ? ui.view.channelId : ui.view.kind === 'home' ? ui.view.dmId : null)
+        if (!open) return
+        e.preventDefault()
+        const view = ui.view
+        if (!thread && view.kind === 'space') {
+          const space = useStore.getState().spaces.find((x) => x.id === view.spaceId)
+          const voice = space?.categories.some((c) => c.channels.some((ch) => ch.id === open && ch.kind === 'voice'))
+          if (voice) {
+            flash('Sprachkanäle docken über den Andock-Knopf im Anruf an.')
+            return
+          }
+        }
+        if (thread) closeThread()
+        if (dockKey) dockChat(open, dockKey, !!thread)
+        else popChat(open, !!thread)
+        if (!thread) flash(dockKey ? `Angedockt (${SIDE_NAMES[dockKey]}): bleibt sichtbar, wenn du einen anderen Kanal öffnest.` : 'Als Fenster gelöst: es zeigt sich, sobald du einen anderen Kanal öffnest.')
+        return
+      }
       if (mod && e.shiftKey && (e.code === 'KeyM' || e.code === 'KeyD')) {
         e.preventDefault()
         if (e.code === 'KeyM') voiceActions.toggleMute()

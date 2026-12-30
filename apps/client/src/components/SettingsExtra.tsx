@@ -195,6 +195,17 @@ const SHORTCUTS: [string, [string, string[]][]][] = [
     ],
   ],
   [
+    'Andocken und Fenster',
+    [
+      ['Offenen Chat oder Thread andocken (oben, unten, links, rechts)', [mod, 'Shift', '↑', '↓', '←', '→']],
+      ['Offenen Chat oder Thread als Fenster lösen', [mod, 'Shift', 'Enter']],
+      ['Angedocktes Feld umdocken oder lösen', ['Titelleiste ziehen']],
+      ['Andock-Fläche größer / kleiner (Rand fokussiert)', ['←', '→', '↑', '↓']],
+      ['Andock-Fläche auf Standardgröße', ['Doppelklick']],
+      ['Reiter schließen', ['Mittlere Maustaste']],
+    ],
+  ],
+  [
     'Nachrichten',
     [
       ['Senden', ['Enter']],
