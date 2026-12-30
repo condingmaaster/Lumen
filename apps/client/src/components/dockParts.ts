@@ -36,11 +36,12 @@ function hideChip() {
 }
 
 /** What letting go at the pointer does: a dock side, a window, or nothing (back over where it came from). */
-function landing(x: number, y: number, home: string | undefined): { side: DockSide | null; float: boolean; action: string } {
+function landing(x: number, y: number, home: string | undefined, homeEl?: HTMLElement): { side: DockSide | null; float: boolean; action: string } {
   const c = chatRect()
   const side = snapZone(x, y, c)
   if (side) return { side, float: false, action: `${SIDE_NAMES[side]} andocken` }
-  if (home && document.elementFromPoint(x, y)?.closest(`[data-dock-button="${CSS.escape(home)}"]`)) return { side: null, float: false, action: 'Loslassen bricht ab' }
+  const hit = document.elementFromPoint(x, y)
+  if ((home && hit?.closest(`[data-dock-button="${CSS.escape(home)}"]`)) || (homeEl && homeEl.contains(hit))) return { side: null, float: false, action: 'Loslassen bricht ab' }
   const inChat = !!c && x >= c.left && x <= c.left + c.width && y >= c.top && y <= c.top + c.height
   return { side: null, float: inChat, action: 'Als Fenster öffnen' }
 }
@@ -143,9 +144,11 @@ function itemMove(e: PointerEvent) {
     d.moved = true
     document.body.classList.add('lm-moving', 'lm-docking')
     d.el.dataset.dragging = 'yes'
+    // Overlay leaves Escape to a running drag (lib/reorder sorting()), so an open list stays open when it cancels.
+    document.documentElement.dataset.sorting = 'on'
     getSelection()?.removeAllRanges()
   }
-  const at = landing(e.clientX, e.clientY, d.key)
+  const at = landing(e.clientX, e.clientY, undefined, d.el)
   setDockHover(at.side)
   setFloatHover(at.float)
   showChip(chatNameOf(useStore.getState(), { channelId: d.key, thread: d.thread }).name, at.action, e.clientX, e.clientY)
@@ -158,6 +161,7 @@ function itemEnd(e: PointerEvent | null) {
   removeEventListener('pointerup', itemUp)
   removeEventListener('pointercancel', itemCancel)
   removeEventListener('keydown', itemKey, true)
+  removeEventListener('blur', itemCancel)
   const side = useDock.getState().hover
   hideChip()
   setDockHover(null)
@@ -165,13 +169,17 @@ function itemEnd(e: PointerEvent | null) {
   if (!d.moved) return
   document.body.classList.remove('lm-moving', 'lm-docking')
   delete d.el.dataset.dragging
+  delete document.documentElement.dataset.sorting
   if (!e || e.type !== 'pointerup') return
+  // Let go back on the element itself: a shaky click stays a click; a real drag back there cancels.
+  const self = !side && d.el.contains(document.elementFromPoint(e.clientX, e.clientY))
+  if (self && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 14) return
   // The click that follows the release is not a click.
   const eat = (ev: Event) => (ev.stopPropagation(), ev.preventDefault())
   addEventListener('click', eat, { capture: true, once: true })
   setTimeout(() => removeEventListener('click', eat, { capture: true }), 0)
+  if (self) return
   if (side) dockChat(d.key, side, d.thread)
-  else if (document.elementFromPoint(e.clientX, e.clientY)?.closest(`[data-dock-button="${CSS.escape(d.key)}"]`)) return
   else popChat(d.key, d.thread, { x: e.clientX, y: e.clientY })
   d.after?.()
 }
@@ -190,33 +198,48 @@ function itemKey(e: KeyboardEvent) {
  * the pointer saying what letting go does, Esc cancels. A click stays a click; a middle click opens it as
  * a window right away, like a new browser tab. Not a hook, so it works in lists too. Phones and touch: nothing.
  */
-export function dockable(key: string | null | undefined, opts: { thread?: boolean; after?: () => void } = {}): HTMLAttributes<HTMLElement> {
-  if (!key || isMobile()) return {}
-  // A thread opens as a thread wherever it comes from.
-  if (opts.thread === undefined && useStore.getState().threads[key]) opts = { ...opts, thread: true }
+export function dockable(chat: string | (() => string | null) | null | undefined, opts: { thread?: boolean; after?: () => void } = {}): HTMLAttributes<HTMLElement> {
+  if (!chat || isMobile()) return {}
+  // Given as a function (someone's DM), the chat is looked up when the pull starts, never stale.
+  const resolve = () => {
+    const key = typeof chat === 'function' ? chat() : chat
+    if (!key) return null
+    // A thread opens as a thread wherever it comes from.
+    return { key, thread: opts.thread ?? !!useStore.getState().threads[key] }
+  }
   return {
     onPointerDown: (e: ReactPointerEvent<HTMLElement>) => {
-      if (e.button !== 0 || !e.isPrimary || e.pointerType === 'touch' || item) return
+      if (e.button !== 0 || !e.isPrimary || e.pointerType === 'touch') return
+      // A drag whose release got lost (another window took it) never blocks the next one.
+      if (item) itemEnd(null)
       if ((e.target as Element).closest('input, textarea, select, [contenteditable="true"], [data-no-dock]')) return
-      item = { key, ...opts, el: e.currentTarget, id: e.pointerId, x: e.clientX, y: e.clientY, moved: false }
+      // Pressing inside selected text: that's for copying or dragging the text.
+      const sel = getSelection()
+      if (sel && !sel.isCollapsed && sel.containsNode(e.target as Node, true)) return
+      const at = resolve()
+      if (!at) return
+      item = { ...opts, ...at, el: e.currentTarget, id: e.pointerId, x: e.clientX, y: e.clientY, moved: false }
       // Inside a row that sorts (a thread under its channel): this drag wins, the row's doesn't start.
       ;(e.nativeEvent as PointerEvent & { lmDock?: boolean }).lmDock = true
       addEventListener('pointermove', itemMove)
       addEventListener('pointerup', itemUp)
       addEventListener('pointercancel', itemCancel)
       addEventListener('keydown', itemKey, true)
+      addEventListener('blur', itemCancel)
     },
     // Links and images would start the browser's own drag instead.
     onDragStart: (e) => e.preventDefault(),
     onMouseDown: (e) => e.button === 1 && e.preventDefault(),
     onAuxClick: (e) => {
       if (e.button !== 1) return
+      const at = resolve()
+      if (!at) return
       e.preventDefault()
       e.stopPropagation()
-      popChat(key, opts.thread, { x: e.clientX + 24, y: e.clientY })
+      popChat(at.key, at.thread, { x: e.clientX + 24, y: e.clientY })
       opts.after?.()
     },
-    ...({ 'data-dock-button': key } as HTMLAttributes<HTMLElement>),
+    ...(typeof chat === 'string' ? ({ 'data-dock-button': chat } as HTMLAttributes<HTMLElement>) : {}),
   }
 }
 

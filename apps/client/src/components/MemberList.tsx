@@ -120,7 +120,7 @@ function MemberRow({ user, owner, dim, dm, spaceId }: { user: PublicUser; owner:
       ))}
       <button
         data-intent-user={user.id}
-        {...dockable(dmKeyOf(user.id))}
+        {...dockable(() => dmKeyOf(user.id))}
         onClick={(e) => openPopout(user.id, e.currentTarget, 'left')}
         onContextMenu={menu.open}
         data-dim={dim || undefined}

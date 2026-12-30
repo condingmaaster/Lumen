@@ -194,7 +194,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
   const swipe = useMemo(() => swipeReply(() => replyRef.current(m.id)), [m.id])
 
   const author = (
-    <button data-intent-user={m.author.id} {...dockable(dmKeyOf(m.author.id))} onClick={(e) => openPopout(m.author.id, e.currentTarget)} onContextMenu={authorMenu.open} className="lm-author font-semibold text-fg hover:underline" style={m.author.accent_color ? { color: m.author.accent_color } : undefined}>
+    <button data-intent-user={m.author.id} {...dockable(() => dmKeyOf(m.author.id))} onClick={(e) => openPopout(m.author.id, e.currentTarget)} onContextMenu={authorMenu.open} className="lm-author font-semibold text-fg hover:underline" style={m.author.accent_color ? { color: m.author.accent_color } : undefined}>
       <StyledName user={m.author} spaceId={spaceId} />
     </button>
   )
@@ -234,7 +234,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
               {timeOf(m.created_at)}
             </span>
           ) : (
-            <button data-intent-user={m.author.id} {...dockable(dmKeyOf(m.author.id))} onClick={(e) => openPopout(m.author.id, e.currentTarget)} onContextMenu={authorMenu.open} className="lm-msg-av mt-0.5 block rounded-full transition-transform active:translate-y-px">
+            <button data-intent-user={m.author.id} {...dockable(() => dmKeyOf(m.author.id))} onClick={(e) => openPopout(m.author.id, e.currentTarget)} onContextMenu={authorMenu.open} className="lm-msg-av mt-0.5 block rounded-full transition-transform active:translate-y-px">
               <UserAvatar user={m.author} size={40} />
             </button>
           )}
