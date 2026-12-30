@@ -319,6 +319,8 @@ async fn remove_recipient(
     if remaining.is_empty() {
         // Nobody left: drop the group and its cached messages.
         sqlx::query("DELETE FROM messages WHERE channel_id = ?").bind(&id).execute(&mut *tx).await?;
+        // Nobody is left to need them (and they'd no longer be tied to a DM).
+        sqlx::query("DELETE FROM tombstones WHERE channel_id = ?").bind(&id).execute(&mut *tx).await?;
         sqlx::query("DELETE FROM dm_channels WHERE id = ?").bind(&id).execute(&mut *tx).await?;
     } else if row.owner_id.as_deref() == Some(user_id.as_str()) {
         // The owner left: the longest-standing member takes over.

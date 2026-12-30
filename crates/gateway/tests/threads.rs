@@ -338,3 +338,59 @@ async fn deleting_all_my_messages_updates_threads() {
     assert_eq!(f["thread"]["message_count"], 1);
     assert_eq!(f["thread"]["root_deleted"], true);
 }
+
+#[tokio::test]
+async fn deleted_thread_and_channel_still_tell_offline_clients() {
+    let app = TestApp::new().await;
+    let (_, owner) = app.user("besitzer").await;
+    let (b_id, b) = app.user("offline").await;
+    let since = lumen_gateway::now_millis() - 1;
+
+    // A thread with a reply, deleted while B is away.
+    let root = say(&app, &owner, SPACE_TEXT, "Wurzel").await;
+    let tid = thread(&app, &owner, &root, None).await["id"].as_str().unwrap().to_owned();
+    let inner = say(&app, &b, &tid, "drin").await;
+    let (s, _) = app.call("DELETE", &format!("/threads/{tid}"), None, Some(&owner)).await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+
+    // A whole text channel with a message and a thread, deleted too.
+    let space = spaces(&app, &owner).await;
+    let space_id = space[0]["id"].as_str().unwrap().to_owned();
+    let category_id = space[0]["categories"][0]["id"].as_str().unwrap().to_owned();
+    let (s, sp) = app
+        .call(
+            "POST",
+            &format!("/spaces/{space_id}/channels"),
+            Some(json!({ "name": "weg", "kind": "text", "category_id": category_id })),
+            Some(&owner),
+        )
+        .await;
+    assert_eq!(s, StatusCode::CREATED, "{sp}");
+    let cid = sp["categories"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|c| c["channels"].as_array().unwrap())
+        .find(|c| c["name"] == "weg")
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let in_channel = say(&app, &b, &cid, "im Kanal").await;
+    let croot = say(&app, &owner, &cid, "Kanal-Wurzel").await;
+    let (s, t) = start(&app, &owner, &cid, &croot, None).await;
+    assert_eq!(s, StatusCode::CREATED, "{t}");
+    let in_child = say(&app, &b, t["id"].as_str().unwrap(), "im Kanal-Thread").await;
+    let (s, _) = app.call("DELETE", &format!("/spaces/{space_id}/channels/{cid}"), None, Some(&owner)).await;
+    assert_eq!(s, StatusCode::OK);
+
+    let got: Vec<String> = lumen_gateway::messages::tombstones_since(&app.state.db, &b_id, Some(since))
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|t| t.message_id)
+        .collect();
+    for id in [&inner, &in_channel, &croot, &in_child] {
+        assert!(got.contains(id), "{id} missing in {got:?}");
+    }
+}

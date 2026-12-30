@@ -86,12 +86,13 @@ async fn remove_all(State(state): State<Arc<AppState>>, AuthUser(claims): AuthUs
 }
 
 /// Tombstones in the user's channels deleted after `since`; none without `since` (a fresh
-/// client has nothing to delete).
+/// client has nothing to delete). Space channels and threads count even once deleted themselves
+/// (every user is in the space), so an offline client drops their messages too.
 pub async fn tombstones_since(db: &SqlitePool, user_id: &str, since: Option<i64>) -> Result<Vec<Tombstone>, ApiError> {
     let Some(since) = since else { return Ok(vec![]) };
     let rows: Vec<(String, String, i64)> = sqlx::query_as(
         "SELECT channel_id, message_id, deleted_at FROM tombstones \
-         WHERE deleted_at > ? AND (channel_id IN (SELECT id FROM channels) \
+         WHERE deleted_at > ? AND (channel_id NOT IN (SELECT id FROM dm_channels) \
              OR channel_id IN (SELECT channel_id FROM dm_members WHERE user_id = ?)) \
          ORDER BY deleted_at",
     )

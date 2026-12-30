@@ -370,21 +370,17 @@ async fn update_channel(
 ) -> Result<Json<Space>, ApiError> {
     require_owner(&state.db, &space_id, &claims.sub).await?;
     let kind = channel_kind(&state.db, &space_id, &channel_id).await?;
-    if let Some(name) = &req.name {
-        sqlx::query("UPDATE channels SET name = ? WHERE id = ?")
-            .bind(channel_name(name, kind)?)
-            .bind(&channel_id)
-            .execute(&state.db)
-            .await?;
+    // Both checked first: a bad topic must not leave the new name saved but never announced.
+    let name = req.name.as_deref().map(|n| channel_name(n, kind)).transpose()?;
+    let topic = match &req.topic {
+        Some(t) if kind == ChannelKind::Text => Some(channel_topic(t)?),
+        _ => None,
+    };
+    if let Some(name) = name {
+        sqlx::query("UPDATE channels SET name = ? WHERE id = ?").bind(name).bind(&channel_id).execute(&state.db).await?;
     }
-    if let Some(topic) = &req.topic
-        && kind == ChannelKind::Text
-    {
-        sqlx::query("UPDATE channels SET topic = ? WHERE id = ?")
-            .bind(channel_topic(topic)?)
-            .bind(&channel_id)
-            .execute(&state.db)
-            .await?;
+    if let Some(topic) = topic {
+        sqlx::query("UPDATE channels SET topic = ? WHERE id = ?").bind(topic).bind(&channel_id).execute(&state.db).await?;
     }
     Ok(Json(publish_space(&state, &space_id).await?))
 }
@@ -410,6 +406,12 @@ async fn delete_channel(
     let mut tx = state.db.begin().await?;
     // Reactions go with their messages (ON DELETE CASCADE); the channel's threads go with it.
     crate::threads::delete_children(&mut tx, &channel_id).await?;
+    // Tombstones, so offline clients drop their copies too.
+    sqlx::query("INSERT OR REPLACE INTO tombstones (message_id, channel_id, deleted_at) SELECT id, channel_id, ? FROM messages WHERE channel_id = ?")
+        .bind(now_millis())
+        .bind(&channel_id)
+        .execute(&mut *tx)
+        .await?;
     sqlx::query("DELETE FROM messages WHERE channel_id = ?").bind(&channel_id).execute(&mut *tx).await?;
     sqlx::query("DELETE FROM channels WHERE id = ?").bind(&channel_id).execute(&mut *tx).await?;
     tx.commit().await?;

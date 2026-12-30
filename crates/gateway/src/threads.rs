@@ -152,6 +152,14 @@ async fn broadcast_update(state: &AppState, id: &str) -> Result<(), ApiError> {
 
 /// Deletes the threads of channel `parent_id` with their messages (the channel itself is going).
 pub async fn delete_children(tx: &mut sqlx::SqliteConnection, parent_id: &str) -> Result<(), ApiError> {
+    sqlx::query(
+        "INSERT OR REPLACE INTO tombstones (message_id, channel_id, deleted_at) SELECT id, channel_id, ? FROM messages \
+         WHERE channel_id IN (SELECT id FROM channels WHERE kind = 'thread' AND parent_id = ?)",
+    )
+    .bind(now_millis())
+    .bind(parent_id)
+    .execute(&mut *tx)
+    .await?;
     sqlx::query("DELETE FROM messages WHERE channel_id IN (SELECT id FROM channels WHERE kind = 'thread' AND parent_id = ?)")
         .bind(parent_id)
         .execute(&mut *tx)
@@ -205,6 +213,9 @@ struct CreateThread {
     name: Option<String>,
 }
 
+/// Threads per space at once.
+const MAX_THREADS: i64 = 1000;
+
 /// `POST /channels/{id}/messages/{mid}/thread` `{name?}` → 201 `Thread`. 409 `thread_exists` if
 /// the message already has one, 400 in DMs, voice channels and threads.
 async fn create(
@@ -224,6 +235,14 @@ async fn create(
         return Err(ApiError::bad_request("threads_unsupported", "Hier kann kein Thread gestartet werden."));
     }
     let root = messages::load(&state.db, &channel_id, &mid).await?;
+    // Every thread goes into each READY and space update; quiet ones leave after 7 days.
+    let threads: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM channels WHERE space_id = ? AND kind = 'thread'")
+        .bind(&space_id)
+        .fetch_one(&state.db)
+        .await?;
+    if threads >= MAX_THREADS {
+        return Err(ApiError::bad_request("too_many_threads", "Hier gibt es gerade zu viele Threads. Alte verschwinden nach 7 Tagen Ruhe."));
+    }
     let name = match req.name.as_deref().map(clean_name).transpose()?.flatten() {
         Some(n) => n,
         None => name_from_root(&root.content),
