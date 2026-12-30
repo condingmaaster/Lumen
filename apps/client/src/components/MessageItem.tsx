@@ -499,7 +499,7 @@ function ReplyQuote({ reply, onJump, spaceId }: { reply: NonNullable<Message['re
     <div className="lm-quote relative mb-0.5 ml-[18px] flex items-center gap-1.5 pl-9 text-[13px] leading-5 text-muted">
       <span className="absolute top-[9px] left-0 h-3 w-8 rounded-tl-md border-t-2 border-l-2 border-line" />
       <UserAvatar user={reply.author} size={16} />
-      <button data-intent-user={reply.author.id} onClick={(e) => openPopout(reply.author.id, e.currentTarget)} className="shrink-0 font-semibold text-fg/90 hover:underline">
+      <button data-intent-user={reply.author.id} {...dockable(() => dmKeyOf(reply.author.id))} onClick={(e) => openPopout(reply.author.id, e.currentTarget)} className="shrink-0 font-semibold text-fg/90 hover:underline">
         @{name}
       </button>
       <button onClick={() => onJump(reply.id)} className="min-w-0 truncate text-left hover:text-fg">

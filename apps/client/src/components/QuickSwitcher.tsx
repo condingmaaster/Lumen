@@ -1,4 +1,5 @@
 import { Hash, Search, Volume2 } from 'lucide-react'
+import { dockable } from './dockParts'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { openDm } from '../lib/actions'
@@ -37,6 +38,8 @@ interface Item {
   go: () => void
   /** Opens it docked at a side, or as a window for null (text channels and conversations only). */
   dock?: (side: DockSide | null) => void
+  /** The chat it is, when there is one already: the row can then be pulled out to dock it (dockable). */
+  chat?: string
 }
 
 /** Lower is better; null = no match. Prefix beats word start beats substring. */
@@ -118,6 +121,7 @@ function QuickSwitcher({ onClose, recent }: { onClose: () => void; recent: boole
             kind: 'channel',
             go: () => ui.openSpace(sp.id, ch.id),
             dock: ch.kind === 'text' ? (side) => (side ? dockChat(ch.id, side) : popChat(ch.id)) : undefined,
+            chat: ch.kind === 'text' ? ch.id : undefined,
           })
     const dmUsers = new Set<string>()
     for (const dm of Object.values(dms).sort((a, b) => (b.last_message_at ?? 0) - (a.last_message_at ?? 0))) {
@@ -133,6 +137,7 @@ function QuickSwitcher({ onClose, recent }: { onClose: () => void; recent: boole
         kind: 'dm',
         go: () => ui.openHome(dm.id),
         dock: (side) => (side ? dockChat(dm.id, side) : popChat(dm.id)),
+        chat: dm.id,
       })
     }
     for (const f of Object.values(friends)) {
@@ -271,6 +276,7 @@ function QuickSwitcher({ onClose, recent }: { onClose: () => void; recent: boole
           {results.map((r, i) => (
             <button
               key={r.key}
+              {...dockable(r.chat, { after: onClose })}
               data-idx={i}
               onMouseMove={() => setSel(i)}
               onClick={() => choose(r)}

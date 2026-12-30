@@ -1295,7 +1295,7 @@ function ThreadHeader({ thread, parent }: { thread: Thread; parent?: Channel }) 
       )}
       <MessagesSquare size={20} className="shrink-0 text-accent" />
       <div className="min-w-0 flex-1 leading-tight">
-        <h2 className="truncate font-display font-semibold" title={thread.name}>
+        <h2 className="cursor-grab truncate font-display font-semibold" title={`${thread.name} · Ziehen: andocken oder als Fenster öffnen`} {...dockable(thread.id, { thread: true })}>
           {thread.name}
         </h2>
         {parent && (
@@ -1304,6 +1304,7 @@ function ThreadHeader({ thread, parent }: { thread: Thread; parent?: Channel }) 
             onClick={() => (mobile || !parentShown() ? closeThread() : useUi.getState().requestFocus({ kind: 'composer', channelId: parent.id }))}
             className="flex max-w-full items-center gap-0.5 truncate text-[11px] text-muted hover:text-fg"
             title={`Thread in #${parent.name}`}
+            {...dockable(parent.id)}
           >
             <Hash size={11} className="shrink-0" />
             <span className="truncate">{parent.name}</span>

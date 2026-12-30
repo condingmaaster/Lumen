@@ -295,16 +295,50 @@ export const setDockHover = (side: DockSide | null) => {
  * Pops a chat out into a floating window (it leaves the dock). With a point, the window's title bar lands
  * under it; otherwise new windows cascade from the middle. The oldest window closes when there are too many.
  */
+type PopBox = { left: number; top: number; width: number; height: number }
+
+/** Where each chat's floating window was last (only on this device), so it comes back there. */
+const POP_BOXES = 'lumen.popboxes'
+const popBoxes = load<Record<string, PopBox>>(POP_BOXES, {})
+function keepPopBox(p: PoppedChat) {
+  // A maximised or snapped window comes back at its own size, not filling the screen.
+  const b = p.restore ? { ...p.restore, left: p.left, top: p.top } : p
+  delete popBoxes[p.channelId]
+  popBoxes[p.channelId] = { left: b.left, top: b.top, width: b.width, height: b.height }
+  for (const k of Object.keys(popBoxes).slice(0, -30)) delete popBoxes[k]
+  save(POP_BOXES, popBoxes)
+}
+
+/** A free spot for a new window: the place near the middle that covers the other windows least. */
+function freeSpot(others: PopBox[]): { left: number; top: number } {
+  const vw = typeof innerWidth === 'number' ? innerWidth : 1280
+  const vh = typeof innerHeight === 'number' ? innerHeight : 800
+  const { width: w, height: h } = POP_BASE
+  const mid = { left: vw / 2 - w / 2, top: 90 }
+  if (!others.length) return mid
+  let best = mid
+  let bestScore = Infinity
+  for (let top = 8; top <= Math.max(8, vh - h - 8); top += 32)
+    for (let left = 8; left <= Math.max(8, vw - w - 8); left += 32) {
+      let covered = 0
+      for (const o of others) covered += Math.max(0, Math.min(left + w, o.left + o.width) - Math.max(left, o.left)) * Math.max(0, Math.min(top + h, o.top + o.height) - Math.max(top, o.top))
+      // Covering less always wins; between equal spots the one nearer the usual place.
+      const score = covered * 1000 + Math.hypot(left - mid.left, top - mid.top)
+      if (score < bestScore) {
+        bestScore = score
+        best = { left, top }
+      }
+    }
+  return best
+}
+
 export function popChat(channelId: string, thread = false, at?: { x: number; y: number }) {
   useDock.setState((s) => {
     const had = s.pops.find((p) => p.channelId === channelId)
     const rest = s.pops.filter((p) => p.channelId !== channelId)
-    const n = rest.length
-    const base = had ?? {
-      left: at ? at.x - 120 : (typeof innerWidth === 'number' ? innerWidth : 1280) / 2 - POP_BASE.width / 2 + n * 28,
-      top: at ? at.y - 18 : 90 + n * 28,
-      ...POP_BASE,
-    }
+    const last = popBoxes[channelId]
+    // Pulled out to a spot: there. Else where this chat's window was last, else a free place.
+    const base = had ?? (at ? { left: at.x - 120, top: at.y - 18, ...POP_BASE } : last ? { ...last } : { ...freeSpot(rest), ...POP_BASE })
     // Already floating: it comes to the front as it is (pinned, maximised, folded or see-through).
     const win: PoppedChat = had ?? { channelId, ...(thread ? { thread: true } : {}), ...fitPop(base.left, base.top, base.width, base.height) }
     tooMany([...rest, win].slice(0, -MAX_POPS).map((pop) => ({ pop })))
@@ -315,6 +349,7 @@ export function popChat(channelId: string, thread = false, at?: { x: number; y: 
 export const closePop = (channelId: string, keep = true) =>
   useDock.setState((s) => {
     const me = s.pops.find((p) => p.channelId === channelId)
+    if (me) keepPopBox(me)
     if (me && keep) remember({ pop: me })
     return { pops: s.pops.filter((p) => p !== me) }
   })
