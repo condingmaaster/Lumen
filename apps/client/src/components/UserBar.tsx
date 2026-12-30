@@ -28,12 +28,14 @@ export function UserBar() {
   const conn = useStore((s) => s.conn)
   const status = usePrefs((s) => s.status)
   const custom = usePrefs((s) => s.customStatus)
+  // Automatic "Abwesend" (lib/autoIdle.ts) shows here too, as everyone else sees it.
+  const autoIdle = useStore((s) => status === 'online' && !!s.me && s.presences[s.me.id]?.status === 'idle')
   const openSettings = useUi((s) => s.openSettings)
   const { anchor: menu, toggle, close: closeMenu } = useAnchor()
   const [editCustom, setEditCustom] = useState(false)
   if (!me) return null
 
-  const sub = conn !== 'online' ? (conn === 'connecting' ? 'Verbinde…' : 'Offline') : custom || STATUS_LABEL[status]
+  const sub = conn !== 'online' ? (conn === 'connecting' ? 'Verbinde…' : 'Offline') : custom || STATUS_LABEL[autoIdle ? 'idle' : status]
 
   return (
     <footer className="lm-self flex items-center gap-1 border-t border-line bg-surface/80 px-2 py-1.5">
@@ -43,7 +45,7 @@ export function UserBar() {
         title="Status ändern"
       >
         <span data-self-avatar className="shrink-0">
-          <Avatar name={displayName(me)} src={me.avatar_url} size={34} status={conn === 'online' ? shownStatus(status) : 'offline'} ring="border-app" decoration={decorationOf(me)} />
+          <Avatar name={displayName(me)} src={me.avatar_url} size={34} status={conn === 'online' ? (autoIdle ? 'idle' : shownStatus(status)) : 'offline'} ring="border-app" decoration={decorationOf(me)} />
         </span>
         <div className="min-w-0 flex-1 leading-tight">
           <div className="truncate text-sm font-semibold">{displayName(me)}</div>
