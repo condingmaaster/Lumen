@@ -20,6 +20,7 @@ import { dmTitle, GroupIcon } from './DmList'
 import { MobileBack } from './MobileBack'
 import { ActivityBell } from './QuickLists'
 import { PinsButton } from './Pins'
+import { ThreadsButton } from './ThreadList'
 import { useBookmarks } from '../lib/bookmarks'
 import { reducedMotion } from '../lib/motion'
 import { EASE, motionOk, play, springFrames, stagger } from '../lib/anim'
@@ -926,6 +927,7 @@ function ChannelHeader({ channel, search, onSearch }: { channel: Channel } & Sea
         <HeaderButton title={showMembers ? 'Mitgliederliste ausblenden' : 'Mitgliederliste anzeigen'} onClick={toggle} active={showMembers} className="lm-side-toggle">
           <Users size={20} />
         </HeaderButton>
+        <ThreadsButton channelId={channel.id} />
         <PinsButton channelId={channel.id} />
         <SearchField channelId={channel.id} value={search} onChange={onSearch} />
         <ActivityBell />
