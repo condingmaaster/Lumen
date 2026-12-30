@@ -4,16 +4,14 @@
 // within its zone, opened as the main view or closed. While something is dragged, the zone it would
 // land in lights up. Phones show the main view only.
 
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, AtSign, ExternalLink, GripVertical, Hash, Maximize2, MessagesSquare, Minus, Phone, PictureInPicture2, Rows3, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ExternalLink, GripVertical, Maximize2, Minus, Phone, PictureInPicture2, Rows3, X } from 'lucide-react'
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { HTMLAttributes, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { chatRect, useCallWindow } from '../lib/callWindow'
 import type { Rect } from '../lib/callWindow'
-import { SIDE_NAMES, clampDock, dockCall, dockChat, dockSize, setDockHover, setDockSize, setDockTabs, shiftDocked, showDockTab, snapZone, undockCall, undockChat, useDock, zoneRect } from '../lib/dock'
+import { SIDE_NAMES, clampDock, dockCall, dockChat, dockSize, setDockSize, setDockTabs, popChat, shiftDocked, showDockTab, undockCall, undockChat, useDock, zoneRect } from '../lib/dock'
 import type { DockSide, DockedChat } from '../lib/dock'
 import { useIsMobile } from '../lib/mobile'
-import { displayName } from '../lib/protocol'
 import { useStore } from '../lib/store'
 import { openThread } from '../lib/threads'
 import { useUi } from '../lib/ui'
@@ -21,6 +19,8 @@ import { useVoice } from '../lib/voice'
 import { ChatView, findChannel } from './ChatView'
 import { MenuItem, MenuSeparator, useContextMenu } from './Overlay'
 import { DockSideItems, SIDE_ICONS } from './DockMenu'
+import { PopLayer } from './PopWindows'
+import { chatIcon, useChatName, useDockDrag } from './dockParts'
 import { VoiceStage } from './voice/VoiceStage'
 import './dock.css'
 
@@ -83,6 +83,7 @@ export function DockArea({ children }: { children: ReactNode }) {
         {zone('right')}
       </div>
       {zone('bottom')}
+      <PopLayer hide={[mainChannel, thread]} />
       <DropPreview />
     </div>
   )
@@ -234,69 +235,7 @@ function DockZone({ side, tabs }: { side: DockSide; tabs: ZoneTab[] }) {
   )
 }
 
-/**
- * Drag props for a title bar: moving it towards an edge of the middle lights that zone, letting go there
- * calls onDrop with the side (or null when it was let go elsewhere). Buttons in the bar keep their clicks.
- */
-export function useDockDrag(onDrop: (side: DockSide | null, x: number, y: number) => void): HTMLAttributes<HTMLElement> {
-  const drag = useRef<{ id: number; x: number; y: number; moved: boolean } | null>(null)
-  useEffect(
-    () => () => {
-      if (drag.current?.moved) {
-        document.body.classList.remove('lm-moving')
-        setDockHover(null)
-      }
-    },
-    [],
-  )
-  return {
-    onPointerDown: (e: ReactPointerEvent<HTMLElement>) => {
-      if (e.button !== 0 || !e.isPrimary || (e.target as Element).closest('button,a,input,textarea,select,[role="button"]:not([data-dock-grip])')) return
-      drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false }
-      e.currentTarget.setPointerCapture?.(e.pointerId)
-    },
-    onPointerMove: (e: ReactPointerEvent<HTMLElement>) => {
-      const d = drag.current
-      if (!d || d.id !== e.pointerId) return
-      if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6) return
-      if (!d.moved) document.body.classList.add('lm-moving', 'lm-docking')
-      d.moved = true
-      setDockHover(snapZone(e.clientX, e.clientY, chatRect()))
-    },
-    onPointerUp: (e: ReactPointerEvent<HTMLElement>) => {
-      const d = drag.current
-      if (!d || d.id !== e.pointerId) return
-      drag.current = null
-      if (!d.moved) return
-      document.body.classList.remove('lm-moving', 'lm-docking')
-      const side = useDock.getState().hover
-      setDockHover(null)
-      onDrop(side, e.clientX, e.clientY)
-    },
-    onPointerCancel: () => {
-      if (drag.current?.moved) document.body.classList.remove('lm-moving', 'lm-docking')
-      drag.current = null
-      setDockHover(null)
-    },
-  }
-}
 
-type ChatKind = 'thread' | 'dm' | 'channel'
-
-function useChatName(chat: DockedChat): { name: string; kind: ChatKind } {
-  return useStore(
-    useShallow((s) => {
-      if (chat.thread) return { name: s.threads[chat.channelId]?.name ?? 'Thread', kind: 'thread' as ChatKind }
-      const dm = s.dms[chat.channelId]
-      if (dm) return { name: dm.name || dm.recipients.map(displayName).join(', ') || 'Gruppe', kind: 'dm' as ChatKind }
-      return { name: findChannel(s.spaces, chat.channelId)?.name ?? 'Kanal', kind: 'channel' as ChatKind }
-    }),
-  )
-}
-
-function chatIcon(kind: ChatKind) {
-  return kind === 'thread' ? MessagesSquare : kind === 'dm' ? AtSign : Hash
-}
 
 function ChatTabLabel({ chat }: { chat: DockedChat }) {
   const info = useChatName(chat)
@@ -330,13 +269,16 @@ function DockedChatPanel({ chat, first, last }: { chat: DockedChat; first: boole
     else if (spaceId) useUi.getState().openSpace(spaceId, chat.channelId)
     else useUi.getState().openHome(chat.channelId)
   }
-  const drag = useDockDrag((side) => {
+  // Let go at an edge: dock there; anywhere else: pop out as a window right there.
+  const drag = useDockDrag((side, x, y) => {
     if (side) dockChat(chat.channelId, side, chat.thread)
+    else popChat(chat.channelId, chat.thread, { x, y })
   })
   const Icon = chatIcon(info.kind)
   const items = (close: () => void) => (
     <>
       <MenuItem icon={<ExternalLink size={16} />} label="Als Hauptansicht öffnen" onClick={() => (close(), open())} />
+      <MenuItem icon={<PictureInPicture2 size={16} />} label="Als Fenster lösen" onClick={() => (close(), popChat(chat.channelId, chat.thread))} />
       <MenuSeparator />
       <DockSideItems current={chat.side} onPick={(s) => dockChat(chat.channelId, s, chat.thread)} close={close} />
       {(!first || !last) && <MenuSeparator />}
@@ -348,7 +290,7 @@ function DockedChatPanel({ chat, first, last }: { chat: DockedChat; first: boole
   )
   return (
     <section className="lm-dockpanel flex min-h-0 min-w-0 flex-1 flex-col" aria-label={`Angedockt: ${info.name}`} onContextMenu={(e) => (e.target as Element).closest('.lm-dockpanel-head') && menu.open(e)}>
-      <div className="lm-dockpanel-head" {...drag} title="Ziehen zum Umdocken · Rechtsklick für mehr">
+      <div className="lm-dockpanel-head" {...drag} title="Ziehen zum Umdocken oder als Fenster lösen · Rechtsklick für mehr">
         <span className="lm-dockpanel-grip" data-dock-grip aria-hidden="true">
           <GripVertical size={14} />
         </span>

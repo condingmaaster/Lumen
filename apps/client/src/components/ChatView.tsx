@@ -1,4 +1,4 @@
-import { ArrowDown, Ban, AtSign, Check, CheckCheck, ChevronLeft, Hash, LogOut, MessagesSquare, MoreHorizontal, PanelRight, Pencil, Search, Trash2, UserPlus, Users, X } from 'lucide-react'
+import { ArrowDown, Ban, AtSign, Check, CheckCheck, ChevronLeft, Hash, LogOut, MessagesSquare, MoreHorizontal, PanelRight, Pencil, PictureInPicture2, Search, Trash2, UserPlus, Users, X } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { removeGroupMember, renameGroup } from '../lib/actions'
 import { isDemoMode, loadHistory, loadOlder } from '../lib/connection'
@@ -16,7 +16,7 @@ import { ConfirmDialog, Floating, MenuItem, MenuPanel, anchorOf, hasOpenLayer } 
 import type { Anchor } from './Overlay'
 import { CallButton } from './voice/CallButton'
 import { DmCall } from './voice/VoiceStage'
-import { dockChat } from '../lib/dock'
+import { dockChat, popChat } from '../lib/dock'
 import { dmTitle, GroupIcon } from './DmList'
 import { MobileBack } from './MobileBack'
 import { ActivityBell, MentionsButton } from './QuickLists'
@@ -1208,6 +1208,11 @@ function ThreadHeader({ thread, parent }: { thread: Thread; parent?: Channel }) 
         {!mobile && (
           <HeaderButton title="Thread rechts andocken (bleibt offen, auch in anderen Kanälen)" onClick={() => (closeThread(), dockChat(thread.id, 'right', true))}>
             <PanelRight size={19} />
+          </HeaderButton>
+        )}
+        {!mobile && (
+          <HeaderButton title="Thread als Fenster lösen (schwebt über allem)" onClick={() => (closeThread(), popChat(thread.id, true))}>
+            <PictureInPicture2 size={19} />
           </HeaderButton>
         )}
         {!mobile && (

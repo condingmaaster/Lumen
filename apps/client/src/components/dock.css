@@ -214,3 +214,45 @@
     display: none;
   }
 }
+
+/* Ploppen: floating chat windows (components/PopWindows). */
+.lm-pop {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 16px;
+  border: 1px solid var(--lm-border);
+  /* Elevated over the page colour: never see-through, also where the theme's surfaces are glass. */
+  background: linear-gradient(var(--lm-elevated), var(--lm-elevated)), var(--lm-bg);
+  color: var(--lm-text);
+  box-shadow: 0 24px 70px rgb(0 0 0 / 0.45);
+  animation: lm-pop-in 0.26s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.lm-pop[data-top='yes'] {
+  border-color: color-mix(in srgb, var(--lm-accent) 35%, var(--lm-border));
+}
+.lm-pop[data-drag='yes'] {
+  box-shadow: 0 30px 90px rgb(0 0 0 / 0.55);
+}
+.lm-pop[data-docking='yes'] {
+  opacity: 0.55;
+  transition: opacity 0.15s;
+}
+.lm-pop-head {
+  touch-action: none;
+}
+.lm-pop > .lm-dockpanel {
+  animation: none;
+}
+@keyframes lm-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lm-pop {
+    animation: none;
+  }
+}

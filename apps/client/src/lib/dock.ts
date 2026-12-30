@@ -26,6 +26,20 @@ export interface DockedChat {
 
 export const MAX_DOCKED_CHATS = 6
 
+/** A chat popped out into a floating window over the app ("ploppen"). */
+export interface PoppedChat {
+  channelId: string
+  thread?: boolean
+  left: number
+  top: number
+  width: number
+  height: number
+}
+
+export const MAX_POPS = 4
+export const POP_MIN = { width: 300, height: 260 }
+const POP_BASE = { width: 400, height: 520 }
+
 /** Width (left/right) or height (top/bottom) of each dock zone in px. */
 export const DOCK_RANGE: Record<DockSide, { min: number; max: number; base: number }> = {
   top: { min: 160, max: 720, base: 320 },
@@ -47,6 +61,8 @@ interface DockState {
   tabs: Partial<Record<DockSide, boolean>>
   /** The shown tab per zone: a channel id, or 'call'. */
   active: Partial<Record<DockSide, string>>
+  /** Floating chat windows, the last one on top. */
+  pops: PoppedChat[]
 }
 
 const isSide = (v: unknown): v is DockSide => typeof v === 'string' && (DOCK_SIDES as string[]).includes(v)
@@ -65,6 +81,34 @@ function validChats(v: unknown): DockedChat[] {
 }
 
 export const clampDock = (side: DockSide, px: number) => Math.round(Math.min(DOCK_RANGE[side].max, Math.max(DOCK_RANGE[side].min, px)))
+
+function validPops(v: unknown): PoppedChat[] {
+  if (!Array.isArray(v)) return []
+  const out: PoppedChat[] = []
+  for (const c of v) {
+    if (!c || typeof c !== 'object') continue
+    const { channelId, thread, left, top, width, height } = c as Record<string, unknown>
+    const nums = [left, top, width, height]
+    if (typeof channelId !== 'string' || !nums.every((n) => typeof n === 'number' && Number.isFinite(n)) || out.some((x) => x.channelId === channelId)) continue
+    out.push({ channelId, ...(thread === true ? { thread: true } : {}), ...fitPop(left as number, top as number, width as number, height as number) })
+    if (out.length >= MAX_POPS) break
+  }
+  return out
+}
+
+/** Keeps a floating window within its size limits, fully on screen top to bottom and at least 120 px across. */
+export function fitPop(left: number, top: number, width: number, height: number) {
+  const vw = typeof innerWidth === 'number' ? innerWidth : 1280
+  const vh = typeof innerHeight === 'number' ? innerHeight : 800
+  const w = Math.round(Math.max(POP_MIN.width, Math.min(width, vw - 16)))
+  const h = Math.round(Math.max(POP_MIN.height, Math.min(height, vh - 16)))
+  return {
+    left: Math.round(Math.max(8 - w + 120, Math.min(left, vw - 120))),
+    top: Math.round(Math.max(8, Math.min(top, vh - h - 8))),
+    width: w,
+    height: h,
+  }
+}
 
 function validTabs(v: unknown): DockState['tabs'] {
   const out: DockState['tabs'] = {}
@@ -93,11 +137,12 @@ export const useDock = create<DockState>(() => ({
   hover: null,
   tabs: validTabs(stored.tabs),
   active: {},
+  pops: validPops(stored.pops),
 }))
 
 useDock.subscribe((s, prev) => {
-  if (s.chats !== prev.chats || s.sizes !== prev.sizes || s.lastCall !== prev.lastCall || s.tabs !== prev.tabs)
-    save('lumen.dock', { chats: s.chats, sizes: s.sizes, lastCall: s.lastCall, tabs: s.tabs })
+  if (s.chats !== prev.chats || s.sizes !== prev.sizes || s.lastCall !== prev.lastCall || s.tabs !== prev.tabs || s.pops !== prev.pops)
+    save('lumen.dock', { chats: s.chats, sizes: s.sizes, lastCall: s.lastCall, tabs: s.tabs, pops: s.pops })
 })
 
 export const dockSize = (s: DockState, side: DockSide) => s.sizes[side] ?? DOCK_RANGE[side].base
@@ -109,7 +154,7 @@ export function dockChat(channelId: string, side: DockSide = 'right', thread = f
   useDock.setState((s) => {
     const rest = s.chats.filter((c) => c.channelId !== channelId)
     const next = [...rest, thread ? { channelId, side, thread } : { channelId, side }]
-    return { chats: next.slice(-MAX_DOCKED_CHATS), active: { ...s.active, [side]: channelId } }
+    return { chats: next.slice(-MAX_DOCKED_CHATS), active: { ...s.active, [side]: channelId }, pops: s.pops.filter((p) => p.channelId !== channelId) }
   })
 }
 
@@ -147,6 +192,41 @@ export const setDockHover = (side: DockSide | null) => {
   if (useDock.getState().hover !== side) useDock.setState({ hover: side })
 }
 
+/**
+ * Pops a chat out into a floating window (it leaves the dock). With a point, the window's title bar lands
+ * under it; otherwise new windows cascade from the middle. The oldest window closes when there are too many.
+ */
+export function popChat(channelId: string, thread = false, at?: { x: number; y: number }) {
+  useDock.setState((s) => {
+    const had = s.pops.find((p) => p.channelId === channelId)
+    const rest = s.pops.filter((p) => p.channelId !== channelId)
+    const n = rest.length
+    const base = had ?? {
+      left: at ? at.x - 120 : (typeof innerWidth === 'number' ? innerWidth : 1280) / 2 - POP_BASE.width / 2 + n * 28,
+      top: at ? at.y - 18 : 90 + n * 28,
+      ...POP_BASE,
+    }
+    const win: PoppedChat = { channelId, ...(thread ? { thread: true } : {}), ...fitPop(base.left, base.top, base.width, base.height) }
+    return { pops: [...rest, win].slice(-MAX_POPS), chats: s.chats.filter((c) => c.channelId !== channelId) }
+  })
+}
+
+export const closePop = (channelId: string) => useDock.setState((s) => ({ pops: s.pops.filter((p) => p.channelId !== channelId) }))
+
+/** Brings a floating window to the front. */
+export function raisePop(channelId: string) {
+  const { pops } = useDock.getState()
+  const me = pops.find((p) => p.channelId === channelId)
+  if (!me || pops[pops.length - 1] === me) return
+  useDock.setState({ pops: [...pops.filter((p) => p !== me), me] })
+}
+
+export function placePop(channelId: string, box: { left: number; top: number; width: number; height: number }) {
+  useDock.setState((s) => ({
+    pops: s.pops.map((p) => (p.channelId === channelId ? { ...p, ...fitPop(box.left, box.top, box.width, box.height) } : p)),
+  }))
+}
+
 /** Tabs on or off for a zone. */
 export const setDockTabs = (side: DockSide, on: boolean) => useDock.setState((s) => ({ tabs: { ...s.tabs, [side]: on || undefined } }))
 
@@ -154,7 +234,7 @@ export const setDockTabs = (side: DockSide, on: boolean) => useDock.setState((s)
 export const showDockTab = (side: DockSide, key: string) => useDock.setState((s) => ({ active: { ...s.active, [side]: key } }))
 
 /** Settings: every docked chat leaves and the zones get their default sizes. */
-export const resetDock = () => useDock.setState({ chats: [], sizes: {}, call: null, lastCall: 'top', tabs: {}, active: {} })
+export const resetDock = () => useDock.setState({ chats: [], sizes: {}, call: null, lastCall: 'top', tabs: {}, active: {}, pops: [] })
 
 /** How close (px) the pointer must come to an edge of the chat column to dock there. */
 export const SNAP = 56

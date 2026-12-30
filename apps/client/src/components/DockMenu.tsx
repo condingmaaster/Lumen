@@ -1,8 +1,8 @@
 // Menu entries for Andocken (lib/dock), shared by the dock panels, the call window and the right-click
 // menus of channels, DMs and threads.
 
-import { PanelBottom, PanelLeft, PanelRight, PanelTop, PanelTopClose } from 'lucide-react'
-import { DOCK_SIDES, SIDE_NAMES, dockChat, undockChat, useDock } from '../lib/dock'
+import { PanelBottom, PanelLeft, PanelRight, PanelTop, PanelTopClose, PictureInPicture2 } from 'lucide-react'
+import { DOCK_SIDES, SIDE_NAMES, closePop, dockChat, popChat, undockChat, useDock } from '../lib/dock'
 import type { DockSide } from '../lib/dock'
 import { MenuItem, MenuSeparator } from './Overlay'
 
@@ -31,16 +31,18 @@ export function DockSideItems({ current, onPick, close }: { current: DockSide | 
 /** "Andocken …" in a menu: a chat, channel or thread goes beside the main view. */
 export function DockChatChoice({ channelId, name, thread = false, close }: { channelId: string; name: string; thread?: boolean; close: () => void }) {
   const side = useDock((s) => s.chats.find((c) => c.channelId === channelId)?.side ?? null)
+  const popped = useDock((s) => s.pops.some((p) => p.channelId === channelId))
   return (
     <>
       <p className="px-2.5 pt-1 pb-1.5 text-[11px] font-bold tracking-wider text-faint uppercase">{name} andocken</p>
       <DockSideItems current={side} onPick={(s) => dockChat(channelId, s, thread)} close={close} />
-      {side && (
-        <>
-          <MenuSeparator />
-          <MenuItem icon={<PanelTopClose size={16} />} label="Abdocken" onClick={() => (close(), undockChat(channelId))} />
-        </>
-      )}
+      <MenuSeparator />
+      <MenuItem
+        icon={<PictureInPicture2 size={16} />}
+        label={popped ? 'Fenster schließen' : 'Als Fenster öffnen'}
+        onClick={() => (close(), popped ? closePop(channelId) : popChat(channelId, thread))}
+      />
+      {side && <MenuItem icon={<PanelTopClose size={16} />} label="Abdocken" onClick={() => (close(), undockChat(channelId))} />}
     </>
   )
 }
@@ -48,12 +50,13 @@ export function DockChatChoice({ channelId, name, thread = false, close }: { cha
 /** The menu entry that opens DockChatChoice. */
 export function DockChatItem({ channelId, onChoose }: { channelId: string; onChoose: () => void }) {
   const side = useDock((s) => s.chats.find((c) => c.channelId === channelId)?.side ?? null)
+  const popped = useDock((s) => s.pops.some((p) => p.channelId === channelId))
   const Icon = SIDE_ICONS[side ?? 'right']
   return (
     <MenuItem
       icon={<Icon size={16} />}
-      label="Andocken …"
-      hint={side ? <span className="shrink-0 text-xs opacity-70">{SIDE_NAMES[side]}</span> : undefined}
+      label="Andocken / Fenster …"
+      hint={side || popped ? <span className="shrink-0 text-xs opacity-70">{side ? SIDE_NAMES[side] : 'Fenster'}</span> : undefined}
       onClick={onChoose}
     />
   )
