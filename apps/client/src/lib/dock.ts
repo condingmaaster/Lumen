@@ -53,6 +53,8 @@ export interface PoppedChat {
   collapsed?: boolean
   /** See-through while the pointer is elsewhere. */
   faded?: boolean
+  /** Always in front of the windows that aren't. */
+  pinned?: boolean
 }
 
 export const MAX_POPS = 4
@@ -108,7 +110,7 @@ function validPops(v: unknown): PoppedChat[] {
   const out: PoppedChat[] = []
   for (const c of v) {
     if (!c || typeof c !== 'object') continue
-    const { channelId, thread, left, top, width, height, collapsed, faded } = c as Record<string, unknown>
+    const { channelId, thread, left, top, width, height, collapsed, faded, pinned } = c as Record<string, unknown>
     const nums = [left, top, width, height]
     if (typeof channelId !== 'string' || !nums.every((n) => typeof n === 'number' && Number.isFinite(n)) || out.some((x) => x.channelId === channelId)) continue
     out.push({
@@ -118,6 +120,7 @@ function validPops(v: unknown): PoppedChat[] {
       // A folded window may sit lower than its full height allows.
       ...(collapsed === true ? { collapsed: true, top: Math.round(Math.max(8, Math.min(top as number, (typeof innerHeight === 'number' ? innerHeight : 800) - 48))) } : {}),
       ...(faded === true ? { faded: true } : {}),
+      ...(pinned === true ? { pinned: true } : {}),
     })
     if (out.length >= MAX_POPS) break
   }
@@ -248,7 +251,7 @@ export const setDockedCollapsed = (channelId: string, on: boolean) =>
   useDock.setState((s) => ({ chats: s.chats.map((c) => (c.channelId === channelId ? { ...c, collapsed: on || undefined } : c)) }))
 
 /** Folds a floating window up to its title bar or opens it again; makes it see-through or solid. */
-export function setPopFlag(channelId: string, flag: 'collapsed' | 'faded', on: boolean) {
+export function setPopFlag(channelId: string, flag: 'collapsed' | 'faded' | 'pinned', on: boolean) {
   useDock.setState((s) => ({ pops: s.pops.map((p) => (p.channelId === channelId ? { ...p, [flag]: on || undefined } : p)) }))
   // Unfolded near the bottom: it moves up until it fits again.
   const me = useDock.getState().pops.find((p) => p.channelId === channelId)

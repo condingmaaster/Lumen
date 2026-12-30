@@ -2,11 +2,11 @@
 // Each window drags by its title bar, resizes at its corner, comes to the front on a click and docks
 // into a zone when let go at an edge of the middle. Desktop and tablet only; positions stay on this device.
 
-import { ChevronDown, ChevronUp, Droplet, ExternalLink, GripVertical, Layers, LayoutGrid, PanelRight, X } from 'lucide-react'
+import { ChevronDown, ChevronUp, Droplet, ExternalLink, GripVertical, Layers, LayoutGrid, PanelRight, Pin, PinOff, X } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react'
 import { chatRect } from '../lib/callWindow'
-import { POP_MIN, arrangePops, closePop, dockChat, placePop, raisePop, setDockHover, setPopFlag, snapZone, useDock, parsePanel } from '../lib/dock'
+import { MAX_POPS, POP_MIN, arrangePops, closePop, dockChat, placePop, raisePop, setDockHover, setPopFlag, snapZone, useDock, parsePanel } from '../lib/dock'
 import type { PoppedChat } from '../lib/dock'
 import { DockBody, UnreadBadge } from './DockBody'
 import { chatIcon, openInMain, useChatName } from './dockParts'
@@ -199,6 +199,7 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
       <MenuSeparator />
       <MenuItem icon={pop.collapsed ? <ChevronDown size={16} /> : <ChevronUp size={16} />} label={pop.collapsed ? 'Ausklappen' : 'Einklappen'} onClick={() => (close(), setPopFlag(pop.channelId, 'collapsed', !pop.collapsed))} />
       <MenuItem icon={<Droplet size={16} />} label={pop.faded ? 'Nicht mehr durchsichtig' : 'Durchsichtig ohne Maus'} onClick={() => (close(), setPopFlag(pop.channelId, 'faded', !pop.faded))} />
+      <MenuItem icon={pop.pinned ? <PinOff size={16} /> : <Pin size={16} />} label={pop.pinned ? 'Nicht mehr im Vordergrund' : 'Immer im Vordergrund'} onClick={() => (close(), setPopFlag(pop.channelId, 'pinned', !pop.pinned))} />
       <MenuSeparator />
       {count > 1 && (
         <>
@@ -226,7 +227,8 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
       data-top={top ? 'yes' : undefined}
       data-collapsed={pop.collapsed ? 'yes' : undefined}
       data-faded={pop.faded ? 'yes' : undefined}
-      style={{ left: pop.left, top: pop.top, width: pop.width, height: pop.collapsed ? 'auto' : pop.height, zIndex: 40 + z }}
+      data-pinned={pop.pinned ? 'yes' : undefined}
+      style={{ left: pop.left, top: pop.top, width: pop.width, height: pop.collapsed ? 'auto' : pop.height, zIndex: 40 + z + (pop.pinned ? MAX_POPS : 0) }}
       onPointerDownCapture={() => raisePop(pop.channelId)}
       onKeyDown={(e) => {
         if (e.key === 'Escape' && e.target === e.currentTarget) closePop(pop.channelId)
@@ -242,6 +244,11 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
         </button>
         <UnreadBadge channelId={pop.channelId} />
         <span className="min-w-2 flex-1 self-stretch" aria-hidden="true" />
+        {pop.pinned && (
+          <button type="button" className="lm-win-btn text-accent" title="Immer im Vordergrund (klicken zum Lösen)" aria-label="Nicht mehr im Vordergrund" onClick={() => setPopFlag(pop.channelId, 'pinned', false)}>
+            <Pin size={14} />
+          </button>
+        )}
         <button
           type="button"
           className="lm-win-btn"
