@@ -4,13 +4,13 @@
 // within its zone, opened as the main view or closed. While something is dragged, the zone it would
 // land in lights up. Phones show the main view only.
 
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ExternalLink, GripVertical, Hash, MessagesSquare, PictureInPicture2, Minus, X, AtSign } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, AtSign, ExternalLink, GripVertical, Hash, Maximize2, MessagesSquare, Minus, Phone, PictureInPicture2, Rows3, X } from 'lucide-react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { HTMLAttributes, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { chatRect, useCallWindow } from '../lib/callWindow'
 import type { Rect } from '../lib/callWindow'
-import { SIDE_NAMES, clampDock, dockCall, dockChat, dockSize, setDockHover, setDockSize, shiftDocked, snapZone, undockCall, undockChat, useDock, zoneRect } from '../lib/dock'
+import { SIDE_NAMES, clampDock, dockCall, dockChat, dockSize, setDockHover, setDockSize, setDockTabs, shiftDocked, showDockTab, snapZone, undockCall, undockChat, useDock, zoneRect } from '../lib/dock'
 import type { DockSide, DockedChat } from '../lib/dock'
 import { useIsMobile } from '../lib/mobile'
 import { displayName } from '../lib/protocol'
@@ -63,22 +63,23 @@ export function DockArea({ children }: { children: ReactNode }) {
     const list = shown.filter((c) => c.side === side)
     const withCall = showCall && callSide === side
     if (!list.length && !withCall) return null
-    return (
-      <DockZone side={side} key={side}>
-        {withCall && <DockedCall channelId={call!} side={side} />}
-        {list.map((c) => (
-          <DockedChatPanel key={c.channelId} chat={c} first={list[0] === c && !withCall} last={list[list.length - 1] === c} />
-        ))}
-      </DockZone>
-    )
+    const tabs: ZoneTab[] = [
+      ...(withCall ? [{ key: 'call', node: <DockedCall channelId={call!} side={side} />, label: <CallTabLabel channelId={call!} /> }] : []),
+      ...list.map((c) => ({
+        key: c.channelId,
+        node: <DockedChatPanel key={c.channelId} chat={c} first={list[0] === c && !withCall} last={list[list.length - 1] === c} />,
+        label: <ChatTabLabel chat={c} />,
+      })),
+    ]
+    return <DockZone side={side} key={side} tabs={tabs} />
   }
 
   return (
     <div data-lm-center className="lm-dockarea relative flex min-h-0 min-w-0 flex-1 flex-col">
       {zone('top')}
-      <div className="flex min-h-0 min-w-0 flex-1">
+      <div className="lm-dock-row flex min-w-0 flex-1">
         {zone('left')}
-        <div className="lm-dock-main flex min-h-0 min-w-0 flex-1">{children}</div>
+        <div className="lm-dock-main flex min-h-0 flex-1">{children}</div>
         {zone('right')}
       </div>
       {zone('bottom')}
@@ -105,12 +106,38 @@ function DropPreview() {
   )
 }
 
-function DockZone({ side, children }: { side: DockSide; children: ReactNode }) {
+interface ZoneTab {
+  key: string
+  node: ReactNode
+  label: ReactNode
+}
+
+/** Below this many px per panel a zone switches to tabs by itself. */
+const CRAMPED = { vertical: 170, horizontal: 260 }
+
+function DockZone({ side, tabs }: { side: DockSide; tabs: ZoneTab[] }) {
   const size = useDock((s) => dockSize(s, side))
+  const wantTabs = useDock((s) => !!s.tabs[side])
+  const activeKey = useDock((s) => s.active[side])
   const ref = useRef<HTMLDivElement>(null)
   const drag = useRef<{ id: number; start: number; size: number } | null>(null)
   const vertical = side === 'left' || side === 'right'
+  // Zones give way (they shrink) before the main view gets smaller than its minimum (dock.css).
   const style = vertical ? { width: size } : { height: size }
+  const [length, setLength] = useState(0)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const measure = () => setLength(vertical ? el.clientHeight : el.clientWidth)
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [vertical])
+  const cramped = tabs.length > 1 && length > 0 && length / tabs.length < (vertical ? CRAMPED.vertical : CRAMPED.horizontal)
+  const tabbed = tabs.length > 1 && (wantTabs || cramped)
+  const active = tabs.find((t) => t.key === activeKey) ?? tabs[tabs.length - 1]
+  const menu = useContextMenu()
 
   const down = (e: ReactPointerEvent<HTMLSpanElement>) => {
     if (e.button !== 0) return
@@ -148,8 +175,46 @@ function DockZone({ side, children }: { side: DockSide; children: ReactNode }) {
   }
 
   return (
-    <div ref={ref} data-dock={side} className={`lm-dockzone flex min-h-0 min-w-0 shrink-0 ${vertical ? 'flex-col' : 'flex-row'}`} style={style}>
-      {children}
+    <div ref={ref} data-dock={side} data-tabbed={tabbed ? 'yes' : undefined} className={`lm-dockzone flex min-h-0 min-w-0 shrink ${vertical || tabbed ? 'flex-col' : 'flex-row'}`} style={style}>
+      {tabbed ? (
+        <>
+          <div className="lm-docktabs" role="tablist" aria-label={`Angedockt ${SIDE_NAMES[side]}`} onContextMenu={(e) => menu.open(e)}>
+            {tabs.map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                role="tab"
+                aria-selected={t === active}
+                className="lm-docktab"
+                onClick={() => showDockTab(side, t.key)}
+                onAuxClick={(e) => {
+                  if (e.button !== 1) return
+                  e.preventDefault()
+                  if (t.key === 'call') undockCall()
+                  else undockChat(t.key)
+                }}
+                title={t.key === 'call' ? undefined : 'Mittlere Maustaste schließt'}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+          {active.node}
+        </>
+      ) : (
+        tabs.map((t) => <Fragment key={t.key}>{t.node}</Fragment>)
+      )}
+      {menu.render((close) => (
+        <>
+          <MenuItem
+            icon={<Rows3 size={16} />}
+            label={wantTabs ? 'Nebeneinander zeigen' : 'Als Reiter zeigen'}
+            hint={cramped && !wantTabs ? 'gerade zu eng' : undefined}
+            onClick={() => (close(), setDockTabs(side, !wantTabs))}
+          />
+          <MenuItem icon={<Maximize2 size={16} />} label="Standardgröße" onClick={() => (close(), setDockSize(side, null))} />
+        </>
+      ))}
       <span
         className="lm-dock-sizer"
         role="separator"
@@ -229,6 +294,31 @@ function useChatName(chat: DockedChat): { name: string; kind: ChatKind } {
   )
 }
 
+function chatIcon(kind: ChatKind) {
+  return kind === 'thread' ? MessagesSquare : kind === 'dm' ? AtSign : Hash
+}
+
+function ChatTabLabel({ chat }: { chat: DockedChat }) {
+  const info = useChatName(chat)
+  const Icon = chatIcon(info.kind)
+  return (
+    <>
+      <Icon size={13} className="shrink-0" />
+      <span className="truncate">{info.name}</span>
+    </>
+  )
+}
+
+function CallTabLabel({ channelId }: { channelId: string }) {
+  const name = useStore((s) => findChannel(s.spaces, channelId)?.name)
+  return (
+    <>
+      <Phone size={13} className="shrink-0 text-success" />
+      <span className="truncate">{name ?? 'Anruf'}</span>
+    </>
+  )
+}
+
 function DockedChatPanel({ chat, first, last }: { chat: DockedChat; first: boolean; last: boolean }) {
   const info = useChatName(chat)
   const menu = useContextMenu()
@@ -243,7 +333,7 @@ function DockedChatPanel({ chat, first, last }: { chat: DockedChat; first: boole
   const drag = useDockDrag((side) => {
     if (side) dockChat(chat.channelId, side, chat.thread)
   })
-  const Icon = info.kind === 'thread' ? MessagesSquare : info.kind === 'dm' ? AtSign : Hash
+  const Icon = chatIcon(info.kind)
   const items = (close: () => void) => (
     <>
       <MenuItem icon={<ExternalLink size={16} />} label="Als Hauptansicht öffnen" onClick={() => (close(), open())} />
