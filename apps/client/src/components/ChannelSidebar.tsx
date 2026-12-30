@@ -21,7 +21,7 @@ import { toast } from '../lib/toast'
 import { useChannelSpaceId, useMemberName } from '../lib/nicknames'
 import { useStore, voiceIn } from '../lib/store'
 import { useUi } from '../lib/ui'
-import { dockable, useButtonDock } from './dockParts'
+import { dockable, useButtonDock, useDockDrag } from './dockParts'
 import { isActiveThread, lastActivity, openThread } from '../lib/threads'
 import { bridgeLabel, bridgedOfState, useSpeaking, useUserAudioPref, useVoice } from '../lib/voice'
 import type { BridgedParticipant } from '../lib/voice'
@@ -770,6 +770,28 @@ function VoiceChannelRow({
   const fav = useFavorites((s) => s.ids.includes(channel.id))
   const [error, setError] = useState<string | null>(null)
   const [editingStatus, setEditingStatus] = useState(false)
+  // In this call: pulling the row docks the call at an edge or floats it as the call window (never joins).
+  const callDrag = useDockDrag(
+    (side, x, y) => {
+      if (side) return dockCall(side)
+      // Let go over the channel list again: nothing.
+      if (document.elementFromPoint(x, y)?.closest('[data-channel-row]')) return
+      undockCall()
+      useCallWindow.setState({ popped: true, mini: false })
+    },
+    true,
+    { name: () => `Anruf · ${channel.name}` },
+  )
+  const callDragProps: typeof callDrag = connected
+    ? {
+        ...callDrag,
+        onPointerDown: (e) => {
+          // This drag wins over sorting the row.
+          ;(e.nativeEvent as PointerEvent & { lmDock?: boolean }).lmDock = true
+          callDrag.onPointerDown?.(e)
+        },
+      }
+    : {}
 
   const onClick = () => {
     openSpace(channel.space_id, channel.id)
@@ -790,10 +812,12 @@ function VoiceChannelRow({
       aria-hidden={(leaving && foldable) || undefined}
     >
       <button
+        {...callDragProps}
         onClick={onClick}
         onContextMenu={menu.open}
         data-active={active || undefined}
         aria-current={active ? 'page' : undefined}
+        title={connected ? 'Ziehen: Anruf andocken oder als Fenster' : undefined}
         className={`lm-chan flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-[15px] transition-colors ${
           active ? 'bg-accent-soft text-fg' : connected ? 'text-fg hover:bg-surface-2' : 'text-muted hover:bg-surface-2 hover:text-fg'
         }`}
