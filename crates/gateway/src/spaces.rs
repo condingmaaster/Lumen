@@ -176,7 +176,8 @@ pub async fn list_spaces(db: &SqlitePool) -> Result<Vec<Space>, ApiError> {
                 .fetch_all(db)
                 .await?;
         let chans: Vec<ChannelRow> = sqlx::query_as(
-            "SELECT id, kind, name, topic, position, category_id FROM channels WHERE space_id = ? ORDER BY position, id",
+            "SELECT id, kind, name, topic, position, category_id FROM channels WHERE space_id = ? AND kind != 'thread' \
+             ORDER BY position, id",
         )
         .bind(&id)
         .fetch_all(db)
@@ -206,7 +207,8 @@ pub async fn list_spaces(db: &SqlitePool) -> Result<Vec<Space>, ApiError> {
         let emojis = crate::emoji::emojis_of(db, &id).await?;
         let stickers = crate::emoji::stickers_of(db, &id).await?;
         let nicknames = nicknames_of(db, &id).await?;
-        out.push(Space { id, name, icon_url, owner_id, categories, members: members.clone(), emojis, stickers, nicknames });
+        let threads = crate::threads::threads_of(db, &id).await?;
+        out.push(Space { id, name, icon_url, owner_id, categories, members: members.clone(), emojis, stickers, nicknames, threads });
     }
     Ok(out)
 }
@@ -323,7 +325,7 @@ async fn create_channel(
         return Err(ApiError::bad_request("invalid_category", "Diese Kategorie gibt es nicht."));
     }
     let count: i64 =
-        sqlx::query_scalar("SELECT COUNT(*) FROM channels WHERE space_id = ?").bind(&space_id).fetch_one(&state.db).await?;
+        sqlx::query_scalar("SELECT COUNT(*) FROM channels WHERE space_id = ? AND kind != 'thread'").bind(&space_id).fetch_one(&state.db).await?;
     if count >= MAX_CHANNELS {
         return Err(ApiError::bad_request("too_many_channels", "Ein Space hat höchstens 100 Kanäle."));
     }
@@ -347,7 +349,8 @@ async fn create_channel(
 }
 
 async fn channel_kind(db: &SqlitePool, space_id: &str, channel_id: &str) -> Result<ChannelKind, ApiError> {
-    let kind: Option<String> = sqlx::query_scalar("SELECT kind FROM channels WHERE id = ? AND space_id = ?")
+    // Threads are managed through `/threads/{id}` (threads.rs), not as channels.
+    let kind: Option<String> = sqlx::query_scalar("SELECT kind FROM channels WHERE id = ? AND space_id = ? AND kind != 'thread'")
         .bind(channel_id)
         .bind(space_id)
         .fetch_optional(db)
@@ -405,7 +408,8 @@ async fn delete_channel(
         return Err(ApiError::bad_request("channel_in_use", "In diesem Sprachkanal ist gerade jemand."));
     }
     let mut tx = state.db.begin().await?;
-    // Reactions go with their messages (ON DELETE CASCADE).
+    // Reactions go with their messages (ON DELETE CASCADE); the channel's threads go with it.
+    crate::threads::delete_children(&mut tx, &channel_id).await?;
     sqlx::query("DELETE FROM messages WHERE channel_id = ?").bind(&channel_id).execute(&mut *tx).await?;
     sqlx::query("DELETE FROM channels WHERE id = ?").bind(&channel_id).execute(&mut *tx).await?;
     tx.commit().await?;

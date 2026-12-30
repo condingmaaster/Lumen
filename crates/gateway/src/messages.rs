@@ -52,6 +52,7 @@ pub async fn purge(db: &SqlitePool) -> anyhow::Result<()> {
     let now = now_millis();
     sqlx::query("DELETE FROM messages WHERE created_at <= ?").bind(now - MESSAGE_TTL_MS).execute(db).await?;
     sqlx::query("DELETE FROM tombstones WHERE deleted_at <= ?").bind(now - TOMBSTONE_TTL_MS).execute(db).await?;
+    crate::threads::purge(db).await?;
     Ok(())
 }
 
@@ -366,6 +367,7 @@ async fn send_inner(
         polls::insert(&mut tx, &row.id, poll).await?;
     }
     tx.commit().await?;
+    let created_at = row.created_at;
     if scope.is_dm() {
         sqlx::query("UPDATE dm_channels SET last_message_at = ? WHERE id = ?")
             .bind(row.created_at)
@@ -378,6 +380,10 @@ async fn send_inner(
     message.nonce = nonce;
     let mine = ServerFrame::MessageCreate { message: message.clone() };
     state.hub.send_split(&scope.audience(), user_id, &mine, &others);
+    if !scope.is_dm() {
+        // After the message itself, so clients already have it when the reply count moves.
+        crate::threads::on_message(state, channel_id, created_at).await?;
+    }
     Ok(message)
 }
 
@@ -502,7 +508,11 @@ async fn remove(
         .await?;
     tx.commit().await?;
     attachments::purge_soon(&state);
-    state.hub.send(&scope.audience(), &ServerFrame::MessageDelete { channel_id, message_id: mid });
+    let in_space = !scope.is_dm();
+    state.hub.send(&scope.audience(), &ServerFrame::MessageDelete { channel_id: channel_id.clone(), message_id: mid.clone() });
+    if in_space {
+        crate::threads::on_message_deleted(&state, &channel_id, &mid).await?;
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 

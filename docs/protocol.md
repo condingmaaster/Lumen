@@ -40,7 +40,18 @@ interface Presence { user_id: string; status: UserStatus; custom_status: string 
 
 interface Space { id: string; name: string; icon_url: string | null; owner_id: string; categories: Category[]
   members: PublicUser[]          // every verified user; new members arrive via user_update
-  nicknames?: Record<string, string> }  // user_id → per-space nickname; absent when nobody has one
+  nicknames?: Record<string, string>  // user_id → per-space nickname; absent when nobody has one
+  threads?: Thread[] }           // threads of its text channels (never in categories); absent when there are none
+interface Thread {               // a side conversation off one message of a space text channel
+  id: string; space_id: string
+  parent_id: string              // the text channel
+  root_message_id: string        // the message it hangs off (one thread per message)
+  name: string                   // 1–60 chars
+  creator_id: string | null; created_at: number
+  message_count: number          // its messages still on the server (7-day relay cache)
+  last_message_at: number | null // newest message, kept beyond the purge
+  root_deleted: boolean          // the root message was deleted or purged; the thread stays readable
+}
 interface Category { id: string; name: string; position: number; channels: Channel[] }
 interface Channel {
   id: string; kind: 'text' | 'voice'; name: string; topic: string | null; position: number
@@ -162,6 +173,10 @@ interface ReadState {             // one DM member's progress in one DM / group 
 | PUT/DELETE | `/channels/{id}/pins/{mid}` | pin / unpin → 204 (DMs: any member; space channels: author or space owner). `400 pin_limit` when 50 are pinned |
 | PUT/DELETE | `/channels/{id}/messages/{mid}/poll/votes/{option}` | vote / unvote (idempotent; `option` = index) → 204. Single choice: a vote replaces my other one. 404 `poll_not_found` / `poll_option_not_found`, 400 `poll_closed` |
 | POST | `/channels/{id}/messages/{mid}/poll/close` | close the poll (author only, idempotent) → 204 |
+| POST | `/channels/{id}/messages/{mid}/thread` | `{name?}` → 201 `Thread` (start a thread on that message; anyone who may write there). Blank name → first 40 chars of the root (else "Thread"); > 60 chars → 400 `invalid_name`. 409 `thread_exists` (one per message), 400 `threads_unsupported` in DMs, voice channels and threads, 404 for an unknown message. Broadcasts `thread_create` |
+| GET | `/threads/{id}` | → `{thread: Thread, root: Message \| null}` (`root` null once deleted/purged); 404 `thread_not_found` |
+| PATCH | `/threads/{id}` | `{name}` → `Thread` (creator or space owner, else 403). Broadcasts `thread_update` |
+| DELETE | `/threads/{id}` | → 204 (creator or space owner). Its messages are deleted with tombstones. Broadcasts `thread_delete` |
 | PUT/DELETE | `/channels/{id}/messages/{mid}/rsvp` | say yes / withdraw (idempotent) → 204; 404 `event_not_found` if the message has no event |
 | GET | `/spaces/{id}/sounds` | → `Sound[]` (soundboard, max 48 per space) |
 | POST | `/spaces/{id}/sounds?name=&emoji=&volume=&duration_ms=` | raw MP3/OGG/WAV body (≤ 512 KB, ≤ 5200 ms, magic bytes checked) → 201 `Sound[]` (owner only) |
@@ -254,6 +269,9 @@ Server → client:
 {op:'emoji_update', space_id, emojis: CustomEmoji[]}   // full list of that space
 {op:'sticker_update', space_id, stickers: Sticker[]}   // full list of that space
 {op:'nickname_update', space_id, user_id, nickname: string | null}  // null = removed
+{op:'thread_create', thread: Thread}                   // a thread was started
+{op:'thread_update', thread: Thread}                   // renamed, got/lost a message, or its root was deleted (full thread)
+{op:'thread_delete', thread_id, parent_id, space_id}   // the thread and its messages are gone
 {op:'dm_create' | 'dm_update', dm: DmChannel}
 {op:'dm_delete', channel_id}                           // left/removed
 {op:'friend_update', friend}                           // created/changed
@@ -311,6 +329,15 @@ state in that DM leaves; ringing times out after 45 s.
   empty. One poll per message; it, its options and votes are deleted with the message. Anyone who can write in the channel
   can vote; unvoting only needs membership. The author can close it (`POST …/poll/close`), after which votes and unvotes
   fail with `400 poll_closed`. Every change sends `poll_update` with the full poll to the channel's audience.
+- **Threads.** A thread is a channel of its own (`channels` row with kind `thread`, `parent_id`, `root_message_id`), so
+  every channel operation works with the thread id as `channel_id`: messages, edits, deletes, reactions, pins, polls,
+  events, attachments, typing, tombstones. Access is the parent channel's. Threads never appear in `categories` (clients
+  that don't know threads simply don't see them) and are not channels for `/spaces/{id}/channels/{cid}` (404) nor for the
+  100-channel cap. Every new or deleted message in a thread also sends `thread_update` (after `message_create` /
+  `message_delete`), as does deleting its root message (`root_deleted: true`). Deleting the parent channel deletes its
+  threads (clients see them gone in the `space_update`). The purge removes a thread once all its messages and its root are
+  gone and it saw no activity for 7 days; clients notice on the next READY (no frame). Clients show threads with activity
+  in the last 7 days in the sidebar.
 - **Blocks.** A block in either direction stops friend requests, creating/adding to DMs with that user, and in an
   existing 1:1 DM: sending, reacting, typing, voice/calls and voice tokens (`403 user_blocked`).
 - **DMs.** `dm_create` is sent to every member when a DM/group is created (also 1:1), and to a newly added
