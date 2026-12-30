@@ -51,6 +51,8 @@ export interface LumenState {
   threadByRoot: Record<string, string>
   /** The thread open in the side panel (counts as read like the active channel). */
   activeThreadId: string | null
+  /** Chats shown docked or as a window (lib/dock), with how many views show them: read like the active one. */
+  shownChats: Record<string, number>
 
   setConn: (c: ConnState) => void
   apply: (frame: ServerFrame) => void
@@ -65,6 +67,8 @@ export interface LumenState {
   loadLocal: (byChannel: Record<string, Message[]>) => void
   setActiveChannel: (id: string | null) => void
   setActiveThread: (id: string | null) => void
+  /** A docked or floating chat view appears (true) or goes (false). */
+  showChat: (id: string, on: boolean) => void
   upsertDm: (dm: DmChannel) => void
   upsertFriend: (f: Friend) => void
   removeFriend: (userId: string) => void
@@ -92,6 +96,7 @@ const empty = {
   threads: {},
   threadByRoot: {},
   activeThreadId: null,
+  shownChats: {},
 }
 
 function rememberUsers(users: Record<string, PublicUser>, list: PublicUser[]) {
@@ -265,7 +270,7 @@ export const useStore = create<LumenState>((set, get) => ({
       }
       case 'message_create': {
         const m = f.message
-        const isActive = s.activeChannelId === m.channel_id || s.activeThreadId === m.channel_id
+        const isActive = s.activeChannelId === m.channel_id || s.activeThreadId === m.channel_id || !!s.shownChats[m.channel_id]
         const mine = m.author.id === s.me?.id
         const dm = s.dms[m.channel_id]
         set({
@@ -544,6 +549,14 @@ export const useStore = create<LumenState>((set, get) => ({
   setActiveThread: (id) => {
     const s = get()
     set({ activeThreadId: id, unread: id ? { ...s.unread, [id]: 0 } : s.unread })
+  },
+  showChat: (id, on) => {
+    const s = get()
+    const n = (s.shownChats[id] ?? 0) + (on ? 1 : -1)
+    const shownChats = { ...s.shownChats }
+    if (n > 0) shownChats[id] = n
+    else delete shownChats[id]
+    set(on ? { shownChats, unread: { ...s.unread, [id]: 0 } } : { shownChats })
   },
 
   upsertDm: (dm) => {

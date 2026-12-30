@@ -410,7 +410,7 @@ export const markRead = (channelId: string) => useStore.setState((s) => ({ unrea
 
 /** Gives a channel an unread badge again (local only). The open channel can't be unread: it is read the moment it is shown. */
 export const markUnread = (channelId: string) =>
-  useStore.setState((s) => (s.activeChannelId === channelId || s.unread[channelId] ? {} : { unread: { ...s.unread, [channelId]: 1 } }))
+  useStore.setState((s) => (s.activeChannelId === channelId || s.shownChats[channelId] || s.unread[channelId] ? {} : { unread: { ...s.unread, [channelId]: 1 } }))
 
 /** "Ab hier ungelesen": everything from `m` on counts as unread again (local only). The open chat moves its
  *  "Neu" divider there at once; the badge shows once the chat is left. */

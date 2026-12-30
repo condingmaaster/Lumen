@@ -69,7 +69,7 @@ function handle(m: Message) {
   // A muted server is quiet like a muted channel: only a mention gets through.
   if (info.spaceId && isMuted(info.spaceId) && !mentioned) return
   if (mentioned && !keepQuiet()) auraBloom()
-  const shown = s.activeChannelId === m.channel_id || s.activeThreadId === m.channel_id
+  const shown = s.activeChannelId === m.channel_id || s.activeThreadId === m.channel_id || !!s.shownChats[m.channel_id]
   // DMs count all their unread messages in the badge; a muted one only its mentions, counted here.
   if (mentioned && (!info.isDm || isMuted(m.channel_id)) && !shown) {
     mentionCounts[m.channel_id] = (mentionCounts[m.channel_id] ?? 0) + 1

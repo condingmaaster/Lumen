@@ -124,7 +124,19 @@ export function useNavShortcuts() {
       const dockKey = { ArrowUp: 'top', ArrowDown: 'bottom', ArrowLeft: 'left', ArrowRight: 'right' }[e.key] as DockSide | undefined
       if (mod && e.shiftKey && (dockKey || e.key === 'Enter') && !ui.settings && !hasOpenLayer() && !isMobile()) {
         const t = e.target as HTMLElement | null
-        if (t?.closest?.('input, textarea, select, [contenteditable="true"]')) return
+        // An empty composer counts as not typing (like Esc below).
+        const field = t?.closest?.('input, textarea, select, [contenteditable="true"]')
+        if (field && !(field instanceof HTMLTextAreaElement && field.closest('.lm-composer') && !field.value)) return
+        // Inside a docked panel or window: that chat moves. Else the open thread, else the main view.
+        const panel = t?.closest?.<HTMLElement>('[data-chat-id]')
+        if (panel) {
+          e.preventDefault()
+          const id = panel.dataset.chatId!
+          const th = panel.dataset.chatThread === 'yes'
+          if (dockKey) dockChat(id, dockKey, th)
+          else popChat(id, th)
+          return
+        }
         const thread = ui.thread
         const open = thread ?? (ui.view.kind === 'space' ? ui.view.channelId : ui.view.kind === 'home' ? ui.view.dmId : null)
         if (!open) return
@@ -181,7 +193,8 @@ export function useNavShortcuts() {
         flash(`${space.name}: alles als gelesen markiert.`)
         return
       }
-      const open = ui.thread && t?.closest?.('.lm-thread-main') ? ui.thread : view.kind === 'space' ? view.channelId : view.kind === 'home' ? view.dmId : null
+      const docked = t?.closest?.<HTMLElement>('[data-chat-id]')?.dataset.chatId
+      const open = docked ?? (ui.thread && t?.closest?.('.lm-thread-main') ? ui.thread : view.kind === 'space' ? view.channelId : view.kind === 'home' ? view.dmId : null)
       if (!open || replyTo[open]) return
       markRead(open)
       dispatchEvent(new CustomEvent('lm-mark-read', { detail: open }))

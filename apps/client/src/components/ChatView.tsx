@@ -154,7 +154,14 @@ export function ChatView({ channelId, thread: inThread = false, docked = false }
     return i < 0 ? null : { count: messages.slice(i).filter((m) => m.author.id !== me?.id).length || 1, since: messages[i].created_at }
   }, [firstUnread, messages, me?.id])
 
+  // A docked or floating copy only counts as shown (lib/store shownChats); the main view stays the active channel.
   useEffect(() => {
+    if (!docked) return
+    useStore.getState().showChat(channelId, true)
+    return () => useStore.getState().showChat(channelId, false)
+  }, [docked, channelId])
+  useEffect(() => {
+    if (docked) return
     const activate = () => (inThread ? useStore.getState().setActiveThread(channelId) : useStore.getState().setActiveChannel(channelId))
     activate()
     setEditing(null)
@@ -166,7 +173,7 @@ export function ChatView({ channelId, thread: inThread = false, docked = false }
         if (s.activeThreadId === channelId) s.setActiveThread(null)
       } else if (s.activeChannelId === channelId) s.setActiveChannel(null)
     }
-  }, [channelId, inThread])
+  }, [channelId, inThread, docked])
 
   // (Re)load cached history on open and after every reconnect (READY resets historyLoaded).
   useEffect(() => {
