@@ -12,13 +12,15 @@ import { copyText } from './Overlay'
 import { CustomEmojiImg, JumboText } from './CustomEmoji'
 import { TextFxRun } from './TextFx'
 import { FX_TOKEN, parseFx } from '../lib/textfx'
+import { TIME_TOKEN, formatTime, parseTimeToken, useNow } from '../lib/timestamps'
+import type { TimeStyle } from '../lib/timestamps'
 
 // Small, safe subset: ```code blocks```, **bold**, *italic*, __underline__, ~~strike~~, `code`, ||spoiler||,
 // links and [masked](https://…) links, "# / ## / ###" headings, "-# " small text, "- " and "1. " lists, @mentions, <:name:id> custom emoji, {effect:text} text effects (lib/textfx.ts), "XYZ 80 64 -30" coordinates and "[ ] task" lines. Builds React nodes, never HTML strings.
 // The coordinate alternative has to stay in step with XYZ in lib/search.ts.
 const BASE_TOKEN =
   /([xX][yY][zZ](?:\s*:)?\s+-?\d{1,8}[,\s]+-?\d{1,4}[,\s]+-?\d{1,8}(?=\s|$)|<a?:[a-z0-9_]{2,32}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}>|\*\*[^*]+\*\*|__[^_]+__|~~[^~]+~~|\*[^*\s][^*]*\*|`[^`]+`|\|\|[^|]+\|\||\[[^\]\n]{1,200}\]\(https?:\/\/(?:[^\s()<]|\([^\s()<]*\))+\)|https?:\/\/[^\s<]+|@[a-zA-Z0-9_.-]{2,32})/
-const TOKEN = new RegExp(`(${FX_TOKEN}|${BASE_TOKEN.source.slice(1)}`, 'g')
+const TOKEN = new RegExp(`(${FX_TOKEN}|${TIME_TOKEN}|${BASE_TOKEN.source.slice(1)}`, 'g')
 
 interface Props {
   text: string
@@ -211,7 +213,10 @@ function Inline({ text, self, onMention, known }: Omit<Props, 'jumbo' | 'taskId'
           <Inline text={fx.text} self={self} onMention={onMention} known={known} />
         </TextFxRun>,
       )
-    else if (t.startsWith('<')) {
+    else if (t.startsWith('<t:')) {
+      const ts = parseTimeToken(t)
+      out.push(ts ? <Timestamp key={i} at={ts.at} style={ts.style} /> : t)
+    } else if (t.startsWith('<')) {
       const [, name, id] = t.slice(1, -1).split(':')
       out.push(<CustomEmojiImg key={i} id={id} name={name} />)
     } else if (xyz) out.push(<Coords key={i} x={Number(xyz[1])} y={Number(xyz[2])} z={Number(xyz[3])} />)
@@ -299,6 +304,16 @@ function CodeBlock({ text, lang }: { text: string; lang?: string }) {
         {done ? <Check size={14} /> : <Copy size={14} />}
       </button>
     </div>
+  )
+}
+
+/** "<t:…>": that moment in the reader's own time; the relative style ("in 3 Stunden") keeps counting. */
+function Timestamp({ at, style }: { at: number; style: TimeStyle }) {
+  const now = useNow(style === 'R')
+  return (
+    <time dateTime={new Date(at).toISOString()} title={formatTime(at, 'F')} className="lm-tstamp">
+      {formatTime(at, style, now)}
+    </time>
   )
 }
 

@@ -5,6 +5,7 @@
 import { emojiByCode, emojiOnlyCount, replaceShortcodes } from './emoji'
 import type { CustomEmoji, Space, Sticker } from './protocol'
 import { useStore } from './store'
+import { TIME_TOKEN, formatTime, parseTimeToken } from './timestamps'
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
 const TOKEN_SRC = `<a?:[a-z0-9_]{2,32}:${UUID}>`
@@ -65,7 +66,12 @@ export function resolveShortcodes(text: string): string {
 export function plainText(content: string): string {
   const sticker = stickerIdOf(content)
   if (sticker) return `Sticker ${emojiIndex().stickerById.get(sticker)?.name ?? ''}`.trim()
-  return content.replace(customToken(), (_m, _a, name: string) => `:${name}:`)
+  return content
+    .replace(customToken(), (_m, _a, name: string) => `:${name}:`)
+    .replace(new RegExp(TIME_TOKEN, 'g'), (t) => {
+      const ts = parseTimeToken(t)
+      return ts ? formatTime(ts.at, ts.style === 'R' ? 'f' : ts.style) : t
+    })
 }
 
 /** Number of emoji (unicode and custom) when the text is nothing but those, otherwise 0. */

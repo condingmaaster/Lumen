@@ -1783,6 +1783,16 @@ body::after {
   color: var(--color-warning);
 }
 
+/* <t:…> timestamps in messages */
+.lm-tstamp {
+  border-radius: 4px;
+  font: inherit;
+  letter-spacing: normal;
+  background: var(--lm-surface-2);
+  padding: 0 4px;
+  white-space: nowrap;
+}
+
 /* ---------- Feinschliff (Aura 101-107): shared coordinates ---------- */
 .lm-coords {
   display: inline-flex;

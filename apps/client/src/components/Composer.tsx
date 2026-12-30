@@ -308,6 +308,10 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
       toast(cmd.message, { kind: 'error' })
       return
     }
+    if (cmd?.kind === 'insert') {
+      insertAt(0, text.length, cmd.content)
+      return
+    }
     if (cmd?.kind === 'action') {
       if (cmd.name === 'umfrage') setPollOpen(true)
       else if (cmd.name === 'event') setEventOpen(true)
