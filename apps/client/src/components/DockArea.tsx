@@ -414,6 +414,17 @@ function DockedChatPanel({ chat, first, last }: { chat: DockedChat; first: boole
   const self = useRef<HTMLElement>(null)
   useFreshFocus(chat.channelId, self, `${info.name} ${SIDE_NAMES[chat.side].toLowerCase()} angedockt.`)
   const drag = useDockDrag((side, x, y) => {
+    // Let go on another panel's title bar: the two become tabs of that panel's zone, this one in front.
+    const head = document.elementFromPoint(x, y)?.closest<HTMLElement>('.lm-dockpanel-head')
+    const host = head?.closest<HTMLElement>('.lm-dockzone > .lm-dockpanel')
+    const hostSide = host?.parentElement?.dataset.dock as DockSide | undefined
+    if (host && host !== self.current && host.dataset.dockKey && hostSide) {
+      if (chat.side !== hostSide) dockChat(chat.channelId, hostSide, chat.thread)
+      moveDocked(chat.channelId, host.dataset.dockKey)
+      setDockTabs(hostSide, true)
+      showDockTab(hostSide, chat.channelId)
+      return
+    }
     // Its own side again, or let go inside its own zone: it moves to that spot among the zone's panels.
     const zone = self.current?.parentElement
     const z = zone?.getBoundingClientRect()
@@ -469,7 +480,7 @@ function DockedChatPanel({ chat, first, last }: { chat: DockedChat; first: boole
         {...drag}
         onDoubleClick={(e) => vertical && !(e.target as Element).closest('button') && setDockedCollapsed(chat.channelId, !folded)}
         onAuxClick={(e) => e.button === 1 && !(e.target as Element).closest('button') && (e.preventDefault(), undockChat(chat.channelId))}
-        title={`Ziehen zum Umdocken oder als Fenster lösen${vertical ? ' · Doppelklick klappt ein/aus' : ''} · Mittelklick schließt · Rechtsklick für mehr`}
+        title={`Ziehen zum Umdocken oder als Fenster lösen, auf die Titelleiste eines anderen Panels = Reiter${vertical ? ' · Doppelklick klappt ein/aus' : ''} · Mittelklick schließt · Rechtsklick für mehr`}
       >
         <span className="lm-dockpanel-grip" data-dock-grip aria-hidden="true">
           <GripVertical size={14} />
