@@ -12,6 +12,25 @@ export const MAX_ATTACHMENTS = 10
 
 export const isImage = (a: Pick<Attachment, 'content_type' | 'large'>) => !a.large && a.content_type.startsWith('image/')
 
+// The server hands out everything but pictures as plain downloads (no media type), so videos and sounds are
+// told apart by their file name.
+const MEDIA: Record<string, string> = {
+  mp4: 'video/mp4',
+  m4v: 'video/mp4',
+  webm: 'video/webm',
+  mov: 'video/mp4',
+  mp3: 'audio/mpeg',
+  ogg: 'audio/ogg',
+  opus: 'audio/ogg',
+  oga: 'audio/ogg',
+  wav: 'audio/wav',
+  m4a: 'audio/mp4',
+  aac: 'audio/aac',
+  flac: 'audio/flac',
+}
+/** The playable media type of a file, from its name ('' when it is none). */
+export const mediaType = (filename: string): string => MEDIA[/\.([a-z0-9]{2,4})$/i.exec(filename)?.[1].toLowerCase() ?? ''] ?? ''
+
 /** Discord's spoiler marker: a picture whose file name starts with it stays hidden until clicked. */
 export const SPOILER = 'SPOILER_'
 export const isSpoiler = (filename: string) => filename.startsWith(SPOILER)

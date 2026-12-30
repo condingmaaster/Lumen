@@ -807,7 +807,7 @@ function SearchField({ channelId, value, onChange }: { channelId: string; value:
   )
 }
 
-/** Local search over the messages on this device: free words plus von:, hat:… and #channel (see lib/search.ts). */
+/** Local search over the messages on this device: free words plus von:, hat:…, am:/vor:/nach: and #channel (see lib/search.ts). */
 function SearchResults({
   channelId,
   query,
@@ -832,7 +832,7 @@ function SearchResults({
   // hat:stern reads the saved messages: a change there has to refresh the hits.
   const bookmarks = useBookmarks((s) => s.items)
   const results = useMemo(() => {
-    if (!q.words.length && !q.from && !q.has.length && !q.channel) return []
+    if (!q.words.length && !q.from && !q.has.length && !q.channel && q.after === null && q.before === null) return []
     // Without #channel the search stays in the open channel; with it, in the named one(s) of this space.
     let ids = [channelId]
     if (q.channel) {
@@ -882,7 +882,7 @@ function SearchResults({
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
         {results.length === 0 && (
           <p className="px-2 py-8 text-center text-sm text-muted">
-            Nichts gefunden. Gesucht wird in den Nachrichten auf deinem Gerät. Tipp: <span className="lm-kbd">von:name</span>{' '}
+            Nichts gefunden. Gesucht wird in den Nachrichten auf deinem Gerät. Tipp: <span className="lm-kbd">von:name</span> <span className="lm-kbd">am:gestern</span> <span className="lm-kbd">vor:24.12.</span>{' '}
             {space && <span className="lm-kbd">#kanal</span>}
           </p>
         )}

@@ -29,6 +29,7 @@ import {
   formatSize,
   isImage,
   isSpoiler,
+  mediaType,
   largeGone,
   localCopy,
   openLocalCopy,
@@ -189,23 +190,6 @@ function TextPreview({ a }: { a: Attachment }) {
   )
 }
 
-// The server hands out everything but pictures as plain downloads, so the kind comes from the file name.
-const MEDIA: Record<string, string> = {
-  mp4: 'video/mp4',
-  m4v: 'video/mp4',
-  webm: 'video/webm',
-  mov: 'video/mp4',
-  mp3: 'audio/mpeg',
-  ogg: 'audio/ogg',
-  opus: 'audio/ogg',
-  oga: 'audio/ogg',
-  wav: 'audio/wav',
-  m4a: 'audio/mp4',
-  aac: 'audio/aac',
-  flac: 'audio/flac',
-}
-const mediaType = (a: Attachment) => MEDIA[/\.([a-z0-9]{2,4})$/i.exec(a.filename)?.[1].toLowerCase() ?? '']
-
 /** Videos and sounds play right in the chat. Nothing is fetched before the click (a clip can be 100 MB). */
 function MediaPlayer({ a, type }: { a: Attachment; type: string }) {
   const [on, setOn] = useState(false)
@@ -290,7 +274,7 @@ export function FileCard({ a, preview = true }: { a: Attachment; preview?: boole
         </button>
       </div>
       {preview && previewable(a) && <TextPreview a={a} />}
-      {preview && mediaType(a) && <MediaPlayer a={a} type={mediaType(a)} />}
+      {preview && mediaType(a.filename) && <MediaPlayer a={a} type={mediaType(a.filename)} />}
     </div>
   )
 }

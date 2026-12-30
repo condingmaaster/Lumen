@@ -1,7 +1,9 @@
 // Local message search: free words plus `von:name` (or `from:`, also matching the server nickname),
-// `hat:bild|video|datei|link|reaktion|pin|antwort|ort|stern|aufgabe|umfrage|event` and `#kanal`.
+// `hat:bild|video|datei|link|reaktion|pin|antwort|ort|stern|aufgabe|umfrage|event`, `#kanal` and the days
+// `am:` / `vor:` / `nach:` (also `during:` / `before:` / `after:`) with heute, gestern, 24.12. or 2026-12-24.
 // Everything is compared "folded": lower case, without accents or umlaut dots, ß as ss.
 
+import { mediaType } from './attachments'
 import { isBookmarked } from './bookmarks'
 import type { Message } from './protocol'
 import { hasTask } from './tasks'
@@ -46,18 +48,57 @@ export interface Query {
   from: string | null
   has: string[]
   channel: string | null
+  /** Only messages from this moment on / before it (unix ms), from the day filters. */
+  after: number | null
+  before: number | null
+}
+
+const DAY_WORDS: Record<string, number> = { heute: 0, today: 0, gestern: -1, yesterday: -1, vorgestern: -2 }
+
+/** Start of the named day (local time), or null. "24.12." without a year is the last one that is not ahead. */
+export function dayStart(t: string, now = new Date()): number | null {
+  const d = new Date(now)
+  d.setHours(0, 0, 0, 0)
+  if (Object.hasOwn(DAY_WORDS, t)) return d.setDate(d.getDate() + DAY_WORDS[t])
+  let y: number, mo: number, da: number
+  let guessYear = false
+  const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t)
+  const de = /^(\d{1,2})\.(\d{1,2})\.(\d{2}|\d{4})?$/.exec(t)
+  if (iso) [y, mo, da] = [Number(iso[1]), Number(iso[2]), Number(iso[3])]
+  else if (de) {
+    ;[da, mo] = [Number(de[1]), Number(de[2])]
+    guessYear = !de[3]
+    y = !de[3] ? d.getFullYear() : de[3].length === 2 ? 2000 + Number(de[3]) : Number(de[3])
+  } else return null
+  d.setFullYear(y, mo - 1, da)
+  if (d.getMonth() !== mo - 1 || d.getDate() !== da) return null
+  if (guessYear && d.getTime() > now.getTime()) d.setFullYear(y - 1)
+  return d.getTime()
+}
+const nextDay = (start: number) => {
+  const d = new Date(start)
+  return d.setDate(d.getDate() + 1)
 }
 
 export function parseQuery(query: string, withChannels: boolean): Query {
-  const q: Query = { words: [], from: null, has: [], channel: null }
+  const q: Query = { words: [], from: null, has: [], channel: null, after: null, before: null }
   for (const raw of query.split(/\s+/)) {
     const t = foldText(raw)
     if (!t) continue
-    const op = /^(von|from|hat|has):(.*)$/.exec(t)
+    const op = /^(von|from|hat|has|am|during|on|vor|before|nach|after):(.*)$/.exec(t)
     if (op) {
       // A half-typed operator ("von:") filters nothing yet.
       if (!op[2]) continue
-      if (op[1] === 'von' || op[1] === 'from') q.from = op[2].replace(/^@/, '')
+      const day = /^(am|during|on|vor|before|nach|after)$/.test(op[1]) ? dayStart(op[2]) : undefined
+      if (day === null) continue
+      if (day !== undefined) {
+        if (op[1] === 'vor' || op[1] === 'before') q.before = day
+        else if (op[1] === 'nach' || op[1] === 'after') q.after = nextDay(day)
+        else {
+          q.after = day
+          q.before = nextDay(day)
+        }
+      } else if (op[1] === 'von' || op[1] === 'from') q.from = op[2].replace(/^@/, '')
       else q.has.push(op[2])
     } else if (withChannels && t.startsWith('#')) {
       if (t.length > 1) q.channel = t.slice(1)
@@ -68,7 +109,7 @@ export function parseQuery(query: string, withChannels: boolean): Query {
 
 const HAS_TEST: Record<string, (m: Message) => boolean> = {
   bild: (m) => !!m.attachments?.some((a) => a.content_type.startsWith('image/')),
-  video: (m) => !!m.attachments?.some((a) => a.content_type.startsWith('video/')),
+  video: (m) => !!m.attachments?.some((a) => a.content_type.startsWith('video/') || mediaType(a.filename).startsWith('video/')),
   datei: (m) => !!m.attachments?.length,
   link: (m) => /https?:\/\/\S/.test(m.content),
   reaktion: (m) => m.reactions.some((r) => r.user_ids.length > 0),
@@ -91,6 +132,7 @@ export function matches(m: Message, q: Query, nameOf?: (u: Message['author']) =>
     !(nameOf && foldText(nameOf(m.author)).startsWith(q.from))
   )
     return false
+  if ((q.after !== null && m.created_at < q.after) || (q.before !== null && m.created_at >= q.before)) return false
   if (!q.has.every((h) => Object.hasOwn(HAS_TEST, h) && HAS_TEST[h](m))) return false
   if (!q.words.length) return true
   const hay = foldText([m.content, ...(m.attachments ?? []).map((a) => a.filename)].join(' '))
