@@ -3,7 +3,7 @@
 import type { CSSProperties } from 'react'
 import { frameOf, nameStyleProps, nameTextFx, nameplateOf, useLiveUser } from '../lib/cosmetics'
 import type { PublicUser } from '../lib/protocol'
-import { displayName } from '../lib/protocol'
+import { useMemberName } from '../lib/nicknames'
 import { fxById } from '../lib/textfx'
 import { TextFxRun } from './TextFx'
 import './cosmetics.css'
@@ -18,8 +18,11 @@ export function StyledName({
   live = true,
   className = '',
   style,
+  spaceId,
 }: {
   user: PublicUser
+  /** Show the member's nickname in this space (if any) instead of the display name. */
+  spaceId?: string | null
   anim?: 'loop' | 'hover'
   live?: boolean
   className?: string
@@ -28,7 +31,7 @@ export function StyledName({
   const stored = useLiveUser(user)
   const u = live ? stored : user
   const { style: own, ...data } = nameStyleProps(u)
-  const name = displayName(u)
+  const name = useMemberName(spaceId, u)!
   const fx = fxById(nameTextFx(u.name_effect) ?? '')
   return (
     <span className={`cz-name ${className}`} data-anim={anim} {...data} style={{ ...style, ...own }}>

@@ -236,7 +236,12 @@ pub struct Space {
     pub emojis: Vec<CustomEmoji>,
     #[serde(default)]
     pub stickers: Vec<Sticker>,
+    /// Per-space nicknames: member user id → nickname (1–32 chars). Members without one are absent.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub nicknames: std::collections::BTreeMap<String, String>,
 }
+
+pub const MAX_NICKNAME_LEN: usize = 32;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Category {
@@ -660,6 +665,8 @@ pub enum ServerFrame {
     EmojiUpdate { space_id: String, emojis: Vec<CustomEmoji> },
     /// A space's stickers changed (full list).
     StickerUpdate { space_id: String, stickers: Vec<Sticker> },
+    /// A member's nickname in a space was set (`Some`) or removed (`None`).
+    NicknameUpdate { space_id: String, user_id: String, nickname: Option<String> },
     /// Another member's marker in a DM moved (coalesced: at most about once a second per member and DM).
     ReadState(ReadState),
 }

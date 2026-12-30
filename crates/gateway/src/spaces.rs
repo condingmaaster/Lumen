@@ -1,14 +1,14 @@
 //! The default space, its channels, and channel access checks shared by REST and WS.
 
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc};
 
 use axum::{
     Json, Router,
     extract::{Path, State},
     http::StatusCode,
-    routing::{get, patch, post},
+    routing::{get, patch, post, put},
 };
-use lumen_protocol::{Category, Channel, ChannelKind, DmKind, ServerFrame, Space};
+use lumen_protocol::{Category, Channel, ChannelKind, DmKind, MAX_NICKNAME_LEN, ServerFrame, Space};
 use serde::Deserialize;
 use sqlx::SqlitePool;
 use uuid::Uuid;
@@ -205,7 +205,8 @@ pub async fn list_spaces(db: &SqlitePool) -> Result<Vec<Space>, ApiError> {
         let owner_id = space_owner(db, &id).await?;
         let emojis = crate::emoji::emojis_of(db, &id).await?;
         let stickers = crate::emoji::stickers_of(db, &id).await?;
-        out.push(Space { id, name, icon_url, owner_id, categories, members: members.clone(), emojis, stickers });
+        let nicknames = nicknames_of(db, &id).await?;
+        out.push(Space { id, name, icon_url, owner_id, categories, members: members.clone(), emojis, stickers, nicknames });
     }
     Ok(out)
 }
@@ -215,6 +216,7 @@ pub fn routes() -> Router<Arc<AppState>> {
         .route("/spaces", get(get_spaces))
         .route("/spaces/{id}/channels", post(create_channel))
         .route("/spaces/{id}/channels/{cid}", patch(update_channel).delete(delete_channel))
+        .route("/spaces/{id}/members/{uid}/nickname", put(set_nickname))
 }
 
 async fn get_spaces(State(state): State<Arc<AppState>>, AuthUser(_): AuthUser) -> Result<Json<Vec<Space>>, ApiError> {
@@ -410,6 +412,112 @@ async fn delete_channel(
     state.hub.bridge_clear(&channel_id);
     crate::attachments::purge_soon(&state);
     Ok(Json(publish_space(&state, &space_id).await?))
+}
+
+// ---- nicknames -----------------------------------------------------------------------------
+
+async fn nicknames_of(db: &SqlitePool, space_id: &str) -> Result<BTreeMap<String, String>, ApiError> {
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT n.user_id, n.nickname FROM space_nicknames n JOIN users u ON u.id = n.user_id \
+         WHERE n.space_id = ? AND u.email_verified_at IS NOT NULL",
+    )
+    .bind(space_id)
+    .fetch_all(db)
+    .await?;
+    Ok(rows.into_iter().collect())
+}
+
+#[derive(Deserialize)]
+struct SetNickname {
+    /// `null` or blank removes the nickname.
+    #[serde(default)]
+    nickname: Option<String>,
+}
+
+#[derive(serde::Serialize)]
+struct NicknameOut {
+    user_id: String,
+    nickname: Option<String>,
+}
+
+/// Control characters stripped, whitespace runs collapsed; `None` when blank.
+fn clean_nickname(raw: &str) -> Result<Option<String>, ApiError> {
+    let clean: String = raw.chars().filter(|c| !c.is_control()).collect();
+    let nick = clean.split_whitespace().collect::<Vec<_>>().join(" ");
+    if nick.chars().count() > MAX_NICKNAME_LEN {
+        return Err(ApiError::bad_request("invalid_nickname", "Der Spitzname darf höchstens 32 Zeichen lang sein."));
+    }
+    Ok((!nick.is_empty()).then_some(nick))
+}
+
+/// `PUT /spaces/{id}/members/{uid}/nickname` (`uid` may be `@me`): members set their own,
+/// the space owner anyone's.
+async fn set_nickname(
+    State(state): State<Arc<AppState>>,
+    AuthUser(claims): AuthUser,
+    Path((space_id, uid)): Path<(String, String)>,
+    ApiJson(req): ApiJson<SetNickname>,
+) -> Result<Json<NicknameOut>, ApiError> {
+    let exists: Option<i64> =
+        sqlx::query_scalar("SELECT 1 FROM spaces WHERE id = ?").bind(&space_id).fetch_optional(&state.db).await?;
+    if exists.is_none() {
+        return Err(ApiError::new(StatusCode::NOT_FOUND, "space_not_found", "Dieser Space wurde nicht gefunden."));
+    }
+    let user_id = if uid == "@me" { claims.sub.clone() } else { uid };
+    // Members are the verified users (bots included: they show up in the member list too).
+    let member: Option<i64> = sqlx::query_scalar("SELECT 1 FROM users WHERE id = ? AND email_verified_at IS NOT NULL")
+        .bind(&user_id)
+        .fetch_optional(&state.db)
+        .await?;
+    if member.is_none() {
+        return Err(ApiError::new(StatusCode::NOT_FOUND, "member_not_found", "Dieses Mitglied wurde nicht gefunden."));
+    }
+    if user_id != claims.sub {
+        require_owner(&state.db, &space_id, &claims.sub).await?;
+    }
+    let nickname = match &req.nickname {
+        Some(raw) => clean_nickname(raw)?,
+        None => None,
+    };
+    let before: Option<String> =
+        sqlx::query_scalar("SELECT nickname FROM space_nicknames WHERE space_id = ? AND user_id = ?")
+            .bind(&space_id)
+            .bind(&user_id)
+            .fetch_optional(&state.db)
+            .await?;
+    if before != nickname {
+        match &nickname {
+            Some(n) => {
+                sqlx::query(
+                    "INSERT INTO space_nicknames (space_id, user_id, nickname, updated_at) VALUES (?, ?, ?, ?) \
+                     ON CONFLICT (space_id, user_id) DO UPDATE SET nickname = excluded.nickname, \
+                     updated_at = excluded.updated_at",
+                )
+                .bind(&space_id)
+                .bind(&user_id)
+                .bind(n)
+                .bind(now_millis())
+                .execute(&state.db)
+                .await?;
+            }
+            None => {
+                sqlx::query("DELETE FROM space_nicknames WHERE space_id = ? AND user_id = ?")
+                    .bind(&space_id)
+                    .bind(&user_id)
+                    .execute(&state.db)
+                    .await?;
+            }
+        }
+        state.hub.send(
+            &Audience::All,
+            &ServerFrame::NicknameUpdate {
+                space_id: space_id.clone(),
+                user_id: user_id.clone(),
+                nickname: nickname.clone(),
+            },
+        );
+    }
+    Ok(Json(NicknameOut { user_id, nickname }))
 }
 
 // ---- channel access ------------------------------------------------------------------------

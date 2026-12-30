@@ -39,7 +39,8 @@ interface Me extends PublicUser {
 interface Presence { user_id: string; status: UserStatus; custom_status: string | null }  // custom_status max 128
 
 interface Space { id: string; name: string; icon_url: string | null; owner_id: string; categories: Category[]
-  members: PublicUser[] }        // every verified user; new members arrive via user_update
+  members: PublicUser[]          // every verified user; new members arrive via user_update
+  nicknames?: Record<string, string> }  // user_id → per-space nickname; absent when nobody has one
 interface Category { id: string; name: string; position: number; channels: Channel[] }
 interface Channel {
   id: string; kind: 'text' | 'voice'; name: string; topic: string | null; position: number
@@ -138,6 +139,7 @@ interface ReadState {             // one DM member's progress in one DM / group 
 | GET | `/spaces` | → `Space[]` (the default space "CousinSMP" is seeded on first start with the categories/channels from `apps/client/src/lib/space.ts`; every verified user is a member) |
 | POST | `/spaces/{id}/channels` | `{name, kind, category_id, topic?}` → 201 `Space` (owner only; text names become lowercase-with-dashes) |
 | PATCH | `/spaces/{id}/channels/{cid}` | `{name?, topic?}` (`topic: ""` clears) → `Space` (owner only) |
+| PUT | `/spaces/{id}/members/{uid}/nickname` | `{nickname: string \| null}` → `{user_id, nickname}`. `uid` may be `@me`. Own nickname: any member; others: owner only (403 `forbidden`). Control chars dropped, whitespace trimmed/collapsed; blank or `null` removes it; > 32 chars → 400 `invalid_nickname`. 404 `space_not_found` / `member_not_found` (not a verified user). Broadcasts `nickname_update` when it changed |
 | DELETE | `/spaces/{id}/channels/{cid}` | → `Space` (owner only; drops cached messages; never the last text channel, never an occupied voice channel) |
 | PUT | `/channels/{id}/voice-status` | `{status}` → `{channel_id, status}`. Space voice channels only. Control characters dropped, trimmed; ≤ 60 chars (else 400 `invalid_voice_status`); empty/null clears. Only Lumen users connected to that channel (voice state, not a bridge member) may set it (else 403 `not_in_voice`); the space owner may also clear it without being connected. Live state in memory like voice states: cleared automatically when the last Lumen user leaves (bridge members don't count) and by a restart. Changes broadcast `voice_status_update`; the current value is in `Channel.voice_status` of every space snapshot (READY, `GET /spaces`, `space_update`). |
 | DELETE | `/channels/{id}/voice-status` | clears it, same rules → `{channel_id, status: null}` |
@@ -251,6 +253,7 @@ Server → client:
 {op:'space_update', space: Space}                      // channels changed (full snapshot; carries emojis and stickers)
 {op:'emoji_update', space_id, emojis: CustomEmoji[]}   // full list of that space
 {op:'sticker_update', space_id, stickers: Sticker[]}   // full list of that space
+{op:'nickname_update', space_id, user_id, nickname: string | null}  // null = removed
 {op:'dm_create' | 'dm_update', dm: DmChannel}
 {op:'dm_delete', channel_id}                           // left/removed
 {op:'friend_update', friend}                           // created/changed

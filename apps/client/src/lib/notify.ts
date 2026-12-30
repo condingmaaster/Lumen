@@ -8,6 +8,7 @@ import { mediaUrl, onFrame } from './connection'
 import { isMuted } from './muted'
 import { usePrefs } from './prefs'
 import { displayName } from './protocol'
+import { memberName, spaceOfChannel } from './nicknames'
 import type { Message } from './protocol'
 import { playMessageSound } from './sounds'
 import { useStore } from './store'
@@ -63,7 +64,7 @@ function handle(m: Message) {
   const text = plainFx(plainText(m.content)) || (m.event ? `Termin: ${m.event.title}` : m.poll ? `Umfrage: ${m.poll.question}` : '')
   const body = text.length > 180 ? `${text.slice(0, 180)}…` : text
   try {
-    const n = new Notification(info.isDm ? displayName(m.author) : `${displayName(m.author)} in ${info.title}`, {
+    const n = new Notification(info.isDm ? displayName(m.author) : `${memberName(spaceOfChannel(s.spaces, m.channel_id), m.author, s.spaces)} in ${info.title}`, {
       body,
       icon: mediaUrl(m.author.avatar_url) ?? undefined,
       tag: m.channel_id,

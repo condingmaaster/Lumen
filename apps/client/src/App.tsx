@@ -9,6 +9,7 @@ import { FriendsPage } from './components/FriendsPage'
 import { GroupMemberList, SpaceMemberList } from './components/MemberList'
 import { useLayer } from './components/Overlay'
 import { DmProfilePanel, ProfileModalHost, UserPopoutHost } from './components/Profile'
+import { NicknameDialogHost } from './components/NicknameDialog'
 import { QuickListHost } from './components/QuickLists'
 import { QuickSwitcherHost } from './components/QuickSwitcher'
 import { ServerRail } from './components/ServerRail'
@@ -88,6 +89,7 @@ function Client() {
       <TourHost />
       <UserPopoutHost />
       <ProfileModalHost />
+      <NicknameDialogHost />
       <GroupDialogHost />
       <CallOverlay />
       <CallHost />

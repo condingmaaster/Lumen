@@ -2,9 +2,10 @@ import { ImagePlus, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { deleteEmoji, deleteSticker, renameEmoji, updateSticker, uploadEmoji, uploadSticker } from '../lib/actions'
 import { mediaUrl } from '../lib/connection'
-import { MAX_EMOJIS_PER_SPACE, MAX_EMOJI_BYTES, MAX_STICKERS_PER_SPACE, MAX_STICKER_BYTES } from '../lib/protocol'
+import { MAX_EMOJIS_PER_SPACE, MAX_EMOJI_BYTES, MAX_STICKERS_PER_SPACE, MAX_STICKER_BYTES, displayName } from '../lib/protocol'
 import type { CustomEmoji, Sticker } from '../lib/protocol'
 import { useStore } from '../lib/store'
+import { MAX_NICKNAME_LEN, setNickname, useViewSpaceId } from '../lib/nicknames'
 import { ConfirmDialog } from './Overlay'
 
 // Settings pages "Emojis" and "Sticker": everyone sees the lists, the space owner manages them.
@@ -259,3 +260,84 @@ function Row({ item, isEmoji, owner, onDelete }: { item: Item; isEmoji: boolean;
 
 export const EmojisPage = () => <Manager kind="emoji" />
 export const StickersPage = () => <Manager kind="sticker" />
+
+/** "Server-Profil": my nickname per space (shown there instead of my display name). */
+export function ServerProfilePage() {
+  const spaces = useStore((s) => s.spaces)
+  const me = useStore((s) => s.me)
+  const viewSpace = useViewSpaceId()
+  const [spaceId, setSpaceId] = useState<string | null>(null)
+  const space = spaces.find((s) => s.id === (spaceId ?? viewSpace)) ?? spaces[0]
+  const current = (me && space?.nicknames?.[me.id]) || ''
+  const [value, setValue] = useState(current)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [saved, setSaved] = useState(false)
+  // Another space picked, or the nickname changed elsewhere: show what is stored.
+  useEffect(() => setValue(current), [current, space?.id])
+
+  if (!space || !me) return <p className="text-sm text-muted">Kein Space gefunden.</p>
+  const save = async (nick: string | null) => {
+    setBusy(true)
+    setError(null)
+    setSaved(false)
+    const err = await setNickname(space.id, me.id, nick)
+    setBusy(false)
+    if (err) setError(err)
+    else setSaved(true)
+  }
+  const changed = value.trim() !== current
+  return (
+    <>
+      <h2 className="mb-5 font-display text-xl font-bold">Server-Profil</h2>
+      <div className="lm-hero mb-6 rounded-2xl px-6 py-5">
+        <div className="font-display text-lg font-bold">Ein Spitzname pro Server</div>
+        <p className="mt-1 text-sm text-muted">
+          Auf diesem Server sehen alle deinen Spitznamen statt „{displayName(me)}“: im Chat, in der Mitgliederliste und im Sprachkanal. In Direktnachrichten bleibt dein normaler Name.
+        </p>
+      </div>
+      {spaces.length > 1 && (
+        <select value={space.id} onChange={(e) => setSpaceId(e.target.value)} className={`${inputClass} mb-4`} aria-label="Space">
+          {spaces.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name}
+            </option>
+          ))}
+        </select>
+      )}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          void save(value)
+        }}
+        className="rounded-card border border-line bg-surface p-4"
+      >
+        <label className="block">
+          <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-faint">Spitzname auf {space.name}</span>
+          <input
+            value={value}
+            maxLength={MAX_NICKNAME_LEN}
+            onChange={(e) => (setValue(e.target.value), setSaved(false))}
+            placeholder={displayName(me)}
+            className={`${inputClass} w-full`}
+          />
+        </label>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <button disabled={busy || !changed} className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-50">
+            Speichern
+          </button>
+          <button
+            type="button"
+            disabled={busy || !current}
+            onClick={() => void save(null)}
+            className="rounded-lg px-3 py-2 text-sm font-medium text-muted hover:text-fg hover:underline disabled:opacity-40 disabled:hover:no-underline"
+          >
+            Zurücksetzen
+          </button>
+          {saved && !changed && <span className="text-xs text-success">Gespeichert</span>}
+          {error && <span className="text-xs text-danger">{error}</span>}
+        </div>
+      </form>
+    </>
+  )
+}

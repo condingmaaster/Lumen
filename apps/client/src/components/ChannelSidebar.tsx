@@ -1,4 +1,4 @@
-import { CheckCheck, ChevronDown, Copy, Search, HeadphoneOff, Hash, Mail, MessageSquare, MicOff, Pencil, PencilLine, Plus, Settings, Star, Trash2, Users, Video, Volume2 } from 'lucide-react'
+import { CheckCheck, ChevronDown, Copy, Search, HeadphoneOff, Hash, Mail, MessageSquare, MicOff, Pencil, PencilLine, Plus, Settings, Star, Tag, Trash2, Users, Video, Volume2 } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { HTMLAttributes } from 'react'
 import { useShallow } from 'zustand/react/shallow'
@@ -13,7 +13,7 @@ import { angleOf, nowFrame } from '../lib/navFx'
 import { categoriesScope, channelsScope, moveInScope, sortedCategories, sortedChannels, useOrder } from '../lib/order'
 import { useReorder } from '../lib/reorder'
 import { load, save } from '../lib/storage'
-import { displayName } from '../lib/protocol'
+import { useChannelSpaceId, useMemberName } from '../lib/nicknames'
 import { useStore, voiceIn } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { bridgeLabel, bridgedOfState, useSpeaking, useVoice } from '../lib/voice'
@@ -152,6 +152,7 @@ export function SpaceSidebar({ space }: { space: Space }) {
                   }}
                 />
                 <MenuSeparator />
+                <MenuItem icon={<Tag size={16} />} label="Server-Profil bearbeiten" onClick={() => (menu.close(), useUi.getState().openSettings('server-profile'))} />
                 <MenuItem icon={<Settings size={16} />} label="Einstellungen" onClick={() => (menu.close(), useUi.getState().openSettings('appearance'))} />
               </MenuPanel>
             </Floating>
@@ -670,6 +671,7 @@ function useJoinFlight(ref: React.RefObject<HTMLElement | null>, v: VoiceState, 
 function VoiceMember({ state: v }: { state: VoiceState }) {
   const user = useStore((s) => s.users[v.user_id])
   const mine = useStore((s) => s.me?.id === v.user_id)
+  const name = useMemberName(useChannelSpaceId(v.channel_id), user)
   const openPopout = useUi((s) => s.openPopout)
   const avatar = useRef<HTMLSpanElement>(null)
   useJoinFlight(avatar, v, mine)
@@ -682,7 +684,7 @@ function VoiceMember({ state: v }: { state: VoiceState }) {
       <span ref={avatar} className="shrink-0 transition-transform duration-200 group-hover/vm:scale-[1.13]">
         <UserAvatar user={user} size={22} />
       </span>
-      <span className="min-w-0 flex-1 truncate text-left">{displayName(user)}</span>
+      <span className="min-w-0 flex-1 truncate text-left">{name}</span>
       <span className="flex shrink-0 items-center gap-1 text-faint">
         {v.streaming && <span className="rounded bg-danger px-1 text-[10px] font-bold text-white">LIVE</span>}
         {v.video && <Video size={14} />}

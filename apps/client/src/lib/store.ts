@@ -303,6 +303,15 @@ export const useStore = create<LumenState>((set, get) => ({
       case 'sticker_update':
         set({ spaces: s.spaces.map((x) => (x.id === f.space_id ? { ...x, stickers: f.stickers } : x)) })
         break
+      case 'nickname_update':
+        set({
+          spaces: s.spaces.map((x) => {
+            if (x.id !== f.space_id) return x
+            const { [f.user_id]: _old, ...rest } = x.nicknames ?? {}
+            return { ...x, nicknames: f.nickname ? { ...rest, [f.user_id]: f.nickname } : rest }
+          }),
+        })
+        break
       case 'dm_create':
       case 'dm_update':
         get().upsertDm(f.dm)

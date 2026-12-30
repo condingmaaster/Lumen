@@ -14,7 +14,6 @@ import { StickerView } from './StickerPicker'
 import { customIdOf, jumboCount, plainText, resolveShortcodes, stickerIdOf, useEmojiIndex } from '../lib/customEmoji'
 import { quickReactions, pushRecent, findEmoji, shortName } from '../lib/emoji'
 import type { Message, PublicUser } from '../lib/protocol'
-import { displayName } from '../lib/protocol'
 import { toggleBookmark, useBookmarks } from '../lib/bookmarks'
 import { canPin } from '../lib/pins'
 import { burst, replay, superBurst } from '../lib/fx'
@@ -22,6 +21,7 @@ import { EASE, flip, height, motionOk, play, settled, springFrames } from '../li
 import { takeSlot } from './chatFx'
 import { useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
+import { memberName, useChannelSpaceId, useMemberName } from '../lib/nicknames'
 import { UserAvatar } from './Avatar'
 import { StyledName } from './Cosmetics'
 import { EmojiPicker } from './EmojiPicker'
@@ -69,6 +69,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
   const openPopout = useUi((s) => s.openPopout)
   const menu = useContextMenu()
   const authorMenu = useContextMenu()
+  const spaceId = useChannelSpaceId(m.channel_id)
   const actionable = !editing && !m.pending && !m.failed
   const saved = useBookmarks((s) => Object.hasOwn(s.items, m.id))
 
@@ -122,7 +123,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
 
   const author = (
     <button onClick={(e) => openPopout(m.author.id, e.currentTarget)} onContextMenu={authorMenu.open} className="lm-author font-semibold text-fg hover:underline" style={m.author.accent_color ? { color: m.author.accent_color } : undefined}>
-      <StyledName user={m.author} />
+      <StyledName user={m.author} spaceId={spaceId} />
     </button>
   )
 
@@ -146,7 +147,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
         mentioned ? 'border-l-2 border-accent/70 bg-accent/[0.07] pl-[14px] hover:bg-accent/[0.11]' : 'hover:bg-surface-2/70'
       } ${editing ? 'bg-surface-2/70' : ''}`}
     >
-      {m.reply_to && <ReplyQuote reply={m.reply_to} onJump={onJump} />}
+      {m.reply_to && <ReplyQuote reply={m.reply_to} onJump={onJump} spaceId={spaceId} />}
       <div className="flex gap-4">
         <div className="w-10 shrink-0">
           {grouped ? (
@@ -319,7 +320,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
             <UserAvatar user={m.author} size={32} />
             <div className="min-w-0">
               <div className="text-sm font-semibold">
-                {displayName(m.author)} <span className="text-xs font-normal text-faint">{stampOf(m.created_at)}</span>
+                {memberName(spaceId, m.author)} <span className="text-xs font-normal text-faint">{stampOf(m.created_at)}</span>
               </div>
               <div className="line-clamp-4 break-words whitespace-pre-wrap">{m.content}</div>
             </div>
@@ -354,14 +355,15 @@ function BarButton({
   )
 }
 
-function ReplyQuote({ reply, onJump }: { reply: NonNullable<Message['reply_to']>; onJump: (id: string) => void }) {
+function ReplyQuote({ reply, onJump, spaceId }: { reply: NonNullable<Message['reply_to']>; onJump: (id: string) => void; spaceId?: string }) {
   const openPopout = useUi((s) => s.openPopout)
+  const name = useMemberName(spaceId, reply.author)
   return (
     <div className="lm-quote relative mb-0.5 ml-[18px] flex items-center gap-1.5 pl-9 text-[13px] leading-5 text-muted">
       <span className="absolute top-[9px] left-0 h-3 w-8 rounded-tl-md border-t-2 border-l-2 border-line" />
       <UserAvatar user={reply.author} size={16} />
       <button onClick={(e) => openPopout(reply.author.id, e.currentTarget)} className="shrink-0 font-semibold text-fg/90 hover:underline">
-        @{displayName(reply.author)}
+        @{name}
       </button>
       <button onClick={() => onJump(reply.id)} className="min-w-0 truncate text-left hover:text-fg">
         {plainText(reply.content) || <em>Originalnachricht gelöscht</em>}
@@ -383,6 +385,7 @@ function Reactions({
 }) {
   // Mounted for every row (so the first reaction can animate too); only rows with reactions follow the users.
   const users = useStore((s) => (message.reactions.length ? s.users : NO_USERS))
+  const spaceId = useChannelSpaceId(message.channel_id)
   const { emojiById } = useEmojiIndex()
   // B6: a new chip springs open (peak 119 %), mine gets a bump and sparks, a super reaction bursts for
   // everyone; a removed chip shrinks away and the others slide over (FLIP). Positions are kept relative
@@ -446,7 +449,7 @@ function Reactions({
         if (custom && !emojiById.has(custom)) return null
         const mine = !!meId && r.user_ids.includes(meId)
         const supers = r.burst_user_ids?.length ?? 0
-        const names = r.user_ids.map((id) => (id === meId ? 'Du' : users[id] ? displayName(users[id]) : 'Jemand'))
+        const names = r.user_ids.map((id) => (id === meId ? 'Du' : users[id] ? memberName(spaceId, users[id]) : 'Jemand'))
         const e = findEmoji(r.emoji)
         const label = custom ? `:${emojiById.get(custom)?.name}:` : e ? `:${shortName(e)}:` : r.emoji
         return (

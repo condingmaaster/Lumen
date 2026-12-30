@@ -7,7 +7,7 @@ import { togglePin } from '../lib/actions'
 import { pinPulse } from '../lib/fx'
 import { canPin, loadPins, usePinPulse } from '../lib/pins'
 import type { Message } from '../lib/protocol'
-import { displayName } from '../lib/protocol'
+import { useChannelSpaceId, useMemberNamer } from '../lib/nicknames'
 import { useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { UserAvatar } from './Avatar'
@@ -61,6 +61,7 @@ export function PinsButton({ channelId }: { channelId: string }) {
 
 function PinList({ channelId, pins, anchor, onClose }: { channelId: string; pins: Message[] | undefined; anchor: Anchor; onClose: () => void }) {
   const [error, setError] = useState<string | null>(null)
+  const nameOf = useMemberNamer(useChannelSpaceId(channelId))
   const open = (m: Message) => {
     onClose()
     // Same jump as a saved message: the open chat scrolls to it (if it is in the history on this device).
@@ -94,7 +95,7 @@ function PinList({ channelId, pins, anchor, onClose }: { channelId: string; pins
                   <div className="flex items-center gap-2">
                     <UserAvatar user={m.author} size={20} />
                     <span className="truncate font-semibold" style={m.author.accent_color ? { color: m.author.accent_color } : undefined}>
-                      {displayName(m.author)}
+                      {nameOf(m.author)}
                     </span>
                     <span className="ml-auto shrink-0 text-[11px] text-faint">{stampOf(m.created_at)}</span>
                   </div>

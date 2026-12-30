@@ -25,6 +25,7 @@ import { reducedMotion } from '../lib/motion'
 import { EASE, motionOk, play, springFrames, stagger } from '../lib/anim'
 import { animating, arrive, awaitsLanding, collapseRow, dropFlights, glowTarget, landSend, nowFrame, rememberSlot, trackFlights, usePresence } from './chatFx'
 import './chatfx.css'
+import { useChannelSpaceId, useMemberNamer } from '../lib/nicknames'
 import { HAS_FILTERS, foldText, highlightRanges, matches, parseQuery } from '../lib/search'
 
 const EMPTY: Message[] = []
@@ -660,13 +661,14 @@ function TypingLine({ channelId }: { channelId: string }) {
   const raw = useStore((s) => s.typing[channelId])
   const [, tick] = useState(0)
   const typers = useStore(useShallow((s) => typingIn(s, channelId)))
+  const nameOf = useMemberNamer(useChannelSpaceId(channelId))
   useEffect(() => {
     if (!raw) return
     const t = setInterval(() => tick((n) => n + 1), 1000)
     return () => clearInterval(t)
   }, [raw])
   // A string, so the presence below sees a stable value (the last names stay while the line slides out).
-  const live = typers.map((u) => displayName(u)).join('\n')
+  const live = typers.map((u) => nameOf(u)).join('\n')
   const { shown, leaving, ref, bind } = usePresence(live, (el) =>
     play(el, [nowFrame(el, ['opacity', 'transform']), { opacity: 0, transform: 'translateY(7px)' }], { duration: 200, easing: EASE.in, fill: 'forwards', key: 'presence' }),
   )
@@ -782,6 +784,7 @@ function SearchResults({
     return ch ? s.spaces.find((x) => x.id === ch.space_id) : undefined
   })
   const q = useMemo(() => parseQuery(query, !!space), [query, space])
+  const nameOf = useMemberNamer(space?.id)
   const channelNames = useMemo(() => new Map((space?.categories ?? []).flatMap((c) => c.channels).map((c) => [c.id, c.name])), [space])
   // hat:stern reads the saved messages: a change there has to refresh the hits.
   const bookmarks = useBookmarks((s) => s.items)
@@ -845,7 +848,7 @@ function SearchResults({
             <div className="flex items-center gap-2">
               <UserAvatar user={m.author} size={20} />
               <span className="truncate text-sm font-semibold" style={m.author.accent_color ? { color: m.author.accent_color } : undefined}>
-                {displayName(m.author)}
+                {nameOf(m.author)}
               </span>
               {m.channel_id !== channelId && <span className="shrink-0 text-xs text-faint">#{channelNames.get(m.channel_id)}</span>}
               <span className="ml-auto shrink-0 text-[11px] text-faint">{stampOf(m.created_at)}</span>

@@ -1,4 +1,4 @@
-import { Bell, Check, ChevronLeft, ImagePlus, Keyboard, Laptop, Lightbulb, LockKeyhole, LogOut, Monitor, Moon, Palette, Shield, Smile, Sparkles, Sticker, Sun, Trash2, User, UserCircle, Volume2, X } from 'lucide-react'
+import { Bell, Check, ChevronLeft, ImagePlus, Keyboard, Laptop, Lightbulb, LockKeyhole, LogOut, Monitor, Moon, Palette, Shield, Smile, Sparkles, Sticker, Sun, Tag, Trash2, User, UserCircle, Volume2, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -45,7 +45,7 @@ import { UpdateSettings } from './UpdateSettings'
 import { LightSettings } from './LightSettings'
 import { rgbBridge } from '../lib/rgb/bridge'
 import { SoundboardSettings } from './SoundboardSettings'
-import { EmojisPage, StickersPage } from './SpaceSettings'
+import { EmojisPage, ServerProfilePage, StickersPage } from './SpaceSettings'
 import { VoiceSettings } from './voice/VoiceSettings'
 
 const NAV: { group: string; items: [SettingsPage, string, LucideIcon][] }[] = [
@@ -70,6 +70,7 @@ const NAV: { group: string; items: [SettingsPage, string, LucideIcon][] }[] = [
   {
     group: 'Space-Einstellungen',
     items: [
+      ['server-profile', 'Server-Profil', Tag],
       ['emojis', 'Emojis', Smile],
       ['stickers', 'Sticker', Sticker],
     ],
@@ -196,6 +197,7 @@ function Settings({ page }: { page: SettingsPage }) {
             {page === 'shortcuts' && <ShortcutsPage />}
             {page === 'emojis' && <EmojisPage />}
             {page === 'stickers' && <StickersPage />}
+            {page === 'server-profile' && <ServerProfilePage />}
             {page === 'light' && <LightSettings />}
             {page === 'voice' && (
               <>
