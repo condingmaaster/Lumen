@@ -18,7 +18,7 @@ export const useMuted = create<{ ids: string[]; until: Record<string, number> }>
 
 export const isMuted = (channelId: string) => useMuted.getState().ids.includes(channelId)
 
-const without = (o: Record<string, number>, key: string) => Object.fromEntries(Object.entries(o).filter(([k]) => k !== key))
+const without = <T>(o: Record<string, T>, key: string): Record<string, T> => Object.fromEntries(Object.entries(o).filter(([k]) => k !== key))
 
 /** Mutes for `ms` milliseconds, or until unmuted when null. */
 export const muteFor = (channelId: string, ms: number | null) =>
@@ -59,3 +59,18 @@ export const useHideMuted = create<{ spaces: string[] }>(() => ({
 export const toggleHideMuted = (spaceId: string) =>
   useHideMuted.setState((s) => ({ spaces: s.spaces.includes(spaceId) ? s.spaces.filter((x) => x !== spaceId) : [...s.spaces, spaceId] }))
 useHideMuted.subscribe((s) => save('lumen.hideMuted', s.spaces))
+
+// Server notifications as in Discord: "Alle Nachrichten", "Nur @Erwähnungen" (the default, not stored) or "Nichts".
+// Per server, on this device.
+export type NotifyLevel = 'all' | 'mentions' | 'none'
+const storedLevels = load<unknown>('lumen.notifyLevel', {})
+export const useNotifyLevel = create<{ spaces: Record<string, NotifyLevel> }>(() => ({
+  spaces:
+    storedLevels && typeof storedLevels === 'object'
+      ? Object.fromEntries(Object.entries(storedLevels).filter(([, v]) => v === 'all' || v === 'none'))
+      : {},
+}))
+export const notifyLevel = (spaceId: string): NotifyLevel => useNotifyLevel.getState().spaces[spaceId] ?? 'mentions'
+export const setNotifyLevel = (spaceId: string, level: NotifyLevel) =>
+  useNotifyLevel.setState((s) => ({ spaces: level === 'mentions' ? without(s.spaces, spaceId) : { ...s.spaces, [spaceId]: level } }))
+useNotifyLevel.subscribe((s) => save('lumen.notifyLevel', s.spaces))

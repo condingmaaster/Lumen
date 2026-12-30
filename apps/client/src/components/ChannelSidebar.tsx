@@ -1,4 +1,4 @@
-import { CheckCheck, ChevronDown, Copy, Eye, EyeOff, Search, HeadphoneOff, Hash, Mail, MessageSquare, MessagesSquare, MicOff, Pencil, PencilLine, Plus, Settings, Star, Tag, Trash2, Users, Video, Volume2 } from 'lucide-react'
+import { Bell, BellOff, BellRing, Check, CheckCheck, ChevronDown, Copy, Eye, EyeOff, Search, HeadphoneOff, Hash, Mail, MessageSquare, MessagesSquare, MicOff, Pencil, PencilLine, Plus, Settings, Star, Tag, Trash2, Users, Video, Volume2 } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { HTMLAttributes } from 'react'
 import { useShallow } from 'zustand/react/shallow'
@@ -6,7 +6,8 @@ import { markRead, markUnread, setVoiceStatus } from '../lib/actions'
 import { useBarTravel } from '../lib/barTravel'
 import { useDrafts } from '../lib/drafts'
 import { toggleFavorite, useFavorites } from '../lib/favorites'
-import { muteFor, toggleHideMuted, unmute, useHideMuted, useMuted } from '../lib/muted'
+import { muteFor, setNotifyLevel, toggleHideMuted, unmute, useHideMuted, useMuted, useNotifyLevel } from '../lib/muted'
+import type { NotifyLevel } from '../lib/muted'
 import type { Category, Channel, Space, Thread, VoiceState } from '../lib/protocol'
 import { EASE, cancelEffect, height, motionOk, play, settled, springFrames, stagger } from '../lib/anim'
 import { angleOf, nowFrame } from '../lib/navFx'
@@ -95,6 +96,7 @@ export function SpaceSidebar({ space }: { space: Space }) {
   const categories = sortedCategories(space, lists)
   const firstCategory = categories[0]
   const hideMuted = useHideMuted((s) => s.spaces.includes(space.id))
+  const level = useNotifyLevel((s) => s.spaces[space.id] ?? 'mentions')
   const mutedIds = useMuted((s) => s.ids)
   const hiddenIds = hideMuted ? mutedIds.filter((id) => id !== current) : []
   const catIds = categories.map((c) => c.id)
@@ -161,6 +163,17 @@ export function SpaceSidebar({ space }: { space: Space }) {
                   label={hideMuted ? 'Stummgeschaltete Kanäle zeigen' : 'Stummgeschaltete Kanäle verbergen'}
                   onClick={() => (menu.close(), toggleHideMuted(space.id))}
                 />
+                <MenuSeparator />
+                <div className="px-2.5 pt-1 pb-0.5 text-[11px] font-bold uppercase tracking-wider text-faint">Benachrichtigungen</div>
+                {NOTIFY_LEVELS.map(([id, label, Icon]) => (
+                  <MenuItem
+                    key={id}
+                    icon={<Icon size={16} />}
+                    label={label}
+                    hint={level === id ? <Check size={15} /> : undefined}
+                    onClick={() => (menu.close(), setNotifyLevel(space.id, id))}
+                  />
+                ))}
                 <MenuSeparator />
                 <MenuItem icon={<Tag size={16} />} label="Server-Profil bearbeiten" onClick={() => (menu.close(), useUi.getState().openSettings('server-profile'))} />
                 <MenuItem icon={<Settings size={16} />} label="Einstellungen" onClick={() => (menu.close(), useUi.getState().openSettings('appearance'))} />
@@ -362,6 +375,12 @@ interface Manage {
   edit: (ch: Channel) => void
   remove: (ch: Channel) => void
 }
+
+const NOTIFY_LEVELS: [NotifyLevel, string, typeof Bell][] = [
+  ['all', 'Alle Nachrichten', BellRing],
+  ['mentions', 'Nur @Erwähnungen', Bell],
+  ['none', 'Nichts', BellOff],
+]
 
 const MUTE_TIMES: [string, number | null][] = [
   ['15 Minuten', 15 * 60_000],

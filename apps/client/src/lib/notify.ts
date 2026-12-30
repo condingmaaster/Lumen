@@ -8,7 +8,7 @@ import { useEffect } from 'react'
 import { mentions } from '../components/Markdown'
 import { mediaUrl, onFrame } from './connection'
 import { openMessageLink } from './links'
-import { isMuted } from './muted'
+import { isMuted, notifyLevel } from './muted'
 import { usePrefs } from './prefs'
 import { displayName } from './protocol'
 import { memberName, spaceOfChannel } from './nicknames'
@@ -59,6 +59,9 @@ function handle(m: Message) {
   // A thread follows its parent channel's mute.
   const parentId = s.threads[m.channel_id]?.parent_id
   if ((isMuted(m.channel_id) || (!!parentId && isMuted(parentId))) && !mentioned) return
+  // The server's notification setting: "Nichts" keeps even mentions quiet (the unread dot stays).
+  const level = info.spaceId ? notifyLevel(info.spaceId) : null
+  if (level === 'none') return
   if (mentioned && usePrefs.getState().status !== 'dnd') auraBloom()
   const shown = s.activeChannelId === m.channel_id || s.activeThreadId === m.channel_id
   if (mentioned && !info.isDm && !shown) {
@@ -66,7 +69,7 @@ function handle(m: Message) {
     updateBadge()
   }
 
-  const relevant = prefs.mentionsOnly ? mentioned : info.isDm || mentioned
+  const relevant = level === 'all' || (prefs.mentionsOnly ? mentioned : info.isDm || mentioned)
   if (!relevant || prefs.status === 'dnd') return
   const focused = document.hasFocus()
   const viewing = focused && shown
