@@ -17,7 +17,7 @@ import { useUi } from '../lib/ui'
 import { useVoice } from '../lib/voice'
 import { findChannel } from './ChatView'
 import { MenuItem, MenuSeparator, useContextMenu } from './Overlay'
-import { DockSideItems, SIDE_ICONS } from './DockMenu'
+import { DockLayoutItems, DockSideItems, SIDE_ICONS } from './DockMenu'
 import { PopLayer } from './PopWindows'
 import { DockBody } from './DockBody'
 import { chatIcon, openInMain, useChatName, useDockDrag } from './dockParts'
@@ -306,6 +306,8 @@ function DockedChatPanel({ chat, first, last }: { chat: DockedChat; first: boole
       {(!first || !last) && <MenuSeparator />}
       {!first && <MenuItem icon={vertical ? <ArrowUp size={16} /> : <ArrowLeft size={16} />} label={vertical ? 'Nach oben' : 'Nach links'} onClick={() => (close(), shiftDocked(chat.channelId, -1))} />}
       {!last && <MenuItem icon={vertical ? <ArrowDown size={16} /> : <ArrowRight size={16} />} label={vertical ? 'Nach unten' : 'Nach rechts'} onClick={() => (close(), shiftDocked(chat.channelId, 1))} />}
+      <MenuSeparator />
+      <DockLayoutItems close={close} />
       <MenuSeparator />
       <MenuItem icon={<X size={16} />} label="Abdocken (schließen)" onClick={() => (close(), undockChat(chat.channelId))} danger />
     </>

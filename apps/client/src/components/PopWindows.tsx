@@ -10,7 +10,7 @@ import { POP_MIN, closePop, dockChat, placePop, raisePop, setDockHover, setPopFl
 import type { PoppedChat } from '../lib/dock'
 import { DockBody } from './DockBody'
 import { chatIcon, openInMain, useChatName } from './dockParts'
-import { DockSideItems } from './DockMenu'
+import { DockLayoutItems, DockSideItems } from './DockMenu'
 import { MenuItem, MenuSeparator, useContextMenu } from './Overlay'
 
 /** All floating chat windows; the ones showing the main view's chat or open thread wait hidden. */
@@ -131,6 +131,8 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
       <MenuSeparator />
       <MenuItem icon={pop.collapsed ? <ChevronDown size={16} /> : <ChevronUp size={16} />} label={pop.collapsed ? 'Ausklappen' : 'Einklappen'} onClick={() => (close(), setPopFlag(pop.channelId, 'collapsed', !pop.collapsed))} />
       <MenuItem icon={<Droplet size={16} />} label={pop.faded ? 'Nicht mehr durchsichtig' : 'Durchsichtig ohne Maus'} onClick={() => (close(), setPopFlag(pop.channelId, 'faded', !pop.faded))} />
+      <MenuSeparator />
+      <DockLayoutItems close={close} />
       <MenuSeparator />
       <MenuItem icon={<X size={16} />} label="Fenster schließen" onClick={() => (close(), closePop(pop.channelId))} danger />
     </>
