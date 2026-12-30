@@ -8,7 +8,7 @@ import { markRead } from './actions'
 import { hasOpenLayer } from '../components/Overlay'
 import type { Space } from './protocol'
 import { isMuted } from './muted'
-import { sortedCategories, sortedChannels } from './order'
+import { sortByOrder, sortedCategories, sortedChannels, useOrder } from './order'
 import { setReading, toggleReading, useReading } from './reading'
 import { openThread } from './threads'
 import { useStore } from './store'
@@ -97,6 +97,19 @@ export function useNavShortcuts() {
       setReading(false)
     }
     const onApp = (e: KeyboardEvent) => {
+      // Ctrl+Alt+↑/↓: previous/next server, in the rail's order with Home on top (as in Discord).
+      if ((e.ctrlKey || e.metaKey) && e.altKey && !e.shiftKey && !e.defaultPrevented && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+        const ui = useUi.getState()
+        if (ui.settings || hasOpenLayer()) return
+        e.preventDefault()
+        const spaces = sortByOrder(useStore.getState().spaces, (s) => s.id, useOrder.getState().lists.servers, 'end')
+        const stops = [null, ...spaces.map((s) => s.id)]
+        const at = ui.view.kind === 'space' ? stops.indexOf(ui.view.spaceId) : 0
+        const next = stops[(Math.max(at, 0) + (e.key === 'ArrowDown' ? 1 : -1) + stops.length) % stops.length]
+        if (next) ui.openSpace(next)
+        else ui.openHome(ui.lastDm)
+        return
+      }
       if (e.defaultPrevented || e.altKey || e.repeat) return
       const ui = useUi.getState()
       const mod = e.ctrlKey || e.metaKey
