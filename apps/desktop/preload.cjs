@@ -4,6 +4,8 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron')
 contextBridge.exposeInMainWorld('lumenDesktop', {
   platform: process.platform,
   version: process.versions.electron,
+  // Seconds without any input on the computer (automatic "Abwesend").
+  systemIdle: () => ipcRenderer.invoke('system:idle'),
   // Login with Discord through the system browser (see main.cjs).
   discordListen: () => ipcRenderer.invoke('discord:listen'),
   discordOpen: (url) => ipcRenderer.invoke('discord:open', url),

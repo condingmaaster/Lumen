@@ -1,5 +1,5 @@
 // Lumen desktop shell: a hardened Electron window around the web client in apps/client.
-const { app, BrowserWindow, Menu, clipboard, desktopCapturer, ipcMain, nativeImage, screen, session, shell } = require('electron')
+const { app, BrowserWindow, Menu, clipboard, desktopCapturer, ipcMain, nativeImage, powerMonitor, screen, session, shell } = require('electron')
 const { randomUUID } = require('node:crypto')
 const http = require('node:http')
 const net = require('node:net')
@@ -125,6 +125,9 @@ ipcMain.handle('screen:sources', async (event, opts) => {
       appIcon: s.appIcon && !s.appIcon.isEmpty() ? s.appIcon.resize({ width: 32, height: 32, quality: 'best' }).toDataURL() : null,
     }))
 })
+
+// Seconds since the last input anywhere on the computer: the client's automatic "Abwesend" (lib/autoIdle.ts).
+ipcMain.handle('system:idle', () => powerMonitor.getSystemIdleTime())
 
 ipcMain.handle('screen:displays', () =>
   screen.getAllDisplays().map((d) => ({ id: String(d.id), bounds: d.bounds, scaleFactor: d.scaleFactor })),

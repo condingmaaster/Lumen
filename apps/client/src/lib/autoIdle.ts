@@ -1,0 +1,28 @@
+// "Abwesend" by itself after ten minutes without input, as in Discord, and back to "Online" with the next move.
+// Only while "Online" is chosen, and never during a voice call. The desktop app asks the system instead, so
+// playing Minecraft in another window still counts as being there.
+
+import { setAutoIdle } from './actions'
+import { getVoiceState } from './voice'
+
+const IDLE_MS = 10 * 60_000
+
+export function startAutoIdle() {
+  let last = Date.now()
+  const active = () => {
+    last = Date.now()
+    setAutoIdle(false)
+  }
+  for (const ev of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart']) addEventListener(ev, active, { capture: true, passive: true })
+  const desktop = (window as unknown as { lumenDesktop?: { systemIdle?: () => Promise<number> } }).lumenDesktop
+  setInterval(async () => {
+    let idle = Date.now() - last
+    if (desktop?.systemIdle)
+      try {
+        idle = (await desktop.systemIdle()) * 1000
+      } catch {
+        /* older desktop app: the page's own clock */
+      }
+    setAutoIdle(idle >= IDLE_MS && getVoiceState().channelId === null)
+  }, 30_000)
+}
