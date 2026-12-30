@@ -227,7 +227,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
     >
       {m.reply_to && <ReplyQuote reply={m.reply_to} onJump={onJump} spaceId={spaceId} />}
       <div className="flex gap-4">
-        <div className="w-10 shrink-0">
+        <div className="lm-msg-gutter w-10 shrink-0">
           {grouped ? (
             <span className="lm-time block pt-[3px] text-right text-[10px] leading-5 text-faint opacity-0 group-hover:opacity-100" title={fullStamp(m.created_at)}>
               {timeOf(m.created_at)}
@@ -240,7 +240,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
         </div>
         <div className="min-w-0 flex-1">
           {!grouped && (
-            <div className="flex items-baseline gap-2 leading-snug">
+            <div className="lm-msg-head flex items-baseline gap-2 leading-snug">
               {author}
               {m.author.bot && <BotTag />}
               <span className="lm-time text-xs text-faint" title={fullStamp(m.created_at)}>

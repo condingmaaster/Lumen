@@ -1887,6 +1887,30 @@ html[data-contrast="on"][data-mode="dark"] .lm-main {
 html[data-contrast="on"][data-mode="light"] .lm-main {
   background-color: color-mix(in srgb, var(--lm-surface) 70%, #fff);
 }
+/* Compact messages (lib/reading.ts): no avatar column, time and name float in front of the first text line. */
+html[data-compact="on"] .lm-msg-gutter {
+  display: none;
+}
+html[data-compact="on"] .lm-msg:not([data-grouped]) {
+  margin-top: 6px;
+}
+html[data-compact="on"] .lm-msg-head {
+  float: left;
+  margin-right: 0.5rem;
+  line-height: inherit;
+}
+html[data-compact="on"] .lm-msg-head .lm-time {
+  order: -1;
+  font-size: 11px;
+}
+/* Attachments, polls, embeds and the edit box start on their own line below. */
+html[data-compact="on"] .lm-msg-head ~ :not(.lm-slot),
+html[data-compact="on"] .lm-slot > :not(.lm-body) {
+  clear: both;
+}
+html[data-compact="on"] .lm-quote {
+  margin-left: 0;
+}
 
 /* Area effects (components/AreaEffects.tsx): the layer sits under the area's content. */
 .lm-areafx-host {

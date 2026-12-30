@@ -20,7 +20,7 @@ import { THEMES, useTheme } from '../lib/theme'
 import { setMotion, useMotion } from '../lib/motion'
 import type { MotionPref } from '../lib/motion'
 import { COLOR_PRESETS, MAX_CUSTOM, colorGradient, setColorTheme, setCustomAngle, setCustomColors, useColorTheme } from '../lib/colorTheme'
-import { LINE_RANGE, SIZE_RANGE, setContrast, setReadLine, setReadSize, useReading } from '../lib/reading'
+import { LINE_RANGE, SIZE_RANGE, setCompact, setContrast, setReadLine, setReadSize, useReading } from '../lib/reading'
 import { setSaver, useSaver } from '../lib/saver'
 import { restartTour } from '../lib/tour'
 import { setFewImages, useFewImages } from '../lib/fewImages'
@@ -1035,7 +1035,7 @@ function ColorThemePicker() {
 
 /** Message text size, line height and contrast, local to this device (Alt+L toggles the reading mode itself). */
 function ReadingControls() {
-  const { size, line, contrast } = useReading()
+  const { size, line, contrast, compact } = useReading()
   const slider = (label: string, value: number | null, fallback: number, range: { min: number; max: number; step: number }, onChange: (v: number | null) => void, show: (v: number) => string) => (
     <label className="flex items-center gap-4 border-b border-line py-3 text-sm">
       <span className="w-28 shrink-0 font-medium">{label}</span>
@@ -1059,6 +1059,7 @@ function ReadingControls() {
       {slider('Schriftgröße', size, 15, SIZE_RANGE, setReadSize, (v) => `${v} px`)}
       {slider('Zeilenhöhe', line, 1.6, LINE_RANGE, setReadLine, (v) => v.toFixed(2).replace('.', ','))}
       <ToggleRow title="Mehr Kontrast" desc="Dunklerer Chat-Hintergrund und kräftigerer Nebentext. Gilt nur auf diesem Gerät." on={contrast} onChange={setContrast} />
+      <ToggleRow title="Kompakte Nachrichten" desc="Ohne Profilbilder, Name und Uhrzeit stehen direkt vor dem Text – mehr Nachrichten auf einen Blick. Gilt nur auf diesem Gerät." on={compact} onChange={setCompact} />
       <p className="mt-3 text-xs text-faint">Lesemodus: Alt + L blendet Server-, Kanal- und Mitgliederleiste aus und hält den Text auf 800 px. Esc beendet ihn.</p>
     </>
   )

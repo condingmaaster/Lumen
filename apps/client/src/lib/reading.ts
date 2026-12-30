@@ -1,5 +1,5 @@
 // Reading tools, all local to this device: reading mode (Alt+L, outer columns hidden, narrow text column),
-// message text size, line height and a higher-contrast switch. Size and line height stay "null" until the
+// message text size, line height, a higher-contrast switch and compact messages (no avatars, name on the text line). Size and line height stay "null" until the
 // user moves a slider, so the theme's own values are untouched by default.
 
 import { create } from 'zustand'
@@ -14,6 +14,7 @@ interface ReadingState {
   size: number | null
   line: number | null
   contrast: boolean
+  compact: boolean
 }
 
 export const useReading = create<ReadingState>(() => ({
@@ -21,6 +22,7 @@ export const useReading = create<ReadingState>(() => ({
   size: load<number | null>('lumen.read.size', null),
   line: load<number | null>('lumen.read.line', null),
   contrast: load('lumen.read.contrast', false),
+  compact: load('lumen.read.compact', false),
 }))
 
 export const toggleReading = () => useReading.setState((s) => ({ reading: !s.reading }))
@@ -28,12 +30,14 @@ export const setReading = (reading: boolean) => useReading.setState({ reading })
 export const setReadSize = (size: number | null) => useReading.setState({ size })
 export const setReadLine = (line: number | null) => useReading.setState({ line })
 export const setContrast = (contrast: boolean) => useReading.setState({ contrast })
+export const setCompact = (compact: boolean) => useReading.setState({ compact })
 
-// CSS reads <html data-reading data-contrast data-read-size data-read-line> and --lm-read-size / --lm-read-line.
+// CSS reads <html data-reading data-contrast data-compact data-read-size data-read-line> and --lm-read-size / --lm-read-line.
 function apply(s: ReadingState) {
   const root = document.documentElement
   root.dataset.reading = s.reading ? 'on' : 'off'
   root.dataset.contrast = s.contrast ? 'on' : 'off'
+  root.dataset.compact = s.compact ? 'on' : 'off'
   if (s.size == null) {
     delete root.dataset.readSize
     root.style.removeProperty('--lm-read-size')
@@ -55,4 +59,5 @@ useReading.subscribe((s) => {
   save('lumen.read.size', s.size)
   save('lumen.read.line', s.line)
   save('lumen.read.contrast', s.contrast)
+  save('lumen.read.compact', s.compact)
 })
