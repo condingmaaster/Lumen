@@ -16,6 +16,7 @@ import {
   Loader2,
   Maximize2,
   Minus,
+  Play,
   Plus,
   X,
 } from 'lucide-react'
@@ -84,12 +85,12 @@ export function ImageTile({ a, single, onOpen }: { a: Attachment; single: boolea
   if (fewImages) {
     return (
       <button
-        onClick={onOpen}
+        onClick={() => (hidden ? setHidden(false) : onOpen())}
         className="flex h-[45px] w-full max-w-[220px] items-center gap-2 rounded-xl border border-line bg-surface-2/60 px-3 text-sm text-accent transition-colors hover:bg-surface-2"
         title={a.filename}
       >
         <ImageIcon size={18} className="shrink-0" />
-        <span className="truncate">Bild anzeigen</span>
+        <span className="truncate">{hidden ? 'Spoiler – aufdecken' : 'Bild anzeigen'}</span>
       </button>
     )
   }
@@ -188,6 +189,73 @@ function TextPreview({ a }: { a: Attachment }) {
   )
 }
 
+// The server hands out everything but pictures as plain downloads, so the kind comes from the file name.
+const MEDIA: Record<string, string> = {
+  mp4: 'video/mp4',
+  m4v: 'video/mp4',
+  webm: 'video/webm',
+  mov: 'video/mp4',
+  mp3: 'audio/mpeg',
+  ogg: 'audio/ogg',
+  opus: 'audio/ogg',
+  oga: 'audio/ogg',
+  wav: 'audio/wav',
+  m4a: 'audio/mp4',
+  aac: 'audio/aac',
+  flac: 'audio/flac',
+}
+const mediaType = (a: Attachment) => MEDIA[/\.([a-z0-9]{2,4})$/i.exec(a.filename)?.[1].toLowerCase() ?? '']
+
+/** Videos and sounds play right in the chat. Nothing is fetched before the click (a clip can be 100 MB). */
+function MediaPlayer({ a, type }: { a: Attachment; type: string }) {
+  const [on, setOn] = useState(false)
+  const video = type.startsWith('video/')
+  if (!on)
+    return (
+      <button onClick={() => setOn(true)} className="flex w-full items-center gap-2 border-t border-line px-3 py-2 text-left text-xs font-semibold text-accent hover:bg-surface">
+        <Play size={14} className="fill-current" />
+        {video ? 'Video hier abspielen' : 'Hier anhören'}
+      </button>
+    )
+  return <MediaSource a={a} type={type} />
+}
+
+function MediaSource({ a, type }: { a: Attachment; type: string }) {
+  const src = useAttachmentSrc(a)
+  // The local copy has no media type; Safari won't play it without one, so it gets a typed copy.
+  const [url, setUrl] = useState<string | null>(null)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    if (src.state !== 'ready') return
+    let live = true
+    let made: string | null = null
+    fetch(src.url)
+      .then((r) => r.blob())
+      .then((b) => {
+        if (!live) return
+        made = URL.createObjectURL(new Blob([b], { type }))
+        setUrl(made)
+      })
+      .catch(() => live && setFailed(true))
+    return () => {
+      live = false
+      if (made) URL.revokeObjectURL(made)
+    }
+  }, [src, type])
+  if (src.state === 'expired' || failed) return <p className="border-t border-line px-3 py-2 text-xs text-faint">Nicht mehr auf dem Server und nicht auf diesem Gerät.</p>
+  if (!url)
+    return (
+      <p className="flex items-center gap-2 border-t border-line px-3 py-2 text-xs text-faint">
+        <Loader2 size={14} className="animate-spin" /> Lädt …
+      </p>
+    )
+  return type.startsWith('video/') ? (
+    <video src={url} controls autoPlay playsInline className="block max-h-[360px] w-full border-t border-line bg-black" />
+  ) : (
+    <audio src={url} controls autoPlay className="block w-full border-t border-line px-2 py-1.5" />
+  )
+}
+
 export function FileCard({ a, preview = true }: { a: Attachment; preview?: boolean }) {
   const [state, setState] = useState<'idle' | 'busy' | 'expired' | 'offline'>('idle')
   const Icon = fileIcon(a.filename)
@@ -222,6 +290,7 @@ export function FileCard({ a, preview = true }: { a: Attachment; preview?: boole
         </button>
       </div>
       {preview && previewable(a) && <TextPreview a={a} />}
+      {preview && mediaType(a) && <MediaPlayer a={a} type={mediaType(a)} />}
     </div>
   )
 }
