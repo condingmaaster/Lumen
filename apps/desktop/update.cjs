@@ -242,7 +242,10 @@ async function downloadVerified(url, dest, sha256, onProgress, { size = 0, ...op
     }
     fs.renameSync(part, dest)
   } catch (e) {
-    fs.rmSync(part, { force: true })
+    // On Windows the stream may still hold the file: a failed delete must not hide the real error.
+    try {
+      fs.rmSync(part, { force: true })
+    } catch {}
     throw e
   }
 }
@@ -420,23 +423,38 @@ function init({ app, ipcMain, BrowserWindow, Notification }) {
       } finally {
         // The NSIS installer runs on after we exit; its copy is swept on the next update.
         if (failed || kind !== 'nsis') fs.rmSync(staged.dir, { recursive: true, force: true })
+        // Installed in place: the downloaded package isn't needed any more.
+        if (!failed && kind !== 'nsis') fs.rmSync(file, { force: true })
       }
     } finally {
       applying = false
     }
   }
 
+  /** Starts a detached process; resolves once it runs, rejects when it can't start (blocked by a virus scanner, missing). */
+  function start(exe, args, options) {
+    return new Promise((resolve, reject) => {
+      const child = spawn(exe, args, { detached: true, stdio: 'ignore', ...options })
+      child.once('spawn', () => {
+        child.unref()
+        resolve()
+      })
+      child.once('error', (e) => reject(new Error(`Konnte nicht gestartet werden: ${e.message}`)))
+    })
+  }
+
   function relaunch(exe, args = []) {
     // The AppImage runtime sets these for the old image; a child must not inherit them.
     const env = { ...process.env }
     for (const k of ['APPIMAGE', 'APPDIR', 'ARGV0', 'OWD']) delete env[k]
-    spawn(exe, [...args, AFTER_UPDATE_ARG, String(process.pid)], { detached: true, stdio: 'ignore', env }).unref()
+    return start(exe, [...args, AFTER_UPDATE_ARG, String(process.pid)], { env })
   }
 
   async function install(file) {
     if (kind === 'nsis') {
       // Silent per-user install; --updated/--force-run make the installer start the new version afterwards.
-      spawn(file, ['/S', '--updated', '--force-run'], { detached: true, stdio: 'ignore' }).unref()
+      // Quitting only once it runs: otherwise Lumen would close and nothing would be installed.
+      await start(file, ['/S', '--updated', '--force-run'])
     } else if (kind === 'deb') {
       // pkexec shows the system password dialog; Lumen never sees the password.
       await new Promise((resolve, reject) =>
@@ -444,12 +462,12 @@ function init({ app, ipcMain, BrowserWindow, Notification }) {
           err ? reject(new Error('Update abgebrochen: Die Passwortabfrage wurde abgelehnt oder dpkg ist gescheitert')) : resolve(),
         ),
       )
-      relaunch(cleanExecPath(process.execPath))
+      await relaunch(cleanExecPath(process.execPath))
     } else {
       const target = process.env.APPIMAGE
       if (!target) throw new Error('Pfad des AppImage unbekannt')
       replaceFile(file, target)
-      relaunch(target)
+      await relaunch(target)
     }
     // Let the window draw its last message, then leave so the installer can replace us.
     setTimeout(() => {
@@ -496,7 +514,9 @@ function init({ app, ipcMain, BrowserWindow, Notification }) {
 
   if (supported) {
     setTimeout(function tick() {
-      void background().finally(() => setTimeout(tick, RECHECK_MS))
+      void background()
+        .catch(() => {})
+        .finally(() => setTimeout(tick, RECHECK_MS))
     }, FIRST_CHECK_MS)
   }
 }
