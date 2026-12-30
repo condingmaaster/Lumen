@@ -201,6 +201,8 @@ const SHORTCUTS: [string, [string, string[]][]][] = [
       ['Emoji per Kürzel', [':', 'name']],
       ['Jemanden erwähnen', ['@', 'name']],
       ['Datei einfügen', [mod, 'V']],
+      ['Datei hochladen', [mod, 'Shift', 'U']],
+      ['Ab dieser Nachricht ungelesen', ['Alt', 'Klick']],
       ['Befehle (/shrug, /me, /nick, /zeit …)', ['/']],
       ['Auswahl fett', [mod, 'B']],
       ['Auswahl kursiv', [mod, 'I']],

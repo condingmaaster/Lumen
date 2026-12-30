@@ -198,6 +198,12 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
         if (!actionable || getSelection()?.toString() || (e.target as HTMLElement).closest('a')) return
         menu.open(e)
       }}
+      onClick={(e) => {
+        // Alt+click: unread from this message on (as in Discord).
+        if (!e.altKey || !actionable || m.pending || (e.target as HTMLElement).closest('button, a, input, textarea')) return
+        e.preventDefault()
+        markUnreadFrom(m)
+      }}
       onDoubleClick={(e) => {
         // Double-click on free message area starts a reply; text, links and controls keep their own behaviour.
         if (!actionable || getSelection()?.toString()) return

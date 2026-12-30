@@ -599,6 +599,12 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
             if (e.nativeEvent.isComposing || e.keyCode === 229) return
             if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.nativeEvent.isComposing) {
               const k = e.key.toLowerCase()
+              // Ctrl+Shift+U: pick a file to upload (Discord's shortcut).
+              if (e.shiftKey && k === 'u') {
+                e.preventDefault()
+                if (!offline && uploads.length < MAX_ATTACHMENTS) fileInput.current?.click()
+                return
+              }
               const fmt = e.shiftKey
                 ? k === 's'
                   ? '||'
