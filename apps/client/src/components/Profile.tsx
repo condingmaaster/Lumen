@@ -20,6 +20,7 @@ import { useMist } from './mist'
 import './profile.css'
 import { ConfirmDialog, Floating, MenuItem, MenuPanel, Modal, anchorOf } from './Overlay'
 import type { Anchor } from './Overlay'
+import { MembersDockButtons } from './MemberList'
 
 const memberSince = (t: number) => new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'short', year: 'numeric' })
 
@@ -449,15 +450,24 @@ export function ProfileModalHost() {
 }
 
 /** Right-hand profile panel in 1:1 DMs. */
-export function DmProfilePanel({ userId }: { userId: string }) {
+export function DmProfilePanel({ userId, dmId, fill }: { userId: string; dmId?: string; fill?: boolean }) {
   const user = useUser(userId)
   const sharedGroups = useStore(useShallow((s) => Object.values(s.dms).filter((d) => d.kind === 'group_dm' && d.recipients.some((r) => r.id === userId))))
   const panel = useRef<HTMLElement>(null)
   useCardIntro(panel, user?.id)
   if (!user) return null
   return (
-    <aside ref={panel} className="lm-side-panel glass relative hidden w-[300px] shrink-0 overflow-y-auto border-l border-line bg-sidebar min-[1061px]:block" {...themeProps(user)}>
+    <aside
+      ref={panel}
+      className={
+        fill
+          ? 'lm-side-panel relative min-h-0 min-w-0 flex-1 overflow-y-auto bg-sidebar'
+          : 'lm-side-panel glass relative hidden w-[300px] shrink-0 overflow-y-auto border-l border-line bg-sidebar min-[1061px]:block'
+      }
+      {...themeProps(user)}
+    >
       <CardEffect user={user} key={user.id} />
+      {dmId && !fill && <MembersDockButtons id={dmId} what="Profil" className="absolute top-1.5 right-1.5 z-10 rounded-md bg-sidebar/80" />}
       <Banner user={user} height={120} />
       <Identity user={user} size="sm" />
       <div data-pf-rows className="space-y-4 px-4 pt-2 pb-6">

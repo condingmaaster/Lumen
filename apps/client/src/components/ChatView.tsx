@@ -1056,6 +1056,8 @@ function DmHeader({ dm, search, onSearch }: { dm: DmChannel } & SearchProps) {
   const me = useStore((s) => s.me)
   const showMembers = useMembersShown()
   const toggle = useUi((s) => s.toggleMembers)
+  // Like a server's member list: the group's members (the other person's profile in a DM) dock when pulled to an edge.
+  const membersDrag = useButtonDock(panelKey('members', dm.id), () => useUi.setState({ showMembers: false, membersDrawer: false }))
   const openPopout = useUi((s) => s.openPopout)
   const presence = useStore((s) => (dm.kind === 'dm' && dm.recipients[0] ? s.presences[dm.recipients[0].id] : undefined))
   const [renaming, setRenaming] = useState(false)
@@ -1122,7 +1124,7 @@ function DmHeader({ dm, search, onSearch }: { dm: DmChannel } & SearchProps) {
             <HeaderButton title="Freunde hinzufügen" onClick={() => useUi.getState().setGroupDialog({ mode: 'add', dmId: dm.id })}>
               <UserPlus size={20} />
             </HeaderButton>
-            <HeaderButton title={showMembers ? 'Mitgliederliste ausblenden' : 'Mitgliederliste anzeigen'} onClick={toggle} active={showMembers} className="lm-side-toggle">
+            <HeaderButton title={showMembers ? 'Mitgliederliste ausblenden' : 'Mitgliederliste anzeigen'} onClick={toggle} active={showMembers} className="lm-side-toggle" drag={membersDrag}>
               <Users size={20} />
             </HeaderButton>
             <HeaderButton title="Mehr" onClick={(el) => setMenu(anchorOf(el))}>
@@ -1131,7 +1133,7 @@ function DmHeader({ dm, search, onSearch }: { dm: DmChannel } & SearchProps) {
           </>
         )}
         {dm.kind === 'dm' && (
-          <HeaderButton title={showMembers ? 'Profil ausblenden' : 'Profil anzeigen'} onClick={toggle} active={showMembers} className="lm-side-toggle">
+          <HeaderButton title={showMembers ? 'Profil ausblenden' : 'Profil anzeigen'} onClick={toggle} active={showMembers} className="lm-side-toggle" drag={membersDrag}>
             <AtSign size={20} />
           </HeaderButton>
         )}

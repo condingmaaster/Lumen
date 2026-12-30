@@ -4,7 +4,8 @@
 import { parsePanel } from '../lib/dock'
 import { useStore } from '../lib/store'
 import { ChatView } from './ChatView'
-import { SpaceMemberList } from './MemberList'
+import { GroupMemberList, SpaceMemberList } from './MemberList'
+import { DmProfilePanel } from './Profile'
 import { MediaPanel } from './MediaList'
 import { PinsPanel } from './Pins'
 import { QuickPanel } from './QuickLists'
@@ -18,14 +19,20 @@ export function DockBody({ chat }: { chat: { channelId: string; thread?: boolean
   if (panel.kind === 'quick') return isQuickKind(panel.id) ? <QuickPanel key={chat.channelId} kind={panel.id} /> : null
   if (panel.kind === 'media') return <MediaPanel key={chat.channelId} channelId={panel.id} />
   if (panel.kind === 'threads') return <ThreadsPanel key={chat.channelId} channelId={panel.id} />
-  return <MembersPanel key={chat.channelId} spaceId={panel.id} />
+  return <MembersPanel key={chat.channelId} id={panel.id} />
 }
 
-function MembersPanel({ spaceId }: { spaceId: string }) {
-  const space = useStore((s) => s.spaces.find((x) => x.id === spaceId))
+/** "members:<id>": the member list of a server or a group, or the profile of the other person in a DM. */
+function MembersPanel({ id }: { id: string }) {
+  const space = useStore((s) => s.spaces.find((x) => x.id === id))
+  const dm = useStore((s) => s.dms[id])
   // Right after the start the server list isn't there yet: empty, not "gone".
   const loaded = useStore((s) => !!s.me)
-  if (!space && !loaded) return <div className="flex-1 bg-surface" />
+  if (!space && !dm && !loaded) return <div className="flex-1 bg-surface" />
+  if (dm) {
+    if (dm.kind === 'group_dm') return <GroupMemberList dm={dm} fill />
+    return dm.recipients[0] ? <DmProfilePanel key={dm.recipients[0].id} userId={dm.recipients[0].id} fill /> : null
+  }
   if (!space) return <p className="flex-1 bg-surface p-6 text-center text-sm text-muted">Diesen Server gibt es hier nicht mehr.</p>
   return <SpaceMemberList space={space} fill />
 }

@@ -91,7 +91,12 @@ export function useChatName(chat: { channelId: string; thread?: boolean }): { na
   return useStore(
     useShallow((s) => {
       const panel = parsePanel(chat.channelId)
-      if (panel?.kind === 'members') return { name: `Mitglieder · ${s.spaces.find((x) => x.id === panel.id)?.name ?? 'Server'}`, kind: 'members' as ChatKind }
+      if (panel?.kind === 'members') {
+        const dm = s.dms[panel.id]
+        if (dm?.kind === 'dm') return { name: `Profil · ${dm.recipients[0] ? displayName(dm.recipients[0]) : 'DM'}`, kind: 'members' as ChatKind }
+        const where = dm ? dm.name || dm.recipients.map(displayName).join(', ') || 'Gruppe' : (s.spaces.find((x) => x.id === panel.id)?.name ?? 'Server')
+        return { name: `Mitglieder · ${where}`, kind: 'members' as ChatKind }
+      }
       if (panel?.kind === 'quick') return { name: isQuickKind(panel.id) ? QUICK_TITLES[panel.id] : 'Liste', kind: 'quick' as ChatKind }
       if (panel) {
         // Pins, threads and media belong to a channel, a DM or a thread.
@@ -120,6 +125,7 @@ export function openInMain(chat: { channelId: string; thread?: boolean }) {
   if (panel?.kind === 'members') {
     const space = useStore.getState().spaces.find((x) => x.id === panel.id)
     if (space) ui.openSpace(space.id)
+    else if (useStore.getState().dms[panel.id]) ui.openHome(panel.id)
     useUi.setState(isMidWidth() ? { membersDrawer: true } : { showMembers: true })
     return
   }

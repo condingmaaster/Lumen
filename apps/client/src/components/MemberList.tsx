@@ -31,10 +31,10 @@ export function SpaceMemberList({ space, fill }: { space: Space; fill?: boolean 
   return <Grouped users={members} ownerId={space.owner_id} spaceId={space.id} fill={fill} />
 }
 
-export function GroupMemberList({ dm }: { dm: DmChannel }) {
+export function GroupMemberList({ dm, fill }: { dm: DmChannel; fill?: boolean }) {
   const me = useStore((s) => s.me)
   const members = useMemo(() => (me ? [me, ...dm.recipients] : dm.recipients), [me, dm.recipients])
-  return <Grouped users={members} ownerId={dm.owner_id} dm={dm} />
+  return <Grouped users={members} ownerId={dm.owner_id} dm={dm} fill={fill} />
 }
 
 /** Presence and member changes re-sort the list: note the rows' places just before (A8). */
@@ -62,7 +62,7 @@ function Grouped({ users, ownerId, dm, spaceId, fill }: { users: PublicUser[]; o
           : 'lm-members glass hidden w-60 shrink-0 overflow-y-auto border-l border-line bg-sidebar px-2 pt-4 pb-6 min-[1061px]:block'
       }
     >
-      {spaceId && !fill && <MembersDockButtons spaceId={spaceId} />}
+      {(spaceId || dm) && !fill && <MembersDockButtons id={spaceId ?? dm!.id} />}
       {dm && <Heading count={users.length} className="mb-3">Mitglieder</Heading>}
       {online.length > 0 && <Heading count={online.length}>Online</Heading>}
       {online.map((u) => (
@@ -76,16 +76,19 @@ function Grouped({ users, ownerId, dm, spaceId, fill }: { users: PublicUser[]; o
   )
 }
 
-/** The member list at the side docks or pops out like a chat (it then leaves the side column). */
-function MembersDockButtons({ spaceId }: { spaceId: string }) {
-  const key = panelKey('members', spaceId)
+/**
+ * The member list at the side (of a server or a group; the profile of a DM) docks or pops out like a chat
+ * (it then leaves the side column).
+ */
+export function MembersDockButtons({ id, what = 'Mitgliederliste', className = '-mt-2 mb-1' }: { id: string; what?: string; className?: string }) {
+  const key = panelKey('members', id)
   const away = () => useUi.setState({ showMembers: false, membersDrawer: false })
   return (
-    <div className="lm-members-dock -mt-2 mb-1 flex justify-end gap-0.5">
-      <button type="button" className="lm-win-btn" title="Mitgliederliste rechts andocken" aria-label="Mitgliederliste rechts andocken" onClick={() => (dockChat(key, 'right'), away())}>
+    <div className={`lm-members-dock flex justify-end gap-0.5 ${className}`}>
+      <button type="button" className="lm-win-btn" title={`${what} rechts andocken`} aria-label={`${what} rechts andocken`} onClick={() => (dockChat(key, 'right'), away())}>
         <PanelRight size={14} />
       </button>
-      <button type="button" className="lm-win-btn" title="Mitgliederliste als Fenster öffnen" aria-label="Mitgliederliste als Fenster öffnen" onClick={() => (popChat(key), away())}>
+      <button type="button" className="lm-win-btn" title={`${what} als Fenster öffnen`} aria-label={`${what} als Fenster öffnen`} onClick={() => (popChat(key), away())}>
         <PictureInPicture2 size={14} />
       </button>
     </div>
