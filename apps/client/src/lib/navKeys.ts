@@ -128,10 +128,10 @@ export function useNavShortcuts() {
         const field = t?.closest?.('input, textarea, select, [contenteditable="true"]')
         if (field && !(field instanceof HTMLTextAreaElement && field.closest('.lm-composer') && !field.value)) return
         // Inside a docked panel or window: that chat moves. Else the open thread, else the main view.
-        const panel = t?.closest?.<HTMLElement>('[data-chat-id]')
+        const panel = t?.closest?.<HTMLElement>('[data-dock-key]')
         if (panel) {
           e.preventDefault()
-          const id = panel.dataset.chatId!
+          const id = panel.dataset.dockKey!
           const th = panel.dataset.chatThread === 'yes'
           if (dockKey) dockChat(id, dockKey, th)
           else popChat(id, th)

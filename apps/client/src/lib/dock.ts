@@ -26,6 +26,17 @@ export interface DockedChat {
 
 export const MAX_DOCKED_CHATS = 6
 
+/**
+ * Lists that dock and pop like chats: the member list of a server and the pinned messages of a channel.
+ * They use a key of their own in place of a channel id ("members:<spaceId>", "pins:<channelId>").
+ */
+export type PanelKind = 'members' | 'pins'
+export const panelKey = (kind: PanelKind, id: string) => `${kind}:${id}`
+export function parsePanel(key: string): { kind: PanelKind; id: string } | null {
+  const m = /^(members|pins):(.+)$/.exec(key)
+  return m ? { kind: m[1] as PanelKind, id: m[2] } : null
+}
+
 /** A chat popped out into a floating window over the app ("ploppen"). */
 export interface PoppedChat {
   channelId: string

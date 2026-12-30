@@ -1,4 +1,4 @@
-import { Crown, UserMinus } from 'lucide-react'
+import { Crown, PanelRight, PictureInPicture2, UserMinus } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { ensureUser, removeGroupMember } from '../lib/actions'
@@ -7,6 +7,7 @@ import { displayName } from '../lib/protocol'
 import { useFlipList } from '../lib/navFx'
 import { useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
+import { dockChat, panelKey, popChat } from '../lib/dock'
 import { nameplateOf, useLiveUser } from '../lib/cosmetics'
 import { UserAvatar } from './Avatar'
 import { Nameplate, StyledName } from './Cosmetics'
@@ -17,7 +18,7 @@ import { UserMenuItems } from './UserMenu'
  * Space members: READY seeds `users` with every space member; new members arrive as `user_update`.
  * Every verified user is a space member in phase 1, so all known users are listed.
  */
-export function SpaceMemberList({ space }: { space: Space }) {
+export function SpaceMemberList({ space, fill }: { space: Space; fill?: boolean }) {
   const presenceIds = useStore(useShallow((s) => Object.keys(s.presences)))
   const users = useStore((s) => s.users)
   const me = useStore((s) => s.me)
@@ -27,7 +28,7 @@ export function SpaceMemberList({ space }: { space: Space }) {
     if (me) ids.add(me.id)
     return [...ids].map((id) => users[id]).filter((u): u is PublicUser => !!u)
   }, [presenceIds, users, me])
-  return <Grouped users={members} ownerId={space.owner_id} spaceId={space.id} />
+  return <Grouped users={members} ownerId={space.owner_id} spaceId={space.id} fill={fill} />
 }
 
 export function GroupMemberList({ dm }: { dm: DmChannel }) {
@@ -39,7 +40,7 @@ export function GroupMemberList({ dm }: { dm: DmChannel }) {
 /** Presence and member changes re-sort the list: note the rows' places just before (A8). */
 const beforeMembers = (cb: () => void) => useStore.subscribe((s, p) => (s.presences !== p.presences || s.users !== p.users) && cb())
 
-function Grouped({ users, ownerId, dm, spaceId }: { users: PublicUser[]; ownerId: string | null; dm?: DmChannel; spaceId?: string }) {
+function Grouped({ users, ownerId, dm, spaceId, fill }: { users: PublicUser[]; ownerId: string | null; dm?: DmChannel; spaceId?: string; fill?: boolean }) {
   const presences = useStore((s) => s.presences)
   const nicknames = useStore((s) => (spaceId ? s.spaces.find((x) => x.id === spaceId)?.nicknames : undefined))
   const { online, offline } = useMemo(() => {
@@ -53,7 +54,15 @@ function Grouped({ users, ownerId, dm, spaceId }: { users: PublicUser[]; ownerId
   useFlipList(box, `${online.map((u) => u.id).join()}|${offline.map((u) => u.id).join()}`, beforeMembers)
 
   return (
-    <aside ref={box} className="lm-members glass hidden w-60 shrink-0 overflow-y-auto border-l border-line bg-sidebar px-2 pt-4 pb-6 min-[1061px]:block">
+    <aside
+      ref={box}
+      className={
+        fill
+          ? 'lm-members min-h-0 min-w-0 flex-1 overflow-y-auto bg-sidebar px-2 pt-3 pb-6'
+          : 'lm-members glass hidden w-60 shrink-0 overflow-y-auto border-l border-line bg-sidebar px-2 pt-4 pb-6 min-[1061px]:block'
+      }
+    >
+      {spaceId && !fill && <MembersDockButtons spaceId={spaceId} />}
       {dm && <Heading count={users.length} className="mb-3">Mitglieder</Heading>}
       {online.length > 0 && <Heading count={online.length}>Online</Heading>}
       {online.map((u) => (
@@ -64,6 +73,22 @@ function Grouped({ users, ownerId, dm, spaceId }: { users: PublicUser[]; ownerId
         <MemberRow key={u.id} user={u} owner={u.id === ownerId} dm={dm} spaceId={spaceId} dim />
       ))}
     </aside>
+  )
+}
+
+/** The member list at the side docks or pops out like a chat (it then leaves the side column). */
+function MembersDockButtons({ spaceId }: { spaceId: string }) {
+  const key = panelKey('members', spaceId)
+  const away = () => useUi.setState({ showMembers: false })
+  return (
+    <div className="lm-members-dock -mt-2 mb-1 flex justify-end gap-0.5">
+      <button type="button" className="lm-win-btn" title="Mitgliederliste rechts andocken" aria-label="Mitgliederliste rechts andocken" onClick={() => (dockChat(key, 'right'), away())}>
+        <PanelRight size={14} />
+      </button>
+      <button type="button" className="lm-win-btn" title="Mitgliederliste als Fenster öffnen" aria-label="Mitgliederliste als Fenster öffnen" onClick={() => (popChat(key), away())}>
+        <PictureInPicture2 size={14} />
+      </button>
+    </div>
   )
 }
 

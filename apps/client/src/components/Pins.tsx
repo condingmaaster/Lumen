@@ -1,7 +1,7 @@
 // Pinned messages of the open channel: the pin button in the chat header (with the count of this channel only)
 // and the list behind it. An entry jumps to its message like a saved one does; unpinning lets the button contract.
 
-import { Pin, PinOff } from 'lucide-react'
+import { PanelRight, PictureInPicture2, Pin, PinOff } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { togglePin } from '../lib/actions'
 import { pinPulse } from '../lib/fx'
@@ -10,20 +10,21 @@ import type { Message } from '../lib/protocol'
 import { useChannelSpaceId, useMemberNamer } from '../lib/nicknames'
 import { useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
+import { dockChat, panelKey, popChat } from '../lib/dock'
+import { isMobile } from '../lib/mobile'
+import { openInMain } from './dockParts'
 import { UserAvatar } from './Avatar'
 import { stampOf } from './MessageItem'
 import { Floating, anchorOf, hasOpenLayer } from './Overlay'
 import type { Anchor } from './Overlay'
 
-export function PinsButton({ channelId }: { channelId: string }) {
+/**
+ * The pinned messages of a channel: fetched when shown, and again whenever the list was dropped (reconnect,
+ * a pin of a message not loaded here). A failed load says so instead of "Wird geladen …" forever.
+ */
+function usePinList(channelId: string) {
   const conn = useStore((s) => s.conn)
   const pins = useStore((s) => s.pins[channelId])
-  const [anchor, setAnchor] = useState<Anchor | null>(null)
-  const btn = useRef<HTMLButtonElement>(null)
-  const count = pins?.length ?? 0
-
-  // Fetched when shown, and again whenever the list was dropped (reconnect, a pin of a message not loaded here).
-  // A failed load says so in the list instead of "Wird geladen …" forever; the next reconnect tries again.
   const missing = !pins
   const [failed, setFailed] = useState<string | null>(null)
   useEffect(() => {
@@ -31,6 +32,14 @@ export function PinsButton({ channelId }: { channelId: string }) {
     setFailed(null)
     loadPins(channelId).catch(() => setFailed(channelId))
   }, [channelId, conn, missing])
+  return { pins, failed: failed === channelId }
+}
+
+export function PinsButton({ channelId }: { channelId: string }) {
+  const { pins, failed } = usePinList(channelId)
+  const [anchor, setAnchor] = useState<Anchor | null>(null)
+  const btn = useRef<HTMLButtonElement>(null)
+  const count = pins?.length ?? 0
 
   // My own pins and unpins in this channel: grow or contract for a moment.
   const pulse = usePinPulse()
@@ -73,17 +82,55 @@ export function PinsButton({ channelId }: { channelId: string }) {
           </span>
         )}
       </button>
-      {anchor && <PinList channelId={channelId} pins={pins} failed={failed === channelId} anchor={anchor} onClose={() => setAnchor(null)} />}
+      {anchor && <PinList channelId={channelId} pins={pins} failed={failed} anchor={anchor} onClose={() => setAnchor(null)} />}
     </>
   )
 }
 
 function PinList({ channelId, pins, failed, anchor, onClose }: { channelId: string; pins: Message[] | undefined; failed: boolean; anchor: Anchor; onClose: () => void }) {
+  const key = panelKey('pins', channelId)
+  return (
+    <Floating anchor={anchor} side="bottom" align="end" onClose={onClose}>
+      <div role="dialog" aria-label="Angeheftete Nachrichten" className="glass flex max-h-[min(70vh,520px)] w-[360px] max-w-[calc(100vw-32px)] flex-col rounded-xl border border-line bg-elevated text-sm shadow-2xl">
+        <div className="flex items-center gap-2 border-b border-line px-3 py-2.5 font-semibold">
+          <Pin size={16} className="text-faint" />
+          <span className="flex-1">Angeheftet</span>
+          {!isMobile() && (
+            <>
+              <button type="button" className="lm-win-btn" title="Rechts andocken" aria-label="Rechts andocken" onClick={() => (onClose(), dockChat(key, 'right'))}>
+                <PanelRight size={15} />
+              </button>
+              <button type="button" className="lm-win-btn" title="Als Fenster öffnen" aria-label="Als Fenster öffnen" onClick={() => (onClose(), popChat(key))}>
+                <PictureInPicture2 size={15} />
+              </button>
+            </>
+          )}
+        </div>
+        <PinItems channelId={channelId} pins={pins} failed={failed} onPicked={onClose} />
+      </div>
+    </Floating>
+  )
+}
+
+/** Pinned messages of a channel docked or in a window (lib/dock panel "pins:<channelId>"). */
+export function PinsPanel({ channelId }: { channelId: string }) {
+  const { pins, failed } = usePinList(channelId)
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface text-sm">
+      <PinItems channelId={channelId} pins={pins} failed={failed} />
+    </div>
+  )
+}
+
+function PinItems({ channelId, pins, failed, onPicked }: { channelId: string; pins: Message[] | undefined; failed: boolean; onPicked?: () => void }) {
   const [error, setError] = useState<string | null>(null)
   const nameOf = useMemberNamer(useChannelSpaceId(channelId))
   const open = (m: Message) => {
-    onClose()
-    // Same jump as a saved message: the open chat scrolls to it (if it is in the history on this device).
+    onPicked?.()
+    // Same jump as a saved message: the chat scrolls to it (if it is in the history on this device). Shown
+    // nowhere yet (a docked list of a channel not open): it opens as the main view first.
+    const st = useStore.getState()
+    if (st.activeChannelId !== channelId && !st.shownChats[channelId]) openInMain({ channelId })
     useUi.getState().setPendingJump({ channelId, messageId: m.id })
   }
   const unpin = (m: Message) => {
@@ -91,50 +138,44 @@ function PinList({ channelId, pins, failed, anchor, onClose }: { channelId: stri
     togglePin(m).catch((e) => setError(e instanceof Error ? e.message : 'Lösen fehlgeschlagen'))
   }
   return (
-    <Floating anchor={anchor} side="bottom" align="end" onClose={onClose}>
-      <div role="dialog" aria-label="Angeheftete Nachrichten" className="glass flex max-h-[min(70vh,520px)] w-[360px] max-w-[calc(100vw-32px)] flex-col rounded-xl border border-line bg-elevated text-sm shadow-2xl">
-        <div className="flex items-center gap-2 border-b border-line px-3 py-2.5 font-semibold">
-          <Pin size={16} className="text-faint" />
-          Angeheftet
-        </div>
-        {error && <p className="px-3 pt-2 text-xs text-danger">{error}</p>}
-        <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2">
-          {!pins ? (
-            <p className="px-2 py-6 text-center text-muted">{failed ? 'Konnte nicht geladen werden.' : 'Wird geladen …'}</p>
-          ) : pins.length === 0 ? (
-            <div className="flex flex-col items-center gap-2 px-4 py-8 text-center text-muted">
-              <Pin size={26} className="text-faint" />
-              <p className="font-semibold text-fg">Keine angehefteten Nachrichten</p>
-              <p>Über das Nachrichtenmenü kannst du hier etwas anheften, für alle in diesem Kanal.</p>
-            </div>
-          ) : (
-            pins.map((m) => (
-              <div key={m.id} className="relative">
-                <button onClick={() => open(m)} className="lm-card block w-full rounded-xl p-2.5 pr-9 text-left">
-                  <div className="flex items-center gap-2">
-                    <UserAvatar user={m.author} size={20} />
-                    <span className="truncate font-semibold" style={m.author.accent_color ? { color: m.author.accent_color } : undefined}>
-                      {nameOf(m.author)}
-                    </span>
-                    <span className="ml-auto shrink-0 text-[11px] text-faint">{stampOf(m.created_at)}</span>
-                  </div>
-                  <p className="mt-1 line-clamp-3 break-words text-fg/90">{m.content.trim() || (m.attachments?.length ? 'Anhang' : '')}</p>
+    <>
+      {error && <p className="px-3 pt-2 text-xs text-danger">{error}</p>}
+      <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2">
+        {!pins ? (
+          <p className="px-2 py-6 text-center text-muted">{failed ? 'Konnte nicht geladen werden.' : 'Wird geladen …'}</p>
+        ) : pins.length === 0 ? (
+          <div className="flex flex-col items-center gap-2 px-4 py-8 text-center text-muted">
+            <Pin size={26} className="text-faint" />
+            <p className="font-semibold text-fg">Keine angehefteten Nachrichten</p>
+            <p>Über das Nachrichtenmenü kannst du hier etwas anheften, für alle in diesem Kanal.</p>
+          </div>
+        ) : (
+          pins.map((m) => (
+            <div key={m.id} className="relative">
+              <button onClick={() => open(m)} className="lm-card block w-full rounded-xl p-2.5 pr-9 text-left">
+                <div className="flex items-center gap-2">
+                  <UserAvatar user={m.author} size={20} />
+                  <span className="truncate font-semibold" style={m.author.accent_color ? { color: m.author.accent_color } : undefined}>
+                    {nameOf(m.author)}
+                  </span>
+                  <span className="ml-auto shrink-0 text-[11px] text-faint">{stampOf(m.created_at)}</span>
+                </div>
+                <p className="mt-1 line-clamp-3 break-words text-fg/90">{m.content.trim() || (m.attachments?.length ? 'Anhang' : '')}</p>
+              </button>
+              {canPin(m) && (
+                <button
+                  onClick={() => unpin(m)}
+                  title="Lösen"
+                  aria-label="Lösen"
+                  className="absolute top-2 right-2 rounded-md p-1 text-faint transition-colors hover:bg-surface-2 hover:text-fg"
+                >
+                  <PinOff size={15} />
                 </button>
-                {canPin(m) && (
-                  <button
-                    onClick={() => unpin(m)}
-                    title="Lösen"
-                    aria-label="Lösen"
-                    className="absolute top-2 right-2 rounded-md p-1 text-faint transition-colors hover:bg-surface-2 hover:text-fg"
-                  >
-                    <PinOff size={15} />
-                  </button>
-                )}
-              </div>
-            ))
-          )}
-        </div>
+              )}
+            </div>
+          ))
+        )}
       </div>
-    </Floating>
+    </>
   )
 }

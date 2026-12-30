@@ -1,15 +1,17 @@
 // Shared pieces of Andocken and Ploppen (components/DockArea, components/PopWindows): the title-bar drag
 // towards a dock zone, and a docked chat's name and icon.
 
-import { AtSign, Hash, MessagesSquare } from 'lucide-react'
+import { AtSign, Hash, MessagesSquare, Pin, Users } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import type { HTMLAttributes, PointerEvent as ReactPointerEvent } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { chatRect } from '../lib/callWindow'
-import { setDockHover, snapZone, useDock } from '../lib/dock'
+import { parsePanel, setDockHover, snapZone, useDock } from '../lib/dock'
 import type { DockSide } from '../lib/dock'
 import { displayName } from '../lib/protocol'
 import { useStore } from '../lib/store'
+import { openThread } from '../lib/threads'
+import { useUi } from '../lib/ui'
 import { findChannel } from './ChatView'
 
 /**
@@ -59,11 +61,14 @@ export function useDockDrag(onDrop: (side: DockSide | null, x: number, y: number
   }
 }
 
-export type ChatKind = 'thread' | 'dm' | 'channel'
+export type ChatKind = 'thread' | 'dm' | 'channel' | 'members' | 'pins'
 
 export function useChatName(chat: { channelId: string; thread?: boolean }): { name: string; kind: ChatKind } {
   return useStore(
     useShallow((s) => {
+      const panel = parsePanel(chat.channelId)
+      if (panel?.kind === 'members') return { name: `Mitglieder · ${s.spaces.find((x) => x.id === panel.id)?.name ?? 'Server'}`, kind: 'members' as ChatKind }
+      if (panel?.kind === 'pins') return { name: `Angeheftet · #${findChannel(s.spaces, panel.id)?.name ?? 'Kanal'}`, kind: 'pins' as ChatKind }
       if (chat.thread) return { name: s.threads[chat.channelId]?.name ?? 'Thread', kind: 'thread' as ChatKind }
       const dm = s.dms[chat.channelId]
       if (dm) return { name: dm.name || dm.recipients.map(displayName).join(', ') || 'Gruppe', kind: 'dm' as ChatKind }
@@ -73,5 +78,22 @@ export function useChatName(chat: { channelId: string; thread?: boolean }): { na
 }
 
 export function chatIcon(kind: ChatKind) {
-  return kind === 'thread' ? MessagesSquare : kind === 'dm' ? AtSign : Hash
+  return kind === 'thread' ? MessagesSquare : kind === 'dm' ? AtSign : kind === 'members' ? Users : kind === 'pins' ? Pin : Hash
+}
+
+/** "Als Hauptansicht öffnen" for a docked or floating chat or list (the caller removes it from the dock first). */
+export function openInMain(chat: { channelId: string; thread?: boolean }) {
+  const ui = useUi.getState()
+  const panel = parsePanel(chat.channelId)
+  if (panel?.kind === 'members') {
+    const space = useStore.getState().spaces.find((x) => x.id === panel.id)
+    if (space) ui.openSpace(space.id)
+    if (!ui.showMembers) useUi.setState({ showMembers: true })
+    return
+  }
+  const id = panel ? panel.id : chat.channelId
+  if (chat.thread) return openThread(id)
+  const spaceId = findChannel(useStore.getState().spaces, id)?.space_id
+  if (spaceId) ui.openSpace(spaceId, id)
+  else ui.openHome(id)
 }

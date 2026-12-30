@@ -9,18 +9,18 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { chatRect, useCallWindow } from '../lib/callWindow'
 import type { Rect } from '../lib/callWindow'
-import { SIDE_NAMES, clampDock, dockCall, dockChat, dockSize, setDockSize, setDockTabs, popChat, shiftDocked, showDockTab, undockCall, undockChat, useDock, zoneRect } from '../lib/dock'
+import { SIDE_NAMES, clampDock, dockCall, dockChat, dockSize, setDockSize, setDockTabs, popChat, shiftDocked, showDockTab, undockCall, undockChat, useDock, zoneRect, parsePanel } from '../lib/dock'
 import type { DockSide, DockedChat } from '../lib/dock'
 import { useIsMobile } from '../lib/mobile'
 import { useStore } from '../lib/store'
-import { openThread } from '../lib/threads'
 import { useUi } from '../lib/ui'
 import { useVoice } from '../lib/voice'
-import { ChatView, findChannel } from './ChatView'
+import { findChannel } from './ChatView'
 import { MenuItem, MenuSeparator, useContextMenu } from './Overlay'
 import { DockSideItems, SIDE_ICONS } from './DockMenu'
 import { PopLayer } from './PopWindows'
-import { chatIcon, useChatName, useDockDrag } from './dockParts'
+import { DockBody } from './DockBody'
+import { chatIcon, openInMain, useChatName, useDockDrag } from './dockParts'
 import { VoiceStage } from './voice/VoiceStage'
 import './dock.css'
 
@@ -280,13 +280,10 @@ function CallTabLabel({ channelId }: { channelId: string }) {
 function DockedChatPanel({ chat, first, last }: { chat: DockedChat; first: boolean; last: boolean }) {
   const info = useChatName(chat)
   const menu = useContextMenu()
-  const spaceId = useStore((s) => (chat.thread ? undefined : findChannel(s.spaces, chat.channelId)?.space_id))
   const vertical = chat.side === 'left' || chat.side === 'right'
   const open = () => {
     undockChat(chat.channelId)
-    if (chat.thread) openThread(chat.channelId)
-    else if (spaceId) useUi.getState().openSpace(spaceId, chat.channelId)
-    else useUi.getState().openHome(chat.channelId)
+    openInMain(chat)
   }
   // Let go at an edge: dock there; anywhere else: pop out as a window right there.
   const self = useRef<HTMLElement>(null)
@@ -314,7 +311,7 @@ function DockedChatPanel({ chat, first, last }: { chat: DockedChat; first: boole
     </>
   )
   return (
-    <section ref={self} data-chat-id={chat.channelId} data-chat-thread={chat.thread ? 'yes' : undefined} className="lm-dockpanel flex min-h-0 min-w-0 flex-1 flex-col" aria-label={`Angedockt: ${info.name}`} onContextMenu={(e) => (e.target as Element).closest('.lm-dockpanel-head') && menu.open(e)}>
+    <section ref={self} data-chat-id={parsePanel(chat.channelId) ? undefined : chat.channelId} data-dock-key={chat.channelId} data-chat-thread={chat.thread ? 'yes' : undefined} className="lm-dockpanel flex min-h-0 min-w-0 flex-1 flex-col" aria-label={`Angedockt: ${info.name}`} onContextMenu={(e) => (e.target as Element).closest('.lm-dockpanel-head') && menu.open(e)}>
       <div className="lm-dockpanel-head" {...drag} title="Ziehen zum Umdocken oder als Fenster lösen · Rechtsklick für mehr">
         <span className="lm-dockpanel-grip" data-dock-grip aria-hidden="true">
           <GripVertical size={14} />
@@ -335,7 +332,7 @@ function DockedChatPanel({ chat, first, last }: { chat: DockedChat; first: boole
         </button>
       </div>
       <div className="flex min-h-0 min-w-0 flex-1">
-        <ChatView key={chat.channelId} channelId={chat.channelId} thread={chat.thread} docked />
+        <DockBody chat={chat} />
       </div>
       {menu.render(items)}
     </section>

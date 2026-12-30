@@ -6,13 +6,10 @@ import { ExternalLink, GripVertical, PanelRight, X } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react'
 import { chatRect } from '../lib/callWindow'
-import { POP_MIN, closePop, dockChat, placePop, raisePop, setDockHover, snapZone, useDock } from '../lib/dock'
+import { POP_MIN, closePop, dockChat, placePop, raisePop, setDockHover, snapZone, useDock, parsePanel } from '../lib/dock'
 import type { PoppedChat } from '../lib/dock'
-import { useStore } from '../lib/store'
-import { openThread } from '../lib/threads'
-import { useUi } from '../lib/ui'
-import { ChatView, findChannel } from './ChatView'
-import { chatIcon, useChatName } from './dockParts'
+import { DockBody } from './DockBody'
+import { chatIcon, openInMain, useChatName } from './dockParts'
 import { DockSideItems } from './DockMenu'
 import { MenuItem, MenuSeparator, useContextMenu } from './Overlay'
 
@@ -40,7 +37,6 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
   const drag = useRef<Drag | null>(null)
   const info = useChatName(pop)
   const menu = useContextMenu()
-  const spaceId = useStore((s) => (pop.thread ? undefined : findChannel(s.spaces, pop.channelId)?.space_id))
   const Icon = chatIcon(info.kind)
 
   useEffect(
@@ -65,9 +61,7 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
 
   const open = () => {
     closePop(pop.channelId)
-    if (pop.thread) openThread(pop.channelId)
-    else if (spaceId) useUi.getState().openSpace(spaceId, pop.channelId)
-    else useUi.getState().openHome(pop.channelId)
+    openInMain(pop)
   }
 
   const start = (e: ReactPointerEvent<HTMLElement>, resize: boolean) => {
@@ -142,7 +136,8 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
     <div
       ref={ref}
       role="dialog"
-      data-chat-id={pop.channelId}
+      data-chat-id={parsePanel(pop.channelId) ? undefined : pop.channelId}
+      data-dock-key={pop.channelId}
       data-chat-thread={pop.thread ? 'yes' : undefined}
       aria-label={`Fenster: ${info.name}`}
       className="lm-pop"
@@ -170,7 +165,7 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
         </button>
       </div>
       <div className="lm-dockpanel flex min-h-0 min-w-0 flex-1">
-        <ChatView key={pop.channelId} channelId={pop.channelId} thread={pop.thread} docked />
+        <DockBody chat={pop} />
       </div>
       <span className="lm-win-sizer" aria-hidden="true" {...pointer(true)} />
       {menu.render(items)}

@@ -1,0 +1,21 @@
+// What a docked panel or floating window shows: a chat (channel, DM, thread) or one of the lists that
+// dock like chats (lib/dock panels: a server's member list, a channel's pinned messages).
+
+import { parsePanel } from '../lib/dock'
+import { useStore } from '../lib/store'
+import { ChatView } from './ChatView'
+import { SpaceMemberList } from './MemberList'
+import { PinsPanel } from './Pins'
+
+export function DockBody({ chat }: { chat: { channelId: string; thread?: boolean } }) {
+  const panel = parsePanel(chat.channelId)
+  if (!panel) return <ChatView key={chat.channelId} channelId={chat.channelId} thread={chat.thread} docked />
+  if (panel.kind === 'pins') return <PinsPanel key={chat.channelId} channelId={panel.id} />
+  return <MembersPanel key={chat.channelId} spaceId={panel.id} />
+}
+
+function MembersPanel({ spaceId }: { spaceId: string }) {
+  const space = useStore((s) => s.spaces.find((x) => x.id === spaceId))
+  if (!space) return <p className="flex-1 bg-surface p-6 text-center text-sm text-muted">Diesen Server gibt es hier nicht mehr.</p>
+  return <SpaceMemberList space={space} fill />
+}
