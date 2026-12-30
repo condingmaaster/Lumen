@@ -186,6 +186,42 @@ export function startLoop(name: SoundName): () => void {
 }
 
 /** Notification ping for new messages (mention = brighter chime). */
+/** Sounds to pick for new messages and mentions (Einstellungen → Benachrichtigungen), all from the set above. */
+export const MESSAGE_TONES = [
+  { id: 'ui-pop-57', label: 'Plopp' },
+  { id: 'ui-chime-52', label: 'Glöckchen' },
+  { id: 'ui-click-56', label: 'Klick' },
+  { id: 'feedback-confirm-67', label: 'Ding' },
+  { id: 'feedback-success-68', label: 'Fanfare' },
+  { id: 'ui-swipe-50', label: 'Wisch' },
+  { id: 'ui-toggle-54', label: 'Schalter' },
+] as const
+
+const TONE_KEYS = { message: 'lumen.sounds.message', mention: 'lumen.sounds.mention' } as const
+
+/** The chosen tone for messages or mentions (the original cue when nothing valid is chosen). */
+export function messageTone(kind: 'message' | 'mention'): string {
+  const id = load<unknown>(TONE_KEYS[kind], null)
+  return MESSAGE_TONES.some((t) => t.id === id) ? (id as string) : CUES[kind].file
+}
+
+export function setMessageTone(kind: 'message' | 'mention', id: string) {
+  save(TONE_KEYS[kind], id)
+  previewTone(id)
+}
+
+/** Plays a tone once, even with sounds switched off (the settings' preview). */
+export function previewTone(id: string) {
+  const a = audio()
+  if (!a) return
+  void sample(a.ctx, id).then((buf) => buf && start(a.ctx, a.out, buf, { file: id }, a.ctx.currentTime))
+}
+
 export function playMessageSound(mention = false) {
-  playSound(mention ? 'mention' : 'message')
+  if (!soundsEnabled()) return
+  const kind = mention ? 'mention' : 'message'
+  const a = audio()
+  if (!a) return
+  const cue = { ...CUES[kind], file: messageTone(kind) }
+  void sample(a.ctx, cue.file).then((buf) => buf && start(a.ctx, a.out, buf, cue, a.ctx.currentTime))
 }

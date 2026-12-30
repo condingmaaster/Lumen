@@ -1,4 +1,4 @@
-import { Bell, Check, ChevronLeft, ImagePlus, Keyboard, Laptop, Lightbulb, LockKeyhole, LogOut, Monitor, Moon, Palette, Shield, Smile, Sparkles, Sticker, Sun, Tag, Trash2, User, UserCircle, Volume2, X } from 'lucide-react'
+import { Bell, Check, ChevronLeft, ImagePlus, Keyboard, Laptop, Lightbulb, LockKeyhole, LogOut, Monitor, Moon, Palette, Play, Shield, Smile, Sparkles, Sticker, Sun, Tag, Trash2, User, UserCircle, Volume2, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -11,6 +11,7 @@ import type { DiscordReturn } from '../lib/discord'
 import { isDemoMode, mediaUrl, rest } from '../lib/connection'
 import { inQuietHours, usePrefs } from '../lib/prefs'
 import { useNow } from '../lib/timestamps'
+import { MESSAGE_TONES, messageTone, previewTone, setMessageTone } from '../lib/sounds'
 import { ToggleRow } from './Toggle'
 import { useIsMobile } from '../lib/mobile'
 import type { Me, Session } from '../lib/protocol'
@@ -1119,6 +1120,33 @@ function MotionPicker() {
 
 // ---------- Benachrichtigungen ----------
 
+/** Picks the tone for new messages or mentions; choosing (or ▶) plays it. */
+function TonePick({ kind, label }: { kind: 'message' | 'mention'; label: string }) {
+  const [tone, setTone] = useState(() => messageTone(kind))
+  return (
+    <label className="flex items-center gap-2">
+      <span className="w-28 shrink-0 text-muted">{label}</span>
+      <select
+        value={tone}
+        onChange={(e) => {
+          setTone(e.target.value)
+          setMessageTone(kind, e.target.value)
+        }}
+        className="min-w-0 flex-1 rounded-lg border border-line bg-surface-2 px-2 py-1 outline-none focus:border-accent"
+      >
+        {MESSAGE_TONES.map((t) => (
+          <option key={t.id} value={t.id}>
+            {t.label}
+          </option>
+        ))}
+      </select>
+      <button type="button" onClick={() => previewTone(tone)} title="Anhören" aria-label={`${label}: Ton anhören`} className="rounded-md p-1.5 text-muted hover:bg-surface-2 hover:text-fg">
+        <Play size={14} />
+      </button>
+    </label>
+  )
+}
+
 /** "Uhr · gerade aktiv", kept current while the page is open. */
 function QuietNow() {
   useNow(true)
@@ -1165,7 +1193,14 @@ function NotificationsPage() {
         on={prefs.mentionsOnly}
         onChange={(v) => prefs.set({ mentionsOnly: v })}
       />
-      <ToggleRow title="Sounds" desc="Töne für Nachrichten, Anrufe und Sprachkanäle abspielen." on={prefs.sounds} onChange={(v) => prefs.set({ sounds: v })} />
+      <ToggleRow title="Sounds" desc="Töne für Nachrichten, Anrufe und Sprachkanäle abspielen." on={prefs.sounds} onChange={(v) => prefs.set({ sounds: v })}>
+        {prefs.sounds && (
+          <div className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
+            <TonePick kind="message" label="Neue Nachricht" />
+            <TonePick kind="mention" label="Erwähnung" />
+          </div>
+        )}
+      </ToggleRow>
       <ToggleRow
         title="Ruhezeit"
         desc="Jeden Tag zur gleichen Zeit still wie bei „Nicht stören“: keine Nachrichtentöne und keine Desktop-Benachrichtigungen. Ungelesen-Zähler bleiben."
