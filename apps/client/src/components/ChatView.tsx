@@ -117,9 +117,12 @@ export function ChatView({ channelId, thread: inThread = false }: { channelId: s
   // First unread message when the channel was opened: the "Neu" divider goes above it.
   const [firstUnread, setFirstUnread] = useState<string | null>(() => {
     const s = useStore.getState()
-    const n = s.unread[channelId] ?? 0
+    let n = s.unread[channelId] ?? 0
+    if (n <= 0) return null
+    // The count leaves out my own messages (sent from another device, say): walk back over the others'.
     const list = s.messages[channelId] ?? []
-    return n > 0 ? (list[Math.max(0, list.length - n)]?.id ?? null) : null
+    for (let i = list.length - 1; i >= 0; i--) if (list[i].author.id !== s.me?.id && --n === 0) return list[i].id
+    return list[0]?.id ?? null
   })
 
   const [unreadBar, setUnreadBar] = useState(() => !!firstUnread)
@@ -147,8 +150,8 @@ export function ChatView({ channelId, thread: inThread = false }: { channelId: s
   const unreadInfo = useMemo(() => {
     if (!firstUnread) return null
     const i = messages.findIndex((m) => m.id === firstUnread)
-    return i < 0 ? null : { count: messages.length - i, since: messages[i].created_at }
-  }, [firstUnread, messages])
+    return i < 0 ? null : { count: messages.slice(i).filter((m) => m.author.id !== me?.id).length || 1, since: messages[i].created_at }
+  }, [firstUnread, messages, me?.id])
 
   useEffect(() => {
     const activate = () => (inThread ? useStore.getState().setActiveThread(channelId) : useStore.getState().setActiveChannel(channelId))
@@ -380,7 +383,7 @@ export function ChatView({ channelId, thread: inThread = false }: { channelId: s
       // A hidden message of a blocked person (a reply or search hit): show its run.
       const run = blockRunsRef.current.get(keyOf(list[i]))
       if (run) setShownBlocked((s) => (s.has(run.start) ? s : new Set(s).add(run.start)))
-      setLimit(list.length - i + 20)
+      setLimit((l) => Math.max(l, list.length - i + 20))
       requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById(`msg-${id}`) && jumpToRef.current(id)))
       return
     }
@@ -523,7 +526,7 @@ export function ChatView({ channelId, thread: inThread = false }: { channelId: s
             <button onClick={() => (jumpTo(firstUnread!), setUnreadBar(false))} className="min-w-0 flex-1 truncate px-4 py-1.5 text-left hover:bg-black/10">
               {unreadInfo.count} neue {unreadInfo.count === 1 ? 'Nachricht' : 'Nachrichten'} seit {stampOf(unreadInfo.since).replace(/^(Heute|Gestern) um/, (_, d: string) => d.toLowerCase() + ' um')}
             </button>
-            <button onClick={() => setUnreadBar(false)} className="flex shrink-0 items-center gap-1.5 border-l border-black/15 px-3 py-1.5 hover:bg-black/10">
+            <button onClick={() => (setUnreadBar(false), setFirstUnread(null))} className="flex shrink-0 items-center gap-1.5 border-l border-black/15 px-3 py-1.5 hover:bg-black/10">
               Als gelesen markieren <CheckCheck size={15} />
             </button>
           </div>

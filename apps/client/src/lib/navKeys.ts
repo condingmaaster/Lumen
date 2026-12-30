@@ -142,7 +142,11 @@ export function useNavShortcuts() {
         for (const c of textChannels(space)) {
           markRead(c.id)
           dispatchEvent(new CustomEvent('lm-mark-read', { detail: c.id }))
-          for (const th of Object.values(threads)) if (th.parent_id === c.id) markRead(th.id)
+          for (const th of Object.values(threads))
+            if (th.parent_id === c.id) {
+              markRead(th.id)
+              dispatchEvent(new CustomEvent('lm-mark-read', { detail: th.id }))
+            }
         }
         flash(`${space.name}: alles als gelesen markiert.`)
         return

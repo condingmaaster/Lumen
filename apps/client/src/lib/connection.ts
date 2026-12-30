@@ -72,7 +72,8 @@ export const mediaUrl = (path: string | null) => (path ? (/^(https?|blob|data):/
 const HISTORY_PAGE = 100
 /** Channels whose whole server history is loaded (or being loaded) into the store. */
 const historyDone = new Set<string>()
-const olderLoading = new Set<string>()
+// One page request per channel at a time; a chat opened again meanwhile waits for the same one.
+const olderLoading = new Map<string, Promise<boolean>>()
 
 /** Load the newest server history for a channel once (again after every reconnect). */
 export async function loadHistory(channelId: string) {
@@ -86,10 +87,18 @@ export async function loadHistory(channelId: string) {
  * Fetches the page of server history before the oldest message we have. Resolves to false once
  * the server has nothing older (the channel's beginning is reached).
  */
-export async function loadOlder(channelId: string): Promise<boolean> {
-  if (historyDone.has(channelId) || olderLoading.has(channelId) || demoMode) return false
+export function loadOlder(channelId: string): Promise<boolean> {
+  if (historyDone.has(channelId) || demoMode) return Promise.resolve(false)
+  let p = olderLoading.get(channelId)
+  if (!p) {
+    p = fetchOlder(channelId)
+    olderLoading.set(channelId, p)
+  }
+  return p
+}
+
+async function fetchOlder(channelId: string): Promise<boolean> {
   const oldest = useStore.getState().messages[channelId]?.find((m) => !m.pending && !m.failed)
-  olderLoading.add(channelId)
   try {
     const q = oldest ? `&before=${oldest.id}` : ''
     const msgs = await rest<Message[]>('GET', `/channels/${channelId}/messages?limit=${HISTORY_PAGE}${q}`)
