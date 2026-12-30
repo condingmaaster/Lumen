@@ -159,7 +159,12 @@ export function Modal({
   const blur = !useSaverOn() && !lowEnd()
   return (
     <Portal>
-      <div ref={ref} data-fx="" className="lm-backdrop fixed inset-0 z-[60] grid place-items-center bg-black/55 p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+      <div
+        ref={ref}
+        data-fx=""
+        className="lm-backdrop fixed inset-0 z-[60] grid place-items-center bg-black/55 p-4"
+        // Only while it is the top layer: a menu above it closes on this click by itself, the window stays.
+        onMouseDown={(e) => e.target === e.currentTarget && layers[layers.length - 1] === ref.current && onClose()}
         {...stopBubbling}
       >
         {blur && <div className="lm-scrim" aria-hidden />}

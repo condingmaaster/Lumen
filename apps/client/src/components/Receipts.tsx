@@ -2,7 +2,6 @@
 // "Gelesen von …" / "Zugestellt an …" details behind them.
 
 import { Check, CheckCheck, Clock } from 'lucide-react'
-import { useState } from 'react'
 import type { ReactNode } from 'react'
 import type { Message, PublicUser } from '../lib/protocol'
 import { displayName } from '../lib/protocol'
@@ -10,7 +9,7 @@ import { progressOf, seesReads } from '../lib/receipts'
 import type { ReceiptStatus } from '../lib/receipts'
 import { useStore } from '../lib/store'
 import { UserAvatar } from './Avatar'
-import { Floating, anchorOf } from './Overlay'
+import { Floating, useAnchor } from './Overlay'
 import type { Anchor } from './Overlay'
 
 const LABEL: Record<ReceiptStatus, string> = {
@@ -64,7 +63,8 @@ function summary(message: Message, status: ReceiptStatus) {
 }
 
 export function ReceiptMark({ message, status }: { message: Message; status: ReceiptStatus }) {
-  const [anchor, setAnchor] = useState<Anchor | null>(null)
+  // useAnchor: a click on the tick while the list is open closes it, instead of closing and reopening.
+  const { anchor, toggle, close } = useAnchor()
   const Icon = status === 'sending' ? Clock : status === 'sent' ? Check : CheckCheck
   return (
     <>
@@ -76,14 +76,14 @@ export function ReceiptMark({ message, status }: { message: Message; status: Rec
         data-status={status}
         // Built on hover only, so marker updates don't re-render every row.
         onMouseEnter={(e) => (e.currentTarget.title = summary(message, status))}
-        onClick={(e) => setAnchor(anchorOf(e.currentTarget))}
+        onClick={(e) => toggle(e.currentTarget)}
         className={`lm-receipt grid h-5 w-5 place-items-center rounded-md transition-colors enabled:hover:bg-surface-2 ${
           status === 'read' ? 'text-accent' : status === 'sending' ? 'text-faint/70' : 'text-faint hover:text-muted'
         }`}
       >
         <Icon size={status === 'sending' ? 12 : 15} strokeWidth={2.25} />
       </button>
-      {anchor && <ReceiptDetails message={message} anchor={anchor} onClose={() => setAnchor(null)} />}
+      {anchor && <ReceiptDetails message={message} anchor={anchor} onClose={close} />}
     </>
   )
 }
