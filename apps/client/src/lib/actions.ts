@@ -155,9 +155,34 @@ export function resetTyping(channelId: string) {
 // ---------- Presence ----------
 
 export function setOwnPresence(status: OwnStatus, customStatus: string | null = usePrefs.getState().customStatus) {
-  usePrefs.getState().set({ status, customStatus })
+  usePrefs.getState().set(customStatus ? { status, customStatus } : { status, customStatus, customStatusUntil: null })
   applyOwnPresence()
 }
+
+/** The custom status text, cleared again at `until` (unix ms) or kept when null ("Löschen nach …"). */
+export function setCustomStatus(text: string | null, until: number | null) {
+  usePrefs.getState().set({ customStatus: text, customStatusUntil: text ? until : null })
+  applyOwnPresence()
+}
+
+// The clock for "Löschen nach": runs out while the app is open, or is found run out on the next start (then it
+// is gone before the presence goes to the server at all).
+let statusTimer: ReturnType<typeof setTimeout> | undefined
+function watchStatusEnd() {
+  clearTimeout(statusTimer)
+  const { customStatus, customStatusUntil: until } = usePrefs.getState()
+  if (!customStatus || until === null) return
+  const left = until - Date.now()
+  if (left <= 0) setCustomStatus(null, null)
+  // setTimeout holds at most ~24.8 days; a later end is checked again then.
+  else statusTimer = setTimeout(watchStatusEnd, Math.min(left, 2 ** 31 - 1))
+}
+if (usePrefs.getState().customStatusUntil !== null && usePrefs.getState().customStatusUntil! <= Date.now())
+  usePrefs.getState().set({ customStatus: null, customStatusUntil: null })
+usePrefs.subscribe((s, prev) => {
+  if (s.customStatusUntil !== prev.customStatusUntil || s.customStatus !== prev.customStatus) watchStatusEnd()
+})
+watchStatusEnd()
 
 /** Sends the stored presence to the gateway and mirrors it locally (the server may not echo it to me). */
 export function applyOwnPresence() {

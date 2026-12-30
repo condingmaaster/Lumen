@@ -1,6 +1,6 @@
 import { Check, Copy, MessageSquareText, Pencil, Settings, X } from 'lucide-react'
 import { useState } from 'react'
-import { setOwnPresence } from '../lib/actions'
+import { setCustomStatus, setOwnPresence } from '../lib/actions'
 import { usePrefs } from '../lib/prefs'
 import type { OwnStatus } from '../lib/protocol'
 import { displayName } from '../lib/protocol'
@@ -123,12 +123,25 @@ export function UserBar() {
   )
 }
 
+/** End time for a "Löschen nach" choice (unix ms), or null for never. */
+function statusEnd(choice: string): number | null {
+  const now = Date.now()
+  if (choice === '30m') return now + 30 * 60_000
+  if (choice === '1h') return now + 3_600_000
+  if (choice === '4h') return now + 4 * 3_600_000
+  if (choice === 'today') return new Date().setHours(24, 0, 0, 0)
+  return null
+}
+
 function CustomStatusDialog({ onClose }: { onClose: () => void }) {
   const current = usePrefs((s) => s.customStatus)
-  const status = usePrefs((s) => s.status)
+  const currentUntil = usePrefs((s) => s.customStatusUntil)
   const [text, setText] = useState(current ?? '')
+  // Discord's "Löschen nach": today by default; an open status keeps what it had.
+  const [clear, setClear] = useState<string>(current ? (currentUntil === null ? 'never' : 'keep') : 'today')
   const save = (value: string | null) => {
-    setOwnPresence(status, value?.trim() ? value.trim().slice(0, 128) : null)
+    const v = value?.trim() ? value.trim().slice(0, 128) : null
+    setCustomStatus(v, clear === 'keep' ? currentUntil : statusEnd(clear))
     onClose()
   }
   return (
@@ -153,6 +166,22 @@ function CustomStatusDialog({ onClose }: { onClose: () => void }) {
           )}
         </div>
         <div className="mt-1 text-right text-xs text-faint">{text.length}/128</div>
+        <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-faint" htmlFor="lm-status-clear">
+          Löschen nach
+        </label>
+        <select
+          id="lm-status-clear"
+          value={clear}
+          onChange={(e) => setClear(e.target.value)}
+          className="w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-sm outline-none focus:border-accent"
+        >
+          {current && currentUntil !== null && <option value="keep">Wie bisher (um {new Date(currentUntil).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })})</option>}
+          <option value="today">Heute</option>
+          <option value="4h">4 Stunden</option>
+          <option value="1h">1 Stunde</option>
+          <option value="30m">30 Minuten</option>
+          <option value="never">Nicht löschen</option>
+        </select>
       </div>
       <div className="flex justify-between gap-2 border-t border-line bg-surface px-5 py-3">
         <button onClick={() => save(null)} disabled={!current} className="rounded-lg px-3 py-2 text-sm text-danger hover:underline disabled:opacity-0">
