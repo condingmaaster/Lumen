@@ -83,6 +83,17 @@ export function forwardText(m: Message, author: string, comment: string): string
   return `${head}${quote}${tail}`
 }
 
+/** Who wrote it, as shown where it was written (nickname on that server). */
+function authorOf(m: Message, s: Pick<LumenState, 'spaces' | 'threads'>) {
+  const spaceId = s.spaces.find((sp) => sp.categories.some((c) => c.channels.some((ch) => ch.id === m.channel_id)))?.id ?? s.threads[m.channel_id]?.space_id
+  return memberName(spaceId, m.author, s.spaces)
+}
+
+/** Forwards a message to a channel, thread or DM; returns the nonce of the sent copy. */
+export function forwardTo(target: string, m: Message, comment = '') {
+  return sendMessage(target, forwardText(m, authorOf(m, useStore.getState()), comment))
+}
+
 function ForwardDialog({ message, onClose }: { message: Message; onClose: () => void }) {
   const state = useStore(useShallow((s) => ({ spaces: s.spaces, threads: s.threads, dms: s.dms, me: s.me })))
   const targets = useMemo(() => targetsOf(state), [state])
@@ -94,15 +105,11 @@ function ForwardDialog({ message, onClose }: { message: Message; onClose: () => 
   const shown = q ? targets.filter((t) => foldText(t.name).includes(q) || foldText(t.hint).includes(q)) : targets
   // A pick the search has since hidden doesn't count: Enter would send somewhere the user can't see.
   const target = picked && shown.some((t) => t.id === picked) ? picked : null
-  const spaceId =
-    state.spaces.find((sp) => sp.categories.some((c) => c.channels.some((ch) => ch.id === message.channel_id)))?.id ??
-    state.threads[message.channel_id]?.space_id
-  const author = memberName(spaceId, message.author, state.spaces)
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (!target) return
-    sendMessage(target, forwardText(message, author, comment))
+    forwardTo(target, message, comment)
     onClose()
   }
 
@@ -123,7 +130,7 @@ function ForwardDialog({ message, onClose }: { message: Message; onClose: () => 
                 aria-selected={picked === t.id}
                 onClick={() => setPicked(t.id)}
                 onDoubleClick={() => {
-                  sendMessage(t.id, forwardText(message, author, comment))
+                  forwardTo(t.id, message, comment)
                   onClose()
                 }}
                 className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors ${

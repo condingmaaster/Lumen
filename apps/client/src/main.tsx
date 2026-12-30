@@ -17,8 +17,8 @@ import { bootLight } from './lib/rgb/engine'
 import { enableLongPress } from './lib/longPress'
 import { startAutoIdle } from './lib/autoIdle'
 
-// A file dropped outside the composer would otherwise make the window navigate to it.
-for (const type of ['dragover', 'drop'] as const) addEventListener(type, (e) => e.preventDefault())
+// Files dropped where nothing takes them don't open in the window; text and links still drop into inputs.
+for (const type of ['dragover', 'drop'] as const) addEventListener(type, (e) => e.dataTransfer?.types.includes('Files') && e.preventDefault())
 trackViewport()
 enableLongPress()
 startAutoIdle()

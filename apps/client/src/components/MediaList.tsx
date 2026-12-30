@@ -139,8 +139,8 @@ function MediaView({ channelId, onPicked, extra, frame }: { channelId: string; o
               </div>
             ) : tab === 'images' ? (
               <div ref={grid} className="grid grid-cols-[repeat(auto-fill,minmax(100px,1fr))] gap-1.5">
-                {images.map(({ a }, i) => (
-                  <ImageTile key={a.id} a={a} single={false} onOpen={() => setOpen(i)} />
+                {images.map(({ a, m }, i) => (
+                  <ImageTile key={a.id} a={a} msg={m} single={false} onOpen={() => setOpen(i)} />
                 ))}
               </div>
             ) : (

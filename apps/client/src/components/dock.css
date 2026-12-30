@@ -315,3 +315,31 @@
   font-weight: 600;
   color: var(--lm-accent);
 }
+
+/* Drag & drop between places (lib/dropTo): the row, person, tab or chat it lands on, and what happens. */
+.lm-drop-hit {
+  outline: 2px dashed var(--lm-accent);
+  outline-offset: -2px;
+  border-radius: 10px;
+  background-color: color-mix(in srgb, var(--lm-accent) 14%, transparent) !important;
+}
+main.lm-drop-hit {
+  border-radius: 0;
+}
+.lm-drop-chip {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--lm-text, #fff);
+}
+/* The drag handle in a message's hover bar. */
+.lm-msg-grip {
+  cursor: grab;
+}
+.lm-msg-grip:active {
+  cursor: grabbing;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lm-drop-hit {
+    transition: background-color 0.12s;
+  }
+}

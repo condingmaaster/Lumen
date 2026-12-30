@@ -537,7 +537,7 @@ export function ChatView({
   const placeholder = thread ? `Nachricht an „${thread.name}“` : channel ? `Nachricht an #${channel.name}` : dm!.kind === 'dm' ? `Nachricht an @${displayName(dm!.recipients[0] ?? { username: '?', display_name: null })}` : `Nachricht an ${title}`
 
   return (
-    <main ref={mainRef} className={`${thread ? 'lm-thread-main' : 'lm-main'} flex min-w-0 flex-1 flex-col bg-surface`}>
+    <main ref={mainRef} data-drop-chat={channelId} data-drop-main={(!docked && !inThread) || undefined} className={`${thread ? 'lm-thread-main' : 'lm-main'} flex min-w-0 flex-1 flex-col bg-surface`}>
       {docked ? null : thread ? <ThreadHeader thread={thread} parent={parent} /> : channel ? <ChannelHeader channel={channel} search={search} onSearch={setSearch} /> : <DmHeader dm={dm!} search={search} onSearch={setSearch} />}
       {dm && <DmCall channelId={dm.id} />}
 

@@ -160,6 +160,7 @@ function HereNow({ friends }: { friends: Friend[] }) {
           <button
             key={f.user.id}
             onClick={(e) => openPopout(f.user.id, e.currentTarget)}
+            data-intent-user={f.user.id}
             {...dockable(() => dmKeyOf(f.user.id))}
             style={{ animationDelay: `${i * 35}ms` }}
             className="group/here flex w-16 shrink-0 flex-col items-center gap-1.5 animate-pop"
@@ -320,6 +321,7 @@ function FriendRow({ friend: f, index }: { friend: Friend; index: number }) {
 
   return (
     <div
+      data-intent-user={f.kind === 'friend' ? f.user.id : undefined}
       {...(f.kind === 'friend' ? dockable(() => dmKeyOf(f.user.id)) : {})}
       onClick={(e) => (f.kind === 'friend' ? message() : openPopout(f.user.id, e.currentTarget.querySelector('[data-avatar]') ?? e.currentTarget))}
       onContextMenu={ctx.open}

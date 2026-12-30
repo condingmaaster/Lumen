@@ -271,6 +271,7 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
       role="dialog"
       data-chat-id={parsePanel(pop.channelId) ? undefined : pop.channelId}
       data-dock-key={pop.channelId}
+      data-drop-target={pop.channelId}
       data-chat-thread={pop.thread ? 'yes' : undefined}
       aria-label={`Fenster: ${info.name}`}
       className="lm-pop"

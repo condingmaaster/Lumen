@@ -1,5 +1,6 @@
 import { CalendarPlus, EyeOff, Hash, ListChecks, FileUp, Paperclip, PlusCircle, SendHorizontal, Smile, Sparkles, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { forComposer } from '../lib/dropTo'
 import { LargeUploadError, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, SPOILER, formatSize, isSpoiler, uploadAttachment } from '../lib/attachments'
 import { ApiError } from '../lib/api'
 import { notifyTyping, resetTyping } from '../lib/actions'
@@ -194,37 +195,44 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
     setUploads((list) => list.filter((x) => x.key !== u.key))
   }
 
-  // Drop files anywhere in the window. With a thread panel open two composers are mounted: each one
-  // takes the drops on its own side (the panel's, or everything outside it).
+  // Drop files anywhere in the window. Several chats can be open at once (docked, floating, a thread panel):
+  // each input takes the drops on its own chat, the main one also those outside any chat. Rows, people and
+  // tabs are lib/dropTo's (sent there straight away).
   useEffect(() => {
-    let depth = 0
-    const mySide = (e: DragEvent) => !!ref.current?.closest('.lm-thread') === !!(e.target as Element | null)?.closest?.('.lm-thread')
-    const hasFiles = (e: DragEvent) => (e.dataTransfer?.types.includes('Files') ?? false) && mySide(e)
-    const enter = (e: DragEvent) => {
-      if (!hasFiles(e)) return
-      depth++
-      setDragging(true)
+    let idle = 0
+    const mine = (e: DragEvent) => {
+      if (!forComposer(e)) return false
+      const root = ref.current?.closest('[data-drop-chat]')
+      const at = (e.target as Element | null)?.closest?.('[data-drop-chat]')
+      return at ? at === root : !!root?.hasAttribute('data-drop-main')
     }
-    const over = (e: DragEvent) => hasFiles(e) && e.preventDefault()
-    const leave = (e: DragEvent) => {
-      if (hasFiles(e) && --depth <= 0) {
-        depth = 0
-        setDragging(false)
-      }
+    const over = (e: DragEvent) => {
+      if (!e.dataTransfer?.types.includes('Files')) return
+      const yes = mine(e)
+      if (yes) e.preventDefault()
+      setDragging(yes)
+      // No dragover for a moment: the drag left the window or ended elsewhere.
+      clearTimeout(idle)
+      idle = window.setTimeout(() => setDragging(false), 400)
     }
+    const leave = (e: DragEvent) => e.relatedTarget === null && setDragging(false)
     const drop = (e: DragEvent) => {
-      if (!hasFiles(e)) return
-      e.preventDefault()
-      depth = 0
+      clearTimeout(idle)
       setDragging(false)
+      if (!mine(e)) return
+      e.preventDefault()
       addFilesRef.current(Array.from(e.dataTransfer?.files ?? []))
     }
-    addEventListener('dragenter', enter)
+    // A picture dragged in from another chat (lib/dropTo fetched the file).
+    const root = ref.current?.closest('[data-drop-chat]')
+    const add = (e: Event) => addFilesRef.current((e as CustomEvent<File[]>).detail)
+    root?.addEventListener('lm-add-files', add)
     addEventListener('dragover', over)
     addEventListener('dragleave', leave)
     addEventListener('drop', drop)
     return () => {
-      removeEventListener('dragenter', enter)
+      clearTimeout(idle)
+      root?.removeEventListener('lm-add-files', add)
       removeEventListener('dragover', over)
       removeEventListener('dragleave', leave)
       removeEventListener('drop', drop)

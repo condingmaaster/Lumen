@@ -1,4 +1,4 @@
-import { AlarmClock, Bookmark, ChevronRight, Copy, CornerUpLeft, Forward, Hash, Link, MailOpen, MessagesSquare, Pencil, Pin, PinOff, Plus, SmilePlus, TextQuote, Trash2, Users, Volume2, Zap } from 'lucide-react'
+import { AlarmClock, Bookmark, ChevronRight, Copy, CornerUpLeft, Forward, GripVertical, Hash, Link, MailOpen, MessagesSquare, Pencil, Pin, PinOff, Plus, SmilePlus, TextQuote, Trash2, Users, Volume2, Zap } from 'lucide-react'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { deleteMessage, editMessage, markUnreadFrom, togglePin, toggleReaction } from '../lib/actions'
@@ -25,6 +25,7 @@ import { quoteInComposer } from './Composer'
 import { openForward } from './ForwardDialog'
 import { useStore } from '../lib/store'
 import { dmKeyOf, dockable } from './dockParts'
+import { dragMessage } from '../lib/dropTo'
 import { useUi } from '../lib/ui'
 import { memberName, useChannelSpaceId, useMemberName } from '../lib/nicknames'
 import { canSpeak, speak } from '../lib/speak'
@@ -281,7 +282,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
           {!editing && m.event && <EventCardView message={m} event={m.event} meId={me?.id} />}
           {!editing && m.poll && <PollCardView message={m} poll={m.poll} meId={me?.id} />}
           {!editing && !m.pending && m.content && <VideoEmbeds text={m.content} />}
-          {!editing && m.attachments && <AttachmentList attachments={m.attachments} pending={m.pending} mine={mine} />}
+          {!editing && m.attachments && <AttachmentList attachments={m.attachments} pending={m.pending} mine={mine} msg={m} />}
           {m.failed && (
             <div className="text-xs text-danger">
               Nicht gesendet.{' '}
@@ -325,6 +326,15 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
             reactAnchor ? 'flex' : menu.isOpen ? 'hidden' : 'hidden group-hover:flex'
           }`}
         >
+          <span
+            draggable
+            onDragStart={(e) => dragMessage(e, m)}
+            title="Ziehen: auf einen anderen Chat oder eine Person = weiterleiten, in andere Apps = als Text"
+            aria-hidden
+            className="lm-msg-grip grid h-8 w-6 place-items-center rounded-md text-faint hover:bg-surface-2 hover:text-fg"
+          >
+            <GripVertical size={16} />
+          </span>
           {quickReactions()
             .slice(0, 3)
             .map((e) => (

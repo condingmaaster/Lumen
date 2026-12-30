@@ -287,6 +287,7 @@ function DockTab({ chat, selected, children }: { chat: DockedChat; selected: boo
       role="tab"
       aria-selected={selected}
       className="lm-docktab"
+      data-drop-target={chat.channelId}
       {...drag}
       onClick={() => showDockTab(chat.side, chat.channelId)}
       onAuxClick={(e) => e.button === 1 && (e.preventDefault(), undockChat(chat.channelId))}

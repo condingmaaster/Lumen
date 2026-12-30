@@ -127,7 +127,8 @@ async function fetchOlder(channelId: string): Promise<boolean> {
   }
 }
 
-export function sendMessage(channelId: string, content: string, replyTo?: string, attachments: Attachment[] = [], event?: NewEvent, poll?: NewPoll) {
+/** Sends a message; returns its nonce (also on the confirmed message), or nothing when signed out. */
+export function sendMessage(channelId: string, content: string, replyTo?: string, attachments: Attachment[] = [], event?: NewEvent, poll?: NewPoll): string | undefined {
   const { me, addOptimistic, messages } = useStore.getState()
   if (!me) return
   const nonce = crypto.randomUUID()
@@ -149,7 +150,7 @@ export function sendMessage(channelId: string, content: string, replyTo?: string
   }
   if (demoMode) {
     dispatchLocal({ op: 'message_create', message: { ...msg, pending: false } })
-    return
+    return nonce
   }
   addOptimistic(msg)
   const markFailed = () => useStore.getState().markFailed(channelId, nonce)
@@ -158,6 +159,7 @@ export function sendMessage(channelId: string, content: string, replyTo?: string
     markFailed()
   // Error frames carry no nonce, so an unconfirmed send (rate limit, rejection) times out instead.
   else setTimeout(markFailed, SEND_TIMEOUT_MS)
+  return nonce
 }
 
 const SEND_TIMEOUT_MS = 10_000

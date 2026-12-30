@@ -1,3 +1,4 @@
+import { dragAttachment } from '../lib/dropTo'
 import {
   ChevronLeft,
   ChevronRight,
@@ -46,7 +47,7 @@ import { MenuItem, Portal, useContextMenu, useLayer } from './Overlay'
 import './attachments.css'
 
 /** Images as a grid (click = lightbox), other files as download cards. */
-export function AttachmentList({ attachments, pending, mine }: { attachments: Attachment[]; pending?: boolean; mine?: boolean }) {
+export function AttachmentList({ attachments, pending, mine, msg }: { attachments: Attachment[]; pending?: boolean; mine?: boolean; msg?: MsgOf }) {
   const [open, setOpen] = useState<number | null>(null)
   const grid = useRef<HTMLDivElement>(null)
   const images = attachments.filter(isImage)
@@ -57,7 +58,7 @@ export function AttachmentList({ attachments, pending, mine }: { attachments: At
       {images.length > 0 && (
         <div ref={grid} className={images.length === 1 ? 'max-w-[min(100%,420px)]' : 'grid max-w-[min(100%,520px)] grid-cols-2 gap-1.5 sm:grid-cols-3'}>
           {images.map((a, i) => (
-            <ImageTile key={a.id} a={a} single={images.length === 1} onOpen={() => setOpen(i)} />
+            <ImageTile key={a.id} a={a} msg={msg} single={images.length === 1} onOpen={() => setOpen(i)} />
           ))}
         </div>
       )}
@@ -79,7 +80,10 @@ export function AttachmentList({ attachments, pending, mine }: { attachments: At
   )
 }
 
-export function ImageTile({ a, single, onOpen }: { a: Attachment; single: boolean; onOpen: () => void }) {
+/** The message a file belongs to (for dragging it on to another chat). */
+type MsgOf = { channel_id: string; id: string }
+
+export function ImageTile({ a, single, onOpen, msg }: { a: Attachment; single: boolean; onOpen: () => void; msg?: MsgOf }) {
   // Keeps loading in Bildarm too, so the lightbox opens at once and the local copy stays as before.
   const src = useAttachmentSrc(a)
   const fewImages = useFewImages((s) => s.fewImages)
@@ -141,6 +145,8 @@ export function ImageTile({ a, single, onOpen }: { a: Attachment; single: boolea
     <button
       onClick={onOpen}
       onContextMenu={menu.open}
+      draggable={!!msg && src.state === 'ready'}
+      onDragStart={(e) => msg && src.state === 'ready' && dragAttachment(e, msg, a, src.url)}
       style={style}
       className="lm-att-tile group/img relative block w-full overflow-hidden rounded-xl border border-line bg-surface-2/60 transition-[transform,box-shadow] hover:shadow-card active:scale-[0.99]"
       title={a.filename}
