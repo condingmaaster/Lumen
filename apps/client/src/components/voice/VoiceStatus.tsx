@@ -38,22 +38,27 @@ const animate = (el: Element | null, frames: Keyframe[], duration: number, easin
  * cleared; the first render (channel list loading) stays still.
  */
 export function VoiceStatusLine({ status, className = '' }: { status: string | null | undefined; className?: string }) {
-  const [shown, setShown] = useState(status || null)
+  const next = status || null
+  const [shown, setShown] = useState(next)
+  // A new text shows right away (adjusted during render); a cleared one stays until it faded out.
+  const [seen, setSeen] = useState(next)
+  if (next !== seen) {
+    setSeen(next)
+    if (next) setShown(next)
+  }
   const ref = useRef<HTMLDivElement>(null)
   const turn = useRef(0)
   const prev = useRef(shown)
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const t = ++turn.current
-    if (status) {
+    if (next) {
       // Back before a fade-out finished: drop it (its end state would hide the text).
       cancelEffect(ref.current, 'voice-status')
-      setShown(status)
       return
     }
-    // Keep the old text on screen while it fades out.
     void settled(animate(ref.current, EXIT, 160, EASE.in, 'forwards')).then(() => turn.current === t && setShown(null))
-  }, [status])
+  }, [next])
 
   useLayoutEffect(() => {
     if (shown && shown !== prev.current) animate(ref.current, ENTER, 260, EASE.out)
@@ -87,9 +92,13 @@ export function VoiceStatusEditor({
   const [error, setError] = useState<string | null>(null)
   const input = useRef<HTMLInputElement>(null)
 
+  // A frame later: a context menu that opened the editor hands focus back as it closes.
   useEffect(() => {
-    input.current?.focus()
-    input.current?.select()
+    const id = requestAnimationFrame(() => {
+      input.current?.focus()
+      input.current?.select()
+    })
+    return () => cancelAnimationFrame(id)
   }, [])
 
   const save = async (value: string) => {
