@@ -203,6 +203,7 @@ const SHORTCUTS: [string, [string, string[]][]][] = [
       ['Andock-Fläche größer / kleiner (Rand fokussiert)', ['←', '→', '↑', '↓']],
       ['Andock-Fläche auf Standardgröße', ['Doppelklick']],
       ['Reiter schließen', ['Mittlere Maustaste']],
+      ['Gespeichertes Andock-Layout laden', [mod, 'Shift', '1 … 9']],
     ],
   ],
   [

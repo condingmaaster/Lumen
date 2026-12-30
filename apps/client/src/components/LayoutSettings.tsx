@@ -1,13 +1,15 @@
 // Settings → Darstellung → Layout: column order and visibility, and the way back to the default layout
 // and to the shared list orders, plus the docked panels and floating windows (lib/dock). Everything here is local to this device (lib/layout, lib/order).
 
-import { ArrowLeft, ArrowRight, Check, PanelsTopLeft, RotateCcw, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, PanelsTopLeft, RotateCcw, Save, Trash2, X } from 'lucide-react'
+import { useState } from 'react'
 import { DOCK_SIDES, SIDE_NAMES, resetDock, setDockTabs, useDock } from '../lib/dock'
 import { COLUMN_NAMES, isDefaultLayout, resetLayout, setColumnHidden, shiftColumn, useLayout } from '../lib/layout'
 import type { ColumnId } from '../lib/layout'
 import { clearOrders, useOrder } from '../lib/order'
 import { useIsMobile } from '../lib/mobile'
 import { useUi } from '../lib/ui'
+import { MAX_LAYOUTS, applyDockLayoutId, deleteDockLayout, layoutSummary, moveDockLayout, renameDockLayout, saveDockLayout, useDockLayouts } from '../lib/dockLayouts'
 
 function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
@@ -122,6 +124,92 @@ function DockSettings() {
           <RotateCcw size={14} /> Alles abdocken und Fenster schließen
         </button>
       </div>
+      <DockLayouts empty={empty} />
+    </div>
+  )
+}
+
+/** Saved dock layouts (lib/dockLayouts): save the dock as it is, put one back, Ctrl+Shift+number. */
+function DockLayouts({ empty }: { empty: boolean }) {
+  const layouts = useDockLayouts((s) => s.layouts)
+  const [name, setName] = useState('')
+  const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null)
+  const full = layouts.length >= MAX_LAYOUTS
+  const add = () => {
+    if (saveDockLayout(name)) setName('')
+  }
+  return (
+    <div className="mt-5">
+      <h5 className="mb-1 text-sm font-semibold">Gespeicherte Layouts</h5>
+      <p className="mb-2 text-sm text-muted">
+        Die Anordnung von gerade (angedockte Felder, Größen, Reiter und Fenster) unter einem Namen merken und später mit einem Klick oder Strg+Shift+Zahl zurückholen.
+      </p>
+      <div className="flex gap-2">
+        <input
+          value={name}
+          maxLength={40}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && !full && add()}
+          placeholder={full ? `Höchstens ${MAX_LAYOUTS} Layouts` : `Name, z. B. „Zocken“`}
+          disabled={full}
+          aria-label="Name für das neue Layout"
+          className="h-8 min-w-0 flex-1 rounded-lg border border-line bg-app/50 px-2.5 text-sm outline-none placeholder:text-faint focus:border-accent/60 disabled:opacity-50"
+        />
+        <button
+          type="button"
+          disabled={full || empty}
+          onClick={add}
+          title={empty ? 'Erst etwas andocken oder als Fenster lösen' : 'Aktuelle Anordnung speichern'}
+          className="flex shrink-0 items-center gap-1.5 rounded-lg bg-accent px-3 text-sm font-semibold text-on-accent transition-[filter] hover:brightness-110 disabled:opacity-40 disabled:hover:brightness-100"
+        >
+          <Save size={14} /> Speichern
+        </button>
+      </div>
+      {layouts.length > 0 && (
+        <ol className="mt-3 overflow-hidden rounded-card border border-line">
+          {layouts.map((l, i) => (
+            <li key={l.id} className="flex items-center gap-2 border-b border-line px-3 py-2 last:border-b-0">
+              <span className="lm-kbd shrink-0" title={`Strg+Shift+${i + 1}`}>
+                {i + 1}
+              </span>
+              {renaming?.id === l.id ? (
+                <input
+                  autoFocus
+                  value={renaming.name}
+                  maxLength={40}
+                  onChange={(e) => setRenaming({ id: l.id, name: e.target.value })}
+                  onBlur={() => (renameDockLayout(l.id, renaming.name), setRenaming(null))}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') e.currentTarget.blur()
+                    if (e.key === 'Escape') (e.stopPropagation(), setRenaming(null))
+                  }}
+                  aria-label="Layout umbenennen"
+                  className="h-7 min-w-0 flex-1 rounded-md bg-surface-2 px-2 text-sm outline-none ring-2 ring-accent/50"
+                />
+              ) : (
+                <button type="button" onDoubleClick={() => setRenaming({ id: l.id, name: l.name })} title="Doppelklick: umbenennen" className="min-w-0 flex-1 truncate text-left text-sm font-medium">
+                  {l.name} <span className="text-xs font-normal text-faint">{layoutSummary(l.dock)}</span>
+                </button>
+              )}
+              <button type="button" onClick={() => applyDockLayoutId(l.id)} className="rounded-md bg-surface-2 px-2 py-1 text-xs font-semibold hover:bg-accent-soft hover:text-fg">
+                Laden
+              </button>
+              <button type="button" disabled={empty} onClick={() => saveDockLayout('', l.id)} title="Mit der aktuellen Anordnung überschreiben" aria-label={`${l.name} überschreiben`} className="lm-win-btn disabled:opacity-40">
+                <Save size={14} />
+              </button>
+              <button type="button" disabled={i === 0} onClick={() => moveDockLayout(l.id, -1)} title="Nach oben" aria-label={`${l.name} nach oben`} className="lm-win-btn disabled:opacity-30">
+                <ArrowUp size={14} />
+              </button>
+              <button type="button" disabled={i === layouts.length - 1} onClick={() => moveDockLayout(l.id, 1)} title="Nach unten" aria-label={`${l.name} nach unten`} className="lm-win-btn disabled:opacity-30">
+                <ArrowDown size={14} />
+              </button>
+              <button type="button" onClick={() => deleteDockLayout(l.id)} title="Löschen" aria-label={`${l.name} löschen`} className="lm-win-btn hover:text-danger">
+                <Trash2 size={14} />
+              </button>
+            </li>
+          ))}
+        </ol>
+      )}
     </div>
   )
 }

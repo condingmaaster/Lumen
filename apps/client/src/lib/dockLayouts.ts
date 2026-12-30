@@ -1,0 +1,84 @@
+// Saved dock layouts ("Andock-Layouts"): the docked panels, their sizes and tabs and the floating windows,
+// kept under a name and put back with one click (Settings → Darstellung) or Ctrl+Shift+1…9. Local to this
+// device, like the dock itself (localStorage `lumen.dockLayouts`).
+
+import { create } from 'zustand'
+import { dockSnapshot, restoreDock } from './dock'
+import type { DockSnapshot } from './dock'
+import { load, save } from './storage'
+
+export interface DockLayout {
+  id: string
+  name: string
+  dock: DockSnapshot
+  savedAt: number
+}
+
+export const MAX_LAYOUTS = 9
+const KEY = 'lumen.dockLayouts'
+
+function valid(v: unknown): DockLayout[] {
+  if (!Array.isArray(v)) return []
+  const out: DockLayout[] = []
+  for (const l of v) {
+    if (!l || typeof l !== 'object') continue
+    const { id, name, dock, savedAt } = l as Record<string, unknown>
+    if (typeof id !== 'string' || typeof name !== 'string' || !dock || typeof dock !== 'object') continue
+    out.push({ id, name: name.slice(0, 40), dock: dock as DockSnapshot, savedAt: typeof savedAt === 'number' ? savedAt : 0 })
+    if (out.length >= MAX_LAYOUTS) break
+  }
+  return out
+}
+
+export const useDockLayouts = create<{ layouts: DockLayout[] }>(() => ({ layouts: valid(load(KEY, [])) }))
+useDockLayouts.subscribe((s) => save(KEY, s.layouts))
+
+const set = (layouts: DockLayout[]) => useDockLayouts.setState({ layouts })
+
+/** Saves the dock as it is now: a new layout, or over an existing one (id). False when the list is full. */
+export function saveDockLayout(name: string, id?: string): boolean {
+  const { layouts } = useDockLayouts.getState()
+  const clean = name.trim().slice(0, 40)
+  if (id) {
+    set(layouts.map((l) => (l.id === id ? { ...l, name: clean || l.name, dock: dockSnapshot(), savedAt: Date.now() } : l)))
+    return true
+  }
+  if (layouts.length >= MAX_LAYOUTS) return false
+  set([...layouts, { id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`, name: clean || `Layout ${layouts.length + 1}`, dock: dockSnapshot(), savedAt: Date.now() }])
+  return true
+}
+
+export const renameDockLayout = (id: string, name: string) =>
+  name.trim() && set(useDockLayouts.getState().layouts.map((l) => (l.id === id ? { ...l, name: name.trim().slice(0, 40) } : l)))
+
+export const deleteDockLayout = (id: string) => set(useDockLayouts.getState().layouts.filter((l) => l.id !== id))
+
+export function moveDockLayout(id: string, step: -1 | 1) {
+  const list = [...useDockLayouts.getState().layouts]
+  const at = list.findIndex((l) => l.id === id)
+  const to = at + step
+  if (at < 0 || to < 0 || to >= list.length) return
+  ;[list[at], list[to]] = [list[to], list[at]]
+  set(list)
+}
+
+/** Puts layout number n (1-based, the list order) back; its name, or null when there is none. */
+export function applyDockLayout(n: number): string | null {
+  const l = useDockLayouts.getState().layouts[n - 1]
+  if (!l) return null
+  restoreDock(l.dock)
+  return l.name
+}
+
+export const applyDockLayoutId = (id: string) => {
+  const l = useDockLayouts.getState().layouts.find((x) => x.id === id)
+  if (l) restoreDock(l.dock)
+}
+
+/** "2 angedockt · 1 Fenster" */
+export function layoutSummary(d: DockSnapshot) {
+  const c = Array.isArray(d.chats) ? d.chats.length : 0
+  const p = Array.isArray(d.pops) ? d.pops.length : 0
+  if (!c && !p) return 'leer'
+  return [c && `${c} angedockt`, p && `${p} Fenster`].filter(Boolean).join(' · ')
+}

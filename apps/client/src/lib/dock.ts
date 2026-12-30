@@ -257,6 +257,36 @@ export const setFloatHover = (on: boolean) => {
   if (useDock.getState().floatHover !== on) useDock.setState({ floatHover: on })
 }
 
+/** What a saved layout keeps of the dock (lib/dockLayouts): everything but the call, which comes and goes. */
+export interface DockSnapshot {
+  chats: DockedChat[]
+  sizes: DockState['sizes']
+  tabs: DockState['tabs']
+  active: DockState['active']
+  pops: PoppedChat[]
+}
+
+export const dockSnapshot = (): DockSnapshot => {
+  const { chats, sizes, tabs, active, pops } = useDock.getState()
+  return { chats, sizes, tabs, active, pops }
+}
+
+/** Puts a saved layout back, checked like the stored dock (a hand-edited or old entry can't break it). */
+export function restoreDock(v: unknown) {
+  const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>
+  const chats = validChats(o.chats)
+  const active: DockState['active'] = {}
+  const a = (o.active && typeof o.active === 'object' ? o.active : {}) as Record<string, unknown>
+  for (const k of DOCK_SIDES) if (typeof a[k] === 'string') active[k] = a[k] as string
+  useDock.setState({
+    chats,
+    sizes: validSizes(o.sizes),
+    tabs: validTabs(o.tabs),
+    active,
+    pops: validPops(o.pops).filter((p) => !chats.some((c) => c.channelId === p.channelId)),
+  })
+}
+
 /** Settings: every docked chat leaves and the zones get their default sizes. */
 export const resetDock = () => useDock.setState({ chats: [], sizes: {}, call: null, lastCall: 'top', tabs: {}, active: {}, pops: [] })
 

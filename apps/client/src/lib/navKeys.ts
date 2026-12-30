@@ -6,6 +6,7 @@
 import { useEffect } from 'react'
 import { markRead } from './actions'
 import { SIDE_NAMES, dockChat, popChat } from './dock'
+import { applyDockLayout } from './dockLayouts'
 import type { DockSide } from './dock'
 import { hasOpenLayer } from '../components/Overlay'
 import type { Space } from './protocol'
@@ -119,6 +120,14 @@ export function useNavShortcuts() {
       if (e.defaultPrevented || e.altKey || e.repeat) return
       const ui = useUi.getState()
       const mod = e.ctrlKey || e.metaKey
+      // Ctrl+Shift+1…9: a saved dock layout (lib/dockLayouts). By key position, as Shift turns the digits into !"§ …
+      const digit = /^Digit([1-9])$/.exec(e.code)
+      if (mod && e.shiftKey && digit && !ui.settings && !hasOpenLayer() && !isMobile()) {
+        e.preventDefault()
+        const name = applyDockLayout(Number(digit[1]))
+        flash(name ? `Layout „${name}“` : `Kein Layout ${digit[1]} gespeichert (Einstellungen → Darstellung → Layout).`)
+        return
+      }
       // Ctrl+Shift+arrows dock the open chat (the open thread first) to that side, Ctrl+Shift+Enter pops it
       // out as a window. Not while typing: there Ctrl+Shift+arrows select words.
       const dockKey = { ArrowUp: 'top', ArrowDown: 'bottom', ArrowLeft: 'left', ArrowRight: 'right' }[e.key] as DockSide | undefined
