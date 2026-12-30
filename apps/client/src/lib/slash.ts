@@ -20,6 +20,8 @@ export const SLASH_COMMANDS: SlashCommand[] = [
   { name: 'me', args: 'Text', description: 'Schreibt deine Nachricht kursiv, als Handlung' },
   { name: 'spoiler', args: 'Text', description: 'Verdeckt deine Nachricht als Spoiler' },
   { name: 'nick', args: '[Name]', description: 'Ändert deinen Spitznamen auf diesem Server (leer = zurücksetzen)', spaceOnly: true },
+  { name: 'würfel', args: '[Seiten]', description: 'Würfelt (6 Seiten, oder so viele wie angegeben)' },
+  { name: 'münze', description: 'Wirft eine Münze: Kopf oder Zahl' },
   { name: 'zeit', args: '[morgen] 20:00', description: 'Schreibt eine Uhrzeit, die jeder in seiner Ortszeit sieht' },
   { name: 'umfrage', description: 'Startet eine Umfrage' },
   { name: 'event', description: 'Plant ein Event' },
@@ -64,6 +66,13 @@ export function runSlash(text: string, inSpace: boolean): SlashResult | null {
     if (!arg) return { kind: 'error', message: `Hinter /${name} gehört noch ein Text.` }
     return { kind: 'send', content: name === 'me' ? `*${arg}*` : `||${arg}||` }
   }
+  // Rolled on this device and sent as text: a game among friends, not a proof.
+  if (name === 'würfel') {
+    const sides = arg ? Number(arg.replace(/^[wWdD]/, '')) : 6
+    if (!Number.isInteger(sides) || sides < 2 || sides > 1000) return { kind: 'error', message: 'Ein Würfel braucht 2 bis 1000 Seiten, z. B. „/würfel 20“.' }
+    return { kind: 'send', content: `🎲 würfelt (W${sides}): **${1 + Math.floor(Math.random() * sides)}**` }
+  }
+  if (name === 'münze') return { kind: 'send', content: `🪙 wirft eine Münze: **${Math.random() < 0.5 ? 'Kopf' : 'Zahl'}**` }
   if (name === 'zeit') {
     const t = timeTokenFrom(arg)
     return 'error' in t ? { kind: 'error', message: t.error } : { kind: 'insert', content: `${t.token} ` }
