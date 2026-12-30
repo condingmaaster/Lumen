@@ -239,6 +239,37 @@ pub struct Space {
     /// Per-space nicknames: member user id → nickname (1–32 chars). Members without one are absent.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub nicknames: std::collections::BTreeMap<String, String>,
+    /// Threads of this space's text channels (never part of `categories`). Missing from older gateways.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub threads: Vec<Thread>,
+}
+
+/// Longest thread name, in characters.
+pub const MAX_THREAD_NAME_LEN: usize = 60;
+/// Default thread name: this many characters of the root message.
+pub const THREAD_NAME_FROM_ROOT_LEN: usize = 40;
+
+/// A thread ("Thread"): a side conversation hanging off one message (`root_message_id`) of a space
+/// text channel (`parent_id`). Its messages use the thread id as `channel_id` everywhere (send, edit,
+/// delete, reactions, pins, typing …); who may read and write is the parent channel's business.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Thread {
+    pub id: String,
+    pub space_id: String,
+    pub parent_id: String,
+    pub root_message_id: String,
+    /// 1–[`MAX_THREAD_NAME_LEN`] characters.
+    pub name: String,
+    /// `None` once the account is gone.
+    pub creator_id: Option<String>,
+    pub created_at: i64,
+    /// Messages in the thread still on the server (they are purged after 7 days like all others).
+    pub message_count: i64,
+    /// Newest message in the thread (kept beyond the purge), `None` while it has none.
+    pub last_message_at: Option<i64>,
+    /// The root message was deleted (or purged); the thread stays readable.
+    #[serde(default)]
+    pub root_deleted: bool,
 }
 
 pub const MAX_NICKNAME_LEN: usize = 32;
@@ -667,6 +698,12 @@ pub enum ServerFrame {
     StickerUpdate { space_id: String, stickers: Vec<Sticker> },
     /// A member's nickname in a space was set (`Some`) or removed (`None`).
     NicknameUpdate { space_id: String, user_id: String, nickname: Option<String> },
+    /// A thread was started.
+    ThreadCreate { thread: Thread },
+    /// A thread was renamed, got or lost a message, or its root message was deleted (full thread).
+    ThreadUpdate { thread: Thread },
+    /// A thread and its messages were deleted.
+    ThreadDelete { thread_id: String, parent_id: String, space_id: String },
     /// Another member's marker in a DM moved (coalesced: at most about once a second per member and DM).
     ReadState(ReadState),
 }
@@ -860,6 +897,36 @@ mod tests {
             serde_json::to_string(&f).unwrap(),
             r#"{"op":"pin_update","channel_id":"c","message_id":"m","pinned":true}"#
         );
+    }
+
+    #[test]
+    fn thread_frames_and_spaces_without_threads() {
+        let thread = Thread {
+            id: "t".into(),
+            space_id: "s".into(),
+            parent_id: "c".into(),
+            root_message_id: "m".into(),
+            name: "Hafen".into(),
+            creator_id: Some("u".into()),
+            created_at: 1,
+            message_count: 2,
+            last_message_at: Some(3),
+            root_deleted: false,
+        };
+        let f = ServerFrame::ThreadCreate { thread: thread.clone() };
+        let v = serde_json::to_value(&f).unwrap();
+        assert_eq!((v["op"].as_str(), v["thread"]["parent_id"].as_str()), (Some("thread_create"), Some("c")));
+        assert_eq!(serde_json::from_value::<ServerFrame>(v).unwrap(), f);
+        let f = ServerFrame::ThreadDelete { thread_id: "t".into(), parent_id: "c".into(), space_id: "s".into() };
+        assert_eq!(serde_json::to_value(&f).unwrap()["op"], "thread_delete");
+        assert_eq!(serde_json::to_value(ServerFrame::ThreadUpdate { thread }).unwrap()["op"], "thread_update");
+        // A space from an older gateway has no threads; an empty list is left out.
+        let space: Space = serde_json::from_value(serde_json::json!({
+            "id": "s", "name": "S", "icon_url": null, "owner_id": "u", "categories": [], "members": []
+        }))
+        .unwrap();
+        assert!(space.threads.is_empty());
+        assert!(serde_json::to_value(&space).unwrap().get("threads").is_none());
     }
 
     #[test]

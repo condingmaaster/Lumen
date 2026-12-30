@@ -22,6 +22,7 @@ pub mod receipts;
 pub mod social;
 pub mod soundboard;
 pub mod spaces;
+pub mod threads;
 pub mod users;
 pub mod voice;
 pub mod voice_status;
@@ -103,6 +104,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .merge(pins::routes())
         .merge(events::routes())
         .merge(polls::routes())
+        .merge(threads::routes())
         .merge(attachments::routes())
         .merge(large::routes())
         .merge(voice_status::routes());

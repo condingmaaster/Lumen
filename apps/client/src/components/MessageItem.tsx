@@ -1,4 +1,4 @@
-import { Bookmark, Copy, CornerUpLeft, Hash, Pencil, Pin, PinOff, Plus, SmilePlus, Trash2, Zap } from 'lucide-react'
+import { Bookmark, ChevronRight, Copy, CornerUpLeft, Hash, MessagesSquare, Pencil, Pin, PinOff, Plus, SmilePlus, Trash2, Zap } from 'lucide-react'
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { deleteMessage, editMessage, togglePin, toggleReaction } from '../lib/actions'
@@ -13,7 +13,8 @@ import { ReactionGlyph } from './CustomEmoji'
 import { StickerView } from './StickerPicker'
 import { customIdOf, jumboCount, plainText, resolveShortcodes, stickerIdOf, useEmojiIndex } from '../lib/customEmoji'
 import { quickReactions, pushRecent, findEmoji, shortName } from '../lib/emoji'
-import type { Message, PublicUser } from '../lib/protocol'
+import type { Message, PublicUser, Thread } from '../lib/protocol'
+import { canStartThread, lastActivity, openThread, startThreadFrom } from '../lib/threads'
 import { toggleBookmark, useBookmarks } from '../lib/bookmarks'
 import { canPin } from '../lib/pins'
 import { burst, replay, superBurst } from '../lib/fx'
@@ -39,6 +40,15 @@ export function stampOf(t: number) {
   if (d.toDateString() === today.toDateString()) return `Heute um ${timeOf(t)}`
   if (d.toDateString() === yesterday.toDateString()) return `Gestern um ${timeOf(t)}`
   return `${d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })} ${timeOf(t)}`
+}
+
+/** "vor 5 Min." for recent times, else the usual stamp. */
+export function agoOf(t: number, now = Date.now()) {
+  const min = Math.floor((now - t) / 60_000)
+  if (min < 1) return 'gerade eben'
+  if (min < 60) return `vor ${min} Min.`
+  if (min < 24 * 60) return `vor ${Math.floor(min / 60)} Std.`
+  return stampOf(t)
 }
 
 const findUser = (name: string) => Object.values(useStore.getState().users).find((x) => x.username.toLowerCase() === name.toLowerCase())
@@ -72,6 +82,13 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
   const spaceId = useChannelSpaceId(m.channel_id)
   const actionable = !editing && !m.pending && !m.failed
   const saved = useBookmarks((s) => Object.hasOwn(s.items, m.id))
+  // Threads: the one hanging off this message (the stored object, so only its own changes re-render).
+  const thread = useStore((s) => {
+    const id = s.threadByRoot[m.id]
+    return id ? s.threads[id] : undefined
+  })
+  const threadable = useStore((s) => actionable && canStartThread(s, m))
+  const threadLabel = thread ? 'Thread öffnen' : 'Thread starten'
 
   // B5: the edit box grows out of the text and folds back into it; a saved (or remote) edit fades in.
   const slot = useRef<HTMLDivElement>(null)
@@ -221,6 +238,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
             </div>
           )}
           <Reactions message={m} meId={me?.id} onToggle={react} onAdd={(a) => setReactAnchor(a)} />
+          {thread && <ThreadChip thread={thread} />}
           {error && (
             <div className="text-xs text-danger">
               {error}{' '}
@@ -265,6 +283,11 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
           <BarButton label={saved ? 'Aus Gemerkt entfernen' : 'Merken'} onClick={remember}>
             <Bookmark size={17} className={saved ? 'fill-[#ffcf74]/60 text-[#ffcf74]' : ''} />
           </BarButton>
+          {threadable && (
+            <BarButton label={threadLabel} onClick={() => startThreadFrom(m)}>
+              <MessagesSquare size={17} />
+            </BarButton>
+          )}
           {pinnable && (
             <BarButton label={m.pinned ? 'Lösen' : 'Anheften'} onClick={pin}>
               {m.pinned ? <PinOff size={17} /> : <Pin size={17} />}
@@ -298,6 +321,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
           </div>
           <MenuItem icon={<SmilePlus size={16} />} label="Reaktion hinzufügen" onClick={() => (close(), setReactAnchor(anchorOf(document.getElementById(`msg-${m.id}`)!)))} />
           <MenuItem icon={<CornerUpLeft size={16} />} label="Antworten" onClick={() => (close(), onReply(m.id))} />
+          {threadable && <MenuItem icon={<MessagesSquare size={16} />} label={threadLabel} onClick={() => (close(), startThreadFrom(m))} />}
           {mine && <MenuItem icon={<Pencil size={16} />} label="Nachricht bearbeiten" onClick={() => (close(), onEdit(m.id))} />}
           <MenuItem icon={<Bookmark size={16} />} label={saved ? 'Aus Gemerkt entfernen' : 'Merken'} onClick={() => (close(), remember())} />
           {pinnable && <MenuItem icon={m.pinned ? <PinOff size={16} /> : <Pin size={16} />} label={m.pinned ? 'Lösen' : 'Anheften'} onClick={() => (close(), pin())} />}
@@ -331,6 +355,33 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
     </div>
   )
 })
+
+/** Under a thread's root message: name, reply count and last activity; opens the thread. */
+function ThreadChip({ thread }: { thread: Thread }) {
+  const open = useUi((s) => s.thread === thread.id)
+  const n = thread.message_count
+  const at = lastActivity(thread)
+  return (
+    <button
+      type="button"
+      onClick={() => openThread(thread.id)}
+      title={`Thread „${thread.name}“ öffnen`}
+      className={`lm-thread-chip group/thread mt-1.5 flex max-w-full items-center gap-2 rounded-xl border px-2.5 py-1.5 text-left text-sm transition-colors ${
+        open ? 'border-accent/60 bg-accent/15' : 'border-line bg-surface-2/70 hover:border-accent/40 hover:bg-accent/10'
+      }`}
+    >
+      <MessagesSquare size={16} className="shrink-0 text-accent" />
+      <span className="min-w-0 truncate font-semibold">{thread.name}</span>
+      <span className="shrink-0 font-semibold text-accent">
+        {n} {n === 1 ? 'Antwort' : 'Antworten'}
+      </span>
+      <span className="hidden shrink-0 text-xs text-faint sm:inline" title={fullStamp(at)}>
+        {agoOf(at)}
+      </span>
+      <ChevronRight size={15} className="shrink-0 text-faint transition-transform group-hover/thread:translate-x-0.5" />
+    </button>
+  )
+}
 
 function BarButton({
   label,

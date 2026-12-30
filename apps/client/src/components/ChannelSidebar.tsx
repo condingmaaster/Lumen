@@ -1,4 +1,4 @@
-import { CheckCheck, ChevronDown, Copy, Search, HeadphoneOff, Hash, Mail, MessageSquare, MicOff, Pencil, PencilLine, Plus, Settings, Star, Tag, Trash2, Users, Video, Volume2 } from 'lucide-react'
+import { CheckCheck, ChevronDown, Copy, Search, HeadphoneOff, Hash, Mail, MessageSquare, MessagesSquare, MicOff, Pencil, PencilLine, Plus, Settings, Star, Tag, Trash2, Users, Video, Volume2 } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { HTMLAttributes } from 'react'
 import { useShallow } from 'zustand/react/shallow'
@@ -7,7 +7,7 @@ import { useBarTravel } from '../lib/barTravel'
 import { useDrafts } from '../lib/drafts'
 import { toggleFavorite, useFavorites } from '../lib/favorites'
 import { toggleMuted, useMuted } from '../lib/muted'
-import type { Category, Channel, Space, VoiceState } from '../lib/protocol'
+import type { Category, Channel, Space, Thread, VoiceState } from '../lib/protocol'
 import { EASE, cancelEffect, height, motionOk, play, settled, springFrames, stagger } from '../lib/anim'
 import { angleOf, nowFrame } from '../lib/navFx'
 import { categoriesScope, channelsScope, moveInScope, sortedCategories, sortedChannels, useOrder } from '../lib/order'
@@ -16,6 +16,7 @@ import { load, save } from '../lib/storage'
 import { useChannelSpaceId, useMemberName } from '../lib/nicknames'
 import { useStore, voiceIn } from '../lib/store'
 import { useUi } from '../lib/ui'
+import { isActiveThread, lastActivity, openThread } from '../lib/threads'
 import { bridgeLabel, bridgedOfState, useSpeaking, useVoice } from '../lib/voice'
 import type { BridgedParticipant } from '../lib/voice'
 import { Avatar, UserAvatar } from './Avatar'
@@ -149,6 +150,7 @@ export function SpaceSidebar({ space }: { space: Space }) {
                   onClick={() => {
                     menu.close()
                     space.categories.forEach((c) => c.channels.forEach((ch) => markRead(ch.id)))
+                    Object.values(useStore.getState().threads).forEach((t) => t.space_id === space.id && markRead(t.id))
                   }}
                 />
                 <MenuSeparator />
@@ -443,10 +445,14 @@ function TextChannelRow({
   const draft = useDrafts((s) => (active ? undefined : s.drafts[channel.id]))
   const btn = useRef<HTMLButtonElement>(null)
   useBarTravel(btn, channel.space_id, active)
+  // Its threads active in the last week (newest first), indented below it.
+  const threads = useStore(useShallow((s) => threadIdsOf(s.threads, channel.id)))
+  const threadHot = useStore((s) => !muted && threads.some((id) => (s.unread[id] ?? 0) > 0))
+  const openThreadId = useUi((s) => (active && s.thread && threads.includes(s.thread) ? s.thread : null))
   // Collapsed categories still show the active or unread channels, like Discord.
-  if (hidden && !active && !unread) return null
+  if (hidden && !active && !unread && !threadHot) return null
   // Rows that a closed category hides (it keeps the open and unread ones, like Discord).
-  const foldable = !active && !unread
+  const foldable = !active && !unread && !threadHot
   return (
     <div
       {...sortProps}
@@ -492,7 +498,48 @@ function TextChannelRow({
       {menu.render((close) => (
         <ChannelMenu channel={channel} manage={manage} close={close} />
       ))}
+      {threads.length > 0 && (
+        <div className="relative mt-px ml-4 border-l border-line/70 pl-1.5">
+          {threads.map((id) => (
+            <ThreadRow key={id} threadId={id} muted={muted} open={openThreadId === id} hidden={hidden && !active} />
+          ))}
+        </div>
+      )}
     </div>
+  )
+}
+
+/** A channel's threads with activity in the last 7 days, newest first. */
+function threadIdsOf(threads: Record<string, Thread>, channelId: string): string[] {
+  const now = Date.now()
+  return Object.values(threads)
+    .filter((t) => t.parent_id === channelId && isActiveThread(t, now))
+    .sort((a, b) => lastActivity(b) - lastActivity(a))
+    .map((t) => t.id)
+}
+
+/** One thread under its channel in the sidebar: bold with a badge while unread, accented while open. */
+function ThreadRow({ threadId, muted, open, hidden }: { threadId: string; muted: boolean; open: boolean; hidden: boolean }) {
+  const thread = useStore((s) => s.threads[threadId])
+  // Threads follow their channel's mute.
+  const unread = useStore((s) => (muted || open ? 0 : (s.unread[threadId] ?? 0)))
+  if (!thread || (hidden && !unread)) return null
+  return (
+    <button
+      type="button"
+      onClick={() => openThread(threadId)}
+      data-active={open || undefined}
+      aria-current={open ? 'page' : undefined}
+      title={`Thread „${thread.name}“`}
+      className={`lm-thread-row relative my-px flex w-full items-center gap-1.5 rounded-lg px-2 py-1 text-[14px] transition-colors ${
+        open ? 'bg-accent-soft text-fg' : unread ? 'font-semibold text-fg hover:bg-surface-2' : 'text-muted hover:bg-surface-2 hover:text-fg'
+      } ${muted && !open ? 'opacity-55 hover:opacity-100' : ''}`}
+    >
+      {unread > 0 && <span className="lm-unread-dot absolute top-1/2 -left-[9px] h-1.5 w-1 -translate-y-1/2 rounded-r-full bg-fg" />}
+      <MessagesSquare size={14} className={`shrink-0 ${open ? 'text-accent' : 'text-faint'}`} />
+      <span className="min-w-0 flex-1 truncate text-left">{thread.name}</span>
+      <Badge count={unread} className="opacity-90" />
+    </button>
   )
 }
 

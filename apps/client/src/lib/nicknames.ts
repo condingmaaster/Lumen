@@ -38,7 +38,8 @@ export function useMemberNamer(spaceId: string | null | undefined): (user: Named
 export function spaceOfChannel(spaces: Space[], channelId: string | null | undefined): string | undefined {
   if (!channelId) return undefined
   for (const sp of spaces) if (sp.categories.some((c) => c.channels.some((ch) => ch.id === channelId))) return sp.id
-  return undefined
+  // Threads aren't in the categories, but belong to their parent's space.
+  return useStore.getState().threads[channelId]?.space_id
 }
 
 /** Space of the channel, reactive. */

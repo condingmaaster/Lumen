@@ -13,12 +13,13 @@ import type { Message } from './protocol'
 import { playMessageSound } from './sounds'
 import { useStore } from './store'
 import { plainFx } from './textfx'
+import { openThread } from './threads'
 import { useUi } from './ui'
 
 /** Mentions per (space) channel since it was last opened. */
 const mentionCounts: Record<string, number> = {}
 
-function channelInfo(channelId: string): { title: string; spaceId?: string; isDm: boolean } {
+function channelInfo(channelId: string): { title: string; spaceId?: string; isDm: boolean; thread?: boolean } {
   const s = useStore.getState()
   const dm = s.dms[channelId]
   if (dm) {
@@ -28,12 +29,18 @@ function channelInfo(channelId: string): { title: string; spaceId?: string; isDm
   for (const sp of s.spaces)
     for (const c of sp.categories)
       for (const ch of c.channels) if (ch.id === channelId) return { title: `#${ch.name} (${sp.name})`, spaceId: sp.id, isDm: false }
+  const t = s.threads[channelId]
+  if (t) {
+    const parent = s.spaces.find((sp) => sp.id === t.space_id)?.categories.flatMap((c) => c.channels).find((ch) => ch.id === t.parent_id)
+    return { title: `„${t.name}“${parent ? ` (#${parent.name})` : ''}`, spaceId: t.space_id, isDm: false, thread: true }
+  }
   return { title: 'Lumen', isDm: false }
 }
 
 function open(channelId: string) {
   const info = channelInfo(channelId)
   if (info.isDm) useUi.getState().openHome(channelId)
+  else if (info.thread) openThread(channelId)
   else if (info.spaceId) useUi.getState().openSpace(info.spaceId, channelId)
 }
 
@@ -45,9 +52,12 @@ function handle(m: Message) {
   const info = channelInfo(m.channel_id)
   const mentioned = mentions(m.content, me.username) || m.reply_to?.author.id === me.id
   // Muted channels stay silent, except when someone means you (as in Discord: an @mention still gets through).
-  if (isMuted(m.channel_id) && !mentioned) return
+  // A thread follows its parent channel's mute.
+  const parentId = s.threads[m.channel_id]?.parent_id
+  if ((isMuted(m.channel_id) || (!!parentId && isMuted(parentId))) && !mentioned) return
   if (mentioned && usePrefs.getState().status !== 'dnd') auraBloom()
-  if (mentioned && !info.isDm && s.activeChannelId !== m.channel_id) {
+  const shown = s.activeChannelId === m.channel_id || s.activeThreadId === m.channel_id
+  if (mentioned && !info.isDm && !shown) {
     mentionCounts[m.channel_id] = (mentionCounts[m.channel_id] ?? 0) + 1
     updateBadge()
   }
@@ -55,7 +65,7 @@ function handle(m: Message) {
   const relevant = prefs.mentionsOnly ? mentioned : info.isDm || mentioned
   if (!relevant || prefs.status === 'dnd') return
   const focused = document.hasFocus()
-  const viewing = focused && s.activeChannelId === m.channel_id
+  const viewing = focused && shown
   if (viewing) return
 
   playMessageSound(mentioned)
@@ -100,11 +110,16 @@ export function useNotifications() {
       if (f.op === 'message_create') handle(f.message)
     })
     let lastActive: string | null = null
+    let lastThread: string | null = null
     let lastUnread = useStore.getState().unread
     const offStore = useStore.subscribe((s) => {
       if (s.activeChannelId !== lastActive) {
         lastActive = s.activeChannelId
         if (lastActive) delete mentionCounts[lastActive]
+      }
+      if (s.activeThreadId !== lastThread) {
+        lastThread = s.activeThreadId
+        if (lastThread) delete mentionCounts[lastThread]
       }
       if (s.unread !== lastUnread) {
         lastUnread = s.unread
