@@ -11,7 +11,7 @@ import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useRef
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { chatRect, useCallWindow } from '../lib/callWindow'
 import type { Rect } from '../lib/callWindow'
-import { OPPOSITE, SIDE_NAMES, clampDock, closeZone, swapZones, dockCall, dockChat, dockSize, setDockSize, setDockTabs, setDockedCollapsed, popChat, moveDocked, shiftDocked, showDockTab, undockCall, undockChat, useDock, zoneRect, parsePanel } from '../lib/dock'
+import { OPPOSITE, SIDE_NAMES, clampDock, closeZone, swapZones, setDockedGrow, dockCall, dockChat, dockSize, setDockSize, setDockTabs, setDockedCollapsed, popChat, moveDocked, shiftDocked, showDockTab, undockCall, undockChat, useDock, zoneRect, parsePanel } from '../lib/dock'
 import type { DockSide, DockedChat } from '../lib/dock'
 import { useIsMobile } from '../lib/mobile'
 import { useStore } from '../lib/store'
@@ -229,7 +229,17 @@ function DockZone({ side, tabs }: { side: DockSide; tabs: ZoneTab[] }) {
           {active.node}
         </>
       ) : (
-        tabs.map((t) => <Fragment key={t.key}>{t.node}</Fragment>)
+        tabs.map((t, i) => {
+          const prev = tabs[i - 1]
+          // Between two open panels: a divider that shares the room out between them.
+          const split = prev?.chat && t.chat && !prev.collapsed && !t.collapsed
+          return (
+            <Fragment key={t.key}>
+              {split && <ZoneSplit a={prev.chat!} b={t.chat!} across={vertical} />}
+              {t.node}
+            </Fragment>
+          )
+        })
       )}
       </TabbedZone.Provider>
       {menu.render((close) => (
@@ -263,6 +273,72 @@ function DockZone({ side, tabs }: { side: DockSide; tabs: ZoneTab[] }) {
 }
 
 
+
+/**
+ * The line between two panels of a zone: pulled, it gives one more room and the other less (each keeps at
+ * least SPLIT_MIN). Double click or Home: equal again. Arrow keys move it too.
+ */
+const SPLIT_MIN = 120
+function ZoneSplit({ a, b, across }: { a: DockedChat; b: DockedChat; across: boolean }) {
+  const start = useRef<{ id: number; at: number; sa: number; sb: number; ga: number; gb: number } | null>(null)
+  const boxes = (el: HTMLElement) => {
+    const zone = el.parentElement
+    const pa = zone?.querySelector<HTMLElement>(`:scope > [data-dock-key="${CSS.escape(a.channelId)}"]`)
+    const pb = zone?.querySelector<HTMLElement>(`:scope > [data-dock-key="${CSS.escape(b.channelId)}"]`)
+    if (!pa || !pb) return null
+    const size = (x: HTMLElement) => (across ? x.getBoundingClientRect().height : x.getBoundingClientRect().width)
+    return { sa: size(pa), sb: size(pb), ga: a.grow ?? 1, gb: b.grow ?? 1 }
+  }
+  // The two shares for `sa` pixels to the first, out of what both have together.
+  const share = (sa: number, sb: number, ga: number, gb: number, nextA: number) => {
+    const total = sa + sb
+    const na = Math.min(total - SPLIT_MIN, Math.max(SPLIT_MIN, nextA))
+    setDockedGrow({ [a.channelId]: ((ga + gb) * na) / total, [b.channelId]: ((ga + gb) * (total - na)) / total })
+  }
+  const reset = () => setDockedGrow({ [a.channelId]: null, [b.channelId]: null })
+  return (
+    <span
+      className="lm-dock-split"
+      data-across={across ? 'yes' : undefined}
+      role="separator"
+      aria-orientation={across ? 'horizontal' : 'vertical'}
+      aria-label="Platz zwischen den beiden Panels verteilen, Pfeiltasten, Pos1 für gleich"
+      tabIndex={0}
+      title="Ziehen verteilt den Platz · Doppelklick: gleich groß"
+      onDoubleClick={reset}
+      onKeyDown={(e) => {
+        if (e.key === 'Home') return (e.preventDefault(), reset())
+        const step = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[e.key]
+        const m = step && boxes(e.currentTarget)
+        if (!step || !m) return
+        e.preventDefault()
+        share(m.sa, m.sb, m.ga, m.gb, m.sa + step * 24)
+      }}
+      onPointerDown={(e) => {
+        if (e.button !== 0 || !e.isPrimary) return
+        const m = boxes(e.currentTarget)
+        if (!m) return
+        start.current = { id: e.pointerId, at: across ? e.clientY : e.clientX, ...m }
+        e.currentTarget.setPointerCapture?.(e.pointerId)
+        document.body.classList.add('lm-moving')
+        e.preventDefault()
+      }}
+      onPointerMove={(e) => {
+        const d = start.current
+        if (!d || d.id !== e.pointerId) return
+        share(d.sa, d.sb, d.ga, d.gb, d.sa + (across ? e.clientY : e.clientX) - d.at)
+      }}
+      onPointerUp={() => {
+        start.current = null
+        document.body.classList.remove('lm-moving')
+      }}
+      onLostPointerCapture={() => {
+        start.current = null
+        document.body.classList.remove('lm-moving')
+      }}
+    />
+  )
+}
 
 function ChatTabLabel({ chat }: { chat: DockedChat }) {
   const info = useChatName(chat)
@@ -387,7 +463,7 @@ function DockedChatPanel({ chat, first, last }: { chat: DockedChat; first: boole
     </>
   )
   return (
-    <section ref={self} data-chat-id={parsePanel(chat.channelId) ? undefined : chat.channelId} data-dock-key={chat.channelId} data-chat-thread={chat.thread ? 'yes' : undefined} data-collapsed={folded ? 'yes' : undefined} className="lm-dockpanel flex min-h-0 min-w-0 flex-1 flex-col" aria-label={`Angedockt: ${info.name}`} onContextMenu={(e) => (e.target as Element).closest('.lm-dockpanel-head') && menu.open(e)}>
+    <section ref={self} data-chat-id={parsePanel(chat.channelId) ? undefined : chat.channelId} data-dock-key={chat.channelId} data-chat-thread={chat.thread ? 'yes' : undefined} data-collapsed={folded ? 'yes' : undefined} className="lm-dockpanel flex min-h-0 min-w-0 flex-1 flex-col" style={chat.grow && !folded ? { flexGrow: chat.grow } : undefined} aria-label={`Angedockt: ${info.name}`} onContextMenu={(e) => (e.target as Element).closest('.lm-dockpanel-head') && menu.open(e)}>
       <div
         className="lm-dockpanel-head"
         {...drag}

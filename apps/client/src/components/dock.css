@@ -368,6 +368,28 @@
   border-radius: 16px;
 }
 
+/* The line between two panels of a zone: no room of its own, a wider grip to catch. */
+.lm-dock-split {
+  position: relative;
+  flex: none;
+  z-index: 14;
+  touch-action: none;
+  outline: none;
+}
+.lm-dock-split::before {
+  content: '';
+  position: absolute;
+  inset: 0 -4px;
+  cursor: col-resize;
+}
+.lm-dock-split[data-across='yes']::before {
+  inset: -4px 0;
+  cursor: row-resize;
+}
+.lm-dock-split:hover::before,
+.lm-dock-split:focus-visible::before {
+  background: color-mix(in srgb, var(--lm-accent) 45%, transparent);
+}
 /* A docked panel folded to its title bar (left and right zones). As a tab it always shows in full. */
 .lm-dockzone:not([data-tabbed]) > .lm-dockpanel[data-collapsed='yes'] {
   flex: none;

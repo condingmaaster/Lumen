@@ -25,9 +25,13 @@ export interface DockedChat {
   thread?: boolean
   /** Folded to its title bar in a left or right zone: the other panels there get the room. */
   collapsed?: boolean
+  /** Its share of the zone next to the others there (1 when not set; the divider between two panels moves it). */
+  grow?: number
 }
 
 export const MAX_DOCKED_CHATS = 6
+const GROW_MIN = 0.15
+const GROW_MAX = 8
 
 /**
  * Lists that dock and pop like chats: the member list of a server, the pinned messages, threads and media of a
@@ -114,9 +118,15 @@ function validChats(v: unknown): DockedChat[] {
   const out: DockedChat[] = []
   for (const c of v) {
     if (!c || typeof c !== 'object') continue
-    const { channelId, side, thread, collapsed } = c as Record<string, unknown>
+    const { channelId, side, thread, collapsed, grow } = c as Record<string, unknown>
     if (typeof channelId !== 'string' || !isSide(side) || out.some((x) => x.channelId === channelId)) continue
-    out.push({ channelId, side, ...(thread === true ? { thread: true } : {}), ...(collapsed === true ? { collapsed: true } : {}) })
+    out.push({
+      channelId,
+      side,
+      ...(thread === true ? { thread: true } : {}),
+      ...(collapsed === true ? { collapsed: true } : {}),
+      ...(typeof grow === 'number' && Number.isFinite(grow) && grow > 0 ? { grow: Math.min(GROW_MAX, Math.max(GROW_MIN, grow)) } : {}),
+    })
     if (out.length >= MAX_DOCKED_CHATS) break
   }
   return out
@@ -295,6 +305,17 @@ export function moveDocked(channelId: string, before: string | null) {
     const chats = [...rest.slice(0, at), me, ...rest.slice(at)]
     return chats.every((c, i) => c === s.chats[i]) ? {} : { chats }
   })
+}
+
+/** The divider between two panels of a zone moved: their shares of it (null puts both back to equal). */
+export function setDockedGrow(shares: Record<string, number | null>) {
+  useDock.setState((s) => ({
+    chats: s.chats.map((c) => {
+      if (!(c.channelId in shares)) return c
+      const g = shares[c.channelId]
+      return g === null ? { ...c, grow: undefined } : { ...c, grow: Math.round(Math.min(GROW_MAX, Math.max(GROW_MIN, g)) * 1000) / 1000 }
+    }),
+  }))
 }
 
 /** One step earlier (-1) or later (+1) among the panels of its side. */
