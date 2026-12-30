@@ -6,7 +6,7 @@ import { useEffect, useRef } from 'react'
 import type { HTMLAttributes, PointerEvent as ReactPointerEvent } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { chatRect } from '../lib/callWindow'
-import { SIDE_NAMES, dockChat, parsePanel, popChat, setDockHover, setFloatHover, snapZone, takeFresh, useDock } from '../lib/dock'
+import { SIDE_NAMES, closePop, dockChat, parsePanel, popChat, setDockHover, setFloatHover, snapZone, takeFresh, undockChat, useDock } from '../lib/dock'
 import { announce } from '../lib/reorder'
 import type { DockSide } from '../lib/dock'
 import { displayName } from '../lib/protocol'
@@ -338,4 +338,37 @@ export function useFreshFocus(key: string, ref: { current: HTMLElement | null },
     // Once, when it shows.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+}
+
+/** Every channel, thread, DM and server the store knows right now. */
+function knownChats(s: ReturnType<typeof useStore.getState>) {
+  const ids = new Set<string>([...Object.keys(s.dms), ...Object.keys(s.threads)])
+  for (const sp of s.spaces) {
+    ids.add(sp.id)
+    for (const c of sp.categories) for (const ch of c.channels) ids.add(ch.id)
+  }
+  return ids
+}
+
+/**
+ * A channel, thread or DM that is deleted (or a server left) closes its panels and windows. Only what was
+ * there and then went: on loading the store is empty at first, which must not close anything.
+ */
+export function closeGoneChats() {
+  let known = knownChats(useStore.getState())
+  return useStore.subscribe((s, prev) => {
+    if (s.spaces === prev.spaces && s.dms === prev.dms && s.threads === prev.threads) return
+    const now = knownChats(s)
+    // Signed out (the store emptied): the layout stays for the next sign-in.
+    if (!now.size) return
+    const was = known
+    known = now
+    const gone = (key: string) => {
+      const id = parsePanel(key)?.id ?? key
+      return was.has(id) && !now.has(id)
+    }
+    const { chats, pops } = useDock.getState()
+    for (const c of chats) if (gone(c.channelId)) undockChat(c.channelId, false)
+    for (const p of pops) if (gone(p.channelId)) closePop(p.channelId, false)
+  })
 }
