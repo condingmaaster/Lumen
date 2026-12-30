@@ -224,12 +224,17 @@ export const takeFresh = (key: string) => fresh === key && !(fresh = null)
 
 /** Docks a chat (or moves it when it is docked already). The oldest one leaves when the dock is full. */
 export function dockChat(channelId: string, side: DockSide = 'right', thread = false) {
-  fresh = channelId
   useDock.setState((s) => {
-    const rest = s.chats.filter((c) => c.channelId !== channelId)
-    const next = [...rest, thread ? { channelId, side, thread } : { channelId, side }]
+    const had = s.chats.find((c) => c.channelId === channelId)
+    // Only newly docked ones take the focus; one moved to another edge keeps being folded (its share was of the old zone).
+    if (!had) fresh = channelId
+    const rest = s.chats.filter((c) => c !== had)
+    const me: DockedChat = { channelId, side, ...(thread ? { thread } : {}), ...(had?.collapsed ? { collapsed: true } : {}) }
+    const next = [...rest, me]
     tooMany(next.slice(0, -MAX_DOCKED_CHATS).map((chat) => ({ chat, at: 0 })))
-    return { chats: next.slice(-MAX_DOCKED_CHATS), active: { ...s.active, [side]: channelId }, pops: s.pops.filter((p) => p.channelId !== channelId) }
+    // Docked into a folded zone: it opens, else the new panel would only be an icon.
+    const slim = s.slim[side] ? { ...s.slim, [side]: undefined } : s.slim
+    return { chats: next.slice(-MAX_DOCKED_CHATS), active: { ...s.active, [side]: channelId }, pops: s.pops.filter((p) => p.channelId !== channelId), slim }
   })
 }
 
@@ -536,7 +541,7 @@ export function snapPop(channelId: string, edge: SnapSpot | 'max') {
     pops: s.pops.map((p) =>
       p.channelId !== channelId
         ? p
-        : { ...p, collapsed: undefined, restore: p.restore ?? { left: p.left, top: p.top, width: p.width, height: p.height }, snap: edge === 'max' ? undefined : edge, ...snapBox(edge) },
+        : { ...p, collapsed: undefined, parked: undefined, restore: p.restore ?? { left: p.left, top: p.top, width: p.width, height: p.height }, snap: edge === 'max' ? undefined : edge, ...snapBox(edge) },
     ),
   }))
 }
@@ -564,7 +569,7 @@ export function toggleMaxPop(channelId: string) {
         const { restore, snap: _, ...rest } = p
         return { ...rest, ...fitPop(restore.left, restore.top, restore.width, restore.height) }
       }
-      return { ...p, collapsed: undefined, restore: { left: p.left, top: p.top, width: p.width, height: p.height }, ...fitPop(8, 8, vw - 16, vh - 16) }
+      return { ...p, collapsed: undefined, parked: undefined, restore: { left: p.left, top: p.top, width: p.width, height: p.height }, ...fitPop(8, 8, vw - 16, vh - 16) }
     }),
   }))
 }

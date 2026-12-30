@@ -37,12 +37,13 @@ function hideChip() {
 }
 
 /** What letting go at the pointer does: a dock side, a window, or nothing (back over where it came from). */
-function landing(x: number, y: number, home: string | undefined, homeEl?: HTMLElement): { side: DockSide | null; float: boolean; action: string } {
+function landing(x: number, y: number, home: string | undefined, homeEl?: HTMLElement, stay?: string): { side: DockSide | null; float: boolean; action: string } {
   const c = chatRect()
   const side = snapZone(x, y, c)
   if (side) return { side, float: false, action: `${SIDE_NAMES[side]} andocken` }
   const hit = document.elementFromPoint(x, y)
-  if ((home && hit?.closest(`[data-dock-button="${CSS.escape(home)}"]`)) || (homeEl && homeEl.contains(hit))) return { side: null, float: false, action: 'Loslassen bricht ab' }
+  if ((home && hit?.closest(`[data-dock-button="${CSS.escape(home)}"]`)) || (homeEl && homeEl.contains(hit)) || (stay && hit?.closest(stay)))
+    return { side: null, float: false, action: 'Loslassen bricht ab' }
   const inChat = !!c && x >= c.left && x <= c.left + c.width && y >= c.top && y <= c.top + c.height
   return { side: null, float: inChat, action: 'Als Fenster öffnen' }
 }
@@ -55,7 +56,8 @@ function landing(x: number, y: number, home: string | undefined, homeEl?: HTMLEl
 export function useDockDrag(
   onDrop: (side: DockSide | null, x: number, y: number) => void,
   fromButton = false,
-  chipFor?: { name: () => string; home?: string },
+  /** `stay`: where letting go does nothing (a selector), so the chip says so. */
+  chipFor?: { name: () => string; home?: string; stay?: string },
 ): HTMLAttributes<HTMLElement> {
   const drag = useRef<{ id: number; x: number; y: number; moved: boolean; el: HTMLElement; esc?: (e: KeyboardEvent) => void } | null>(null)
   const stop = () => {
@@ -102,7 +104,7 @@ export function useDockDrag(
         addEventListener('keydown', d.esc, true)
       }
       d.moved = true
-      const at = landing(e.clientX, e.clientY, chipFor?.home)
+      const at = landing(e.clientX, e.clientY, chipFor?.home, undefined, chipFor?.stay)
       setDockHover(at.side)
       setFloatHover(!!chipFor && at.float)
       if (chipFor) showChip(chipFor.name(), at.action, e.clientX, e.clientY)

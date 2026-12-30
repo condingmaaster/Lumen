@@ -313,16 +313,24 @@ function ZoneSplit({ a, b, across }: { a: DockedChat; b: DockedChat; across: boo
     const na = Math.min(total - SPLIT_MIN, Math.max(SPLIT_MIN, nextA))
     setDockedGrow({ [a.channelId]: ((ga + gb) * na) / total, [b.channelId]: ((ga + gb) * (total - na)) / total })
   }
-  const reset = () => setDockedGrow({ [a.channelId]: null, [b.channelId]: null })
+  // Equal again: every panel of the zone, not just these two.
+  const reset = () => setDockedGrow(Object.fromEntries(useDock.getState().chats.filter((c) => c.side === a.side).map((c) => [c.channelId, null])))
+  // Gone mid-pull (a panel closed): the page must not stay in moving mode.
+  useEffect(
+    () => () => {
+      if (start.current) document.body.classList.remove('lm-moving')
+    },
+    [],
+  )
   return (
     <span
       className="lm-dock-split"
       data-across={across ? 'yes' : undefined}
       role="separator"
       aria-orientation={across ? 'horizontal' : 'vertical'}
-      aria-label="Platz zwischen den beiden Panels verteilen, Pfeiltasten, Pos1 für gleich"
+      aria-label="Platz zwischen den beiden Panels verteilen, Pfeiltasten, Pos1 für alle gleich"
       tabIndex={0}
-      title="Ziehen verteilt den Platz · Doppelklick: gleich groß"
+      title="Ziehen verteilt den Platz · Doppelklick: alle gleich groß"
       onDoubleClick={reset}
       onKeyDown={(e) => {
         if (e.key === 'Home') return (e.preventDefault(), reset())
@@ -391,7 +399,9 @@ function DockTab({ chat, selected, children }: { chat: DockedChat; selected: boo
     const row = hit?.closest<HTMLElement>('.lm-docktabs')
     if (row && row.closest<HTMLElement>('[data-dock]')?.dataset.dock === chat.side) {
       const tab = hit?.closest<HTMLElement>('.lm-docktab')
-      if (!tab || !tab.dataset.dropTarget || tab.dataset.dropTarget === chat.channelId) return
+      // On the free end of the row: last.
+      if (!tab) return moveDocked(chat.channelId, null)
+      if (!tab.dataset.dropTarget || tab.dataset.dropTarget === chat.channelId) return
       const r = tab.getBoundingClientRect()
       const keys = [...row.querySelectorAll<HTMLElement>('.lm-docktab[data-drop-target]')].map((t) => t.dataset.dropTarget!).filter((k) => k !== chat.channelId)
       const before = x < r.left + r.width / 2 ? tab.dataset.dropTarget : (keys[keys.indexOf(tab.dataset.dropTarget) + 1] ?? null)

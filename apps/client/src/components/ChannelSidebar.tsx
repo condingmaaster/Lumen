@@ -780,7 +780,7 @@ function VoiceChannelRow({
       useCallWindow.setState({ popped: true, mini: false })
     },
     true,
-    { name: () => `Anruf · ${channel.name}` },
+    { name: () => `Anruf · ${channel.name}`, stay: '[data-channel-row]' },
   )
   const callDragProps: typeof callDrag = connected
     ? {
