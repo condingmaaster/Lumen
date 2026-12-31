@@ -89,7 +89,7 @@ const DEFAULT_ID = 'nebula'
 export const iconDataUrl = (icon: AppIcon) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(icon.svg)}`
 
 // Discord's red dot on the tab icon: something unread meant for me (DMs, mentions), only on the favicon.
-const DOT = '<circle cx="50" cy="14" r="13" fill="#ed4245" stroke="#fff" stroke-width="4"/>'
+const DOT = '<circle cx="48" cy="16" r="12" fill="#ed4245" stroke="#fff" stroke-width="4"/>'
 let dotted = false
 const faviconUrl = (icon: AppIcon) => (dotted ? iconDataUrl({ ...icon, svg: icon.svg.replace(/<\/svg>$/, `${DOT}</svg>`) }) : iconDataUrl(icon))
 

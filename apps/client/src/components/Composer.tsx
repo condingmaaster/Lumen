@@ -559,6 +559,11 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
     }
     if (cmd?.kind === 'dm') {
       if (offline) return void offlineNote()
+      // Files still on their way belong to this chat, not to the DM: send them first (or take them out).
+      if (uploading) {
+        toast('Erst die Anhänge hier fertig senden oder entfernen.', { kind: 'error' })
+        return
+      }
       const s = useStore.getState()
       const who = cmd.who.toLowerCase()
       const known = Object.values(s.users).filter((u) => u.id !== meId)
@@ -575,6 +580,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
       }
       const t = text
       clearField()
+      setReply(channelId, undefined)
       openDm([user.id])
         .then((dm) => {
           if (content) sendMessage(dm.id, content)
@@ -927,7 +933,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
               // "/shrug" typed out in full: Enter sends it rather than completing it again.
               // The list can shrink under the selection (a channel renamed meanwhile): stay on its last entry.
               const cur = suggestions[Math.min(sel, suggestions.length - 1)]
-              const typedOut = cur.kind === 'command' && token === `/${cur.command.name}`
+              const typedOut = (cur.kind === 'command' && token === `/${cur.command.name}`) || (cur.kind === 'all' && token === `@${cur.name}`)
               // A bare "#" is common in ordinary text ("Platz #"): Enter sends it, only Tab or a click picks a channel.
               const bareHash = cur.kind === 'channel' && token === '#'
               if ((e.key === 'Tab' && !e.shiftKey && clear) || (e.key === 'Enter' && !e.shiftKey && !typedOut && !bareHash)) {
