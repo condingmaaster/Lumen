@@ -1,5 +1,5 @@
 // Reading tools, all local to this device: reading mode (Alt+L, outer columns hidden, narrow text column),
-// message text size, line height, a higher-contrast switch, compact messages (no avatars, name on the text line), spoilers shown right away, video previews on/off, animated emoji playing or still, reactions shown or hidden and sticker suggestions while typing, links underlined, my typing shown to others or not. Size and line height stay "null" until the
+// message text size, line height, a higher-contrast switch, compact messages (no avatars, name on the text line), spoilers shown right away, video previews on/off, animated emoji playing or still, reactions shown or hidden and sticker suggestions while typing, links underlined, my typing shown to others or not, spell checking. Size and line height stay "null" until the
 // user moves a slider, so the theme's own values are untouched by default.
 
 import { create } from 'zustand'
@@ -32,6 +32,8 @@ interface ReadingState {
   underline: boolean
   /** Others see "… tippt" while I write (off: no typing frames are sent from this device). */
   typing: boolean
+  /** Misspelled words underlined in the message box (the browser's / system's own spell checker). */
+  spellcheck: boolean
 }
 
 export const useReading = create<ReadingState>(() => ({
@@ -48,6 +50,7 @@ export const useReading = create<ReadingState>(() => ({
   stickerHints: load('lumen.read.stickerHints', true),
   underline: load('lumen.read.underline', false),
   typing: load('lumen.read.typing', true),
+  spellcheck: load('lumen.read.spellcheck', true),
 }))
 
 export const toggleReading = () => useReading.setState((s) => ({ reading: !s.reading }))
@@ -64,6 +67,7 @@ export const setShowReactions = (reactions: boolean) => useReading.setState({ re
 export const setStickerHints = (stickerHints: boolean) => useReading.setState({ stickerHints })
 export const setUnderline = (underline: boolean) => useReading.setState({ underline })
 export const setShowTyping = (typing: boolean) => useReading.setState({ typing })
+export const setSpellcheck = (spellcheck: boolean) => useReading.setState({ spellcheck })
 
 // CSS reads <html data-reading data-contrast data-compact data-underline data-read-size data-read-line> and --lm-read-size / --lm-read-line / --lm-group-gap.
 function apply(s: ReadingState) {
@@ -104,4 +108,5 @@ useReading.subscribe((s) => {
   save('lumen.read.stickerHints', s.stickerHints)
   save('lumen.read.underline', s.underline)
   save('lumen.read.typing', s.typing)
+  save('lumen.read.spellcheck', s.spellcheck)
 })

@@ -120,6 +120,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
   const offline = conn !== 'online'
   const { emojis: customEmojis, stickers } = useEmojiIndex()
   const stickerHints = useReading((s) => s.stickerHints)
+  const spellcheck = useReading((s) => s.spellcheck)
   const [allUploads, setUploads] = useState<Upload[]>([])
   const uploads = allUploads.filter((u) => u.channelId === channelId)
   const fileInput = useRef<HTMLInputElement>(null)
@@ -705,6 +706,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
         <textarea
           ref={ref}
           rows={1}
+          spellCheck={spellcheck}
           value={text}
           maxLength={MAX + 500}
           onChange={(e) => {

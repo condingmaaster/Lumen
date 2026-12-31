@@ -867,6 +867,7 @@ function EditBox({ message, onDone }: { message: Message; onDone: () => void }) 
   const [text, setText] = useState(message.content)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const spellcheck = useReading((s) => s.spellcheck)
   const ref = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
@@ -905,6 +906,7 @@ function EditBox({ message, onDone }: { message: Message; onDone: () => void }) 
         ref={ref}
         value={text}
         disabled={busy}
+        spellCheck={spellcheck}
         maxLength={4000}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {

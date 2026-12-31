@@ -26,7 +26,7 @@ import { setMotion, useMotion } from '../lib/motion'
 import type { MotionPref } from '../lib/motion'
 import { COLOR_PRESETS, MAX_CUSTOM, colorGradient, setColorTheme, setCustomAngle, setCustomColors, useColorTheme } from '../lib/colorTheme'
 import { setEmoticons, useEmoticons } from '../lib/emoticons'
-import { GAP_RANGE, LINE_RANGE, SIZE_RANGE, setCompact, setContrast, setAnimEmoji, setEmbeds, setShowReactions, setStickerHints, setUnderline, setShowTyping, setSpoilers, setReadGap, setReadLine, setReadSize, useReading } from '../lib/reading'
+import { GAP_RANGE, LINE_RANGE, SIZE_RANGE, setCompact, setContrast, setAnimEmoji, setEmbeds, setShowReactions, setStickerHints, setUnderline, setShowTyping, setSpellcheck, setSpoilers, setReadGap, setReadLine, setReadSize, useReading } from '../lib/reading'
 import { setSaver, useSaver } from '../lib/saver'
 import { restartTour } from '../lib/tour'
 import { setFewImages, useFewImages } from '../lib/fewImages'
@@ -1160,7 +1160,7 @@ function ColorThemePicker() {
 
 /** Message text size, line height and contrast, local to this device (Alt+L toggles the reading mode itself). */
 function ReadingControls() {
-  const { size, line, gap, contrast, compact, spoilers, embeds, animEmoji, reactions, stickerHints, underline, typing } = useReading()
+  const { size, line, gap, contrast, compact, spoilers, embeds, animEmoji, reactions, stickerHints, underline, typing, spellcheck } = useReading()
   const emoticons = useEmoticons((s) => s.on)
   const slider = (label: string, value: number | null, fallback: number, range: { min: number; max: number; step: number }, onChange: (v: number | null) => void, show: (v: number) => string) => (
     <label className="flex items-center gap-4 border-b border-line py-3 text-sm">
@@ -1195,6 +1195,7 @@ function ReadingControls() {
       <ToggleRow title="Emoji-Reaktionen anzeigen" desc="Aus: unter Nachrichten stehen keine Reaktionen. Reagieren geht weiter über das Menü der Nachricht. Gilt nur auf diesem Gerät." on={reactions} onChange={setShowReactions} />
       <ToggleRow title="Sticker-Vorschläge" desc="Besteht deine Nachricht nur aus einem Wort oder Emoji, das zu einem Sticker passt, erscheint er über dem Eingabefeld; ein Klick schickt den Sticker statt des Textes. Gilt nur auf diesem Gerät." on={stickerHints} onChange={setStickerHints} />
       <ToggleRow title="Zeigen, wenn ich tippe" desc="Andere sehen „… tippt“, solange du schreibst. Aus: von diesem Gerät geht kein Tipp-Hinweis raus, du siehst das Tippen der anderen aber weiter." on={typing} onChange={setShowTyping} />
+      <ToggleRow title="Rechtschreibprüfung" desc="Vertippte Wörter im Nachrichtenfeld werden rot unterstrichen (Prüfung durch Browser bzw. System). Gilt nur auf diesem Gerät." on={spellcheck} onChange={setSpellcheck} />
       <p className="mt-3 text-xs text-faint">Lesemodus: Alt + L blendet Server-, Kanal- und Mitgliederleiste aus und hält den Text auf 800 px. Esc beendet ihn.</p>
     </>
   )
