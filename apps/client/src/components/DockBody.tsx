@@ -1,5 +1,5 @@
 // What a docked panel or floating window shows: a chat (channel, DM, thread) or one of the lists that
-// dock like chats (lib/dock panels: a server's member list, a channel's pinned messages, threads and media, the quick lists, the friends page and its "Gerade aktiv" column, a chat's search, the DM list, someone's profile, the soundboard, who is in a voice channel, a picture, a YouTube video, the notepad, the settings, the emoji picker, a server's events or channels, a poll).
+// dock like chats (lib/dock panels: a server's member list, a channel's pinned messages, threads and media, the quick lists, the friends page and its "Gerade aktiv" column, a chat's search, the DM list, someone's profile, the soundboard, who is in a voice channel, a picture, a text file, a YouTube video, the notepad, the settings, the emoji picker, a server's events or channels, a poll).
 
 import { parsePanel } from '../lib/dock'
 import { useStore, voiceIn } from '../lib/store'
@@ -14,7 +14,7 @@ import { QuickPanel } from './QuickLists'
 import { isQuickKind } from '../lib/quickList'
 import { ThreadsPanel } from './ThreadList'
 import { SoundboardPanel } from './voice/Soundboard'
-import { ImageWindow } from './Attachments'
+import { ImageWindow, TextFileWindow } from './Attachments'
 import { VideoWindow } from './VideoEmbed'
 import { NotesPanel } from './NotesPanel'
 import { SettingsWindow } from './SettingsModal'
@@ -41,6 +41,7 @@ export function DockBody({ chat, folded }: { chat: { channelId: string; thread?:
   if (panel.kind === 'msg') return <MessageWindow key={chat.channelId} id={panel.id} />
   if (panel.kind === 'video') return <VideoWindow key={chat.channelId} id={panel.id} />
   if (panel.kind === 'image') return <ImageWindow key={chat.channelId} id={panel.id} />
+  if (panel.kind === 'file') return <TextFileWindow key={chat.channelId} id={panel.id} />
   if (panel.kind === 'voice') return <VoicePeoplePanel key={chat.channelId} channelId={panel.id} />
   if (panel.kind === 'sounds') return <SoundboardPanel key={chat.channelId} />
   if (panel.kind === 'profile') return <DmProfilePanel key={chat.channelId} userId={panel.id} fill />

@@ -194,10 +194,9 @@ const TEXT_EXT = /\.(txt|log|md|json|ya?ml|toml|cfg|conf|ini|properties|csv|js|t
 /** Small text files get a preview in the chat, like Discord's "message.txt". */
 const previewable = (a: Attachment) => a.size > 0 && a.size <= 64 * 1024 && (a.content_type.startsWith('text/') || TEXT_EXT.test(a.filename))
 
-function TextPreview({ a }: { a: Attachment }) {
+function useText(a: Attachment) {
   const src = useAttachmentSrc(a)
   const [text, setText] = useState<string | null>(null)
-  const [open, setOpen] = useState(false)
   useEffect(() => {
     if (src.state !== 'ready') return
     let live = true
@@ -208,11 +207,29 @@ function TextPreview({ a }: { a: Attachment }) {
       live = false
     }
   }, [src])
+  return text
+}
+
+function TextPreview({ a }: { a: Attachment }) {
+  const text = useText(a)
+  const [open, setOpen] = useState(false)
   if (text === null || !text) return null
   const lines = text.split('\n')
   const long = lines.length > 8 || text.length > 900
   return (
-    <div className="border-t border-line">
+    <div className="group/text relative border-t border-line">
+      {!isMobile() && (
+        <button
+          type="button"
+          {...dockable(() => rememberAttachment(a, 'file'))}
+          onClick={() => popChat(rememberAttachment(a, 'file'))}
+          className="absolute top-1 right-1 rounded-md bg-surface/90 p-1 text-muted opacity-0 transition-opacity group-hover/text:opacity-100 hover:text-fg focus-visible:opacity-100"
+          title="Als Fenster öffnen (an den Rand ziehen = andocken)"
+          aria-label={`${a.filename} als Fenster öffnen`}
+        >
+          <PictureInPicture2 size={14} />
+        </button>
+      )}
       <pre className={`overflow-x-auto px-3 py-2 font-mono text-[12px] leading-snug whitespace-pre-wrap break-words text-fg/90 ${open ? 'max-h-[420px] overflow-y-auto' : ''}`}>
         {open || !long ? text : `${lines.slice(0, 8).join('\n').slice(0, 900)}…`}
       </pre>
@@ -496,16 +513,17 @@ async function copyImage(url: string) {
   }
 }
 
-// Pictures opened as a window ("image:<attachment id>"): remembered on this device (the last few), so the
-// window still shows its picture after a reload; else looked up in the loaded messages.
+// Pictures and text files opened as a window ("image:<attachment id>", "file:<attachment id>"): remembered on
+// this device (the last few), so the window still shows them after a reload; else looked up in the loaded messages.
 const IMAGES_KEY = 'lumen.imageWindows'
 const openImages = new Map<string, Attachment>(load<[string, Attachment][]>(IMAGES_KEY, []))
-function rememberImage(a: Attachment) {
+function rememberAttachment(a: Attachment, kind: 'image' | 'file' = 'image') {
   openImages.delete(a.id)
   openImages.set(a.id, a)
   save(IMAGES_KEY, [...openImages].slice(-12))
-  return panelKey('image', a.id)
+  return panelKey(kind, a.id)
 }
+const rememberImage = (a: Attachment) => rememberAttachment(a)
 export const popImage = (a: Attachment) => popChat(rememberImage(a))
 function findImage(s: ReturnType<typeof useStore.getState>, id: string): Attachment | undefined {
   const known = openImages.get(id)
@@ -513,6 +531,39 @@ function findImage(s: ReturnType<typeof useStore.getState>, id: string): Attachm
   for (const list of Object.values(s.messages)) for (const m of list) for (const a of m.attachments ?? []) if (a.id === id) return a
 }
 export const imageName = (s: ReturnType<typeof useStore.getState>, id: string) => findImage(s, id)?.filename
+
+/** A text file as a dockable window ("file:<attachment id>"): the whole text, to copy from or read beside the chat. */
+export function TextFileWindow({ id }: { id: string }) {
+  const a = useStore((s) => findImage(s, id))
+  if (!a) return <p className="flex-1 bg-surface p-6 text-center text-sm text-muted">Die Datei ist nicht mehr geladen.</p>
+  return <TextFileBody key={a.id} a={a} />
+}
+
+function TextFileBody({ a }: { a: Attachment }) {
+  const text = useText(a)
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text ?? '')
+      toast('Text kopiert', { kind: 'ok' })
+    } catch {
+      toast('Der Text ließ sich nicht kopieren.', { kind: 'error' })
+    }
+  }
+  return (
+    <div className="flex min-h-0 flex-1 flex-col bg-surface">
+      <div className="flex shrink-0 items-center gap-1 border-b border-line px-2 py-1 text-xs text-muted">
+        <span className="min-w-0 flex-1 truncate">{text === null ? 'Lädt …' : `${text.split('\n').length} Zeilen · ${formatSize(a.size)}`}</span>
+        <button type="button" onClick={copy} disabled={!text} className="inline-flex items-center gap-1 rounded-md px-2 py-1 hover:bg-surface-2 hover:text-fg disabled:opacity-40">
+          <Copy size={13} /> Kopieren
+        </button>
+        <button type="button" onClick={() => void saveAttachment(a)} className="inline-flex items-center gap-1 rounded-md px-2 py-1 hover:bg-surface-2 hover:text-fg">
+          <Download size={13} /> Speichern
+        </button>
+      </div>
+      <pre className="min-h-0 flex-1 overflow-auto px-3 py-2 font-mono text-[12px] leading-snug whitespace-pre-wrap break-words text-fg/90 select-text">{text}</pre>
+    </div>
+  )
+}
 
 /** A picture as a dockable window: fitted, a click switches to full size (scrolls), with copy and download. */
 export function ImageWindow({ id }: { id: string }) {
