@@ -2,7 +2,13 @@
 export function load<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key)
-    return raw == null ? fallback : (JSON.parse(raw) as T)
+    if (raw == null) return fallback
+    const v: unknown = JSON.parse(raw)
+    // A stored null or a value of another kind than the fallback (hand-edited, an old version) would break
+    // callers that read it as that kind ("lumen.voice" = null crashed the start): they get the fallback.
+    // A null fallback means "anything", so callers check it themselves.
+    if (fallback !== null && (v === null || typeof v !== typeof fallback)) return fallback
+    return v as T
   } catch {
     return fallback
   }
