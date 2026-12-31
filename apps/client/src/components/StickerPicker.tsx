@@ -11,8 +11,8 @@ import { insertIntoComposer } from './UserMenu'
 import { dockable } from './dockParts'
 
 /** Emoji and sticker tabs in one panel (composer). */
-export function ExpressionPicker({ onPickEmoji, onPickSticker, onClose }: { onPickEmoji: (e: string) => void; onPickSticker: (s: Sticker) => void; onClose: () => void }) {
-  const [tab, setTab] = useState<'emoji' | 'sticker'>('emoji')
+export function ExpressionPicker({ onPickEmoji, onPickSticker, onClose, initialTab = 'emoji' }: { onPickEmoji: (e: string) => void; onPickSticker: (s: Sticker) => void; onClose: () => void; initialTab?: 'emoji' | 'sticker' }) {
+  const [tab, setTab] = useState<'emoji' | 'sticker'>(initialTab)
   const tabClass = (on: boolean) =>
     `flex flex-1 items-center justify-center gap-1.5 rounded-lg py-1.5 text-sm font-medium transition-colors ${on ? 'bg-accent-soft text-fg' : 'text-muted hover:bg-surface-2 hover:text-fg'}`
   return (

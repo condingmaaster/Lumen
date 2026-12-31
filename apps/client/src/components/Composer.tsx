@@ -85,6 +85,8 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
   const [pollOpen, setPollOpen] = useState(false)
   const ref = useRef<HTMLTextAreaElement>(null)
   const pickerClosedAt = useRef(0)
+  const pickerTab = useRef<'emoji' | 'sticker'>('emoji')
+  const emojiBtn = useRef<HTMLButtonElement>(null)
   const conn = useStore((s) => s.conn)
   const replyId = useUi((s) => s.replyTo[channelId])
   const spaceId = useChannelSpaceId(channelId)
@@ -711,6 +713,15 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
               // Ctrl+I / Ctrl+U without a selection open the mentions and the member list (navKeys), as in Discord.
               const t = e.currentTarget
               if (fmt && !e.shiftKey && (k === 'i' || k === 'u') && t.selectionStart === t.selectionEnd) return
+              // Ctrl+E (without a selection) / Ctrl+S: emoji or sticker picker, as in Discord.
+              if (!e.shiftKey && ((k === 'e' && t.selectionStart === t.selectionEnd) || k === 's')) {
+                e.preventDefault()
+                if (emojiBtn.current && !picker) {
+                  pickerTab.current = k === 'e' ? 'emoji' : 'sticker'
+                  setPicker(anchorOf(emojiBtn.current))
+                }
+                return
+              }
               if (fmt) {
                 e.preventDefault()
                 wrap(fmt)
@@ -788,8 +799,10 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
           <Sparkles size={20} className="transition-transform group-hover/fx:scale-110 group-hover/fx:-rotate-6" />
         </button>
         <button
+          ref={emojiBtn}
           onClick={(e) => {
             if (Date.now() - pickerClosedAt.current < 250) return
+            pickerTab.current = 'emoji'
             setPicker(picker ? null : anchorOf(e.currentTarget))
           }}
           className={`group/emoji p-1 transition-colors ${picker ? 'text-accent' : 'text-faint hover:text-fg'}`}
@@ -849,6 +862,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
           }}
         >
           <ExpressionPicker
+            initialTab={pickerTab.current}
             onPickEmoji={(e) => {
               const el = ref.current
               const start = el?.selectionStart ?? text.length
