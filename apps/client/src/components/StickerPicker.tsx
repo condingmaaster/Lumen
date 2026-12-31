@@ -12,6 +12,9 @@ import { dockable } from './dockParts'
 import { StillImage } from './CustomEmoji'
 import { useReading } from '../lib/reading'
 import { getStickerLists, subscribeStickerLists, toggleStickerFavorite } from '../lib/stickerLists'
+import { toast } from '../lib/toast'
+import { Floating, anchorOf } from './Overlay'
+import type { Anchor } from './Overlay'
 
 /** Emoji and sticker tabs in one panel (composer). */
 export function ExpressionPicker({ onPickEmoji, onPickSticker, onClose, initialTab = 'emoji' }: { onPickEmoji: (e: string) => void; onPickSticker: (s: Sticker) => void; onClose: () => void; initialTab?: 'emoji' | 'sticker' }) {
@@ -150,9 +153,59 @@ function StickerPanel({ onPick }: { onPick: (s: Sticker) => void }) {
 
 /** A sticker inside a message. */
 export function StickerView({ id }: { id: string }) {
-  const sticker = useEmojiIndex().stickerById.get(id)
+  const { stickerById } = useEmojiIndex()
+  const sticker = stickerById.get(id)
   const play = useReading((s) => s.animEmoji)
+  // A click shows its name and server, as in Discord, with "Zu Favoriten" for the sticker picker.
+  const [at, setAt] = useState<Anchor | null>(null)
   if (!sticker) return <span className="text-sm text-faint italic">Sticker nicht mehr verfügbar</span>
-  if (sticker.animated && !play) return <StillImage src={mediaUrl(sticker.url) ?? ''} label={sticker.name} className="lm-sticker object-contain" />
-  return <img src={mediaUrl(sticker.url) ?? ''} alt={sticker.name} title={sticker.name} draggable={false} className="lm-sticker" />
+  const open = (el: Element) => setAt((a) => (a ? null : anchorOf(el)))
+  return (
+    <>
+      <span
+        role="button"
+        tabIndex={0}
+        aria-label={`Sticker „${sticker.name}“ – Infos`}
+        className="inline-block cursor-pointer"
+        onClick={(e) => (e.stopPropagation(), open(e.currentTarget))}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter' && e.key !== ' ') return
+          e.preventDefault()
+          e.stopPropagation()
+          open(e.currentTarget)
+        }}
+      >
+        {sticker.animated && !play ? (
+          <StillImage src={mediaUrl(sticker.url) ?? ''} label={sticker.name} className="lm-sticker object-contain" />
+        ) : (
+          <img src={mediaUrl(sticker.url) ?? ''} alt={sticker.name} title={sticker.name} draggable={false} className="lm-sticker" />
+        )}
+      </span>
+      {at && (
+        <Floating anchor={at} side="top" align="start" onClose={() => setAt(null)}>
+          <StickerCard sticker={sticker} exists={(x) => stickerById.has(x)} />
+        </Floating>
+      )}
+    </>
+  )
+}
+
+function StickerCard({ sticker, exists }: { sticker: Sticker; exists: (id: string) => boolean }) {
+  const fav = useSyncExternalStore(subscribeStickerLists, () => getStickerLists().fav.includes(sticker.id))
+  const space = useStore((s) => s.spaces.find((sp) => sp.id === sticker.space_id)?.name)
+  const flip = () => {
+    if (!toggleStickerFavorite(sticker.id, exists) && !fav) toast('Mehr Favoriten gehen nicht – entferne erst einen.', { kind: 'error' })
+  }
+  return (
+    <div className="lm-menu glass w-60 rounded-card border border-line bg-elevated p-3 shadow-2xl">
+      <p className="truncate font-semibold text-fg">
+        {sticker.emoji && <span className="mr-1">{sticker.emoji}</span>}
+        {sticker.name}
+      </p>
+      <p className="truncate text-xs text-muted">{space ? `Sticker von ${space}` : 'Sticker'}</p>
+      <button onClick={flip} className={`mt-2 rounded-full border px-2 py-0.5 text-xs transition-colors ${fav ? 'border-warning/60 text-warning' : 'border-line text-muted hover:text-fg'}`}>
+        {fav ? '★ Favorit' : '☆ Zu Favoriten'}
+      </button>
+    </div>
+  )
 }
