@@ -110,8 +110,9 @@ export function parseQuery(query: string, withChannels: boolean): Query {
       continue
     }
     // Discord's "pinned:true" is "hat:pin" here ("pinned:false" filters nothing, like an empty operator).
-    if (/^(pinned|angeheftet):(true|ja)$/.test(t)) {
-      q.has.push('pin')
+    const pinned = /^(?:pinned|angeheftet):(true|ja|false|nein)?$/.exec(t)
+    if (pinned) {
+      if (pinned[1] === 'true' || pinned[1] === 'ja') q.has.push('pin')
       continue
     }
     const op = /^(von|from|erwahnt|erwaehnt|mentions|hat|has|am|during|on|vor|before|nach|after):(.*)$/.exec(t)
