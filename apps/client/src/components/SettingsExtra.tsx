@@ -292,7 +292,7 @@ const SHORTCUTS: [string, [string, string[]][]][] = [
       ['Datei einfügen', [mod, 'V']],
       ['Datei hochladen', [mod, 'Shift', 'U']],
       ['Ab dieser Nachricht ungelesen', ['Alt', 'Klick']],
-      ['Befehle (/shrug, /me, /nick, /zeit, /würfel …)', ['/']],
+      ['Befehle (/shrug, /me, /msg, /nick, /zeit, /würfel …)', ['/']],
       ['Auswahl fett', [mod, 'B']],
       ['Auswahl kursiv (ohne Auswahl: Erwähnungen)', [mod, 'I']],
       ['Auswahl unterstrichen (ohne Auswahl: Mitgliederliste)', [mod, 'U']],
