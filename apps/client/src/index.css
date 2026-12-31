@@ -1812,7 +1812,6 @@ body::after {
   color: var(--color-warning);
 }
 
-/* <t:…> timestamps in messages */
 /* "Links immer unterstreichen" (lib/reading): every link in message text, not only on hover. */
 html[data-underline="on"] .lm-msg a[href] {
   text-decoration: underline;
@@ -1824,6 +1823,7 @@ html[data-underline="on"] .lm-msg a[href] {
 .lm-hl-num, .lm-hl-lit { color: color-mix(in oklab, var(--lm-warning) 60%, var(--lm-text) 40%); }
 .lm-hl-com { color: var(--lm-text-muted); font-style: italic; }
 .lm-hl-tag { color: color-mix(in oklab, var(--lm-danger) 70%, var(--lm-text) 30%); }
+/* <t:…> timestamps in messages */
 .lm-tstamp {
   border-radius: 4px;
   font: inherit;

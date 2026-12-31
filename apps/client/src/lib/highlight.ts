@@ -11,6 +11,8 @@ interface Spec {
   quotes: string
   kw: string
   lit?: string
+  /** 'x' / '\n' char literals, one character long (Rust: a longer ' run is a lifetime). */
+  char?: boolean
   /** Keywords regardless of case (SQL). */
   ci?: boolean
 }
@@ -31,8 +33,8 @@ const LUA_KW = 'and break do else elseif end for function goto if in local not o
 const C_LIKE = (kw: string): Spec => ({ line: ['//'], block: [['/*', '*/']], quotes: `"'\``, kw, lit: C_LIKE_LIT })
 const SPECS: Record<string, Spec> = {
   js: C_LIKE(JS_KW),
-  // Only " strings: ' opens lifetimes ('a) far more often than char literals.
-  rust: { ...C_LIKE(RUST_KW), quotes: '"' },
+  // ' opens lifetimes ('a) too, so only one-character literals count as strings.
+  rust: { ...C_LIKE(RUST_KW), quotes: '"', char: true },
   java: C_LIKE(JAVA_KW),
   c: C_LIKE(C_KW),
   go: C_LIKE(GO_KW),
@@ -60,7 +62,7 @@ function compile(id: string) {
   for (const [a, b] of s.block ?? []) parts.push(`${esc(a)}[\\s\\S]*?(?:${esc(b)}|$)`)
   for (const l of s.line ?? []) parts.push(`${esc(l)}[^\\n]*`)
   const com = parts.length ? `(${parts.join('|')})` : '(?!)'
-  const str = `(${[...s.quotes].map((q) => (q === '`' ? '`(?:\\\\[\\s\\S]|[^`\\\\])*`?' : `${esc(q)}(?:\\\\.|[^${esc(q)}\\\\\\n])*${esc(q)}?`)).join('|')})`
+  const str = `(${[...(s.char ? ["'"] : []), ...s.quotes].map((q) => (s.char && q === "'" ? "'(?:\\\\[^\\n]|[^'\\\\\\n])'" : q === '`' ? '`(?:\\\\[\\s\\S]|[^`\\\\])*`?' : `${esc(q)}(?:\\\\.|[^${esc(q)}\\\\\\n])*${esc(q)}?`)).join('|')})`
   const num = '(\\b(?:0x[\\da-fA-F_]+|\\d[\\d_]*(?:\\.\\d+)?(?:[eE][+-]?\\d+)?)\\b)'
   const word = '([A-Za-z_$][\\w$]*)'
   const out = { re: new RegExp(`${com}|${str}|${num}|${word}`, 'g'), kw: new Set(s.ci ? s.kw.split(' ') : s.kw.split(' ').filter(Boolean)), lit: new Set((s.lit ?? '').split(' ').filter(Boolean)), ci: !!s.ci }
