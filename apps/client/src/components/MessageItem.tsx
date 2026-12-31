@@ -146,6 +146,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
   const saved = useBookmarks((s) => Object.hasOwn(s.items, m.id))
   const embeds = useReading((s) => s.embeds)
   const showReactions = useReading((s) => s.reactions)
+  const smallAvatar = useReading((s) => s.compact && s.compactAvatars)
   // Threads: the one hanging off this message (the stored object, so only its own changes re-render).
   const thread = useStore((s) => {
     const id = s.threadByRoot[m.id]
@@ -281,7 +282,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
             </span>
           ) : (
             <button data-intent-user={m.author.id} {...dockable(() => dmKeyOf(m.author.id))} onClick={(e) => openPopout(m.author.id, e.currentTarget)} onContextMenu={authorMenu.open} className="lm-msg-av mt-0.5 block rounded-full transition-transform active:translate-y-px">
-              <UserAvatar user={m.author} size={40} />
+              <UserAvatar user={m.author} size={smallAvatar ? 20 : 40} />
             </button>
           )}
         </div>

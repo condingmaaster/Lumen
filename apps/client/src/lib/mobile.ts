@@ -8,7 +8,20 @@ const phone = window.matchMedia('(max-width: 767px)')
 export const isMobile = () => phone.matches
 
 /** Phone layout, or a touch screen as the main pointer (tablets): on-screen keyboards may not send Enter. */
-export const needsSendButton = () => phone.matches || matchMedia('(pointer: coarse)').matches
+const coarse = window.matchMedia('(pointer: coarse)')
+export const needsSendButton = () => phone.matches || coarse.matches
+
+/** needsSendButton() as a hook: follows the window crossing the phone width and pointer changes. */
+export function useNeedsSendButton() {
+  return useSyncExternalStore((cb) => {
+    phone.addEventListener('change', cb)
+    coarse.addEventListener('change', cb)
+    return () => {
+      phone.removeEventListener('change', cb)
+      coarse.removeEventListener('change', cb)
+    }
+  }, needsSendButton)
+}
 
 export function useIsMobile() {
   return useSyncExternalStore(

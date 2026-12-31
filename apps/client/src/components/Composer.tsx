@@ -11,7 +11,7 @@ import { pushRecent, searchEmojis, shortName, shortcodeQuery } from '../lib/emoj
 import type { Emoji } from '../lib/emoji'
 import type { Attachment, Channel, CustomEmoji, PublicUser } from '../lib/protocol'
 import { useReading } from '../lib/reading'
-import { needsSendButton } from '../lib/mobile'
+import { useNeedsSendButton } from '../lib/mobile'
 import { useStore } from '../lib/store'
 import { staleFocus, useUi } from '../lib/ui'
 import { setNickname, useChannelSpaceId, useMemberNamer } from '../lib/nicknames'
@@ -122,7 +122,8 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
   const { emojis: customEmojis, stickers } = useEmojiIndex()
   const stickerHints = useReading((s) => s.stickerHints)
   const spellcheck = useReading((s) => s.spellcheck)
-  const sendButton = useReading((s) => s.sendButton) || needsSendButton()
+  const sendButton = useReading((s) => s.sendButton)
+  const forcedSend = useNeedsSendButton()
   const [allUploads, setUploads] = useState<Upload[]>([])
   const uploads = allUploads.filter((u) => u.channelId === channelId)
   const fileInput = useRef<HTMLInputElement>(null)
@@ -177,9 +178,21 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
   }
   // Spoiler like in Discord: the file name starts with "SPOILER_". The name is fixed once uploaded, so the
   // file goes up again under the other name (the server drops the unsent first upload by itself).
-  const toggleSpoiler = (u: Upload) => {
+  const toggleSpoiler = (u: Upload) => reupload(u, isSpoiler(u.file.name) ? u.file.name.slice(SPOILER.length) : SPOILER + u.file.name)
+  // Renaming before sending (Discord's pencil on an upload) goes the same way. The ending stays, so the file
+  // still opens as what it is; the SPOILER_ mark too.
+  const renameUpload = (u: Upload, wanted: string) => {
+    const ext = /\.[^./\\]{1,10}$/.exec(u.file.name)?.[0] ?? ''
+    // eslint-disable-next-line no-control-regex -- control characters do not belong in a file name
+    let name = wanted.replace(/[\\/\u0000-\u001f]/g, '').trim().slice(0, 120)
+    if (isSpoiler(name)) name = name.slice(SPOILER.length)
+    if (ext && !name.toLowerCase().endsWith(ext.toLowerCase())) name += ext
+    if (!name || name === ext) return
+    if (isSpoiler(u.file.name)) name = SPOILER + name
+    if (name !== u.file.name) reupload(u, name)
+  }
+  const reupload = (u: Upload, name: string) => {
     u.abort.abort()
-    const name = isSpoiler(u.file.name) ? u.file.name.slice(SPOILER.length) : SPOILER + u.file.name
     const next: Upload = { ...u, key: crypto.randomUUID(), file: new File([u.file], name, { type: u.file.type, lastModified: u.file.lastModified }), progress: 0, att: undefined, error: undefined, abort: new AbortController() }
     setUploads((list) => list.map((x) => (x.key === u.key ? next : x)))
     runUpload(next)
@@ -681,7 +694,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
               />
             )}
             {uploads.map((u) => (
-              <UploadCard key={u.key} u={u} onRemove={() => removeUpload(u)} onSpoiler={u.file.size <= MAX_ATTACHMENT_BYTES ? () => toggleSpoiler(u) : undefined} />
+              <UploadCard key={u.key} u={u} onRemove={() => removeUpload(u)} onSpoiler={u.file.size <= MAX_ATTACHMENT_BYTES ? () => toggleSpoiler(u) : undefined} onRename={u.file.size <= MAX_ATTACHMENT_BYTES ? (name) => renameUpload(u, name) : undefined} />
             ))}
           </div>
         )}
@@ -865,7 +878,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
           <Smile size={22} className="transition-transform group-hover/emoji:scale-110 group-hover/emoji:rotate-6" />
         </button>
         {!text.trim() && !uploads.length && canRecord() && <MicButton onClick={() => setVoice(true)} disabled={offline || voiceSending} />}
-        {sendButton && <button
+        {(sendButton || forcedSend) && <button
           onClick={submit}
           disabled={(!text.trim() && !ready.length) || uploading || offline || text.length > MAX}
           data-live={text.trim() ? '' : undefined}
@@ -942,8 +955,25 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
 }
 
 /** B11: the card springs in, fills with its progress and gets a shine once it's up. */
-function UploadCard({ u, onRemove, onSpoiler }: { u: Upload; onRemove: () => void; onSpoiler?: () => void }) {
+function UploadCard({ u, onRemove, onSpoiler, onRename }: { u: Upload; onRemove: () => void; onSpoiler?: () => void; onRename?: (name: string) => void }) {
   const spoiler = isSpoiler(u.file.name)
+  const shownName = spoiler ? u.file.name.slice(SPOILER.length) : u.file.name
+  const [renaming, setRenaming] = useState(false)
+  const nameInput = useRef<HTMLInputElement>(null)
+  // The name part selected, the ending not (as a file manager renames).
+  useLayoutEffect(() => {
+    const el = nameInput.current
+    if (!renaming || !el) return
+    el.focus()
+    el.setSelectionRange(0, shownName.replace(/\.[^./\\]{1,10}$/, '').length)
+  }, [renaming, shownName])
+  const finishRename = (value: string | null) => {
+    // Enter or Esc first, then the blur of the vanishing field: only the first one counts.
+    if (!renaming || nameInput.current?.dataset.done) return
+    if (nameInput.current) nameInput.current.dataset.done = '1'
+    setRenaming(false)
+    if (value !== null) onRename?.(value)
+  }
   const card = useRef<HTMLDivElement>(null)
   const shine = useRef<HTMLSpanElement>(null)
   useLayoutEffect(() => {
@@ -978,9 +1008,34 @@ function UploadCard({ u, onRemove, onSpoiler }: { u: Upload; onRemove: () => voi
         )}
       </div>
       <div className="px-2 py-1.5">
-        <div className="truncate text-xs font-medium text-fg" title={u.file.name}>
-          {u.file.name || 'Datei'}
-        </div>
+        {renaming ? (
+          <input
+            ref={nameInput}
+            defaultValue={shownName}
+            maxLength={120}
+            aria-label="Dateiname"
+            onBlur={(e) => finishRename(e.currentTarget.value)}
+            onKeyDown={(e) => {
+              e.stopPropagation()
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                finishRename(e.currentTarget.value)
+              } else if (e.key === 'Escape') {
+                e.preventDefault()
+                finishRename(null)
+              }
+            }}
+            className="w-full rounded border border-accent/60 bg-app px-1 text-xs text-fg outline-none"
+          />
+        ) : onRename ? (
+          <button type="button" onClick={() => setRenaming(true)} className="block w-full truncate text-left text-xs font-medium text-fg hover:underline" title={`${u.file.name} – klicken zum Umbenennen`}>
+            {u.file.name || 'Datei'}
+          </button>
+        ) : (
+          <div className="truncate text-xs font-medium text-fg" title={u.file.name}>
+            {u.file.name || 'Datei'}
+          </div>
+        )}
         <div className={`truncate text-[11px] ${u.error ? 'text-danger' : 'text-faint'}`} title={u.error}>
           {u.error ?? (u.att ? formatSize(u.file.size) : `${Math.round(u.progress * 100)} % · ${formatSize(u.file.size)}`)}
         </div>

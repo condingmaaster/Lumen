@@ -16,7 +16,7 @@ import { useNow } from '../lib/timestamps'
 import { MESSAGE_TONES, messageTone, previewTone, setMessageTone } from '../lib/sounds'
 import { ToggleRow } from './Toggle'
 import { MAX_KEYWORDS, addKeyword, removeKeyword, useKeywords } from '../lib/keywords'
-import { needsSendButton, useIsMobile } from '../lib/mobile'
+import { useIsMobile, useNeedsSendButton } from '../lib/mobile'
 import type { Me, Session } from '../lib/protocol'
 import { displayName } from '../lib/protocol'
 import { useSession } from '../lib/session'
@@ -1161,6 +1161,7 @@ function ColorThemePicker() {
 /** Message text size, line height and contrast, local to this device (Alt+L toggles the reading mode itself). */
 function ReadingControls() {
   const { size, line, gap, contrast, compact, spoilers, embeds, animEmoji, reactions, stickerHints, underline, typing, spellcheck, sendButton, compactAvatars } = useReading()
+  const forcedSend = useNeedsSendButton()
   const emoticons = useEmoticons((s) => s.on)
   const slider = (label: string, value: number | null, fallback: number, range: { min: number; max: number; step: number }, onChange: (v: number | null) => void, show: (v: number) => string) => (
     <label className="flex items-center gap-4 border-b border-line py-3 text-sm">
@@ -1197,7 +1198,7 @@ function ReadingControls() {
       <ToggleRow title="Sticker-Vorschläge" desc="Besteht deine Nachricht nur aus einem Wort oder Emoji, das zu einem Sticker passt, erscheint er über dem Eingabefeld; ein Klick schickt den Sticker statt des Textes. Gilt nur auf diesem Gerät." on={stickerHints} onChange={setStickerHints} />
       <ToggleRow title="Zeigen, wenn ich tippe" desc="Andere sehen „… tippt“, solange du schreibst. Aus: von diesem Gerät geht kein Tipp-Hinweis raus, du siehst das Tippen der anderen aber weiter." on={typing} onChange={setShowTyping} />
       <ToggleRow title="Rechtschreibprüfung" desc="Vertippte Wörter im Nachrichtenfeld werden rot unterstrichen (Prüfung durch Browser bzw. System). Gilt nur auf diesem Gerät." on={spellcheck} onChange={setSpellcheck} />
-      {!needsSendButton() && <ToggleRow title="Senden-Knopf zeigen" desc="Der Pfeil rechts im Nachrichtenfeld. Aus: gesendet wird mit Enter (auf Handy und Tablet bleibt er immer). Gilt nur auf diesem Gerät." on={sendButton} onChange={setSendButton} />}
+      {!forcedSend && <ToggleRow title="Senden-Knopf zeigen" desc="Der Pfeil rechts im Nachrichtenfeld. Aus: gesendet wird mit Enter (auf Handy und Tablet bleibt er immer). Gilt nur auf diesem Gerät." on={sendButton} onChange={setSendButton} />}
       <p className="mt-3 text-xs text-faint">Lesemodus: Alt + L blendet Server-, Kanal- und Mitgliederleiste aus und hält den Text auf 800 px. Esc beendet ihn.</p>
     </>
   )

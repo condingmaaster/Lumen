@@ -1914,14 +1914,13 @@ html[data-compact="on"] .lm-msg[data-grouped] .lm-msg-gutter .lm-time {
   font-size: 11px;
   line-height: inherit;
 }
-/* "Avatare im kompakten Modus anzeigen": the first line of a group gets a half-size avatar in front of the time. */
+/* "Avatare im kompakten Modus anzeigen": the first line of a group gets a 20 px avatar (MessageItem) in front of the time. */
 html[data-compact="on"][data-compact-av="on"] .lm-msg:not([data-grouped]) .lm-msg-gutter {
   display: block;
   width: auto;
   margin-right: -0.5rem;
 }
 html[data-compact="on"][data-compact-av="on"] .lm-msg:not([data-grouped]) .lm-msg-av {
-  zoom: 0.5;
   margin-top: 0;
 }
 html[data-compact="on"] .lm-msg:not([data-grouped]) {
