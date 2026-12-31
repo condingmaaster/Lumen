@@ -164,8 +164,17 @@ export async function sendFiles(chat: string, files: File[], label: string, text
   const list = files.slice(0, MAX_ATTACHMENTS)
   if (files.length > list.length) toast(`Höchstens ${MAX_ATTACHMENTS} Dateien auf einmal – die übrigen wurden nicht gesendet.`)
   toast(list.length === 1 ? `„${list[0].name}“ wird gesendet …` : `${list.length} Dateien werden gesendet …`)
+  // One file failing stops the others: the message goes with all of them or none, and nothing keeps uploading for it.
+  const stop = new AbortController()
   try {
-    const atts = await Promise.all(list.map((f) => uploadAttachment(chat, f, () => {}, new AbortController().signal)))
+    const atts = await Promise.all(
+      list.map((f) =>
+        uploadAttachment(chat, f, () => {}, stop.signal).catch((e) => {
+          stop.abort()
+          throw e
+        }),
+      ),
+    )
     undoToast(`Gesendet: ${label}`, chat, sendMessage(chat, text, undefined, atts))
   } catch (e) {
     toast(uploadErrorText(e), { kind: 'error' })

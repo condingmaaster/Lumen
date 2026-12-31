@@ -131,7 +131,7 @@ export async function uploadAttachment(
         reject(
           new ApiError(
             err?.error ?? `http_${xhr.status}`,
-            err?.message ?? (xhr.status === 413 ? 'Die Datei ist zu groß (max. 100 MB).' : `Hochladen fehlgeschlagen (${xhr.status}).`),
+            err?.message ?? (xhr.status === 413 ? 'Die Datei ist zu groß für den Server.' : `Hochladen fehlgeschlagen (${xhr.status}).`),
             xhr.status,
           ),
         )
@@ -467,12 +467,17 @@ const MAX_FAILURES = 30
 
 /** Chunked upload of a large file. Survives network drops (resumes from the server's state). */
 async function uploadLarge(channelId: string, file: File, onProgress: (fraction: number) => void, signal: AbortSignal): Promise<Attachment> {
+  signal.throwIfAborted()
+  // Not cut off by the signal: a session the server already opened would hold a slot for an hour, unseen.
   const session = await call<UploadSession>('POST', `/channels/${channelId}/uploads`, {
     json: { filename: file.name || 'datei', size: file.size },
-    signal,
   })
   // Abandoned uploads free their slot right away (the server drops idle ones after an hour anyway).
   const cancel = () => void call('DELETE', `/uploads/${session.id}`).catch(() => {})
+  if (signal.aborted) {
+    cancel()
+    signal.throwIfAborted()
+  }
   signal.addEventListener('abort', cancel)
   const status = async () => (await call<UploadSession>('GET', `/uploads/${session.id}`, { signal })).received
   try {
