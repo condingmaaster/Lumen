@@ -1024,7 +1024,6 @@ export function ChannelsPanel({ spaceId }: { spaceId: string }) {
   const lists = useOrder((s) => s.lists)
   const unread = useStore((s) => s.unread)
   const counts = useStore(useShallow((s) => (space ? space.categories.flatMap((c) => c.channels).map((ch) => (ch.kind === 'voice' ? voiceIn(s, ch.id).length : 0)) : [])))
-  const voice = useVoice()
   if (!space) return <p className="flex-1 bg-surface p-6 text-center text-sm text-muted">Das gibt es hier nicht mehr.</p>
   const all = space.categories.flatMap((c) => c.channels)
   return (
@@ -1032,26 +1031,48 @@ export function ChannelsPanel({ spaceId }: { spaceId: string }) {
       {sortedCategories(space, lists).map((cat) => (
         <div key={cat.id} className="mb-2">
           <p className="truncate px-1.5 pt-1 pb-0.5 text-[11px] font-bold tracking-wider text-faint uppercase">{cat.name}</p>
-          {sortedChannels(cat, lists).map((ch) => {
-            const text = ch.kind !== 'voice'
-            const n = text ? (unread[ch.id] ?? 0) : counts[all.indexOf(ch)]
-            const inside = !text && voice.channelId === ch.id
-            return (
-              <button
-                key={ch.id}
-                type="button"
-                onClick={() => (text ? popChat(ch.id) : inside || void voice.join(ch.id))}
-                title={text ? `#${ch.name} als Fenster öffnen` : inside ? 'Du bist drin' : `${ch.name} beitreten`}
-                className={`flex w-full items-center gap-1.5 rounded-md px-1.5 py-1 text-left text-[15px] hover:bg-surface-2 ${text && n ? 'font-semibold text-fg' : 'text-muted hover:text-fg'}`}
-              >
-                {text ? <Hash size={17} className="shrink-0 opacity-70" /> : <Volume2 size={17} className={`shrink-0 ${inside ? 'text-success' : 'opacity-70'}`} />}
-                <span className="min-w-0 flex-1 truncate">{ch.name}</span>
-                {text ? <Badge count={n} /> : n > 0 && <span className="shrink-0 text-xs text-faint">{n}</span>}
-              </button>
-            )
-          })}
+          {sortedChannels(cat, lists).map((ch) => (
+            <ChannelsPanelRow key={ch.id} channel={ch} spaceId={space.id} count={ch.kind !== 'voice' ? (unread[ch.id] ?? 0) : counts[all.indexOf(ch)]} />
+          ))}
         </div>
       ))}
     </div>
+  )
+}
+
+/** A channel in ChannelsPanel: a click opens a text channel as a window (or joins a voice one); pull it to dock, right-click for more. */
+function ChannelsPanelRow({ channel: ch, spaceId, count: n }: { channel: Channel; spaceId: string; count: number }) {
+  const voice = useVoice()
+  const menu = useContextMenu()
+  const text = ch.kind !== 'voice'
+  const inside = !text && voice.channelId === ch.id
+  return (
+    <>
+      <button
+        type="button"
+        {...dockable(text ? ch.id : null)}
+        onClick={() => (text ? popChat(ch.id) : inside || void voice.join(ch.id))}
+        onContextMenu={menu.open}
+        title={text ? `#${ch.name} als Fenster öffnen (ziehen = andocken)` : inside ? 'Du bist drin' : `${ch.name} beitreten`}
+        className={`flex w-full items-center gap-1.5 rounded-md px-1.5 py-1 text-left text-[15px] hover:bg-surface-2 ${text && n ? 'font-semibold text-fg' : 'text-muted hover:text-fg'}`}
+      >
+        {text ? <Hash size={17} className="shrink-0 opacity-70" /> : <Volume2 size={17} className={`shrink-0 ${inside ? 'text-success' : 'opacity-70'}`} />}
+        <span className="min-w-0 flex-1 truncate">{ch.name}</span>
+        {text ? <Badge count={n} /> : n > 0 && <span className="shrink-0 text-xs text-faint">{n}</span>}
+      </button>
+      {menu.render((close) => (
+        <>
+          <MenuItem icon={<MessageSquare size={16} />} label="In der Hauptansicht öffnen" onClick={() => (close(), useUi.getState().openSpace(spaceId, ch.id))} />
+          {text ? (
+            <>
+              <MenuSeparator />
+              <DockChatChoice channelId={ch.id} name={`#${ch.name}`} close={close} />
+            </>
+          ) : (
+            <MenuItem icon={<Users size={16} />} label="Wer drin ist, als Fenster" onClick={() => (close(), popChat(panelKey('voice', ch.id)))} />
+          )}
+        </>
+      ))}
+    </>
   )
 }
