@@ -263,7 +263,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
       onDoubleClick={(e) => {
         // Double-click on free message area starts a reply; text, links and controls keep their own behaviour.
         if (!actionable || getSelection()?.toString()) return
-        if ((e.target as HTMLElement).closest('button, a, input, textarea, img, video, audio, [role="button"], [role="checkbox"], .lm-task, .lm-spoiler')) return
+        if ((e.target as HTMLElement).closest('button, a, input, textarea, img, video, audio, [role="button"], [role="checkbox"], .lm-task, .lm-spoiler, .lm-uemoji')) return
         onReply(m.id)
       }}
       {...(actionable ? swipe : undefined)}

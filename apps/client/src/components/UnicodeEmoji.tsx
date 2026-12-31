@@ -35,7 +35,7 @@ function UnicodeEmoji({ char, emoji }: { char: string; emoji: Emoji }) {
   return (
     <>
       <span
-        className="cursor-pointer"
+        className="lm-uemoji cursor-pointer"
         onClick={(e) => (e.stopPropagation(), card.toggle(e.currentTarget))}
       >
         {char}
