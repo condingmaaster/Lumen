@@ -12,7 +12,7 @@ export const SATURATION_RANGE = { min: 0, max: 100, step: 5 }
 export const SPEECH_RANGE = { min: 0.5, max: 2, step: 0.1 }
 /** Discord's zoom steps (desktop app only: in a browser its own zoom does this). */
 export const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2]
-const bridge = () => (window as unknown as { lumenDesktop?: { setZoom?: (f: number) => void; onZoomKey?: (cb: (dir: 1 | -1 | 0) => void) => void } }).lumenDesktop
+const bridge = () => (window as unknown as { lumenDesktop?: { setZoom?: (f: number) => void; onZoomKey?: (cb: (dir: 1 | -1 | 0) => void) => () => void } }).lumenDesktop
 const desktopZoom = () => bridge()?.setZoom
 export const canZoom = () => !!desktopZoom()
 /** Ctrl + (also = and the number pad), Ctrl − and Ctrl 0 as a zoom step, or null. Shift+0 stays free (it is "=" on German keys). The same test runs in the desktop main process. */
@@ -156,10 +156,12 @@ apply(useReading.getState())
 let onZoomed: ((zoom: number | null) => void) | null = null
 /** Who tells the user the new zoom after a key (navKeys flashes it). */
 export const onZoomKey = (cb: (zoom: number | null) => void) => void (onZoomed = cb)
-bridge()?.onZoomKey?.((dir) => {
+const offZoomKey = bridge()?.onZoomKey?.((dir) => {
   stepZoom(dir)
   onZoomed?.(useReading.getState().zoom)
 })
+// A module swap while developing would add a second listener: every key would step twice.
+import.meta.hot?.dispose(() => offZoomKey?.())
 useReading.subscribe((s) => {
   apply(s)
   save('lumen.read.size', s.size)

@@ -122,6 +122,7 @@ function handle(m: Message) {
     })
     n.onclick = () => {
       window.focus()
+      showDesktopWindow()
       open(m.channel_id)
       n.close()
     }
@@ -143,6 +144,7 @@ function remind(b: Bookmark, more: number) {
     const n = new Notification('Erinnerung', { body: prefs.hidePreview ? `Nachricht von ${b.author}` : `${b.author}: ${b.text}${rest}`, tag: `remind-${b.messageId}`, silent: true })
     n.onclick = () => {
       window.focus()
+      showDesktopWindow()
       go()
       n.close()
     }
@@ -151,6 +153,8 @@ function remind(b: Bookmark, more: number) {
   }
 }
 
+/** The desktop window back out of the tray (window.focus() alone leaves a hidden window hidden). */
+const showDesktopWindow = () => (window as unknown as { lumenDesktop?: { startup?: { show: () => void } } }).lumenDesktop?.startup?.show()
 const desktop = () => (window as unknown as { lumenDesktop?: { setBadge?: (count: number) => void; flash?: () => void } }).lumenDesktop
 
 function updateBadge() {
@@ -209,6 +213,7 @@ export function useNotifications() {
       offMuted()
       offBadgePref()
       document.title = 'Lumen'
+      desktop()?.setBadge?.(0)
     }
   }, [])
 }

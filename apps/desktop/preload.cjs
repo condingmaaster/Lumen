@@ -13,6 +13,12 @@ contextBridge.exposeInMainWorld('lumenDesktop', {
   // Unread count on the taskbar / dock icon (0 clears it) and a blinking taskbar entry for a new notification.
   setBadge: (count) => ipcRenderer.send('app:badge', Math.max(0, Math.floor(Number(count) || 0))),
   flash: () => ipcRenderer.send('app:flash'),
+  // "Beim Anmelden starten", "Minimiert starten", "Im Infobereich weiterlaufen" (startup.cjs), and the window back from the tray.
+  startup: {
+    get: () => ipcRenderer.invoke('startup:get'),
+    set: (patch) => ipcRenderer.invoke('startup:set', patch),
+    show: () => ipcRenderer.send('startup:show'),
+  },
   // Custom app icon: PNG data URL for the window/taskbar icon, or null for the default.
   setIcon: (png) => ipcRenderer.send('app:set-icon', png),
   // "Senden an Lumen" / "Öffnen mit Lumen" (share.cjs): files waiting from the start, then new ones as they come.

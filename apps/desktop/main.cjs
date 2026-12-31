@@ -11,6 +11,8 @@ const rgb = require('./rgb.cjs')
 const share = require('./share.cjs')
 
 const DEV_URL = process.env.LUMEN_DEV_URL
+const startup = require('./startup.cjs')
+let startHidden = false
 // Packaged builds ship the client in ./renderer (copied by `npm run dist`); a source checkout uses apps/client/dist.
 const CLIENT_DIST = app.isPackaged
   ? path.join(__dirname, 'renderer', 'index.html')
@@ -24,6 +26,15 @@ const ALLOWED_PERMISSIONS = new Set(['media', 'display-capture', 'notifications'
 if (process.platform === 'linux') {
   app.commandLine.appendSwitch('disable-accelerated-video-decode')
   app.commandLine.appendSwitch('disable-accelerated-video-encode')
+}
+
+// Ctrl +/−/0 for a page that handles zoom itself (preload onZoomKey; same test as client zoomDir).
+function zoomKey(win, event, input) {
+  if (input.type !== 'keyDown' || win.isDestroyed() || !ownZoom.has(win.webContents) || !(input.control || input.meta) || input.alt) return
+  const dir = input.key === '+' || input.code === 'NumpadAdd' || (input.key === '=' && !input.shift) ? 1 : input.key === '-' || input.code === 'NumpadSubtract' ? -1 : input.code === 'Digit0' && !input.shift ? 0 : null
+  if (dir === null) return
+  event.preventDefault()
+  win.webContents.send('zoom:key', dir)
 }
 
 function createWindow() {
@@ -47,16 +58,21 @@ function createWindow() {
       backgroundThrottling: false,
     },
   })
-  win.once('ready-to-show', () => win.show())
+  win.once('ready-to-show', () => {
+    // Started with the computer and "Minimiert starten": in the tray when there is one, else minimized.
+    if (!startHidden) return win.show()
+    if (!startup.hasTray()) {
+      win.showInactive()
+      win.minimize()
+    }
+  })
 
   // Zoomstufe: once the page handles zoom itself (preload onZoomKey), Ctrl +/−/0 go to it instead of the default
   // menu's own zoom, which would change the zoom past the page's saved step.
-  win.webContents.on('before-input-event', (event, input) => {
-    if (input.type !== 'keyDown' || !ownZoom.has(win.webContents) || !(input.control || input.meta) || input.alt) return
-    const dir = input.key === '+' || input.code === 'NumpadAdd' || (input.key === '=' && !input.shift) ? 1 : input.key === '-' || input.code === 'NumpadSubtract' ? -1 : input.code === 'Digit0' && !input.shift ? 0 : null
-    if (dir === null) return
-    event.preventDefault()
-    win.webContents.send('zoom:key', dir)
+  win.webContents.on('before-input-event', (event, input) => zoomKey(win, event, input))
+  // A new page (reload, or an error page while offline) has to ask again; until then the menu zooms as usual.
+  win.webContents.on('did-start-navigation', (details) => {
+    if (details.isMainFrame && !details.isSameDocument) ownZoom.delete(win.webContents)
   })
 
   // Open external links in the system browser, never inside the app.
@@ -91,6 +107,8 @@ function createWindow() {
   })
   win.webContents.on('did-create-window', (child, { frameName }) => {
     if (frameName === 'lumen-overlay') overlay.adopt(child, win)
+    // Chat windows drawn by the main page: their Ctrl +/−/0 set the same saved step.
+    child.webContents.on('before-input-event', (event, input) => zoomKey(win, event, input))
     // They live off Lumen's page: when it reloads or its window goes, they go too (an empty one left over
     // would also keep the app from quitting).
     const drop = () => !child.isDestroyed() && child.destroy()
@@ -516,13 +534,14 @@ app.whenReady().then(async () => {
 
   downloads.register()
   const shared = share.register({ ipcMain, nativeImage, iconPath: path.join(__dirname, 'icon.png') })
+  startHidden = startup.init()
   const win = createWindow()
+  startup.register(win, path.join(__dirname, 'icon.png'))
   require('./update.cjs').init({ app, ipcMain, BrowserWindow, Notification: require('electron').Notification })
   // Started through "Senden an" / "Öffnen mit": the files go to the client once it is ready.
   shared.fromArgs(process.argv.slice(1))
   app.on('second-instance', (_event, argv) => {
-    if (win.isMinimized()) win.restore()
-    win.focus()
+    startup.showWindow(win)
     shared.fromArgs(argv.slice(1))
   })
 }).catch((e) => {
@@ -541,6 +560,11 @@ app.on('will-quit', () => {
   session.defaultSession.flushStorageData()
   share.cleanup()
   globalShortcut.unregisterAll()
+  try {
+    app.setBadgeCount(0)
+  } catch {
+    /* no badge here */
+  }
 })
 // Ctrl-C or kill in a terminal: quit properly (flush, lamps back to the keyboard) instead of dying on the spot.
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => app.quit())

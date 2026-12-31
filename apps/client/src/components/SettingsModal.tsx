@@ -50,6 +50,7 @@ import { IDLE_CHOICES, setSleepPrefs, useSleepPrefs } from '../lib/fxSleep'
 import { EASE, play } from '../lib/anim'
 import { ConfirmDialog, Portal, useLayer, useOpenFx } from './Overlay'
 import { DataPage, ShortcutsPage } from './SettingsExtra'
+import { StartupSettings } from './StartupSettings'
 import { UpdateSettings } from './UpdateSettings'
 import { LightSettings } from './LightSettings'
 import { StreamerSettings } from './StreamerSettings'
@@ -385,6 +386,7 @@ function AccountPage({ onLogout }: { onLogout: () => void }) {
       <PasswordSection me={me} />
       <DiscordSection me={me} />
       <SessionsSection />
+      <StartupSettings />
       <UpdateSettings />
 
       <SectionTitle className="mt-10">Abmelden</SectionTitle>
