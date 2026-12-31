@@ -182,7 +182,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
   // Renaming before sending (Discord's pencil on an upload) goes the same way. The ending stays, so the file
   // still opens as what it is; the SPOILER_ mark too.
   const renameUpload = (u: Upload, wanted: string) => {
-    const ext = /\.[^./\\]{1,10}$/.exec(u.file.name)?.[0] ?? ''
+    const ext = fileEnding(u.file.name)
     // eslint-disable-next-line no-control-regex -- control characters do not belong in a file name
     let name = wanted.replace(/[\\/\u0000-\u001f]/g, '').trim().slice(0, 120)
     if (isSpoiler(name)) name = name.slice(SPOILER.length)
@@ -954,6 +954,9 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
   )
 }
 
+/** ".png", ".tar.gz" – nothing for ".bashrc" or names with no ending. */
+const fileEnding = (name: string) => /.(\.tar)?\.[^.\s/\\]{1,10}$/.exec(name)?.[0].slice(1) ?? ''
+
 /** B11: the card springs in, fills with its progress and gets a shine once it's up. */
 function UploadCard({ u, onRemove, onSpoiler, onRename }: { u: Upload; onRemove: () => void; onSpoiler?: () => void; onRename?: (name: string) => void }) {
   const spoiler = isSpoiler(u.file.name)
@@ -965,7 +968,7 @@ function UploadCard({ u, onRemove, onSpoiler, onRename }: { u: Upload; onRemove:
     const el = nameInput.current
     if (!renaming || !el) return
     el.focus()
-    el.setSelectionRange(0, shownName.replace(/\.[^./\\]{1,10}$/, '').length)
+    el.setSelectionRange(0, shownName.length - fileEnding(shownName).length)
   }, [renaming, shownName])
   const finishRename = (value: string | null) => {
     // Enter or Esc first, then the blur of the vanishing field: only the first one counts.

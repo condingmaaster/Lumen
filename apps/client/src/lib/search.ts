@@ -93,14 +93,10 @@ const nextDay = (start: number) => {
 
 export function parseQuery(query: string, withChannels: boolean): Query {
   const q: Query = { words: [], not: [], from: null, mentions: null, has: [], channel: null, after: null, before: null }
-  // "a phrase" stays one piece (an unclosed quote runs to the end, while it is being typed).
-  for (const [, phrase, raw] of query.matchAll(/"([^"]*)"?|(\S+)/g)) {
-    if (phrase !== undefined) {
-      const p = foldText(phrase).trim().replace(/\s+/g, ' ')
-      if (p) q.words.push(p)
-      continue
-    }
-    const t = foldText(raw)
+  // "a phrase" stays one piece, also after an operator or minus (von:"Max M", -"gute nacht"); an unclosed quote
+  // runs to the end while it is being typed.
+  for (const [, lead, phrase, plain] of query.matchAll(/([^\s"]*)"([^"]*)"?|(\S+)/g)) {
+    const t = phrase !== undefined ? foldText(`${lead}${phrase}`).trim().replace(/\s+/g, ' ') : foldText(plain)
     if (!t) continue
     if (t.length > 1 && t.startsWith('-')) {
       q.not.push(t.slice(1))
@@ -163,8 +159,11 @@ export function matches(m: Message, q: Query, nameOf?: (u: Message['author']) =>
   if (!q.has.every((h) => Object.hasOwn(HAS_TEST, h) && HAS_TEST[h](m))) return false
   if (!q.words.length && !q.not.length) return true
   const hay = foldText([m.content, ...(m.attachments ?? []).map((a) => a.filename)].join(' ')).replace(/\s+/g, ' ')
-  return q.words.every((w) => hay.includes(w)) && !q.not.some((w) => hay.includes(w))
+  // Left out are whole words only: "-an" must not drop every message with "dann" in it.
+  return q.words.every((w) => hay.includes(w)) && !q.not.some((w) => wholeWord(w).test(hay))
 }
+
+const wholeWord = (w: string) => new RegExp(`(?:^|[^\\p{L}\\p{N}])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:$|[^\\p{L}\\p{N}])`, 'u')
 
 /** Character ranges of `text` that match one of the (already folded) words. */
 export function highlightRanges(text: string, words: string[]): [number, number][] {

@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUpDown, Ban, EyeOff, AtSign, Check, CheckCheck, ChevronLeft, Hash, LogOut, MessagesSquare, MoreHorizontal, PanelRight, Pencil, PictureInPicture2, Search, Trash2, UserPlus, Users, X } from 'lucide-react'
+import { ArrowDown, ArrowUpDown, Ban, EyeOff, AtSign, Check, CheckCheck, ChevronLeft, Hash, History, LogOut, MessagesSquare, MoreHorizontal, PanelRight, Pencil, PictureInPicture2, Search, Trash2, UserPlus, Users, X } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { load, save } from '../lib/storage'
 import { removeGroupMember, renameGroup } from '../lib/actions'
@@ -899,12 +899,15 @@ function SearchField({ channelId, value, onChange }: { channelId: string; value:
     // After the frame: a freshly opened chat focuses its composer in this same commit.
     requestAnimationFrame(() => ref.current?.focus())
   }, [request, channelId])
+  const [focused, setFocused] = useState(false)
   return (
     <div className="lm-search group/search relative ml-2 hidden md:block">
       <Search size={15} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-faint" />
       <input
         ref={ref}
         value={value}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => e.key === 'Escape' && (onChange(''), e.currentTarget.blur())}
         placeholder="Suchen"
@@ -917,6 +920,7 @@ function SearchField({ channelId, value, onChange }: { channelId: string; value:
       ) : (
         <span className="lm-kbd pointer-events-none absolute top-1/2 right-2 -translate-y-1/2">Strg F</span>
       )}
+      {focused && !value && <RecentSearches onPick={onChange} className="glass absolute top-full right-0 z-30 mt-1 w-60 rounded-xl border border-line bg-sidebar p-1.5 shadow-lg" />}
     </div>
   )
 }
@@ -990,6 +994,50 @@ export function SearchPanel({ channelId }: { channelId: string }) {
 
 const MAX_HITS = 100
 
+// "Letzte Suchen" as in Discord: a query is kept once one of its hits was opened, newest first, on this device only.
+const RECENT_KEY = 'lumen.search.recent'
+const loadRecent = () => {
+  const v: unknown = load(RECENT_KEY, [])
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, 8) : []
+}
+const rememberSearch = (query: string) => {
+  const q = query.trim().replace(/\s+/g, ' ')
+  if (!q) return
+  save(RECENT_KEY, [q, ...loadRecent().filter((x) => x !== q)].slice(0, 8))
+}
+
+/** The kept searches, a click puts one back into the field. Buttons keep the focus in the search field. */
+function RecentSearches({ onPick, className = 'mb-2' }: { onPick: (q: string) => void; className?: string }) {
+  const [recent, setRecent] = useState(loadRecent)
+  const forget = (q: string | null) => {
+    const next = q === null ? [] : recent.filter((x) => x !== q)
+    save(RECENT_KEY, next)
+    setRecent(next)
+  }
+  if (!recent.length) return null
+  return (
+    <div className={className}>
+      <div className="flex items-center justify-between px-1 pb-1 text-[11px] font-semibold tracking-wide text-faint uppercase">
+        Letzte Suchen
+        <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => forget(null)} className="normal-case tracking-normal hover:text-fg">
+          Verlauf löschen
+        </button>
+      </div>
+      {recent.map((r) => (
+        <div key={r} className="group/rs flex items-center rounded-lg hover:bg-surface-2">
+          <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => onPick(r)} className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left text-sm text-muted hover:text-fg">
+            <History size={14} className="shrink-0" />
+            <span className="truncate">{r}</span>
+          </button>
+          <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => forget(r)} className="p-1.5 text-faint opacity-0 group-hover/rs:opacity-100 hover:text-fg focus-visible:opacity-100" title="Aus dem Verlauf entfernen" aria-label={`${r} aus dem Verlauf entfernen`}>
+            <X size={13} />
+          </button>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 function SearchResults({
   channelId,
   query,
@@ -1022,7 +1070,7 @@ function SearchResults({
     setOldest(!oldest)
   }
   const { results, more } = useMemo(() => {
-    if (!q.words.length && !q.from && !q.mentions && !q.has.length && !q.channel && q.after === null && q.before === null) return { results: [], more: 0 }
+    if (!q.words.length && !q.not.length && !q.from && !q.mentions && !q.has.length && !q.channel && q.after === null && q.before === null) return { results: [], more: 0 }
     // Without #channel the search stays in the open channel; with it, in the named one(s) of this space.
     let ids = [channelId]
     if (q.channel) {
@@ -1036,6 +1084,10 @@ function SearchResults({
       .sort((a, b) => (oldest ? a.created_at - b.created_at : b.created_at - a.created_at))
     return { results: hits.slice(0, MAX_HITS), more: Math.max(0, hits.length - MAX_HITS) }
   }, [all, q, channelId, channelNames, bookmarks, nameOf, oldest])
+  const open = (m: { channel_id: string; id: string }) => {
+    rememberSearch(query)
+    onJump(m.channel_id, m.id)
+  }
   const toggle = (token: string) => {
     const tokens = query.split(/\s+/).filter(Boolean)
     const has = tokens.some((t) => foldText(t) === token)
@@ -1090,6 +1142,7 @@ function SearchResults({
         })}
       </div>
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
+        {!query.trim() && <RecentSearches onPick={onQuery} />}
         {results.length === 0 && (
           <p className="px-2 py-8 text-center text-sm text-muted">
             Nichts gefunden. Gesucht wird in den Nachrichten auf deinem Gerät. Tipp: <span className="lm-kbd">von:name</span> <span className="lm-kbd">erwähnt:name</span> <span className="lm-kbd">am:gestern</span> <span className="lm-kbd">vor:24.12.</span> <span className="lm-kbd">"genau so"</span> <span className="lm-kbd">-ohne</span>{' '}
@@ -1102,7 +1155,7 @@ function SearchResults({
           </p>
         )}
         {results.map((m) => (
-          <button key={m.id} onClick={() => onJump(m.channel_id, m.id)} className="lm-card block w-full rounded-xl p-2.5 text-left">
+          <button key={m.id} onClick={() => open(m)} className="lm-card block w-full rounded-xl p-2.5 text-left">
             <div className="flex items-center gap-2">
               <UserAvatar user={m.author} size={20} />
               <span className="truncate text-sm font-semibold" style={m.author.accent_color ? { color: m.author.accent_color } : undefined}>
