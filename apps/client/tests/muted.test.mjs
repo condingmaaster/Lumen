@@ -1,0 +1,35 @@
+// Mutes and notification levels (lib/muted.ts): hostile stored values, expiry, other tabs.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+
+localStorage.setItem('lumen.muted', JSON.stringify(['a', 5, null, 'b']))
+localStorage.setItem('lumen.mutedUntil', JSON.stringify({ a: 'soon', b: Date.now() + 60_000 }))
+localStorage.setItem('lumen.notifyLevel', JSON.stringify(['all', 'none']))
+const m = await import('../src/lib/muted.ts')
+
+test('stored junk is dropped', () => {
+  assert.deepEqual(m.useMuted.getState().ids, ['a', 'b'])
+  assert.deepEqual(Object.keys(m.useMuted.getState().until), ['b'])
+  assert.deepEqual(m.useNotifyLevel.getState().spaces, {})
+  assert.equal(m.notifyLevel('x'), 'mentions')
+})
+
+test('a mute that ran out no longer counts', () => {
+  m.muteFor('c', -1)
+  assert.equal(m.isMuted('c'), false)
+  m.muteFor('d', null)
+  assert.equal(m.isMuted('d'), true)
+  m.unmute('d')
+  assert.equal(m.isMuted('d'), false)
+})
+
+test('another tab changes the lists: this one follows', () => {
+  localStorage.setItem('lumen.muted', JSON.stringify(['z']))
+  localStorage.setItem('lumen.mutedUntil', '{}')
+  localStorage.setItem('lumen.notifyLevel.channels', JSON.stringify({ k: 'none', j: 'bogus' }))
+  dispatchEvent(Object.assign(new Event('storage'), { key: 'lumen.muted' }))
+  dispatchEvent(Object.assign(new Event('storage'), { key: 'lumen.notifyLevel.channels' }))
+  assert.deepEqual(m.useMuted.getState().ids, ['z'])
+  assert.equal(m.isMuted('z'), true)
+  assert.deepEqual(m.useChannelNotify.getState().ids, { k: 'none' })
+})
