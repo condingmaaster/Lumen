@@ -394,10 +394,12 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
   // which a sticker message would leave behind.
   const word = text.trim().toLowerCase()
   const stickerFits = useMemo(() => {
-    if (!stickerHints || word.length < 2 || word.length > 32 || /\s/.test(word) || !stickers.length) return []
+    if (!stickerHints || !word || word.length > 32 || /\s/.test(word) || !stickers.length) return []
     const bare = word.replace(/^:|:$/g, '')
+    // A name matches from the start of one of its words, from 3 letters on ("ok" alone offers nothing).
+    const named = (name: string) => [...bare].length >= 3 && name.toLowerCase().split(/[^\p{L}\p{N}]+/u).some((w) => w.startsWith(bare))
     return stickers
-      .filter((st) => st.emoji === text.trim() || (bare.length >= 2 && st.name.toLowerCase().includes(bare)))
+      .filter((st) => (st.emoji && st.emoji.replace(/\uFE0F/g, '') === text.trim().replace(/\uFE0F/g, '')) || named(st.name))
       .sort((a, b) => Number(b.name.toLowerCase().startsWith(bare)) - Number(a.name.toLowerCase().startsWith(bare)))
       .slice(0, 4)
   }, [stickerHints, word, text, stickers])
@@ -546,7 +548,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
   return (
     <div className="lm-composer relative px-4">
       {hasSel && suggestions.length === 0 && <FormatBar wrap={wrap} quote={quoteLines} />}
-      {suggestions.length === 0 && !hasSel && !uploads.length && stickerFits.length > 0 && (
+      {suggestions.length === 0 && !hasSel && !uploads.length && !offline && stickerFits.length > 0 && (
         <div className="glass absolute bottom-full left-4 z-20 mb-2 rounded-card border border-line bg-elevated p-1.5 shadow-2xl animate-in">
           <div className="px-1.5 pb-1 text-[11px] font-bold uppercase tracking-wider text-faint">Sticker senden</div>
           <div className="flex gap-1.5">
@@ -559,6 +561,8 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
                   e.preventDefault()
                   sendSticker(st)
                 }}
+                // Keyboard (focused button, Enter or Space): a click without a pointer press before it.
+                onClick={(e) => e.detail === 0 && sendSticker(st)}
                 className="grid h-20 w-20 place-items-center rounded-lg p-1 hover:bg-accent-soft"
               >
                 <img src={mediaUrl(st.url) ?? ''} alt={st.name} draggable={false} className="max-h-full max-w-full object-contain" />
