@@ -69,13 +69,20 @@ export function resolveShortcodes(text: string): string {
 export function plainText(content: string, spoilers = useReading.getState().spoilers): string {
   const sticker = stickerIdOf(content)
   if (sticker) return `Sticker ${emojiIndex().stickerById.get(sticker)?.name ?? ''}`.trim()
-  return (spoilers ? content : content.replace(/\|\|[\s\S]+?\|\|/g, '▒▒▒'))
+  return (spoilers ? content : coverSpoilers(content))
     .replace(customToken(), (_m, _a, name: string) => `:${name}:`)
     .replace(new RegExp(TIME_TOKEN, 'g'), (t) => {
       const ts = parseTimeToken(t)
       return ts ? formatTime(ts.at, ts.style === 'R' ? 'f' : ts.style) : t
     })
 }
+
+// Same spoiler shape as the renderer (Markdown), and like it never inside `code` or ```blocks```.
+const coverSpoilers = (text: string) =>
+  text
+    .split(/(```[\s\S]*?```|`[^`\n]*`)/)
+    .map((part, i) => (i % 2 ? part : part.replace(/\|\|[^|]+\|\|/g, '▒▒▒')))
+    .join('')
 
 /** Number of emoji (unicode and custom) when the text is nothing but those, otherwise 0. */
 export function jumboCount(text: string): number {

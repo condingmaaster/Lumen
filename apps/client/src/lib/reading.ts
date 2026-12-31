@@ -1,5 +1,5 @@
 // Reading tools, all local to this device: reading mode (Alt+L, outer columns hidden, narrow text column),
-// message text size, line height, a higher-contrast switch, compact messages (no avatars, name on the text line), spoilers shown right away and video previews on/off. Size and line height stay "null" until the
+// message text size, line height, a higher-contrast switch, compact messages (no avatars, name on the text line), spoilers shown right away, video previews on/off and animated emoji playing or still. Size and line height stay "null" until the
 // user moves a slider, so the theme's own values are untouched by default.
 
 import { create } from 'zustand'
@@ -19,6 +19,8 @@ interface ReadingState {
   spoilers: boolean
   /** Player cards for linked videos below messages ("Link-Vorschauen anzeigen"). */
   embeds: boolean
+  /** Animated custom emoji move; off, they stand still until pointed at ("Animierte Emojis abspielen"). */
+  animEmoji: boolean
 }
 
 export const useReading = create<ReadingState>(() => ({
@@ -29,6 +31,7 @@ export const useReading = create<ReadingState>(() => ({
   compact: load('lumen.read.compact', false),
   spoilers: load('lumen.read.spoilers', false),
   embeds: load('lumen.read.embeds', true),
+  animEmoji: load('lumen.read.animEmoji', true),
 }))
 
 export const toggleReading = () => useReading.setState((s) => ({ reading: !s.reading }))
@@ -39,6 +42,7 @@ export const setContrast = (contrast: boolean) => useReading.setState({ contrast
 export const setCompact = (compact: boolean) => useReading.setState({ compact })
 export const setSpoilers = (spoilers: boolean) => useReading.setState({ spoilers })
 export const setEmbeds = (embeds: boolean) => useReading.setState({ embeds })
+export const setAnimEmoji = (animEmoji: boolean) => useReading.setState({ animEmoji })
 
 // CSS reads <html data-reading data-contrast data-compact data-read-size data-read-line> and --lm-read-size / --lm-read-line.
 function apply(s: ReadingState) {
@@ -70,4 +74,5 @@ useReading.subscribe((s) => {
   save('lumen.read.compact', s.compact)
   save('lumen.read.spoilers', s.spoilers)
   save('lumen.read.embeds', s.embeds)
+  save('lumen.read.animEmoji', s.animEmoji)
 })
