@@ -15,6 +15,7 @@ import { openThread } from '../lib/threads'
 import { useUi } from '../lib/ui'
 import type { SettingsPage } from '../lib/ui'
 import { isMidWidth, isMobile } from '../lib/mobile'
+import { reducedMotion } from '../lib/motion'
 import { QUICK_TITLES, isQuickKind, openQuickList } from '../lib/quickList'
 import { findChannel } from './ChatView'
 import { imageName } from './Attachments'
@@ -352,6 +353,44 @@ export function openInMain(chat: { channelId: string; thread?: boolean }) {
   else ui.openHome(id)
 }
 
+// Where the pointer was last pressed or let go: a panel or window opened right then flies out of that spot
+// (a click on a button or menu entry, the drop at the end of a drag), and flies back there when closed.
+let lastPoint: { x: number; y: number; t: number } | null = null
+if (typeof addEventListener === 'function') {
+  const note = (e: PointerEvent) => (lastPoint = { x: e.clientX, y: e.clientY, t: performance.now() })
+  addEventListener('pointerdown', note, true)
+  addEventListener('pointerup', note, true)
+}
+const flightFrom: Record<string, { x: number; y: number }> = {}
+const FLY_EASE = 'cubic-bezier(0.2, 0.8, 0.2, 1)'
+
+function towards(el: HTMLElement, p: { x: number; y: number }) {
+  const r = el.getBoundingClientRect()
+  return { dx: p.x - (r.left + r.width / 2), dy: p.y - (r.top + r.height / 2) }
+}
+
+function flyIn(key: string, el: HTMLElement | null) {
+  const p = lastPoint
+  if (!el || !p || performance.now() - p.t > 1500 || reducedMotion()) return
+  const { dx, dy } = towards(el, p)
+  // Opened right where it shows (a drop on its own spot): no flight.
+  if (Math.hypot(dx, dy) < 48) return
+  flightFrom[key] = { x: p.x, y: p.y }
+  el.animate([{ transform: `translate(${dx}px, ${dy}px) scale(0.2)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 320, easing: FLY_EASE })
+}
+
+/** Closes a panel or window: it first shrinks back into the spot it flew out of (when it did), then `done` removes it. */
+export function closeWithFlight(key: string, el: HTMLElement | null, done: () => void) {
+  const p = flightFrom[key]
+  delete flightFrom[key]
+  if (!el || !p || reducedMotion() || el.dataset.leaving) return done()
+  el.dataset.leaving = 'yes'
+  el.style.pointerEvents = 'none'
+  const { dx, dy } = towards(el, p)
+  const a = el.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${dx}px, ${dy}px) scale(0.2)`, opacity: 0 }], { duration: 220, easing: 'ease-in', fill: 'forwards' })
+  a.onfinish = a.oncancel = done
+}
+
 /**
  * A panel or window just opened by hand takes the focus (its message field, else itself) and says so to
  * screen readers. Not when it only came back on loading.
@@ -359,6 +398,7 @@ export function openInMain(chat: { channelId: string; thread?: boolean }) {
 export function useFreshFocus(key: string, ref: { current: HTMLElement | null }, said: string) {
   useEffect(() => {
     if (!takeFresh(key)) return
+    flyIn(key, ref.current)
     announce(said)
     const t = requestAnimationFrame(() => {
       const el = ref.current

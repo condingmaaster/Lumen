@@ -23,7 +23,7 @@ import { DockLayoutItems, DockSideItems, SIDE_ICONS } from './DockMenu'
 import { PopLayer } from './PopWindows'
 import { OsWindowLayer } from './OsWindows'
 import { DockBody, UnreadBadge } from './DockBody'
-import { chatIcon, openInMain, useChatName, useDockDrag, useFreshFocus } from './dockParts'
+import { chatIcon, closeWithFlight, openInMain, useChatName, useDockDrag, useFreshFocus } from './dockParts'
 import { VoiceStage } from './voice/VoiceStage'
 import './dock.css'
 
@@ -564,7 +564,7 @@ function DockedChatPanel({ chat, first, last }: { chat: DockedChat; first: boole
             return <S size={15} />
           })()}
         </button>
-        <button type="button" className="lm-win-btn" title="Abdocken" aria-label="Abdocken" onClick={() => undockChat(chat.channelId)}>
+        <button type="button" className="lm-win-btn" title="Abdocken" aria-label="Abdocken" onClick={() => closeWithFlight(chat.channelId, self.current, () => undockChat(chat.channelId))}>
           <X size={15} />
         </button>
       </div>

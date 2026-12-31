@@ -11,7 +11,7 @@ import type { PoppedChat, SnapSpot } from '../lib/dock'
 import { lastBox, onScreen, osWindowsPossible, popOut } from '../lib/osWindows'
 import { toast } from '../lib/toast'
 import { DockBody, UnreadBadge } from './DockBody'
-import { chatIcon, openInMain, useChatName, useFreshFocus } from './dockParts'
+import { chatIcon, closeWithFlight, openInMain, useChatName, useFreshFocus } from './dockParts'
 import { DockLayoutItems, DockSideItems } from './DockMenu'
 import { MenuItem, MenuSeparator, Portal, useContextMenu } from './Overlay'
 
@@ -555,7 +555,7 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
         <button type="button" className="lm-win-btn" title="Andocken" aria-label="Andocken" onClick={() => dockChat(pop.channelId, 'right', pop.thread)} onContextMenu={(e) => (e.preventDefault(), e.stopPropagation(), menu.open(e))}>
           <PanelRight size={15} />
         </button>
-        <button type="button" className="lm-win-btn" title="Fenster schließen" aria-label="Fenster schließen" onClick={() => closePop(pop.channelId)}>
+        <button type="button" className="lm-win-btn" title="Fenster schließen" aria-label="Fenster schließen" onClick={() => closeWithFlight(pop.channelId, ref.current, () => closePop(pop.channelId))}>
           <X size={15} />
         </button>
       </div>
