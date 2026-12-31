@@ -26,7 +26,7 @@ import { setMotion, useMotion } from '../lib/motion'
 import type { MotionPref } from '../lib/motion'
 import { COLOR_PRESETS, MAX_CUSTOM, colorGradient, setColorTheme, setCustomAngle, setCustomColors, useColorTheme } from '../lib/colorTheme'
 import { setEmoticons, useEmoticons } from '../lib/emoticons'
-import { GAP_RANGE, LINE_RANGE, SATURATION_RANGE, SIZE_RANGE, SPEECH_RANGE, setCompact, setContrast, setAnimEmoji, setEmbeds, setShowReactions, setStickerHints, setUnderline, setShowTyping, setSpellcheck, setSendButton, setCompactAvatars, setGifs, setNameColor, setNameStyles, setSaturation, setSpeechRate, setSpoilers, setReadGap, setReadLine, setReadSize, useReading } from '../lib/reading'
+import { GAP_RANGE, LINE_RANGE, SATURATION_RANGE, SIZE_RANGE, SPEECH_RANGE, ZOOM_STEPS, canZoom, setZoom, setCompact, setContrast, setAnimEmoji, setEmbeds, setShowReactions, setStickerHints, setUnderline, setShowTyping, setSpellcheck, setSendButton, setCompactAvatars, setGifs, setNameColor, setNameStyles, setSaturation, setSpeechRate, setSpoilers, setReadGap, setReadLine, setReadSize, useReading } from '../lib/reading'
 import { setSaver, useSaver } from '../lib/saver'
 import { restartTour } from '../lib/tour'
 import { setFewImages, useFewImages } from '../lib/fewImages'
@@ -1161,7 +1161,7 @@ function ColorThemePicker() {
 
 /** Message text size, line height and contrast, local to this device (Alt+L toggles the reading mode itself). */
 function ReadingControls() {
-  const { size, line, gap, contrast, compact, spoilers, embeds, animEmoji, reactions, stickerHints, underline, typing, spellcheck, sendButton, compactAvatars, gifs, nameStyles, saturation, speechRate, nameColor } = useReading()
+  const { size, line, gap, contrast, compact, spoilers, embeds, animEmoji, reactions, stickerHints, underline, typing, spellcheck, sendButton, compactAvatars, gifs, nameStyles, saturation, speechRate, nameColor, zoom } = useReading()
   const forcedSend = useNeedsSendButton()
   const emoticons = useEmoticons((s) => s.on)
   const slider = (label: string, value: number | null, fallback: number, range: { min: number; max: number; step: number }, onChange: (v: number | null) => void, show: (v: number) => string) => (
@@ -1188,6 +1188,25 @@ function ReadingControls() {
       {slider('Zeilenhöhe', line, 1.6, LINE_RANGE, setReadLine, (v) => v.toFixed(2).replace('.', ','))}
       {slider('Gruppenabstand', gap, 17, GAP_RANGE, setReadGap, (v) => `${v} px`)}
       {slider('Sättigung', saturation, 100, SATURATION_RANGE, setSaturation, (v) => `${v} %`)}
+      {canZoom() && (
+        <label className="flex items-center gap-4 border-b border-line py-3 text-sm">
+          <span className="min-w-0 flex-1">
+            <span className="block font-medium">Zoomstufe</span>
+            <span className="block text-xs text-muted">Das ganze Fenster größer oder kleiner, auch mit Strg + und Strg − (Strg 0: 100 %). Gilt nur auf diesem Gerät.</span>
+          </span>
+          <select
+            value={zoom ?? 1}
+            onChange={(e) => setZoom(Number(e.target.value))}
+            className="shrink-0 rounded-lg border border-line bg-surface-2 px-2 py-1 tabular-nums outline-none focus:border-accent"
+          >
+            {ZOOM_STEPS.map((z) => (
+              <option key={z} value={z}>
+                {Math.round(z * 100)} %
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {canSpeak() && (
         <>
           {slider('Vorlese-Tempo', speechRate, 1, SPEECH_RANGE, setSpeechRate, (v) => `${v.toFixed(1).replace('.', ',')}×`)}

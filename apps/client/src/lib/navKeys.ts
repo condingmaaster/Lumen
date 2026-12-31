@@ -15,7 +15,7 @@ import { isMobile } from './mobile'
 import { mentionCount } from './notify'
 import { isMuted, useHiddenChannels, useHideMuted, useMuted } from './muted'
 import { sortByOrder, sortedCategories, sortedChannels, useOrder } from './order'
-import { setReading, toggleReading, useReading } from './reading'
+import { canZoom, setReading, setZoom, stepZoom, toggleReading, useReading } from './reading'
 import { closeThread, openThread } from './threads'
 import { useStore } from './store'
 import { useUi } from './ui'
@@ -155,6 +155,19 @@ export function useNavShortcuts() {
         }
         flash(mentions ? 'Keine Erwähnungen mehr in diesem Server.' : 'Keine ungelesenen Kanäle mehr in diesem Server.')
         return
+      }
+      // Ctrl +, Ctrl −, Ctrl 0: Discord's zoom steps (desktop app; a browser zooms by itself). The app menu's own
+      // zoom may take the same key after this, so the chosen step is set again right after it.
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.defaultPrevented && canZoom()) {
+        const dir = e.key === '+' || e.code === 'NumpadAdd' || (e.key === '=' && !e.shiftKey) ? 1 : e.key === '-' || e.code === 'NumpadSubtract' ? -1 : e.code === 'Digit0' && !e.shiftKey ? 0 : null
+        if (dir !== null) {
+          e.preventDefault()
+          stepZoom(dir)
+          const z = useReading.getState().zoom
+          setTimeout(() => setZoom(z), 50)
+          flash(`Zoom ${Math.round((z ?? 1) * 100)} %`)
+          return
+        }
       }
       if (e.defaultPrevented || e.altKey || e.repeat) return
       const ui = useUi.getState()

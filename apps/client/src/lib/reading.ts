@@ -10,6 +10,10 @@ export const LINE_RANGE = { min: 1.35, max: 1.95, step: 0.05 }
 export const GAP_RANGE = { min: 0, max: 24, step: 1 }
 export const SATURATION_RANGE = { min: 0, max: 100, step: 5 }
 export const SPEECH_RANGE = { min: 0.5, max: 2, step: 0.1 }
+/** Discord's zoom steps (desktop app only: in a browser its own zoom does this). */
+export const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2]
+const desktopZoom = () => (window as unknown as { lumenDesktop?: { setZoom?: (f: number) => void } }).lumenDesktop?.setZoom
+export const canZoom = () => !!desktopZoom()
 
 /** A stored number outside its slider's range (edited by hand, an older version) counts as unset. */
 const inRange = (v: number | null, r: { min: number; max: number }) => (typeof v === 'number' && v >= r.min && v <= r.max ? v : null)
@@ -53,6 +57,8 @@ interface ReadingState {
   speechRate: number | null
   /** The plain name colour: in the name, as a dot beside it, or not at all (Discord's "Rollenfarben anzeigen"). */
   nameColor: 'name' | 'dot' | 'off'
+  /** Zoom of the whole desktop window, Discord's "Zoomstufe" (null: 100 %). */
+  zoom: number | null
 }
 
 export const useReading = create<ReadingState>(() => ({
@@ -77,6 +83,7 @@ export const useReading = create<ReadingState>(() => ({
   saturation: load<number | null>('lumen.read.saturation', null),
   speechRate: inRange(load<number | null>('lumen.read.speechRate', null), SPEECH_RANGE),
   nameColor: load<'name' | 'dot' | 'off'>('lumen.read.nameColor', 'name'),
+  zoom: inRange(load<number | null>('lumen.read.zoom', null), { min: 0.5, max: 2 }),
 }))
 
 export const toggleReading = () => useReading.setState((s) => ({ reading: !s.reading }))
@@ -100,6 +107,14 @@ export const setGifs = (gifs: boolean) => useReading.setState({ gifs })
 export const setNameStyles = (nameStyles: boolean) => useReading.setState({ nameStyles })
 export const setSpeechRate = (speechRate: number | null) => useReading.setState({ speechRate: speechRate === 1 ? null : speechRate })
 export const setNameColor = (nameColor: 'name' | 'dot' | 'off') => useReading.setState({ nameColor })
+export const setZoom = (zoom: number | null) => useReading.setState({ zoom: zoom === 1 ? null : zoom })
+/** Ctrl +/−: the next of Discord's steps up or down from the current zoom; 0 back to 100 %. */
+export const stepZoom = (dir: 1 | -1 | 0) => {
+  const now = useReading.getState().zoom ?? 1
+  if (dir === 0) return setZoom(null)
+  const next = dir > 0 ? ZOOM_STEPS.find((z) => z > now + 0.001) : [...ZOOM_STEPS].reverse().find((z) => z < now - 0.001)
+  if (next != null) setZoom(next)
+}
 export const setSaturation = (saturation: number | null) => useReading.setState({ saturation: saturation === 100 ? null : saturation })
 
 // CSS reads <html data-reading data-contrast data-compact data-underline data-compact-av data-read-size data-read-line> and --lm-read-size / --lm-read-line / --lm-group-gap.
@@ -128,6 +143,7 @@ function apply(s: ReadingState) {
   // The filter makes <html> the containing block of fixed layers; the page never scrolls, so they stay put.
   if (s.saturation == null) root.style.removeProperty('filter')
   else root.style.filter = `saturate(${s.saturation}%)`
+  desktopZoom()?.(s.zoom ?? 1)
   if (s.gap == null) root.style.removeProperty('--lm-group-gap')
   else root.style.setProperty('--lm-group-gap', `${s.gap}px`)
 }
@@ -140,6 +156,7 @@ useReading.subscribe((s) => {
   save('lumen.read.saturation', s.saturation)
   save('lumen.read.speechRate', s.speechRate)
   save('lumen.read.nameColor', s.nameColor)
+  save('lumen.read.zoom', s.zoom)
   save('lumen.read.contrast', s.contrast)
   save('lumen.read.compact', s.compact)
   save('lumen.read.spoilers', s.spoilers)

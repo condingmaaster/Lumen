@@ -229,6 +229,7 @@ const SHORTCUTS: [string, [string, string[]][]][] = [
       ['Angeheftete Nachrichten', [mod, 'P']],
       ['Erwähnungen', [mod, 'I']],
       ['Mitgliederliste an/aus', [mod, 'U']],
+      ['Zoom größer / kleiner / 100 % (Desktop-App)', [mod, '+', '−', '0']],
       ['Zur ersten ungelesenen Nachricht', ['Shift', 'Bild↑']],
       ['Chat als gelesen markieren', ['Esc']],
       ['Ganzen Server als gelesen markieren', ['Shift', 'Esc']],

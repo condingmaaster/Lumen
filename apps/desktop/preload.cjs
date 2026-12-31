@@ -1,5 +1,5 @@
 // Minimal, read-only bridge. The client detects the desktop app via window.lumenDesktop.
-const { contextBridge, ipcRenderer, webUtils } = require('electron')
+const { contextBridge, ipcRenderer, webFrame, webUtils } = require('electron')
 
 contextBridge.exposeInMainWorld('lumenDesktop', {
   platform: process.platform,
@@ -37,6 +37,8 @@ contextBridge.exposeInMainWorld('lumenDesktop', {
       return () => ipcRenderer.removeListener('overlay:hover', h)
     },
   },
+  // Zoomstufe (client lib/reading): the whole window's zoom, 1 = 100 %.
+  setZoom: (f) => webFrame.setZoomFactor(Math.min(2, Math.max(0.5, Number(f) || 1))),
   // Write localStorage to disk now (see main.cjs); used after the login is saved.
   flushStorage: () => ipcRenderer.send('storage:flush'),
   // Rich Presence: { enabled, activity: { details, state, start } | null }.
