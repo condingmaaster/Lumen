@@ -1912,6 +1912,13 @@ html[data-compact="on"] .lm-msg[data-grouped] .lm-msg-gutter .lm-time {
 html[data-compact="on"] .lm-msg:not([data-grouped]) {
   margin-top: var(--lm-group-gap, 6px);
 }
+/* A single message in its own window: takes back the gap above it (same fallback as the message itself). */
+.lm-msgwin-one {
+  margin-top: calc(-1 * var(--lm-group-gap, 17px));
+}
+html[data-compact="on"] .lm-msgwin-one {
+  margin-top: calc(-1 * var(--lm-group-gap, 6px));
+}
 html[data-compact="on"] .lm-msg-head {
   float: left;
   margin-right: 0.5rem;

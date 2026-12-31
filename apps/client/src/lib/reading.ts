@@ -7,7 +7,7 @@ import { load, save } from './storage'
 
 export const SIZE_RANGE = { min: 14, max: 21, step: 1 }
 export const LINE_RANGE = { min: 1.35, max: 1.95, step: 0.05 }
-export const GAP_RANGE = { min: 0, max: 24, step: 2 }
+export const GAP_RANGE = { min: 0, max: 24, step: 1 }
 
 interface ReadingState {
   /** Reading mode is a momentary view: never persisted, so the app never starts with hidden columns. */

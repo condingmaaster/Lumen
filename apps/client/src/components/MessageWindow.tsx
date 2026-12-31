@@ -36,7 +36,7 @@ export function MessageWindow({ id }: { id: string }) {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto bg-surface px-4 pt-1 pb-3">
       <div className="flex justify-end">{go}</div>
-      <div className="-mt-[var(--lm-group-gap,17px)]">
+      <div className="lm-msgwin-one">
         <MessageItem message={message} grouped={false} me={me} canModerate={false} editing={false} outside onEdit={() => toChat()} onReply={() => toChat()} onJump={(target) => toChat(target)} />
       </div>
     </div>

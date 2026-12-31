@@ -1184,7 +1184,7 @@ function ReadingControls() {
     <>
       {slider('Schriftgröße', size, 15, SIZE_RANGE, setReadSize, (v) => `${v} px`)}
       {slider('Zeilenhöhe', line, 1.6, LINE_RANGE, setReadLine, (v) => v.toFixed(2).replace('.', ','))}
-      {slider('Gruppenabstand', gap, 16, GAP_RANGE, setReadGap, (v) => `${v} px`)}
+      {slider('Gruppenabstand', gap, 17, GAP_RANGE, setReadGap, (v) => `${v} px`)}
       <ToggleRow title="Mehr Kontrast" desc="Dunklerer Chat-Hintergrund und kräftigerer Nebentext. Gilt nur auf diesem Gerät." on={contrast} onChange={setContrast} />
       <ToggleRow title="Kompakte Nachrichten" desc="Ohne Profilbilder, Name und Uhrzeit stehen direkt vor dem Text – mehr Nachrichten auf einen Blick. Gilt nur auf diesem Gerät." on={compact} onChange={setCompact} />
       <ToggleRow title="Spoiler immer zeigen" desc="Verborgener Text und Spoiler-Bilder sind gleich zu sehen (Text lässt sich per Klick wieder verbergen). Gilt nur auf diesem Gerät." on={spoilers} onChange={setSpoilers} />
