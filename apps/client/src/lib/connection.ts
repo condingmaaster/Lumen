@@ -78,13 +78,16 @@ const olderLoading = new Map<string, Promise<boolean>>()
 const historyLoading = new Map<string, Promise<void>>()
 // Bumped on sign-out: a page that arrives later belongs to the old session and is dropped.
 let session = 0
+// Bumped on every READY: a first page asked for before it may miss what came while offline, so it doesn't count.
+let epoch = 0
 
 /** Load the newest server history for a channel once (again after every reconnect). */
 export function loadHistory(channelId: string): Promise<void> {
   if (useStore.getState().historyLoaded[channelId]) return Promise.resolve()
   let p = historyLoading.get(channelId)
   if (!p) {
-    p = fetchHistory(channelId).finally(() => historyLoading.delete(channelId))
+    const mine: Promise<void> = fetchHistory(channelId).finally(() => historyLoading.get(channelId) === mine && historyLoading.delete(channelId))
+    p = mine
     historyLoading.set(channelId, p)
   }
   return p
@@ -92,8 +95,9 @@ export function loadHistory(channelId: string): Promise<void> {
 
 async function fetchHistory(channelId: string) {
   const mine = session
+  const gen = epoch
   const msgs = await rest<Message[]>('GET', `/channels/${channelId}/messages?limit=${HISTORY_PAGE}`)
-  if (mine !== session) return
+  if (mine !== session || gen !== epoch) return
   if (msgs.length < HISTORY_PAGE) historyDone.add(channelId)
   useStore.getState().setHistory(channelId, msgs)
 }
@@ -224,6 +228,11 @@ export function useConnection() {
           return
         }
         // Apply READY before flipping to online, so 'online' subscribers see the fresh state.
+        // A page requested before the drop may miss what came meanwhile: chats opened now ask again.
+        if (frame.op === 'ready') {
+          epoch++
+          historyLoading.clear()
+        }
         useStore.getState().apply(frame)
         if (frame.op === 'ready') {
           retry = 0

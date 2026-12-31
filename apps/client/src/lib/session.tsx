@@ -69,12 +69,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const signOut = useCallback(async () => {
-    const rt = stored?.refresh_token
+    // The latest one: a refresh may have rotated it since this render.
+    const rt = latest.current?.refresh_token
     latest.current = null
     setStored(null)
     setDemo(false)
     if (rt) await api.logout(rt).catch(() => {})
-  }, [stored])
+  }, [])
 
 
   // Another tab may have rotated the tokens: pick them up.
