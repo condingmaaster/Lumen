@@ -23,6 +23,15 @@ async fn main() -> anyhow::Result<()> {
     let mailer = Mailer::from_config(&config)?;
     let state = AppState::new(config, pool, mailer)?;
 
+    // Uploads create their folders on demand; one that can't be created (a media folder owned by root) only
+    // shows later as "Etwas ist schiefgelaufen" on every upload. Say so right at the start instead.
+    for sub in ["avatars", "banners", "attachments", "attachments/partial", "sounds", "emojis", "stickers"] {
+        let path = state.config.media_dir.join(sub);
+        if let Err(e) = std::fs::create_dir_all(&path) {
+            tracing::error!("media folder {} is not writable ({e}): uploads there fail until it belongs to the gateway's user", path.display());
+        }
+    }
+
     // Housekeeping: hourly, drop expired sessions/tokens and stale unverified accounts; every five
     // minutes, delete attachment files that are due (large files expire after 24 h to the minute).
     let cleanup_db = state.db.clone();
