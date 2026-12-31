@@ -24,6 +24,8 @@ import { messageLink } from '../lib/links'
 import { quoteInComposer } from './Composer'
 import { openForward } from './ForwardDialog'
 import { composerNear, stepMessage } from '../lib/msgNav'
+import { useReading } from '../lib/reading'
+import { convertEmoticons } from '../lib/emoticons'
 import { useStore } from '../lib/store'
 import { dmKeyOf, dockable } from './dockParts'
 import { panelKey, popChat } from '../lib/dock'
@@ -142,6 +144,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
   const spaceId = useChannelSpaceId(m.channel_id)
   const actionable = !editing && !m.pending && !m.failed
   const saved = useBookmarks((s) => Object.hasOwn(s.items, m.id))
+  const embeds = useReading((s) => s.embeds)
   // Threads: the one hanging off this message (the stored object, so only its own changes re-render).
   const thread = useStore((s) => {
     const id = s.threadByRoot[m.id]
@@ -322,7 +325,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
           </div>
           {!editing && m.event && <EventCardView message={m} event={m.event} meId={me?.id} />}
           {!editing && m.poll && <PollCardView message={m} poll={m.poll} meId={me?.id} />}
-          {!editing && !m.pending && m.content && <VideoEmbeds text={m.content} />}
+          {!editing && !m.pending && m.content && embeds && <VideoEmbeds text={m.content} />}
           {!editing && m.attachments && <AttachmentList attachments={m.attachments} pending={m.pending} mine={mine} msg={m} />}
           {m.failed && (
             <div className="text-xs text-danger">
@@ -880,7 +883,7 @@ function EditBox({ message, onDone }: { message: Message; onDone: () => void }) 
   }, [text])
 
   const save = async () => {
-    const content = resolveShortcodes(text.trim())
+    const content = resolveShortcodes(convertEmoticons(text.trim()))
     if (!content) return setError('Leere Nachrichten kannst du löschen statt speichern.')
     if (content === message.content) return onDone()
     setBusy(true)
