@@ -30,14 +30,16 @@ export function composerNear(from: Element) {
   return null
 }
 
-// The newest message of the chat whose message field is `field`.
+// The newest message of the chat whose message field is `field`, never one of another area.
 export function enterMessages(field: Element) {
+  const stop = field.closest(AREA)
   for (let at = field.parentElement; at; at = at.parentElement) {
     const list = at.querySelector('[data-scroller]')
     if (list) {
       const all = list.querySelectorAll<HTMLElement>(MSG)
       return focusMessage(all[all.length - 1])
     }
+    if (at === stop) break
   }
   return false
 }
@@ -48,6 +50,7 @@ export function stepMessage(from: HTMLElement, key: string) {
   if (!list) return false
   const all = [...list.querySelectorAll<HTMLElement>(MSG)]
   const at = all.indexOf(from)
+  if (at < 0) return false
   const page = Math.max(1, Math.round(list.clientHeight / 80))
   const to =
     key === 'ArrowUp' ? at - 1
