@@ -1,0 +1,32 @@
+// Message formatting (components/Markdown.tsx), rendered to HTML on the server side of React.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+
+const { Markdown } = await import('../src/components/Markdown.tsx')
+const html = (text) => renderToStaticMarkup(createElement(Markdown, { text }))
+
+test('a backslash writes markers out', () => {
+  assert.ok(!html('\\*nicht kursiv\\*').includes('<em>'))
+  assert.ok(html('\\*nicht kursiv\\*').includes('*nicht kursiv*'))
+  assert.ok(html('a \\\\ b').includes('a \\ b'))
+})
+
+test('italics inside bold, links inside styles and spoilers', () => {
+  assert.match(html('**fett *kursiv* text**'), /<strong>fett <em>kursiv<\/em> text<\/strong>/)
+  assert.match(html('**https://x.de**'), /<strong><a href="https:\/\/x.de"/)
+  assert.ok(!html('||**x**||').includes('**'))
+})
+
+test('a bare link leaves an unmatched ] outside', () => {
+  assert.match(html('[https://x.de]'), /href="https:\/\/x.de"/)
+})
+
+test('hostile input stays fast', () => {
+  for (const text of ['**a*'.repeat(1000), '[x](https://'.repeat(330), '\\*'.repeat(2000), '*a'.repeat(2000), '||a'.repeat(1300)]) {
+    const t = performance.now()
+    html(text)
+    assert.ok(performance.now() - t < 200, `${text.slice(0, 12)}… ${Math.round(performance.now() - t)} ms`)
+  }
+})

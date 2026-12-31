@@ -24,5 +24,5 @@ export async function load(url, context, next) {
   const file = fileURLToPath(url)
   const { code } = await transformWithOxc(await readFile(file, 'utf8'), file, { lang: file.endsWith('x') ? 'tsx' : 'ts', jsx: { runtime: 'automatic' } })
   // Vite fills import.meta.env; here it is empty (no gateway address, not a dev build).
-  return { format: 'module', source: `import.meta.env = { MODE: 'test', DEV: false, PROD: false, BASE_URL: '/' };\n${code}`, shortCircuit: true }
+  return { format: 'module', source: `import.meta.glob = () => ({}); import.meta.env = { MODE: 'test', DEV: false, PROD: false, BASE_URL: '/' };\n${code}`, shortCircuit: true }
 }

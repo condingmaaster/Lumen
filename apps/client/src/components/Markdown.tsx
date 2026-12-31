@@ -629,15 +629,20 @@ function Spoiler({ children }: { children: ReactNode }) {
     setFlipped(false)
   }
   const shown = always !== flipped
+  // A link, mention or emoji inside an open spoiler does its own thing and leaves the spoiler open.
+  const own = (e: { target: EventTarget; currentTarget: Element }) => {
+    const hit = (e.target as Element).closest?.('a, [role="button"]')
+    return !hit || hit === e.currentTarget
+  }
   const toggle = () => setFlipped((v) => !v)
   return (
     <span
       role="button"
       tabIndex={0}
       aria-expanded={shown}
-      onClick={toggle}
+      onClick={(e) => own(e) && toggle()}
       onKeyDown={(e) => {
-        if (e.key !== 'Enter' && e.key !== ' ') return
+        if ((e.key !== 'Enter' && e.key !== ' ') || !own(e)) return
         e.preventDefault()
         toggle()
       }}
