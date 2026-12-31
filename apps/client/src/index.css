@@ -1813,6 +1813,11 @@ body::after {
 }
 
 /* <t:…> timestamps in messages */
+/* "Links immer unterstreichen" (lib/reading): every link in message text, not only on hover. */
+html[data-underline="on"] .lm-msg a[href] {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 /* Syntax colours in ```lang code blocks (lib/highlight), from the theme's own colours so every design keeps them readable. */
 .lm-hl-kw { color: color-mix(in oklab, var(--lm-accent-2) 80%, var(--lm-text) 20%); font-weight: 600; }
 .lm-hl-str { color: color-mix(in oklab, var(--lm-success) 75%, var(--lm-text) 25%); }
