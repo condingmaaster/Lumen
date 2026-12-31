@@ -275,7 +275,7 @@ function Inline({ text, self, onMention, known }: Omit<Props, 'jumbo' | 'taskId'
       // The real address stays visible on hover: the text alone could pretend to be another site.
       out.push(
         <MaskedLink key={i} url={url}>
-          {t.slice(1, at)}
+          {linkText(t.slice(1, at))}
         </MaskedLink>,
       )
     } else if (t.startsWith('<http'))
@@ -533,6 +533,38 @@ const trusted = (host: string) => !!host && (host === location.hostname || host 
  * A [text](address) link: its text can pretend to be anything, so the first click shows where it really goes
  * (as Discord does), unless that site is trusted.
  */
+// Inside a [masked link] only text styles count (as in Discord): no mentions, links or clickable emoji in a link.
+const LINK_STYLE = /\*\*\*[^*]+\*\*\*|\*\*[^*]+\*\*|__[^_]+__|~~[^~]+~~|\*[^*\s][^*]*\*|`[^`]+`/g
+function linkText(text: string): ReactNode {
+  const out: ReactNode[] = []
+  let last = 0
+  for (const m of text.matchAll(LINK_STYLE)) {
+    const t = m[0]
+    const i = m.index ?? 0
+    if (i > last) out.push(text.slice(last, i))
+    if (t.startsWith('***'))
+      out.push(
+        <strong key={i}>
+          <em>{t.slice(3, -3)}</em>
+        </strong>,
+      )
+    else if (t.startsWith('**')) out.push(<strong key={i}>{t.slice(2, -2)}</strong>)
+    else if (t.startsWith('__')) out.push(<u key={i}>{t.slice(2, -2)}</u>)
+    else if (t.startsWith('~~')) out.push(<s key={i}>{t.slice(2, -2)}</s>)
+    else if (t.startsWith('`'))
+      out.push(
+        <code key={i} className="rounded bg-surface-2 px-1 py-0.5 font-mono text-[0.88em]">
+          {t.slice(1, -1)}
+        </code>,
+      )
+    else out.push(<em key={i}>{t.slice(1, -1)}</em>)
+    last = i + t.length
+  }
+  if (last === 0) return text
+  if (last < text.length) out.push(text.slice(last))
+  return out
+}
+
 function MaskedLink({ url, children }: { url: string; children: ReactNode }) {
   const [ask, setAsk] = useState(false)
   const [remember, setRemember] = useState(false)
