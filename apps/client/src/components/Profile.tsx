@@ -407,9 +407,9 @@ export function UserPopoutHost() {
               <div className="h-px bg-line" />
               {user.bio && <Section title="Über mich">{<p className="pf-bio whitespace-pre-wrap break-words">{user.bio}</p>}</Section>}
               <Section title="Mitglied seit">{memberSince(user.created_at)}</Section>
-              {user.id !== useStore.getState().me?.id && <FriendNick user={user} />}
-              {user.id !== useStore.getState().me?.id && <Note userId={user.id} />}
-              <ProfileActions user={user} compact onDone={close} />
+              {user.id !== useStore.getState().me?.id && <FriendNick key={user.id} user={user} />}
+              {user.id !== useStore.getState().me?.id && <Note key={user.id} userId={user.id} />}
+              <ProfileActions key={user.id} user={user} compact onDone={close} />
               {spaceId && <NicknameButton spaceId={spaceId} userId={user.id} onOpen={close} />}
               <button
                 onClick={() => useUi.getState().openProfile(user.id)}
@@ -460,11 +460,11 @@ export function ProfileModalHost() {
               </Section>
               <Section title="Mitglied seit">{memberSince(user.created_at)}</Section>
               {friend?.kind === 'friend' && <Section title="Befreundet seit">{memberSince(friend.since)}</Section>}
-              {user.id !== useStore.getState().me?.id && <FriendNick user={user} />}
-              {user.id !== useStore.getState().me?.id && <Note userId={user.id} />}
+              {user.id !== useStore.getState().me?.id && <FriendNick key={user.id} user={user} />}
+              {user.id !== useStore.getState().me?.id && <Note key={user.id} userId={user.id} />}
             </div>
             <div className="space-y-3">
-              <ProfileActions user={user} onDone={close} />
+              <ProfileActions key={user.id} user={user} onDone={close} />
               {spaceId && <NicknameButton spaceId={spaceId} userId={user.id} onOpen={close} />}
               {sharedSpaces.length > 0 && (
                 <div className="rounded-lg bg-surface-2 px-3 py-2 text-xs text-muted">
@@ -535,8 +535,8 @@ export function DmProfilePanel({ userId, dmId, fill }: { userId: string; dmId?: 
           {user.bio && <Section title="Über mich">{<p className="pf-bio whitespace-pre-wrap break-words">{user.bio}</p>}</Section>}
           <Section title="Mitglied seit">{memberSince(user.created_at)}</Section>
           {friend?.kind === 'friend' && <Section title="Befreundet seit">{memberSince(friend.since)}</Section>}
-          {user.id !== useStore.getState().me?.id && <FriendNick user={user} />}
-          <Note userId={user.id} />
+          {user.id !== useStore.getState().me?.id && <FriendNick key={user.id} user={user} />}
+          <Note key={user.id} userId={user.id} />
         </div>
         {sharedSpaces.length > 0 && (
           <div className="rounded-card bg-surface-2/70 p-3">

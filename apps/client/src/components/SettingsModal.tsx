@@ -415,13 +415,14 @@ function PasswordSection({ me }: { me: Me }) {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
 
   const submit = async () => {
-    if (next.length < 10) return setMsg({ ok: false, text: 'Das neue Passwort muss mindestens 10 Zeichen lang sein.' })
+    if ([...next].length < 10) return setMsg({ ok: false, text: 'Das neue Passwort muss mindestens 10 Zeichen lang sein.' })
     if (next !== repeat) return setMsg({ ok: false, text: 'Die Passwörter stimmen nicht überein.' })
     setBusy(true)
     setMsg(null)
     try {
       await rest<void>('POST', '/me/password', { current_password: current, new_password: next })
       setMsg({ ok: true, text: 'Passwort geändert. Alle anderen Sitzungen wurden abgemeldet.' })
+      dispatchEvent(new Event('lm-sessions-changed'))
       setCurrent('')
       setNext('')
       setRepeat('')
@@ -640,7 +641,10 @@ function SessionsSection() {
 
   const load = () =>
     rest<Session[]>('GET', '/me/sessions')
-      .then((s) => setSessions(s.sort((a, b) => Number(b.current) - Number(a.current) || b.last_used_at - a.last_used_at)))
+      .then((s) => {
+        setError(null)
+        setSessions(s.sort((a, b) => Number(b.current) - Number(a.current) || b.last_used_at - a.last_used_at))
+      })
       .catch((e) => setError(e instanceof Error ? e.message : 'Sitzungen konnten nicht geladen werden.'))
   useEffect(() => {
     if (isDemoMode()) {
@@ -648,6 +652,10 @@ function SessionsSection() {
       return
     }
     void load()
+    // Changing the password signs the other devices out: the list follows.
+    const onChange = () => void load()
+    addEventListener('lm-sessions-changed', onChange)
+    return () => removeEventListener('lm-sessions-changed', onChange)
   }, [])
 
   // A double click must not send a second request that fails after the first one worked.
@@ -657,6 +665,7 @@ function SessionsSection() {
     revoking.current.add(id)
     try {
       await rest<void>('DELETE', `/me/sessions/${id}`)
+      setError(null)
       setSessions((s) => s?.filter((x) => x.id !== id) ?? null)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Abmelden fehlgeschlagen.')
@@ -814,6 +823,8 @@ function ProfilePage() {
   const save = async () => {
     setBusy(true)
     setMsg(null)
+    // What goes out now; anything changed while it is on its way stays as typed or picked.
+    const sent = { bio, deco, avatar, banner }
     try {
       const patch: Parameters<typeof updateProfile>[0] = {}
       if (displayNameV.trim() !== (me.display_name ?? '')) patch.display_name = displayNameV.trim() || null
@@ -825,10 +836,10 @@ function ProfilePage() {
       if (banner) await uploadImage('banner', banner === 'remove' ? null : banner.file)
       // Back to what the server stored (trimmed pronouns), so the unsaved-changes bar goes away.
       const stored = useStore.getState().me ?? me
-      setDeco(cosmeticsOf(stored))
-      setBio(stored.bio ?? '')
-      setAvatar(null)
-      setBanner(null)
+      setDeco((d) => (d === sent.deco ? cosmeticsOf(stored) : d))
+      setBio((b) => (b === sent.bio ? (stored.bio ?? '') : b))
+      setAvatar((a) => (a === sent.avatar ? null : a))
+      setBanner((b) => (b === sent.banner ? null : b))
       setMsg({ ok: true, text: 'Profil gespeichert.' })
     } catch (e) {
       setMsg({ ok: false, text: e instanceof Error ? e.message : 'Speichern fehlgeschlagen.' })
