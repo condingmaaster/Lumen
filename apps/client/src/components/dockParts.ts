@@ -20,6 +20,8 @@ import { reducedMotion } from '../lib/motion'
 import { QUICK_TITLES, isQuickKind, openQuickList } from '../lib/quickList'
 import { findChannel } from './ChatView'
 import { imageName } from './Attachments'
+import { pollOf } from './PollCard'
+import { openMessageLink } from '../lib/links'
 
 /** The chip that follows the pointer while something is dragged: what it is, and what letting go does now. */
 let chip: HTMLDivElement | null = null
@@ -278,7 +280,7 @@ export function dockFromList(chatOf: (id: string) => string | null | undefined) 
 /** The hook form, for a header button that opens a list (threads, media, pins, members). */
 export const useButtonDock = (key: string, after?: () => void) => dockable(key, { after })
 
-export type ChatKind = 'thread' | 'dm' | 'channel' | 'members' | 'pins' | 'threads' | 'media' | 'quick' | 'friends' | 'search' | 'dms' | 'profile' | 'sounds' | 'voice' | 'image' | 'video' | 'notes' | 'settings' | 'emoji' | 'events' | 'channels'
+export type ChatKind = 'thread' | 'dm' | 'channel' | 'members' | 'pins' | 'threads' | 'media' | 'quick' | 'friends' | 'search' | 'dms' | 'profile' | 'sounds' | 'voice' | 'image' | 'video' | 'notes' | 'settings' | 'emoji' | 'events' | 'channels' | 'poll'
 
 export function useChatName(chat: { channelId: string; thread?: boolean }): { name: string; kind: ChatKind } {
   return useStore(useShallow((s) => chatNameOf(s, chat)))
@@ -302,6 +304,7 @@ export function chatNameOf(s: ReturnType<typeof useStore.getState>, chat: { chan
   if (panel?.kind === 'settings') return { name: 'Einstellungen', kind: 'settings' as ChatKind }
   if (panel?.kind === 'notes') return { name: panel.id === 'mine' ? 'Notizzettel' : 'Weiterer Notizzettel', kind: 'notes' as ChatKind }
   if (panel?.kind === 'video') return { name: 'YouTube-Video', kind: 'video' as ChatKind }
+  if (panel?.kind === 'poll') return { name: `Umfrage · ${pollOf(s, panel.id)?.poll?.question ?? 'nicht geladen'}`, kind: 'poll' as ChatKind }
   if (panel?.kind === 'image') return { name: imageName(s, panel.id) ?? 'Bild', kind: 'image' as ChatKind }
   if (panel?.kind === 'voice') return { name: `Im Sprachkanal · ${findChannel(s.spaces, panel.id)?.name ?? 'Sprachkanal'}`, kind: 'voice' as ChatKind }
   if (panel?.kind === 'profile') {
@@ -324,7 +327,7 @@ export function chatNameOf(s: ReturnType<typeof useStore.getState>, chat: { chan
 }
 
 export function chatIcon(kind: ChatKind) {
-  return kind === 'thread' ? MessagesSquare : kind === 'dm' || kind === 'dms' ? AtSign : kind === 'members' || kind === 'friends' ? Users : kind === 'profile' ? UserRound : kind === 'sounds' ? Music2 : kind === 'voice' ? Volume2 : kind === 'image' ? ImageIcon : kind === 'video' ? MonitorPlay : kind === 'notes' ? StickyNote : kind === 'settings' ? Settings : kind === 'emoji' ? Smile : kind === 'events' ? CalendarDays : kind === 'pins' ? Pin : kind === 'threads' ? ListTree : kind === 'media' ? Images : kind === 'quick' ? ListChecks : kind === 'search' ? Search : Hash
+  return kind === 'thread' ? MessagesSquare : kind === 'dm' || kind === 'dms' ? AtSign : kind === 'members' || kind === 'friends' ? Users : kind === 'profile' ? UserRound : kind === 'sounds' ? Music2 : kind === 'voice' ? Volume2 : kind === 'image' ? ImageIcon : kind === 'video' ? MonitorPlay : kind === 'notes' ? StickyNote : kind === 'settings' ? Settings : kind === 'emoji' ? Smile : kind === 'events' ? CalendarDays : kind === 'pins' ? Pin : kind === 'threads' ? ListTree : kind === 'media' ? Images : kind === 'quick' || kind === 'poll' ? ListChecks : kind === 'search' ? Search : Hash
 }
 
 /** "Als Hauptansicht öffnen" for a docked or floating chat or list (the caller removes it from the dock first). */
@@ -345,6 +348,10 @@ export function openInMain(chat: { channelId: string; thread?: boolean }) {
     return popChat(chat.channelId)
   if (panel?.kind === 'settings') return ui.openSettings(SETTINGS_PAGES.includes(panel.id as SettingsPage) ? (panel.id as SettingsPage) : undefined)
   if (panel?.kind === 'events' || panel?.kind === 'channels') return useStore.getState().spaces.some((sp) => sp.id === panel.id) ? ui.openSpace(panel.id) : undefined
+  if (panel?.kind === 'poll') {
+    const [channelId, messageId] = panel.id.split('~')
+    return void openMessageLink(channelId, messageId)
+  }
   if (panel?.kind === 'voice') {
     const ch = findChannel(useStore.getState().spaces, panel.id)
     return ch ? ui.openSpace(ch.space_id) : undefined

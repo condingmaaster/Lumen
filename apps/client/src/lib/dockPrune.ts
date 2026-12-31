@@ -29,7 +29,7 @@ function drop(gone: (c: { channelId: string; thread?: boolean }) => boolean) {
  * a saved layout comes back (lib/dockLayouts). DMs are never dropped from the store, so a missing one is
  * gone too. Threads stay: archived ones are not always loaded.
  */
-const LOOSE = new Set<PanelKind>(['friends', 'quick', 'dms', 'profile', 'sounds', 'image', 'video', 'notes', 'settings', 'emoji'])
+const LOOSE = new Set<PanelKind>(['friends', 'quick', 'dms', 'profile', 'sounds', 'image', 'video', 'notes', 'settings', 'emoji', 'poll'])
 
 export function dropUnknown() {
   const s = useStore.getState()

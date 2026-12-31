@@ -1,7 +1,7 @@
 // Polls ("Umfragen") on a message: the question, one bar per answer (share of voters, my vote
 // marked, voter names on hover), the voter count and, for the author, "Umfrage beenden".
 
-import { Check, ListChecks, Lock } from 'lucide-react'
+import { Check, CornerDownRight, ListChecks, Lock, PictureInPicture2 } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { closePoll, togglePollVote } from '../lib/actions'
@@ -11,6 +11,10 @@ import { displayName } from '../lib/protocol'
 import type { Message, Poll, PublicUser } from '../lib/protocol'
 import { saverOn } from '../lib/saver'
 import { useStore } from '../lib/store'
+import { panelKey, popChat } from '../lib/dock'
+import { openMessageLink } from '../lib/links'
+import { isMobile } from '../lib/mobile'
+import { dockable } from './dockParts'
 import './poll.css'
 
 const MAX_NAMES = 12
@@ -76,7 +80,41 @@ function OptionRow({
   )
 }
 
-export function PollCardView({ message, poll, meId }: { message: Message; poll: Poll; meId?: string }) {
+/** "poll:<channel>~<message>": a poll as a window or docked panel, to follow the votes while chatting elsewhere. */
+export const pollPanel = (m: Message) => panelKey('poll', `${m.channel_id}~${m.id}`)
+export function pollOf(s: ReturnType<typeof useStore.getState>, id: string): Message | undefined {
+  const [channelId, messageId] = id.split('~')
+  return s.messages[channelId]?.find((m) => m.id === messageId)
+}
+
+export function PollWindow({ id }: { id: string }) {
+  const message = useStore((s) => pollOf(s, id))
+  const meId = useStore((s) => s.me?.id)
+  const [channelId, messageId] = id.split('~')
+  const go = (
+    <button type="button" onClick={() => openMessageLink(channelId, messageId)} className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-muted hover:bg-surface-2 hover:text-fg">
+      <CornerDownRight size={14} /> Zur Nachricht
+    </button>
+  )
+  if (!message?.poll)
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center gap-2 bg-surface p-6 text-center text-sm text-muted">
+        <p>Die Umfrage ist gerade nicht geladen (der Kanal war seit dem Start noch nicht offen).</p>
+        {go}
+      </div>
+    )
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto bg-surface px-3 pt-2 pb-3">
+      <div className="flex items-center justify-between gap-2 text-xs text-faint">
+        <span className="truncate">von {displayName(message.author)}</span>
+        {go}
+      </div>
+      <PollCardView message={message} poll={message.poll} meId={meId} inWindow />
+    </div>
+  )
+}
+
+export function PollCardView({ message, poll, meId, inWindow }: { message: Message; poll: Poll; meId?: string; inWindow?: boolean }) {
   const users = useStore((s) => s.users)
   const [error, setError] = useState<string | null>(null)
   const voters = new Set(poll.options.flatMap((o) => o.voter_ids))
@@ -108,7 +146,19 @@ export function PollCardView({ message, poll, meId }: { message: Message; poll: 
     >
       <div className="flex items-center gap-1.5 text-xs font-semibold text-faint">
         {poll.closed ? <Lock size={14} /> : <ListChecks size={14} />}
-        <span>{poll.closed ? 'Umfrage beendet' : poll.multi ? 'Umfrage · mehrere Antworten möglich' : 'Umfrage · eine Antwort'}</span>
+        <span className="flex-1">{poll.closed ? 'Umfrage beendet' : poll.multi ? 'Umfrage · mehrere Antworten möglich' : 'Umfrage · eine Antwort'}</span>
+        {!inWindow && !isMobile() && !message.pending && (
+          <button
+            type="button"
+            {...dockable(pollPanel(message))}
+            onClick={() => popChat(pollPanel(message))}
+            title="Als Fenster (Stimmen verfolgen, während du woanders schreibst; an den Rand ziehen = andocken)"
+            aria-label="Umfrage als Fenster"
+            className="-my-1 rounded-md p-1 text-faint opacity-60 transition-opacity hover:bg-surface hover:text-fg hover:opacity-100 focus-visible:opacity-100"
+          >
+            <PictureInPicture2 size={14} />
+          </button>
+        )}
       </div>
       <h3 className="mt-1 font-display text-base font-bold break-words">{poll.question}</h3>
       <div className="mt-2.5 space-y-1.5">
