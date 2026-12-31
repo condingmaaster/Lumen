@@ -1,3 +1,4 @@
+import { foldText } from '../lib/search'
 import { CheckCheck, Copy, HeadphoneOff, IdCard, LogOut, PanelRight, PictureInPicture2, Pin, PinOff, Plus, Search, UserRound, Users, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { HTMLAttributes } from 'react'
@@ -386,9 +387,11 @@ function GroupDialog() {
   const [error, setError] = useState<string | null>(null)
 
   const limit = MAX_OTHERS - existing.size
+  // As on the friends page: "@anna ", "jorg" for Jörg.
+  const q = foldText(query.trim().replace(/^@/, ''))
   const list = friends
     .filter((u) => !existing.has(u.id))
-    .filter((u) => !query || u.username.toLowerCase().includes(query.toLowerCase()) || (u.display_name ?? '').toLowerCase().includes(query.toLowerCase()))
+    .filter((u) => !q || foldText(u.username).includes(q) || foldText(u.display_name ?? '').includes(q))
     .sort((a, b) => displayName(a).localeCompare(displayName(b)))
 
   const toggle = (u: PublicUser) =>
@@ -400,7 +403,11 @@ function GroupDialog() {
     setError(null)
     try {
       if (dialog.mode === 'add') {
-        for (const u of picked) await addGroupMember(dialog.dmId, u.id)
+        for (const u of picked) {
+          await addGroupMember(dialog.dmId, u.id)
+          // Already in: a failure further on leaves only the ones still to add (a retry starts there).
+          setPicked((p) => p.filter((x) => x.id !== u.id))
+        }
         close()
       } else {
         const created = await openDm(picked.map((u) => u.id))

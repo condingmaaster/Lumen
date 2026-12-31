@@ -471,7 +471,7 @@ function AddFriend() {
           className="min-w-0 flex-1 bg-transparent py-1.5 outline-none placeholder:text-faint"
         />
         <button
-          disabled={!name.trim() || busy || isDemoMode()}
+          disabled={!name.trim().replace(/^@/, '') || busy || isDemoMode()}
           className="shrink-0 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent shadow-glow transition-colors hover:bg-accent-hover disabled:opacity-40 disabled:shadow-none"
         >
           <span className="hidden sm:inline">Freundschaftsanfrage senden</span>
