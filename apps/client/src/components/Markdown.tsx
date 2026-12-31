@@ -256,12 +256,12 @@ function Inline({ text, self, onMention, known }: Omit<Props, 'jumbo' | 'taskId'
     else if (t.startsWith('***'))
       out.push(
         <strong key={i}>
-          <em>{t.slice(3, -3)}</em>
+          <em>{emojify(t.slice(3, -3), 0)}</em>
         </strong>,
       )
-    else if (t.startsWith('**')) out.push(<strong key={i}>{t.slice(2, -2)}</strong>)
-    else if (t.startsWith('__')) out.push(<u key={i}>{t.slice(2, -2)}</u>)
-    else if (t.startsWith('~~')) out.push(<s key={i}>{t.slice(2, -2)}</s>)
+    else if (t.startsWith('**')) out.push(<strong key={i}>{emojify(t.slice(2, -2), 0)}</strong>)
+    else if (t.startsWith('__')) out.push(<u key={i}>{emojify(t.slice(2, -2), 0)}</u>)
+    else if (t.startsWith('~~')) out.push(<s key={i}>{emojify(t.slice(2, -2), 0)}</s>)
     else if (t.startsWith('`'))
       out.push(
         <code key={i} className="rounded bg-surface-2 px-1 py-0.5 font-mono text-[0.88em]">
@@ -335,7 +335,7 @@ function Inline({ text, self, onMention, known }: Omit<Props, 'jumbo' | 'taskId'
           if (name.length + 1 < t.length) out.push(t.slice(name.length + 1))
         }
       }
-    } else out.push(<em key={i}>{t.slice(1, -1)}</em>)
+    } else out.push(<em key={i}>{emojify(t.slice(1, -1), 0)}</em>)
     last = i + t.length
   }
   if (last < text.length) out.push(text.slice(last))
