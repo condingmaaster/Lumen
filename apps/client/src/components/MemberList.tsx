@@ -10,7 +10,7 @@ import { useStore } from '../lib/store'
 import { dmKeyOf, dockable } from './dockParts'
 import { useUi } from '../lib/ui'
 import { dockChat, panelKey, popChat } from '../lib/dock'
-import { nameplateOf, useLiveUser } from '../lib/cosmetics'
+import { nameColorVars, nameplateOf, useLiveUser } from '../lib/cosmetics'
 import { UserAvatar } from './Avatar'
 import { Nameplate, StyledName } from './Cosmetics'
 import { ConfirmDialog, useContextMenu } from './Overlay'
@@ -135,7 +135,7 @@ function MemberRow({ user, owner, dim, dm, spaceId }: { user: PublicUser; owner:
         <UserAvatar user={user} size={32} showStatus={!dim} ring="border-app" />
         <div className="min-w-0 flex-1 leading-tight">
           <div className="flex items-center gap-1">
-            <StyledName user={user} spaceId={spaceId} className="truncate text-[15px] font-medium" style={user.accent_color && !dim ? { color: user.accent_color } : undefined} />
+            <StyledName user={user} spaceId={spaceId} className="lm-namec truncate text-[15px] font-medium" style={dim ? undefined : nameColorVars(user.accent_color)} />
             {owner && (
               <span title={dm ? 'Gruppenbesitzer' : 'Space-Besitzer'}>
                 <Crown size={13} className="lm-crown shrink-0 text-warning" />

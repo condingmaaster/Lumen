@@ -1,4 +1,5 @@
 import { ArrowDown, ArrowUpDown, Ban, EyeOff, AtSign, Check, CheckCheck, ChevronLeft, Hash, History, LogOut, MessagesSquare, MoreHorizontal, PanelRight, Pencil, PictureInPicture2, Search, Trash2, UserPlus, Users, X } from 'lucide-react'
+import { nameColorVars } from '../lib/cosmetics'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { load, save } from '../lib/storage'
 import { removeGroupMember, renameGroup } from '../lib/actions'
@@ -1207,7 +1208,7 @@ function SearchResults({
           <button key={m.id} onClick={() => open(m)} className="lm-card block w-full rounded-xl p-2.5 text-left">
             <div className="flex items-center gap-2">
               <UserAvatar user={m.author} size={20} />
-              <span className="truncate text-sm font-semibold" style={m.author.accent_color ? { color: m.author.accent_color } : undefined}>
+              <span className="lm-namec truncate text-sm font-semibold" style={nameColorVars(m.author.accent_color)}>
                 {nameOf(m.author)}
               </span>
               {m.channel_id !== channelId && <span className="shrink-0 text-xs text-faint">#{channelNames.get(m.channel_id)}</span>}
@@ -1512,7 +1513,7 @@ function ThreadWelcome({ thread }: { thread: Thread }) {
           <UserAvatar user={root.author} size={32} />
           <div className="min-w-0 flex-1">
             <div className="flex items-baseline gap-2 text-sm">
-              <span className="truncate font-semibold" style={root.author.accent_color ? { color: root.author.accent_color } : undefined}>
+              <span className="lm-namec truncate font-semibold" style={nameColorVars(root.author.accent_color)}>
                 {nameOf(root.author)}
               </span>
               <span className="shrink-0 text-[11px] text-faint">{stampOf(root.created_at)}</span>

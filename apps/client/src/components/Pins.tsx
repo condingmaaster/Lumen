@@ -2,6 +2,7 @@
 // and the list behind it. An entry jumps to its message like a saved one does; unpinning lets the button contract.
 
 import { PanelRight, PictureInPicture2, Pin, PinOff } from 'lucide-react'
+import { nameColorVars } from '../lib/cosmetics'
 import { useEffect, useRef, useState } from 'react'
 import { togglePin } from '../lib/actions'
 import { pinPulse } from '../lib/fx'
@@ -157,7 +158,7 @@ function PinItems({ channelId, pins, failed, onPicked }: { channelId: string; pi
               <button onClick={() => open(m)} {...dockable(m.channel_id)} className="lm-card block w-full rounded-xl p-2.5 pr-9 text-left">
                 <div className="flex items-center gap-2">
                   <UserAvatar user={m.author} size={20} />
-                  <span className="truncate font-semibold" style={m.author.accent_color ? { color: m.author.accent_color } : undefined}>
+                  <span className="lm-namec truncate font-semibold" style={nameColorVars(m.author.accent_color)}>
                     {nameOf(m.author)}
                   </span>
                   <span className="ml-auto shrink-0 text-[11px] text-faint">{stampOf(m.created_at)}</span>

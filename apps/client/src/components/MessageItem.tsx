@@ -1,4 +1,5 @@
 import { AlarmClock, Bookmark, ChevronRight, Copy, CornerUpLeft, Forward, GripVertical, Hash, Link, MailOpen, MessagesSquare, Pencil, PictureInPicture2, Pin, PinOff, Plus, Share2, SmilePlus, TextQuote, Trash2, Users, Volume2, Zap } from 'lucide-react'
+import { nameColorVars } from '../lib/cosmetics'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { deleteMessage, editMessage, markUnreadFrom, togglePin, toggleReaction } from '../lib/actions'
@@ -209,7 +210,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
   const swipe = useMemo(() => swipeReply(() => replyRef.current(m.id)), [m.id])
 
   const author = (
-    <button data-intent-user={m.author.id} {...dockable(() => dmKeyOf(m.author.id))} onClick={(e) => openPopout(m.author.id, e.currentTarget)} onContextMenu={authorMenu.open} className="lm-author font-semibold text-fg hover:underline" style={m.author.accent_color ? { color: m.author.accent_color } : undefined}>
+    <button data-intent-user={m.author.id} {...dockable(() => dmKeyOf(m.author.id))} onClick={(e) => openPopout(m.author.id, e.currentTarget)} onContextMenu={authorMenu.open} className="lm-author lm-namec font-semibold text-fg hover:underline" style={nameColorVars(m.author.accent_color)}>
       <StyledName user={m.author} spaceId={spaceId} />
     </button>
   )

@@ -212,3 +212,9 @@ function themeStyle(user: Partial<PublicUser>): CSSProperties {
 export function useLiveUser<T extends PublicUser>(user: T): T | PublicUser {
   return useStore((s) => s.users[user.id]) ?? user
 }
+
+/**
+ * A name in the user's plain name colour, painted by CSS (`.lm-namec` in index.css) so the "Namensfarbe" setting
+ * (in the name, as a dot beside it, or off) needs no re-render: the colour only travels as a variable.
+ */
+export const nameColorVars = (color: string | null | undefined): CSSProperties | undefined => (color ? ({ '--lm-name-c': color } as CSSProperties) : undefined)

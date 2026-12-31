@@ -48,6 +48,8 @@ interface ReadingState {
   saturation: number | null
   /** Speed of "Vorlesen" (speechSynthesis rate, null: the voice's normal 1). */
   speechRate: number | null
+  /** The plain name colour: in the name, as a dot beside it, or not at all (Discord's "Rollenfarben anzeigen"). */
+  nameColor: 'name' | 'dot' | 'off'
 }
 
 export const useReading = create<ReadingState>(() => ({
@@ -71,6 +73,7 @@ export const useReading = create<ReadingState>(() => ({
   nameStyles: load('lumen.read.nameStyles', true),
   saturation: load<number | null>('lumen.read.saturation', null),
   speechRate: load<number | null>('lumen.read.speechRate', null),
+  nameColor: load<'name' | 'dot' | 'off'>('lumen.read.nameColor', 'name'),
 }))
 
 export const toggleReading = () => useReading.setState((s) => ({ reading: !s.reading }))
@@ -93,6 +96,7 @@ export const setCompactAvatars = (compactAvatars: boolean) => useReading.setStat
 export const setGifs = (gifs: boolean) => useReading.setState({ gifs })
 export const setNameStyles = (nameStyles: boolean) => useReading.setState({ nameStyles })
 export const setSpeechRate = (speechRate: number | null) => useReading.setState({ speechRate: speechRate === 1 ? null : speechRate })
+export const setNameColor = (nameColor: 'name' | 'dot' | 'off') => useReading.setState({ nameColor })
 export const setSaturation = (saturation: number | null) => useReading.setState({ saturation: saturation === 100 ? null : saturation })
 
 // CSS reads <html data-reading data-contrast data-compact data-underline data-compact-av data-read-size data-read-line> and --lm-read-size / --lm-read-line / --lm-group-gap.
@@ -103,6 +107,7 @@ function apply(s: ReadingState) {
   root.dataset.compact = s.compact ? 'on' : 'off'
   root.dataset.underline = s.underline ? 'on' : 'off'
   root.dataset.compactAv = s.compactAvatars ? 'on' : 'off'
+  root.dataset.nameColor = s.nameColor
   if (s.size == null) {
     delete root.dataset.readSize
     root.style.removeProperty('--lm-read-size')
@@ -131,6 +136,7 @@ useReading.subscribe((s) => {
   save('lumen.read.gap', s.gap)
   save('lumen.read.saturation', s.saturation)
   save('lumen.read.speechRate', s.speechRate)
+  save('lumen.read.nameColor', s.nameColor)
   save('lumen.read.contrast', s.contrast)
   save('lumen.read.compact', s.compact)
   save('lumen.read.spoilers', s.spoilers)

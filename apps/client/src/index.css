@@ -1983,3 +1983,19 @@ html[data-compact="on"] .lm-quote {
 }
 /* Effects asleep (lib/fxSleep.ts: idle or Lumen in the background): fxSleep pauses the decorative CSS
    loops itself, so one-shot animations (fade-ins) still finish. */
+
+/* Plain name colour (lib/cosmetics nameColorVars): in the name, as a dot beside it, or off (html[data-name-color]). */
+/* Only names that carry a colour: the others keep their own text colour classes. */
+html:not([data-name-color="off"]):not([data-name-color="dot"]) .lm-namec[style*="--lm-name-c"] {
+  color: var(--lm-name-c);
+}
+html[data-name-color="dot"] .lm-namec[style*="--lm-name-c"]::after {
+  content: "";
+  display: inline-block;
+  width: 0.5em;
+  height: 0.5em;
+  margin-left: 0.35em;
+  border-radius: 999px;
+  background: var(--lm-name-c);
+  vertical-align: 0.1em;
+}
