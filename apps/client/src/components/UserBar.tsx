@@ -25,6 +25,8 @@ const OPTIONS: { id: OwnStatus; hint?: string }[] = [
 
 const shownStatus = (s: OwnStatus) => (s === 'invisible' ? 'offline' : s)
 
+const cut128 = (t: string) => [...t].slice(0, 128).join('')
+
 export function UserBar() {
   const me = useStore((s) => s.me)
   const conn = useStore((s) => s.conn)
@@ -207,7 +209,8 @@ function CustomStatusDialog({ onClose }: { onClose: () => void }) {
   // Discord's "Löschen nach": today by default; an open status keeps what it had.
   const [clear, setClear] = useState<string>(current ? (currentUntil === null ? 'never' : 'keep') : 'today')
   const save = (value: string | null) => {
-    const v = value?.trim() ? value.trim().slice(0, 128) : null
+    // Cut by characters: a cut by UTF-16 units could split an emoji in two.
+    const v = value?.trim() ? cut128(value.trim()) : null
     setCustomStatus(v, clear === 'keep' ? currentUntil : statusEnd(clear))
     onClose()
   }
@@ -220,8 +223,7 @@ function CustomStatusDialog({ onClose }: { onClose: () => void }) {
           <input
             autoFocus
             value={text}
-            maxLength={128}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => setText(cut128(e.target.value))}
             onKeyDown={(e) => e.key === 'Enter' && save(text)}
             placeholder="z. B. Baut am Spawn 🏰"
             className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-faint"
@@ -241,7 +243,7 @@ function CustomStatusDialog({ onClose }: { onClose: () => void }) {
               onPick={(e) => {
                 // A server's own emoji is a picture the status (plain text) can't show.
                 if (e.startsWith(':')) return toast('Eigene Server-Emojis gehen im Status nicht, nur normale.', { kind: 'info' })
-                setText((t) => (t ? `${t} ${e}` : `${e} `).slice(0, 128))
+                setText((t) => cut128(t ? `${t} ${e}` : `${e} `))
                 closePicker()
               }}
               onClose={() => closePicker()}
