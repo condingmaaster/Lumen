@@ -7,6 +7,7 @@ import { pulsePin } from './pins'
 import { usePrefs } from './prefs'
 import type { Channel, CustomEmoji, DmChannel, Friend, Me, Message, OwnStatus, Poll, PublicUser, Reaction, Space, Sticker } from './protocol'
 import { useStore } from './store'
+import { isIgnored } from './ignored'
 
 const enc = encodeURIComponent
 
@@ -418,9 +419,9 @@ export function markUnreadFrom(m: Message) {
   const list = useStore.getState().messages[m.channel_id] ?? []
   const i = list.findIndex((x) => x.id === m.id)
   if (i < 0) return
-  // Counted like live messages (store.ts): not my own, not from blocked people.
+  // Counted like live messages (store.ts): not my own, not from blocked or ignored people.
   const { me, friends } = useStore.getState()
-  const count = list.slice(i).filter((x) => x.author.id !== me?.id && friends[x.author.id]?.kind !== 'blocked').length
+  const count = list.slice(i).filter((x) => x.author.id !== me?.id && friends[x.author.id]?.kind !== 'blocked' && !isIgnored(x.author.id)).length
   useStore.setState((s) => ({ unread: { ...s.unread, [m.channel_id]: Math.max(1, count) } }))
   dispatchEvent(new CustomEvent('lm-unread-from', { detail: { channelId: m.channel_id, messageId: m.id } }))
 }

@@ -10,6 +10,7 @@ import type { ServerFolder } from '../lib/serverFolders'
 import { motionOk, play, springFrames } from '../lib/anim'
 import { mediaUrl } from '../lib/connection'
 import { muteFor, toggleHideMuted, unmute, useHiddenChannels, useHideMuted, useMuted } from '../lib/muted'
+import { useIgnored } from '../lib/ignored'
 import { replay } from '../lib/fx'
 import { moveId, moveInScope, setOrder, sortedCategories, useOrder, useOrdered } from '../lib/order'
 import type { Target } from '../lib/order'
@@ -463,12 +464,13 @@ export function ServerRail() {
   const openHome = useUi((s) => s.openHome)
   // DM unread total + incoming friend requests on the home button.
   const muted = useMuted((s) => s.ids)
+  const ignored = useIgnored((s) => s.ids)
   // As in Discord: conversations with unread messages show their pictures under the home button (newest first);
-  // the home button counts only the ones that did not fit, plus friend requests. Blocked people do not show up.
+  // the home button counts only the ones that did not fit, plus friend requests. Blocked and ignored people do not show up.
   const unreadDms = useStore(
     useShallow((s) =>
       Object.values(s.dms)
-        .filter((d) => (s.unread[d.id] ?? 0) > 0 && !muted.includes(d.id) && !(d.kind === 'dm' && s.friends[d.recipients[0]?.id]?.kind === 'blocked'))
+        .filter((d) => (s.unread[d.id] ?? 0) > 0 && !muted.includes(d.id) && !(d.kind === 'dm' && (s.friends[d.recipients[0]?.id]?.kind === 'blocked' || ignored.includes(d.recipients[0]?.id))))
         .sort((a, b) => (b.last_message_at ?? 0) - (a.last_message_at ?? 0))
         .map((d) => d.id),
     ),

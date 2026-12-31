@@ -12,6 +12,7 @@ import { moveId, moveInScope, sortByOrder, useOrder } from '../lib/order'
 import type { Fresh, Target } from '../lib/order'
 import { useReorder } from '../lib/reorder'
 import { useMuted } from '../lib/muted'
+import { isIgnored } from '../lib/ignored'
 import { QUICK_TITLES, useQuickList } from '../lib/quickList'
 import type { QuickKind } from '../lib/quickList'
 import { displayName } from '../lib/protocol'
@@ -241,7 +242,7 @@ function QuickBody({ kind, onPicked, docked }: { kind: Kind; onPicked?: () => vo
     if (me)
       for (const list of Object.values(messages))
         for (const m of list)
-          if (m.author.id !== me.id && !all.has(m.id) && !inbox.dismissed.includes(m.id) && (mentions(m.content, me.username) || m.reply_to?.author.id === me.id))
+          if (m.author.id !== me.id && !isIgnored(m.author.id) && !all.has(m.id) && !inbox.dismissed.includes(m.id) && (mentions(m.content, me.username) || m.reply_to?.author.id === me.id))
             all.set(m.id, mentionEntry(m))
     for (const e of [...all.values()].sort((x, y) => y.at - x.at).slice(0, 100)) {
       const p = places.get(e.channelId)

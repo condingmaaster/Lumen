@@ -277,8 +277,8 @@ export const useStore = create<LumenState>((set, get) => ({
         set({
           messages: { ...s.messages, [m.channel_id]: upsertMessage(s.messages[m.channel_id], m) },
           users: rememberUsers(s.users, [m.author]),
-          // Blocked people's messages stay collapsed and quiet (ChatView, notify.ts): no unread count either.
-          unread: isActive || mine || s.friends[m.author.id]?.kind === 'blocked' ? s.unread : { ...s.unread, [m.channel_id]: (s.unread[m.channel_id] ?? 0) + 1 },
+          // Blocked and ignored people's messages stay collapsed and quiet (ChatView, notify.ts): no unread count either.
+          unread: isActive || mine || s.friends[m.author.id]?.kind === 'blocked' || isIgnored(m.author.id) ? s.unread : { ...s.unread, [m.channel_id]: (s.unread[m.channel_id] ?? 0) + 1 },
           typing: { ...s.typing, [m.channel_id]: { ...s.typing[m.channel_id], [m.author.id]: 0 } },
           dms: dm ? { ...s.dms, [dm.id]: { ...dm, last_message_at: m.created_at } } : s.dms,
         })
