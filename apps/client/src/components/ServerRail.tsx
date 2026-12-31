@@ -218,7 +218,7 @@ function FolderGroup({ folder, spaces, activeId, sortItem }: { folder: ServerFol
   return (
     <div className="flex w-[56px] shrink-0 flex-col items-center gap-2 rounded-2xl transition-colors" style={folder.open ? { backgroundColor: `${folder.color}29`, paddingBottom: 6 } : undefined}>
       <RailButton
-        label={folder.open ? `${folder.name} (zuklappen)` : folder.name}
+        label={folder.open ? `${folder.name} (zuklappen)` : `${folder.name}: ${spaces.slice(0, 5).map((sp) => sp.name).join(', ')}${spaces.length > 5 ? ` und ${spaces.length - 5} weitere` : ''}`}
         active={!folder.open && holdsActive}
         unread={!folder.open && unread > 0}
         badge={folder.open ? 0 : mentions}
