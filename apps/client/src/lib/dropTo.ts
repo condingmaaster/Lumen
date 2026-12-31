@@ -58,8 +58,8 @@ export function dragAttachment(e: ReactDragEvent<HTMLElement>, m: Message | { ch
   dt.effectAllowed = 'copy'
   dt.setData(FILE_TYPE, JSON.stringify({ channelId: m.channel_id, id: m.id, att: a.id } satisfies FileRef))
   // Chromium/Electron: dropped on the desktop or in a file manager, the browser saves it under its name.
-  if (url) dt.setData('DownloadURL', `${a.content_type || 'application/octet-stream'}:${a.filename.replace(/:/g, '_')}:${new URL(url, location.href).href}`)
-  dt.setData('text/plain', a.filename)
+  if (url) dt.setData('DownloadURL', `${a.content_type || 'application/octet-stream'}:${(a.filename || 'datei').replace(/:/g, '_')}:${new URL(url, location.href).href}`)
+  dt.setData('text/plain', a.filename || 'datei')
 }
 
 /* ---------------------------------------------------------------- targets */

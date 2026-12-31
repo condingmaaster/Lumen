@@ -1,6 +1,7 @@
 // Ticks on my own messages in DMs and group DMs (sending, sent, delivered, read) and the
 // "Gelesen von …" / "Zugestellt an …" details behind them.
 
+import { clockOpts } from '../lib/reading'
 import { Check, CheckCheck, Clock } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { Message, PublicUser } from '../lib/protocol'
@@ -21,7 +22,7 @@ const LABEL: Record<ReceiptStatus, string> = {
 
 function whenOf(t: number) {
   const d = new Date(t)
-  const time = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })
+  const time = d.toLocaleTimeString('de-DE', clockOpts())
   if (d.toDateString() === new Date().toDateString()) return `heute ${time}`
   return `${d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })} ${time}`
 }

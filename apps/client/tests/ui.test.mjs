@@ -23,3 +23,21 @@ test('load(): a stored null or another kind than the fallback gives the fallback
   assert.equal(load('t.a', null), null)
   assert.equal(load('t.b', null), 'text')
 })
+
+test('12-hour clock: times and event cards follow the setting', async () => {
+  const r = await import('../src/lib/reading.ts')
+  const t = await import('../src/lib/timestamps.ts')
+  const ev = await import('../src/lib/events.ts')
+  const at = new Date(2026, 11, 24, 19, 5).getTime()
+  try {
+    r.setClock12(true)
+    assert.equal(t.formatTime(at, 't'), '7:05 PM')
+    assert.equal(t.formatTime(at, 'T'), '7:05:00 PM')
+    assert.ok(!ev.whenOf(at, at).endsWith('Uhr'))
+    r.setClock12(false)
+    assert.equal(t.formatTime(at, 't'), '19:05')
+    assert.ok(ev.whenOf(at, at).endsWith('19:05 Uhr'))
+  } finally {
+    r.setClock12(false)
+  }
+})

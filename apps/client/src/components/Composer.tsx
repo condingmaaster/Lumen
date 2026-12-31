@@ -10,7 +10,7 @@ import { emojiIndex, plainText, reactionKey, resolveShortcodes, stickerIdOf, sti
 import { emojiByCode, emojiOnlyCount, findEmoji, pushRecent, searchEmojis, shortName, shortcodeQuery, withTone } from '../lib/emoji'
 import type { Emoji } from '../lib/emoji'
 import type { Attachment, Channel, CustomEmoji, PublicUser } from '../lib/protocol'
-import { useReading } from '../lib/reading'
+import { clockOpts, useReading } from '../lib/reading'
 import { useNeedsSendButton } from '../lib/mobile'
 import { useStore } from '../lib/store'
 import { staleFocus, useUi } from '../lib/ui'
@@ -47,7 +47,7 @@ export const quoteInComposer = (channelId: string, text: string) =>
 /** "um 14:30 Uhr" / "morgen um 9:05 Uhr" (for the daily large-file limit). */
 function clockText(at: number) {
   const d = new Date(at)
-  const time = d.toLocaleTimeString('de-DE', { hour: 'numeric', minute: '2-digit' })
+  const time = d.toLocaleTimeString('de-DE', clockOpts())
   return `${d.toDateString() === new Date().toDateString() ? '' : 'morgen '}um ${time} Uhr`
 }
 

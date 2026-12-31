@@ -1,5 +1,7 @@
 // Event cards ("Zusagen"): how the start time reads on the card.
 
+import { clockOpts, useReading } from './reading'
+
 const DAY_MS = 24 * 60 * 60 * 1000
 
 /** "Samstag · 19:00 Uhr" within the coming week, "Samstag, 04.01. · 19:00 Uhr" otherwise (with the year when it's not this one). */
@@ -11,6 +13,7 @@ export function whenOf(t: number, now = Date.now()) {
   const day = near
     ? weekday
     : `${weekday}, ${d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', ...(d.getFullYear() === new Date(now).getFullYear() ? {} : { year: 'numeric' }) })}`
-  const time = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })
-  return `${day} · ${time} Uhr`
+  const time = d.toLocaleTimeString('de-DE', clockOpts())
+  // "Uhr" only after a 24-hour time: "7:00 PM Uhr" reads wrong.
+  return useReading.getState().clock12 ? `${day} · ${time}` : `${day} · ${time} Uhr`
 }

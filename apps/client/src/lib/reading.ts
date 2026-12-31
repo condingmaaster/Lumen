@@ -53,6 +53,8 @@ interface ReadingState {
   compactAvatars: boolean
   /** Uploaded GIF pictures move in the chat; off, they stand still until pointed at ("GIFs automatisch abspielen"). */
   gifs: boolean
+  /** Times as "3:05 PM" instead of "15:05" (Discord's "24-Stunden-Uhr" switched off). */
+  clock12: boolean
   /** Others' name styles (font, colors, effects) shown; off, every name in plain text ("Namensstile anzeigen"). */
   nameStyles: boolean
   /** Colour strength of the whole app in percent, Discord's "Sättigung" (null: full colour, no filter at all). */
@@ -88,6 +90,7 @@ const read = (): Omit<ReadingState, 'reading'> => ({
   sendButton: bool('lumen.read.sendButton', true),
   compactAvatars: bool('lumen.read.compactAvatars', false),
   gifs: bool('lumen.read.gifs', true),
+  clock12: bool('lumen.read.clock12', false),
   nameStyles: bool('lumen.read.nameStyles', true),
   saturation: num('lumen.read.saturation'),
   speechRate: inRange(num('lumen.read.speechRate'), SPEECH_RANGE),
@@ -123,6 +126,9 @@ export const setSpellcheck = (spellcheck: boolean) => useReading.setState({ spel
 export const setSendButton = (sendButton: boolean) => useReading.setState({ sendButton })
 export const setCompactAvatars = (compactAvatars: boolean) => useReading.setState({ compactAvatars })
 export const setGifs = (gifs: boolean) => useReading.setState({ gifs })
+export const setClock12 = (clock12: boolean) => useReading.setState({ clock12 })
+/** Hour and minute as this device shows them: "15:05", or "3:05 PM" with the 12-hour clock. */
+export const clockOpts = (): Intl.DateTimeFormatOptions => (useReading.getState().clock12 ? { hour: 'numeric', minute: '2-digit', hourCycle: 'h12' } : { hour: '2-digit', minute: '2-digit' })
 export const setNameStyles = (nameStyles: boolean) => useReading.setState({ nameStyles })
 export const setSpeechRate = (speechRate: number | null) => useReading.setState({ speechRate: speechRate === 1 ? null : speechRate })
 export const setNameColor = (nameColor: 'name' | 'dot' | 'off') => useReading.setState({ nameColor })
@@ -201,5 +207,6 @@ useReading.subscribe((s) => {
   save('lumen.read.sendButton', s.sendButton)
   save('lumen.read.compactAvatars', s.compactAvatars)
   save('lumen.read.gifs', s.gifs)
+  save('lumen.read.clock12', s.clock12)
   save('lumen.read.nameStyles', s.nameStyles)
 })

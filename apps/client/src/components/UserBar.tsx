@@ -1,3 +1,4 @@
+import { clockOpts } from '../lib/reading'
 import { Check, Copy, MessageSquareText, Pencil, Radio, Settings, Smile, X } from 'lucide-react'
 import { useState } from 'react'
 import { setCustomStatus, setOwnPresence, setStatusUntil } from '../lib/actions'
@@ -165,7 +166,7 @@ const STATUS_ENDS: [string, number][] = [
 /** Discord's "Für 1 Stunde …" under Abwesend / Nicht stören / Unsichtbar: back to Online by itself. */
 function StatusEnd() {
   const until = usePrefs((s) => s.statusUntil)
-  const left = until === null ? null : new Date(until).toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' })
+  const left = until === null ? null : new Date(until).toLocaleString('de-DE', { weekday: 'short', ...clockOpts() })
   return (
     <label className="mt-1 flex items-center gap-2 rounded-md px-2 py-1 text-xs text-muted">
       <span className="min-w-0 flex-1">{left ? `Online ab ${left}` : 'Zurück zu Online'}</span>
@@ -257,7 +258,7 @@ function CustomStatusDialog({ onClose }: { onClose: () => void }) {
           onChange={(e) => setClear(e.target.value)}
           className="w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-sm outline-none focus:border-accent"
         >
-          {current && currentUntil !== null && <option value="keep">Wie bisher (um {new Date(currentUntil).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })})</option>}
+          {current && currentUntil !== null && <option value="keep">Wie bisher (um {new Date(currentUntil).toLocaleTimeString('de-DE', clockOpts())})</option>}
           <option value="today">Heute</option>
           <option value="4h">4 Stunden</option>
           <option value="1h">1 Stunde</option>

@@ -26,7 +26,7 @@ import { messageLink } from '../lib/links'
 import { quoteInComposer } from './Composer'
 import { openForward } from './ForwardDialog'
 import { composerNear, stepMessage } from '../lib/msgNav'
-import { useReading } from '../lib/reading'
+import { clockOpts, useReading } from '../lib/reading'
 import { convertEmoticons } from '../lib/emoticons'
 import { useStore } from '../lib/store'
 import { dmKeyOf, dockable } from './dockParts'
@@ -48,7 +48,7 @@ import { VideoEmbeds } from './VideoEmbed'
 import { swipeReply } from '../lib/swipeReply'
 import type { Anchor } from './Overlay'
 
-export const timeOf = (t: number) => new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })
+export const timeOf = (t: number) => new Date(t).toLocaleTimeString('de-DE', clockOpts())
 
 /** "8:00" tomorrow morning, from now. */
 const tomorrowAt8 = () => {
@@ -150,6 +150,8 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
   const actionable = !editing && !m.pending && !m.failed
   const saved = useBookmarks((s) => Object.hasOwn(s.items, m.id))
   const embeds = useReading((s) => s.embeds)
+  // Read so the times follow the 12/24-hour setting at once.
+  useReading((s) => s.clock12)
   const showReactions = useReading((s) => s.reactions)
   const smallAvatar = useReading((s) => s.compact && s.compactAvatars)
   // Threads: the one hanging off this message (the stored object, so only its own changes re-render).

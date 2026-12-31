@@ -1,3 +1,4 @@
+import { clockOpts } from '../lib/reading'
 import { toggleSuppressEveryone, useSuppressEveryone } from '../lib/everyone'
 import { AtSign, Bell, BellOff, BellRing, CalendarDays, Check, CheckCheck, ChevronDown, ChevronsDownUp, ChevronsUpDown, Copy, Eye, EyeOff, ListChecks, Search, HeadphoneOff, Hash, Link2, Mail, MessageSquare, MessagesSquare, MicOff, PanelTop, Pencil, PencilLine, PictureInPicture2, Plus, Settings, Star, Tag, Trash2, UserPlus, Users, Video, Volume2, VolumeX } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
@@ -536,7 +537,7 @@ export const MUTE_TIMES: [string, number | null][] = [
 /** "14:30" today, "morgen 9:05", else the date. */
 export function untilText(at: number) {
   const d = new Date(at)
-  const time = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })
+  const time = d.toLocaleTimeString('de-DE', clockOpts())
   const days = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86_400_000)
   return days === 0 ? time : days === 1 ? `morgen ${time}` : `${d.toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' })} ${time}`
 }

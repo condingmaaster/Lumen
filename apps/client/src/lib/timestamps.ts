@@ -1,6 +1,7 @@
 // Timestamps as Discord writes them: "<t:1798700000:R>" shows that moment in each reader's own time, here in
 // German ("in 3 Stunden", "Mittwoch, 30. Dezember 2026 um 20:00"). "/zeit morgen 20:00" in the composer writes one.
 
+import { clockOpts } from './reading'
 import { useEffect, useState } from 'react'
 
 export const TIME_TOKEN = '<t:-?\\d{1,13}(?::[tTdDfFR])?>'
@@ -23,9 +24,9 @@ const date = (at: number, o: Intl.DateTimeFormatOptions) => new Date(at).toLocal
 export function formatTime(at: number, style: TimeStyle, now = Date.now()): string {
   switch (style) {
     case 't':
-      return date(at, { hour: '2-digit', minute: '2-digit' })
+      return date(at, clockOpts())
     case 'T':
-      return date(at, { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+      return date(at, { ...clockOpts(), second: '2-digit' })
     case 'd':
       return date(at, { day: '2-digit', month: '2-digit', year: 'numeric' })
     case 'D':
