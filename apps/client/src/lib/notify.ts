@@ -173,6 +173,8 @@ function updateBadge() {
   for (const [id, n] of Object.entries(mentionCounts)) {
     // A deleted thread or DM can't be opened any more to clear its count.
     if (!linkTarget(s, id)) delete mentionCounts[id]
+    // Read without opening it ("Als gelesen markieren", another device, a dock window): its mentions are seen.
+    else if (!(s.unread[id] > 0)) delete mentionCounts[id]
     else if (n && (!s.dms[id] || isMuted(id))) count += n
   }
   document.title = count ? `(${count}) Lumen` : 'Lumen'
