@@ -1,4 +1,4 @@
-import { Bell, Check, ChevronLeft, ImagePlus, Keyboard, Laptop, Lightbulb, LockKeyhole, LogOut, Monitor, Moon, Palette, Play, Radio, Shield, Smile, Sparkles, Sticker, Sun, Tag, Trash2, User, UserCircle, Volume2, X } from 'lucide-react'
+import { Bell, Check, ChevronLeft, ImagePlus, Keyboard, Laptop, Lightbulb, LockKeyhole, LogOut, Monitor, Moon, Palette, Play, Radio, Shield, Smile, Sparkles, Sticker, Sun, Tag, Trash2, User, UserCircle, Volume2, X, PictureInPicture2 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -31,6 +31,7 @@ import { setFewImages, useFewImages } from '../lib/fewImages'
 import type { ModePref } from '../lib/theme'
 import { buildLabel } from '../build'
 import { useUi } from '../lib/ui'
+import { panelKey, popChat } from '../lib/dock'
 import type { SettingsPage } from '../lib/ui'
 import { AppIconPicker } from './AppIconPicker'
 import { COSMETIC_KEYS, cosmeticsOf, decorationOf, effectOf, themeProps } from '../lib/cosmetics'
@@ -205,31 +206,21 @@ function Settings({ page }: { page: SettingsPage }) {
               </button>
             </div>
           )}
-          <div ref={body} className={mobile ? 'px-4 pt-5 pb-16' : 'max-w-[740px] px-10 pt-14 pb-24'}>
-            {page === 'account' && <AccountPage onLogout={() => setConfirmLogout(true)} />}
-            {page === 'profile' && <ProfilePage />}
-            {page === 'appearance' && <AppearancePage />}
-            {page === 'notifications' && <NotificationsPage />}
-            {page === 'data' && <DataPage />}
-            {page === 'shortcuts' && <ShortcutsPage />}
-            {page === 'emojis' && <EmojisPage />}
-            {page === 'stickers' && <StickersPage />}
-            {page === 'server-profile' && <ServerProfilePage />}
-            {page === 'light' && <LightSettings />}
-            {page === 'streamer' && <StreamerSettings />}
-            {page === 'voice' && (
-              <>
-                <PageTitle>Sprache & Video</PageTitle>
-                <VoiceSettings />
-                <SoundboardSettings />
-              </>
-            )}
+          <div ref={body} className={`@container ${mobile ? 'px-4 pt-5 pb-16' : 'max-w-[740px] px-10 pt-14 pb-24'}`}>
+            <PageBody page={page} onLogout={() => setConfirmLogout(true)} />
           </div>
           <div className={`fixed top-14 right-[max(24px,calc(50%-560px))] flex-col items-center gap-1 ${mobile ? 'hidden' : 'flex'}`}>
             <button onClick={close} title="Schließen (Esc)" className="grid h-9 w-9 place-items-center rounded-full border-2 border-faint text-muted transition-colors hover:border-fg hover:text-fg">
               <X size={18} />
             </button>
             <span className="text-xs font-semibold text-faint">ESC</span>
+            <button
+              onClick={() => void (blockedByUnsaved() || (closeSettings(), popChat(panelKey('settings', page))))}
+              title="Als Fenster (Einstellungen offen lassen, während du weitermachst)"
+              className="mt-3 grid h-9 w-9 place-items-center rounded-full text-faint transition-colors hover:bg-surface-2 hover:text-fg"
+            >
+              <PictureInPicture2 size={18} />
+            </button>
           </div>
         </div>
       </div>
@@ -247,6 +238,68 @@ function Settings({ page }: { page: SettingsPage }) {
         </ConfirmDialog>
       )}
     </Portal>
+  )
+}
+
+function PageBody({ page, onLogout }: { page: SettingsPage; onLogout: () => void }) {
+  return (
+    <>
+      {page === 'account' && <AccountPage onLogout={onLogout} />}
+      {page === 'profile' && <ProfilePage />}
+      {page === 'appearance' && <AppearancePage />}
+      {page === 'notifications' && <NotificationsPage />}
+      {page === 'data' && <DataPage />}
+      {page === 'shortcuts' && <ShortcutsPage />}
+      {page === 'emojis' && <EmojisPage />}
+      {page === 'stickers' && <StickersPage />}
+      {page === 'server-profile' && <ServerProfilePage />}
+      {page === 'light' && <LightSettings />}
+      {page === 'streamer' && <StreamerSettings />}
+      {page === 'voice' && (
+        <>
+          <PageTitle>Sprache & Video</PageTitle>
+          <VoiceSettings />
+          <SoundboardSettings />
+        </>
+      )}
+    </>
+  )
+}
+
+/** "settings:<page>": the settings as a window or docked panel, the page picked at the top (logging out stays in the full settings). */
+export function SettingsWindow({ start }: { start: string }) {
+  const pages = NAV.flatMap((g) => g.items).filter(([id]) => id !== 'light' || rgbBridge())
+  const [page, setPage] = useState<SettingsPage>(() => (pages.find(([id]) => id === start)?.[0] ?? 'appearance') as SettingsPage)
+  const openFull = useUi((s) => s.openSettings)
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-app">
+      <div className="flex items-center gap-2 border-b border-line bg-sidebar px-2 py-1.5">
+        <select
+          value={page}
+          aria-label="Einstellungsseite"
+          onChange={(e) => void (blockedByUnsaved() || setPage(e.target.value as SettingsPage))}
+          className="min-w-0 flex-1 rounded-lg border border-line bg-surface px-2 py-1 text-sm text-fg outline-none focus-visible:border-accent"
+        >
+          {NAV.map((g) => (
+            <optgroup key={g.group} label={g.group}>
+              {g.items
+                .filter((i) => pages.includes(i))
+                .map(([id, label]) => (
+                  <option key={id} value={id}>
+                    {label}
+                  </option>
+                ))}
+            </optgroup>
+          ))}
+        </select>
+        <button type="button" onClick={() => void (blockedByUnsaved() || openFull(page))} className="shrink-0 rounded-lg px-2 py-1 text-xs text-muted hover:bg-surface-2 hover:text-fg">
+          Groß öffnen
+        </button>
+      </div>
+      <div className="@container min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-4 pt-4 pb-10">
+        <PageBody page={page} onLogout={() => openFull('account')} />
+      </div>
+    </div>
   )
 }
 
@@ -785,7 +838,7 @@ function ProfilePage() {
   return (
     <>
       <PageTitle>Profil</PageTitle>
-      <div className="grid gap-8 lg:grid-cols-[1fr_300px]">
+      <div className="grid gap-8 @xl:grid-cols-[1fr_300px]">
         <div className="space-y-6">
           <Field label="Anzeigename" hint="So sehen dich andere. Leer lassen, um deinen Benutzernamen zu verwenden.">
             <input value={displayNameV} maxLength={32} onChange={(e) => setDisplayName(e.target.value)} placeholder={me.username} className={inputClass} />
@@ -873,7 +926,7 @@ function ProfilePage() {
           </div>
         </div>
 
-        <div className="lg:sticky lg:top-0 lg:self-start">
+        <div className="@xl:sticky @xl:top-0 @xl:self-start">
           <SectionTitle>Vorschau</SectionTitle>
           <div className="pf-card relative overflow-hidden rounded-card border border-line bg-elevated shadow-xl" {...themeProps(preview)}>
             <ProfileFrame user={preview} />
