@@ -202,7 +202,8 @@ export function pushRecent(toned: string) {
   // The counts outlive the shown list (a much used one that slipped out comes back with its count), up to a cap.
   const kept = Object.entries(usage)
     .filter((x): x is [string, [number, number]] => ok(x[1]))
-    .sort((a, b) => b[1][0] * weight(now - b[1][1]) - a[1][0] * weight(now - a[1][1]))
+    // Equal scores: the one used last first.
+    .sort((a, b) => b[1][0] * weight(now - b[1][1]) - a[1][0] * weight(now - a[1][1]) || b[1][1] - a[1][1])
     .slice(0, USAGE_MAX)
   save(USAGE_KEY, Object.fromEntries(kept))
   // The shown list: the one just used, the best scored, then older entries from before there were counts.
