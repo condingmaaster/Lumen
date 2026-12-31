@@ -234,8 +234,14 @@ export interface BridgedParticipant {
 }
 export const bridgeLabel = (kind: BridgedParticipant['kind']) => (kind === 'discord' ? 'Discord' : 'Minecraft')
 /** The bridged person behind a gateway voice state, if it is one. */
-export const bridgedOfState = (v: VoiceState): BridgedParticipant | null =>
-  v.bridge ? { identity: v.user_id, name: v.bridge.name, kind: v.bridge.source, avatarUrl: v.bridge.avatar_url } : null
+export const bridgedOfState = (v: VoiceState): BridgedParticipant | null => {
+  if (v.bridge) return { identity: v.user_id, name: v.bridge.name, kind: v.bridge.source, avatarUrl: v.bridge.avatar_url }
+  // A bridge id without its details (a gateway from before the field): still no Lumen user, so not "Unbekannt".
+  const kind = v.user_id.startsWith('bridge:mc:') ? 'minecraft' : v.user_id.startsWith('bridge:dc:') ? 'discord' : null
+  if (!kind) return null
+  const live = useLive.getState().bridged.find((p) => p.identity === v.user_id)
+  return live ?? { identity: v.user_id, name: kind === 'minecraft' ? 'Minecraft-Spieler' : 'Discord-Nutzer', kind, avatarUrl: null }
+}
 
 interface VoiceLive {
   /** identity (= user id) → speaking */
