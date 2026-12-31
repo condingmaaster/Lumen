@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('lumenDesktop', {
     get: () => ipcRenderer.invoke('startup:get'),
     set: (patch) => ipcRenderer.invoke('startup:set', patch),
     show: () => ipcRenderer.send('startup:show'),
+    restart: () => ipcRenderer.send('startup:restart'),
   },
   // Custom app icon: PNG data URL for the window/taskbar icon, or null for the default.
   setIcon: (png) => ipcRenderer.send('app:set-icon', png),

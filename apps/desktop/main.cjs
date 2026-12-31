@@ -12,6 +12,7 @@ const share = require('./share.cjs')
 
 const DEV_URL = process.env.LUMEN_DEV_URL
 const startup = require('./startup.cjs')
+startup.early()
 let startHidden = false
 // Packaged builds ship the client in ./renderer (copied by `npm run dist`); a source checkout uses apps/client/dist.
 const CLIENT_DIST = app.isPackaged

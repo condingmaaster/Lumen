@@ -1,12 +1,12 @@
 // Discord's "Windows-Einstellungen": open Lumen when the computer starts, start it minimized, and keep it running
-// in the tray when the window is closed (voice, notifications and the overlay stay on). Stored next to the app's
+// in the tray when the window is closed (voice, notifications and the overlay stay on), and hardware acceleration. Stored next to the app's
 // other files in userData/desktop.json, because the main process needs them before any page has loaded.
 const { app, ipcMain, Menu, Tray } = require('electron')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 
-const DEFAULTS = { openAtLogin: false, startMinimized: false, closeToTray: false }
+const DEFAULTS = { openAtLogin: false, startMinimized: false, closeToTray: false, hardwareAcceleration: true }
 const HIDDEN_ARG = '--lumen-hidden'
 let settings = { ...DEFAULTS }
 let tray = null
@@ -42,7 +42,9 @@ function applyLogin() {
       // A development run (electron .) has no app of its own to start.
       if (!app.isPackaged && !process.env.APPIMAGE) return
       fs.mkdirSync(path.dirname(f), { recursive: true })
-      fs.writeFileSync(f, `[Desktop Entry]\nType=Application\nName=Lumen\nExec="${exe.replace(/"/g, '\\"')}" ${HIDDEN_ARG}\n${icon && !icon.includes('.asar') ? `Icon=${icon}\n` : ''}X-GNOME-Autostart-enabled=true\nNoDisplay=false\n`)
+      // Desktop Entry quoting: \ " ` $ escaped inside the quotes, % doubled (it starts field codes).
+      const quoted = exe.replace(/[\\"`$]/g, (c) => `\\${c}`).replace(/%/g, '%%')
+      fs.writeFileSync(f, `[Desktop Entry]\nType=Application\nName=Lumen\nExec="${quoted}" ${HIDDEN_ARG}\n${icon && !icon.includes('.asar') ? `Icon=${icon}\n` : ''}X-GNOME-Autostart-enabled=true\nNoDisplay=false\n`)
     } catch (e) {
       console.error('[startup] autostart', e)
     }
@@ -83,10 +85,24 @@ function updateTray(win, iconPath) {
   }
 }
 
-/** Before the window exists: read the settings. Returns whether this start should stay out of sight. */
-function init() {
+/** Before the app is ready (main.cjs top level): read the settings, and drop the GPU if it is switched off. */
+function early() {
   load()
+  // Discord's "Hardwarebeschleunigung": off helps with flicker, black windows or broken GPU drivers.
+  if (!settings.hardwareAcceleration) app.disableHardwareAcceleration()
+}
+
+/** Before the window exists: whether this start should stay out of sight. */
+function init() {
   return settings.startMinimized && process.argv.includes(HIDDEN_ARG)
+}
+
+// Hardware acceleration takes effect at the next start: Lumen starts again by itself (the AppImage, not its
+// temporary mount, when run from one).
+function restart() {
+  const args = process.argv.slice(1).filter((a) => a !== HIDDEN_ARG)
+  app.relaunch(process.env.APPIMAGE ? { execPath: process.env.APPIMAGE, args } : { args })
+  app.quit()
 }
 
 /** With the main window: tray, close-to-tray and the settings bridge. */
@@ -94,12 +110,20 @@ function register(win, iconPath) {
   icon = iconPath
   updateTray(win, iconPath)
   app.on('before-quit', () => (quitting = true))
+  // Windows shutdown / log-off skips before-quit: the window must close for real then (and the login gets
+  // written to disk, see main.cjs will-quit).
+  win.on('query-session-end', () => (quitting = true))
+  win.on('session-end', () => (quitting = true))
+  // macOS: a click on the Dock icon brings the hidden window back.
+  app.on('activate', () => showWindow(win))
   win.on('close', (event) => {
     if (quitting || !tray) return
     event.preventDefault()
-    win.hide()
+    // Without a visible tray icon the window goes to the taskbar instead, so it can still be found.
+    if (trayShows()) win.hide()
+    else win.minimize()
   })
-  ipcMain.handle('startup:get', () => ({ ...settings, autostartWorks: process.platform !== 'linux' || app.isPackaged || !!process.env.APPIMAGE }))
+  ipcMain.handle('startup:get', () => ({ ...settings, gpuNow: app.isHardwareAccelerationEnabled?.() ?? true, autostartWorks: process.platform !== 'linux' || app.isPackaged || !!process.env.APPIMAGE }))
   ipcMain.handle('startup:set', (_event, patch) => {
     for (const k of Object.keys(DEFAULTS)) if (typeof patch?.[k] === 'boolean') settings[k] = patch[k]
     store()
@@ -109,6 +133,11 @@ function register(win, iconPath) {
   })
   // A click on a notification: the window comes back out of the tray.
   ipcMain.on('startup:show', () => showWindow(win))
+  ipcMain.on('startup:restart', () => restart())
 }
 
-module.exports = { init, register, showWindow, hasTray: () => !!tray }
+// GNOME shows no tray icons without an extension, and Electron can't tell: a hidden start there could leave
+// Lumen with no way back but starting it again, so it starts minimized instead.
+const trayShows = () => !!tray && !(process.platform === 'linux' && /gnome/i.test(process.env.XDG_CURRENT_DESKTOP || ''))
+
+module.exports = { early, init, register, showWindow, hasTray: trayShows }
