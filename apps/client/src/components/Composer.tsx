@@ -866,7 +866,16 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
             if (!files.length) {
               // Too long for a message (as in Discord): the pasted text comes along as "message.txt" instead.
               const pasted = e.clipboardData.getData('text/plain')
-              const sel = e.currentTarget.selectionEnd - e.currentTarget.selectionStart
+              const { selectionStart: from, selectionEnd: to } = e.currentTarget
+              // A link pasted over selected words makes them a [masked link](url), as in Discord.
+              const url = pasted.trim()
+              const words = text.slice(from, to)
+              if (to > from && /^https?:\/\/[^\s<>()]+$/.test(url) && !/^https?:\/\//.test(words.trim()) && !/[\n[\]]/.test(words) && words.trim() && words.length <= 200) {
+                e.preventDefault()
+                insertAt(from, to, `[${words}](${url})`)
+                return
+              }
+              const sel = to - from
               if (text.length - sel + pasted.length <= MAX || uploads.length >= MAX_ATTACHMENTS) return
               e.preventDefault()
               addFiles([new File([pasted], 'message.txt', { type: 'text/plain' })])

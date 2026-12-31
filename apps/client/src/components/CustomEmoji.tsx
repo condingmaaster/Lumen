@@ -6,16 +6,15 @@ import type { CustomEmoji } from '../lib/protocol'
 import { FAV_MAX, isFavorite, subscribeFavorites, toggleFavorite } from '../lib/emoji'
 import { useStore } from '../lib/store'
 import { toast } from '../lib/toast'
-import { Floating, anchorOf, copyText } from './Overlay'
-import type { Anchor } from './Overlay'
+import { Floating, copyText, useAnchor, useMenuNav } from './Overlay'
 
 /** One custom emoji as an inline image; unknown (deleted) ones stay as `:name:` text. */
 export function CustomEmojiImg({ id, name, big }: { id: string; name: string; big?: boolean }) {
   const emoji = useEmojiIndex().emojiById.get(id)
   // A click shows where it comes from, as in Discord (with "Zu Favoriten" for the picker).
-  const [at, setAt] = useState<Anchor | null>(null)
+  const card = useAnchor()
   if (!emoji) return <span className="text-faint">:{name}:</span>
-  const open = (el: Element) => setAt((a) => (a ? null : anchorOf(el)))
+  const open = card.toggle
   return (
     <>
       <span
@@ -33,8 +32,8 @@ export function CustomEmojiImg({ id, name, big }: { id: string; name: string; bi
       >
         <EmojiImage emoji={emoji} big={big} />
       </span>
-      {at && (
-        <Floating anchor={at} side="top" align="center" onClose={() => setAt(null)}>
+      {card.anchor && (
+        <Floating anchor={card.anchor} side="top" align="center" onClose={card.close}>
           <EmojiCard emoji={emoji} />
         </Floating>
       )}
@@ -43,6 +42,7 @@ export function CustomEmojiImg({ id, name, big }: { id: string; name: string; bi
 }
 
 function EmojiCard({ emoji }: { emoji: CustomEmoji }) {
+  const nav = useMenuNav()
   const key = `c:${emoji.id}`
   const fav = useSyncExternalStore(subscribeFavorites, () => isFavorite(key))
   const space = useStore((s) => s.spaces.find((sp) => sp.id === emoji.space_id)?.name)
@@ -51,7 +51,7 @@ function EmojiCard({ emoji }: { emoji: CustomEmoji }) {
     else if (fav) toggleFavorite(key)
   }
   return (
-    <div className="lm-menu glass flex w-64 items-center gap-3 rounded-card border border-line bg-elevated p-3 shadow-2xl">
+    <div {...nav} className="lm-menu glass flex w-64 outline-none items-center gap-3 rounded-card border border-line bg-elevated p-3 shadow-2xl">
       <EmojiImage emoji={emoji} big className="!h-12 !w-12 shrink-0" />
       <div className="min-w-0 flex-1">
         <p className="truncate font-semibold text-fg">:{emoji.name}:</p>
@@ -60,7 +60,7 @@ function EmojiCard({ emoji }: { emoji: CustomEmoji }) {
           <button onClick={flip} className={`rounded-full border px-2 py-0.5 text-xs transition-colors ${fav ? 'border-warning/60 text-warning' : 'border-line text-muted hover:text-fg'}`}>
             {fav ? '★ Favorit' : '☆ Zu Favoriten'}
           </button>
-          <button onClick={() => void copyText(`:${emoji.name}:`, true)} className="rounded-full border border-line px-2 py-0.5 text-xs text-muted hover:text-fg">
+          <button onClick={() => void copyText(`:${emoji.name}:`, true).then((ok) => ok || toast('Kopieren ging nicht.', { kind: 'error' }))} className="rounded-full border border-line px-2 py-0.5 text-xs text-muted hover:text-fg">
             Kürzel kopieren
           </button>
         </div>

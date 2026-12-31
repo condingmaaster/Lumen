@@ -13,8 +13,7 @@ import { StillImage } from './CustomEmoji'
 import { useReading } from '../lib/reading'
 import { getStickerLists, subscribeStickerLists, toggleStickerFavorite } from '../lib/stickerLists'
 import { toast } from '../lib/toast'
-import { Floating, anchorOf } from './Overlay'
-import type { Anchor } from './Overlay'
+import { Floating, useAnchor, useMenuNav } from './Overlay'
 
 /** Emoji and sticker tabs in one panel (composer). */
 export function ExpressionPicker({ onPickEmoji, onPickSticker, onClose, initialTab = 'emoji' }: { onPickEmoji: (e: string) => void; onPickSticker: (s: Sticker) => void; onClose: () => void; initialTab?: 'emoji' | 'sticker' }) {
@@ -157,9 +156,9 @@ export function StickerView({ id }: { id: string }) {
   const sticker = stickerById.get(id)
   const play = useReading((s) => s.animEmoji)
   // A click shows its name and server, as in Discord, with "Zu Favoriten" for the sticker picker.
-  const [at, setAt] = useState<Anchor | null>(null)
+  const card = useAnchor()
   if (!sticker) return <span className="text-sm text-faint italic">Sticker nicht mehr verfügbar</span>
-  const open = (el: Element) => setAt((a) => (a ? null : anchorOf(el)))
+  const open = card.toggle
   return (
     <>
       <span
@@ -181,8 +180,8 @@ export function StickerView({ id }: { id: string }) {
           <img src={mediaUrl(sticker.url) ?? ''} alt={sticker.name} title={sticker.name} draggable={false} className="lm-sticker" />
         )}
       </span>
-      {at && (
-        <Floating anchor={at} side="top" align="start" onClose={() => setAt(null)}>
+      {card.anchor && (
+        <Floating anchor={card.anchor} side="top" align="start" onClose={card.close}>
           <StickerCard sticker={sticker} exists={(x) => stickerById.has(x)} />
         </Floating>
       )}
@@ -191,13 +190,14 @@ export function StickerView({ id }: { id: string }) {
 }
 
 function StickerCard({ sticker, exists }: { sticker: Sticker; exists: (id: string) => boolean }) {
+  const nav = useMenuNav()
   const fav = useSyncExternalStore(subscribeStickerLists, () => getStickerLists().fav.includes(sticker.id))
   const space = useStore((s) => s.spaces.find((sp) => sp.id === sticker.space_id)?.name)
   const flip = () => {
     if (!toggleStickerFavorite(sticker.id, exists) && !fav) toast('Mehr Favoriten gehen nicht – entferne erst einen.', { kind: 'error' })
   }
   return (
-    <div className="lm-menu glass w-60 rounded-card border border-line bg-elevated p-3 shadow-2xl">
+    <div {...nav} className="lm-menu glass w-60 outline-none rounded-card border border-line bg-elevated p-3 shadow-2xl">
       <p className="truncate font-semibold text-fg">
         {sticker.emoji && <span className="mr-1">{sticker.emoji}</span>}
         {sticker.name}
