@@ -198,7 +198,8 @@ export function SpaceSidebar({ space }: { space: Space }) {
       }
     >
       <div ref={rows} className="space-y-4">
-        {categories.map((cat) => (
+        {/* A category whose channels are all hidden goes too (as in Discord); an empty one stays, to add channels to. */}
+        {categories.filter((cat) => !cat.channels.length || cat.channels.some((ch) => !hiddenIds.includes(ch.id))).map((cat) => (
           <CategorySection
             key={cat.id}
             category={cat}
@@ -278,10 +279,11 @@ function CategorySection({
   current: string | null
   onCreate?: () => void
   manage?: Manage
-  /** Muted channels the server menu hides (they keep their place in the order). */
+  /** Channels left out: muted ones the server menu hides, and the ones hidden by hand (they keep their place in the order). */
   hiddenIds: string[]
 }) {
   const ids = channels.map((c) => c.id)
+  const visible = channels.filter((ch) => !hiddenIds.includes(ch.id))
   const menu = useContextMenu()
   // "Kategorie stummschalten" mutes every text channel in it (each one can still be unmuted on its own).
   const textIds = channels.filter((c) => c.kind === 'text').map((c) => c.id)
@@ -368,7 +370,7 @@ function CategorySection({
         >
           <ChevronDown ref={chev} size={12} className="shrink-0" style={collapsed ? { transform: 'rotate(-90deg)' } : undefined} />
           <span className="truncate">{cat.name}</span>
-          <span className="lm-cat-count ml-1 rounded-full bg-surface-2 px-1.5 text-[10px] leading-4 font-semibold tracking-normal tabular-nums">{cat.channels.length}</span>
+          <span className="lm-cat-count ml-1 rounded-full bg-surface-2 px-1.5 text-[10px] leading-4 font-semibold tracking-normal tabular-nums">{visible.length}</span>
         </button>
         {onCreate && (
           <button
@@ -412,6 +414,13 @@ function CategorySection({
                 onClick={() => (allMuted ? (close(), textIds.forEach(unmute)) : setMuteChoice(true))}
               />
             )}
+            {ids.length > 0 && (
+              <MenuItem
+                icon={<EyeOff size={16} />}
+                label="Kategorie ausblenden"
+                onClick={() => (close(), ids.filter((id) => id !== current).forEach((id) => setChannelHidden(id, true)), toast(`„${cat.name}“ ausgeblendet. Zurückholen: Servermenü → „Kanäle durchsuchen“.`, { ttl: 5000 }))}
+              />
+            )}
             <MenuItem icon={<ChevronDown size={16} className={collapsed ? '' : 'rotate-180'} />} label={collapsed ? 'Kategorie ausklappen' : 'Kategorie einklappen'} onClick={() => (close(), toggle())} />
             <MenuItem icon={<ChevronsDownUp size={16} />} label="Alle Kategorien einklappen" onClick={() => (close(), onSetAll(true))} />
             <MenuItem icon={<ChevronsUpDown size={16} />} label="Alle Kategorien ausklappen" onClick={() => (close(), onSetAll(false))} />
@@ -419,7 +428,7 @@ function CategorySection({
         ),
       )}
       <div ref={box} className="flow-root">
-        {channels.filter((ch) => !hiddenIds.includes(ch.id)).map((ch) =>
+        {visible.map((ch) =>
           ch.kind === 'text' ? (
             <TextChannelRow key={ch.id} channel={ch} active={current === ch.id} hidden={fold} leaving={leaving} manage={manage} sortProps={rows.item(ch.id)} />
           ) : (
