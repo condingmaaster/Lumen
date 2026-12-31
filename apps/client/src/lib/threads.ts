@@ -5,7 +5,7 @@
 import { create } from 'zustand'
 import { ApiError } from './api'
 import { plainText } from './customEmoji'
-import { dispatchLocal, isDemoMode, rest } from './connection'
+import { dispatchLocal, isDemoMode, onFrame, rest } from './connection'
 import { MAX_THREAD_NAME_LEN, THREAD_NAME_FROM_ROOT_LEN } from './protocol'
 import type { Message, Space, Thread } from './protocol'
 import { useStore } from './store'
@@ -67,6 +67,7 @@ export const closeThread = () => useUi.getState().setThread(null)
 export async function createThread(m: Message, name: string): Promise<Thread> {
   const clean = cleanName(name)
   if ([...clean].length > MAX_THREAD_NAME_LEN) throw new Error(`Höchstens ${MAX_THREAD_NAME_LEN} Zeichen.`)
+  const from = useStore.getState().activeChannelId
   let thread: Thread
   if (isDemoMode()) {
     const s = useStore.getState()
@@ -99,7 +100,8 @@ export async function createThread(m: Message, name: string): Promise<Thread> {
     // Applied right away; the broadcast that follows is idempotent.
     useStore.getState().apply({ op: 'thread_create', thread })
   }
-  openThread(thread.id)
+  // Only while still where it was started: a slow answer after the dialog was dismissed must not pull someone who moved on elsewhere.
+  if (useStore.getState().activeChannelId === from) openThread(thread.id)
   return thread
 }
 
@@ -124,6 +126,23 @@ export const useThreadRoots = create<{ roots: Record<string, Message | null> }>(
 const fetching = new Set<string>()
 /** A failed fetch waits a minute: every message in the thread asks again otherwise. */
 const failedAt = new Map<string, number>()
+
+// A fetched root follows its edits and deletion; after a reconnect a failed fetch may try again right away.
+// (Another account reloads the page: lib/storage.)
+onFrame((f) => {
+  if (f.op === 'ready') {
+    failedAt.clear()
+    return
+  }
+  const id = f.op === 'message_update' ? f.message.id : f.op === 'message_delete' ? f.message_id : null
+  if (!id) return
+  const roots = useThreadRoots.getState().roots
+  const hit = Object.entries(roots).find(([, r]) => r?.id === id)
+  // A late, older edit never replaces a newer one (as in the store).
+  const old = hit?.[1]
+  if (f.op === 'message_update' && old && (f.message.edited_at ?? 0) < (old.edited_at ?? 0)) return
+  if (hit) useThreadRoots.setState({ roots: { ...roots, [hit[0]]: f.op === 'message_update' ? f.message : null } })
+})
 
 /** Fetches the root message once, when the parent channel's messages don't have it. */
 export function ensureRoot(t: Thread) {
