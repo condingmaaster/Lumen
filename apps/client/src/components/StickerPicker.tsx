@@ -1,6 +1,8 @@
 import { PictureInPicture2, Search, Smile, Sticker as StickerIcon } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useEmojiIndex } from '../lib/customEmoji'
+import { fold } from '../lib/emoji'
+import { firstTileInView, walkTiles } from '../lib/gridNav'
 import { mediaUrl } from '../lib/connection'
 import type { Sticker } from '../lib/protocol'
 import { useStore } from '../lib/store'
@@ -81,9 +83,11 @@ function StickerPanel({ onPick }: { onPick: (s: Sticker) => void }) {
   const { stickers, stickerById } = useEmojiIndex()
   const lists = useSyncExternalStore(subscribeStickerLists, getStickerLists)
   const [query, setQuery] = useState('')
-  const q = query.trim().toLowerCase()
+  const q = fold(query.trim())
+  const box = useRef<HTMLDivElement>(null)
+  const search = useRef<HTMLInputElement>(null)
   const groups = useMemo(() => {
-    const match = (s: Sticker) => !q || s.name.includes(q) || (s.emoji ?? '').includes(q)
+    const match = (s: Sticker) => !q || fold(s.name).includes(q) || (s.emoji ?? '').includes(q)
     const own = (key: string, name: string, ids: string[]) => ({
       key,
       name,
@@ -110,14 +114,28 @@ function StickerPanel({ onPick }: { onPick: (s: Sticker) => void }) {
         <div className="flex items-center gap-2 rounded-lg bg-surface-2 px-2.5 py-1.5 focus-within:ring-2 focus-within:ring-accent/50">
           <Search size={15} className="shrink-0 text-faint" />
           <input
+            ref={search}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              // Enter sends the first hit; Down goes into the tiles (arrows walk them, Enter picks).
+              if (e.key === 'Enter' && q && !e.nativeEvent.isComposing && groups[0]?.list[0]) {
+                e.preventDefault()
+                onPick(groups[0].list[0])
+              } else if (e.key === 'ArrowDown' && !e.altKey && !e.ctrlKey && !e.metaKey) {
+                const first = firstTileInView(box.current)
+                if (first) {
+                  e.preventDefault()
+                  first.focus()
+                }
+              }
+            }}
             placeholder="Sticker suchen"
             className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-faint"
           />
         </div>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+      <div ref={box} onKeyDown={(e) => walkTiles(e, box.current, 3, () => search.current?.focus())} className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
         {groups.length === 0 && (
           <div className="grid h-full place-items-center px-6 text-center text-sm text-muted">
             {stickers.length ? 'Kein Sticker gefunden.' : 'Noch keine Sticker. Der Space-Besitzer kann sie in den Einstellungen hochladen.'}
@@ -126,7 +144,7 @@ function StickerPanel({ onPick }: { onPick: (s: Sticker) => void }) {
         {groups.map((g) => (
           <section key={g.key}>
             <h4 className="sticky top-0 z-10 -mx-2 bg-elevated px-3 pt-1.5 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-faint">{g.name}</h4>
-            <div className="grid grid-cols-3 gap-1.5">
+            <div data-tile-grid className="grid grid-cols-3 gap-1.5 [&>button]:scroll-mt-9">
               {g.list.map((s) => (
                 <button
                   key={s.id}

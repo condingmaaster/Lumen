@@ -7,6 +7,7 @@ import { CATEGORIES, FAV_MAX, TONES, dropFavorites, findEmoji, fold, getFavorite
 import type { Emoji } from '../lib/emoji'
 import type { CustomEmoji } from '../lib/protocol'
 import { useStore } from '../lib/store'
+import { firstTileInView, walkTiles } from '../lib/gridNav'
 import { EmojiImage } from './CustomEmoji'
 import './stagger.css'
 
@@ -155,39 +156,8 @@ export function EmojiPicker({ onPick, onClose, mode = 'text', bare, className = 
     if (!keepOpen) onClose?.()
   }
 
-  // Arrow keys through the tiles: a row is COLS wide, and the step crosses into the section above or below.
-  const walkGrid = (e: React.KeyboardEvent) => {
-    if (e.altKey || e.ctrlKey || e.metaKey || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return
-    const tile = e.target as HTMLElement
-    const grid = tile.parentElement
-    if (tile.tagName !== 'BUTTON' || !grid?.hasAttribute('data-emoji-grid') || !scroller.current) return
-    const grids = [...scroller.current.querySelectorAll<HTMLElement>('[data-emoji-grid]')].filter((g) => g.children.length)
-    const g = grids.indexOf(grid)
-    const tiles = [...grid.children] as HTMLElement[]
-    const i = tiles.indexOf(tile)
-    const col = i % COLS
-    const at = (el: HTMLElement | undefined, n: number) => (el ? (el.children[Math.min(n, el.children.length - 1)] as HTMLElement) : undefined)
-    let next: HTMLElement | undefined
-    if (e.key === 'ArrowRight') next = tiles[i + 1] ?? at(grids[g + 1], 0)
-    else if (e.key === 'ArrowLeft') next = tiles[i - 1] ?? at(grids[g - 1], Infinity)
-    else if (e.key === 'ArrowDown') {
-      const lastRow = Math.floor((tiles.length - 1) / COLS)
-      next = Math.floor(i / COLS) < lastRow ? tiles[Math.min(i + COLS, tiles.length - 1)] : at(grids[g + 1], col)
-    } else if (i >= COLS) next = tiles[i - COLS]
-    else if (grids[g - 1]) {
-      const above = grids[g - 1]
-      next = at(above, Math.floor((above.children.length - 1) / COLS) * COLS + col)
-    } else {
-      // Up out of the first row: back to the search.
-      e.preventDefault()
-      input.current?.focus()
-      return
-    }
-    if (!next) return
-    e.preventDefault()
-    next.focus()
-    next.scrollIntoView({ block: 'nearest' })
-  }
+  // Arrow keys through the tiles (lib/gridNav), Up out of the first row back to the search.
+  const walkGrid = (e: React.KeyboardEvent) => walkTiles(e, scroller.current, COLS, () => input.current?.focus())
 
   // Category jumps scroll softly; the target is re-read every frame, since lazy sections change size on the way.
   const tween = useRef(0)
@@ -286,18 +256,14 @@ export function EmojiPicker({ onPick, onClose, mode = 'text', bare, className = 
               // Enter takes the first tile shown: the server's own emojis come before the standard ones.
               // Down into the grid, like Discord: arrows walk it, Enter picks the focused one.
               if (e.key === 'ArrowDown' && !e.altKey && !e.ctrlKey && !e.metaKey) {
-                // The first tile in view, so a list scrolled down to some category stays there.
-                const box = scroller.current
-                const tiles = box ? [...box.querySelectorAll<HTMLElement>('[data-emoji-grid] > button')] : []
-                const top = box?.getBoundingClientRect().top ?? 0
-                const first = tiles.find((t) => t.getBoundingClientRect().top >= top + 30) ?? tiles[0]
+                const first = firstTileInView(scroller.current)
                 if (first) {
                   e.preventDefault()
                   first.focus()
                 }
                 return
               }
-              if (e.key !== 'Enter') return
+              if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
               if (customResults?.[0]) {
                 e.preventDefault()
                 pickCustom(customResults[0], e.shiftKey)
@@ -435,7 +401,7 @@ const CustomSection = memo(function CustomSection({
   return (
     <section>
       <h4 className="sticky top-0 z-10 -mx-2 bg-elevated px-3 pt-2.5 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-faint">{label}</h4>
-      <div data-emoji-grid className="grid gap-0.5 [&>button]:scroll-mt-9" style={{ gridTemplateColumns: `repeat(${COLS}, minmax(0, 1fr))` }}>
+      <div data-tile-grid className="grid gap-0.5 [&>button]:scroll-mt-9" style={{ gridTemplateColumns: `repeat(${COLS}, minmax(0, 1fr))` }}>
         {emojis.map((e) => (
           <button
             key={e.id}
@@ -477,7 +443,7 @@ const Section = memo(function Section({
     <section>
       <h4 className="sticky top-0 z-10 -mx-2 bg-elevated px-3 pt-2.5 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-faint">{label}</h4>
       <div
-        data-emoji-grid
+        data-tile-grid
         className="grid gap-0.5 [&>button]:scroll-mt-9"
         style={{
           gridTemplateColumns: `repeat(${COLS}, minmax(0, 1fr))`,
@@ -529,7 +495,7 @@ function FavoriteSection({
   return (
     <section>
       <h4 className="sticky top-0 z-10 -mx-2 bg-elevated px-3 pt-2.5 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-faint">Favoriten</h4>
-      <div data-emoji-grid className="grid gap-0.5 [&>button]:scroll-mt-9" style={{ gridTemplateColumns: `repeat(${COLS}, minmax(0, 1fr))` }}>
+      <div data-tile-grid className="grid gap-0.5 [&>button]:scroll-mt-9" style={{ gridTemplateColumns: `repeat(${COLS}, minmax(0, 1fr))` }}>
         {items.map((e) =>
           'char' in e ? (
             <button
