@@ -1,7 +1,7 @@
 // Shared pieces of Andocken and Ploppen (components/DockArea, components/PopWindows): the title-bar drag
 // towards a dock zone, and a docked chat's name and icon.
 
-import { AtSign, Hash, Images, ListChecks, ListTree, MessagesSquare, Pin, Search, Users } from 'lucide-react'
+import { AtSign, Hash, Images, ListChecks, ListTree, MessagesSquare, Pin, Search, UserRound, Users } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import type { HTMLAttributes, PointerEvent as ReactPointerEvent } from 'react'
 import { useShallow } from 'zustand/react/shallow'
@@ -267,7 +267,7 @@ export function dockFromList(chatOf: (id: string) => string | null | undefined) 
 /** The hook form, for a header button that opens a list (threads, media, pins, members). */
 export const useButtonDock = (key: string, after?: () => void) => dockable(key, { after })
 
-export type ChatKind = 'thread' | 'dm' | 'channel' | 'members' | 'pins' | 'threads' | 'media' | 'quick' | 'friends' | 'search' | 'dms'
+export type ChatKind = 'thread' | 'dm' | 'channel' | 'members' | 'pins' | 'threads' | 'media' | 'quick' | 'friends' | 'search' | 'dms' | 'profile'
 
 export function useChatName(chat: { channelId: string; thread?: boolean }): { name: string; kind: ChatKind } {
   return useStore(useShallow((s) => chatNameOf(s, chat)))
@@ -284,6 +284,10 @@ export function chatNameOf(s: ReturnType<typeof useStore.getState>, chat: { chan
   }
   if (panel?.kind === 'friends') return { name: 'Freunde', kind: 'friends' as ChatKind }
   if (panel?.kind === 'dms') return { name: 'Direktnachrichten', kind: 'dms' as ChatKind }
+  if (panel?.kind === 'profile') {
+    const u = s.users[panel.id]
+    return { name: `Profil · ${u ? displayName(u) : 'Person'}`, kind: 'profile' as ChatKind }
+  }
   if (panel?.kind === 'quick') return { name: isQuickKind(panel.id) ? QUICK_TITLES[panel.id] : 'Liste', kind: 'quick' as ChatKind }
   if (panel) {
     // Pins, threads, media and searches belong to a channel, a DM or a thread.
@@ -300,7 +304,7 @@ export function chatNameOf(s: ReturnType<typeof useStore.getState>, chat: { chan
 }
 
 export function chatIcon(kind: ChatKind) {
-  return kind === 'thread' ? MessagesSquare : kind === 'dm' || kind === 'dms' ? AtSign : kind === 'members' || kind === 'friends' ? Users : kind === 'pins' ? Pin : kind === 'threads' ? ListTree : kind === 'media' ? Images : kind === 'quick' ? ListChecks : kind === 'search' ? Search : Hash
+  return kind === 'thread' ? MessagesSquare : kind === 'dm' || kind === 'dms' ? AtSign : kind === 'members' || kind === 'friends' ? Users : kind === 'profile' ? UserRound : kind === 'pins' ? Pin : kind === 'threads' ? ListTree : kind === 'media' ? Images : kind === 'quick' ? ListChecks : kind === 'search' ? Search : Hash
 }
 
 /** "Als Hauptansicht öffnen" for a docked or floating chat or list (the caller removes it from the dock first). */
@@ -315,6 +319,7 @@ export function openInMain(chat: { channelId: string; thread?: boolean }) {
     return
   }
   if (panel?.kind === 'friends' || panel?.kind === 'dms') return ui.openHome(null)
+  if (panel?.kind === 'profile') return ui.openProfile(panel.id)
   if (panel?.kind === 'quick') return isQuickKind(panel.id) ? openQuickList(panel.id) : undefined
   const id = panel ? panel.id : chat.channelId
   if (chat.thread || useStore.getState().threads[id]) return openThread(id)

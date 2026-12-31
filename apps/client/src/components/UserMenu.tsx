@@ -1,9 +1,11 @@
-import { AtSign, Ban, Copy, IdCard, MessageCircle, Tag, UserCheck, UserPlus, UserRound, UserX } from 'lucide-react'
+import { AtSign, Ban, Copy, IdCard, MessageCircle, PictureInPicture2, Tag, UserCheck, UserPlus, UserRound, UserX } from 'lucide-react'
 import { create } from 'zustand'
 import { acceptFriend, addFriend, blockUser, openDm, removeFriend, unblockUser } from '../lib/actions'
 import { displayName } from '../lib/protocol'
 import type { PublicUser } from '../lib/protocol'
 import { useStore } from '../lib/store'
+import { panelKey, popChat } from '../lib/dock'
+import { isMobile } from '../lib/mobile'
 import { toast } from '../lib/toast'
 import { useUi } from '../lib/ui'
 import { canEditNickname, useViewSpaceId } from '../lib/nicknames'
@@ -44,6 +46,7 @@ export function UserMenuItems({ user, close, mention = true }: { user: PublicUse
   return (
     <>
       <MenuItem icon={<UserRound size={16} />} label="Profil" onClick={() => (close(), useUi.getState().openProfile(user.id))} />
+      {!isMobile() && <MenuItem icon={<PictureInPicture2 size={16} />} label="Profil als Fenster" onClick={() => (close(), popChat(panelKey('profile', user.id)))} />}
       {!self && (
         <MenuItem
           icon={<MessageCircle size={16} />}
