@@ -427,6 +427,10 @@ export function UserPopoutHost() {
   )
 }
 
+/** Servers we both are in (from the member lists this device already has), Discord's "Gemeinsame Server"; none for myself. */
+const useSharedSpaces = (userId: string | null) =>
+  useStore(useShallow((s) => (!userId || userId === s.me?.id ? [] : s.spaces.filter((sp) => sp.members?.some((m) => m.id === userId)))))
+
 /** Full profile dialog (driven by ui.profileUserId). */
 export function ProfileModalHost() {
   const userId = useUi((s) => s.profileUserId)
@@ -435,6 +439,7 @@ export function ProfileModalHost() {
   const sharedGroups = useStore((s) =>
     userId ? Object.values(s.dms).filter((d) => d.kind === 'group_dm' && d.recipients.some((r) => r.id === userId)).length : 0,
   )
+  const sharedSpaces = useSharedSpaces(userId).length
   const friend = useStore((s) => (userId ? s.friends[userId] : undefined))
   const card = useRef<HTMLDivElement>(null)
   const spaceId = useViewSpaceId()
@@ -463,6 +468,11 @@ export function ProfileModalHost() {
             <div className="space-y-3">
               <ProfileActions user={user} onDone={close} />
               {spaceId && <NicknameButton spaceId={spaceId} userId={user.id} onOpen={close} />}
+              {sharedSpaces > 0 && (
+                <div className="rounded-lg bg-surface-2 px-3 py-2 text-xs text-muted">
+                  {sharedSpaces} gemeinsame{sharedSpaces === 1 ? 'r' : ''} Server
+                </div>
+              )}
               {sharedGroups > 0 && (
                 <div className="rounded-lg bg-surface-2 px-3 py-2 text-xs text-muted">
                   {sharedGroups} gemeinsame {sharedGroups === 1 ? 'Gruppe' : 'Gruppen'}
@@ -487,6 +497,7 @@ export function ProfileModalHost() {
 export function DmProfilePanel({ userId, dmId, fill }: { userId: string; dmId?: string; fill?: boolean }) {
   const user = useUser(userId)
   const sharedGroups = useStore(useShallow((s) => Object.values(s.dms).filter((d) => d.kind === 'group_dm' && d.recipients.some((r) => r.id === userId))))
+  const sharedSpaces = useSharedSpaces(userId)
   const panel = useRef<HTMLElement>(null)
   useCardIntro(panel, user?.id)
   if (!user) return null
@@ -513,6 +524,16 @@ export function DmProfilePanel({ userId, dmId, fill }: { userId: string; dmId?: 
           {user.id !== useStore.getState().me?.id && <FriendNick user={user} />}
           <Note userId={user.id} />
         </div>
+        {sharedSpaces.length > 0 && (
+          <div className="rounded-card bg-surface-2/70 p-3">
+            <h4 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-faint">Gemeinsame Server — {sharedSpaces.length}</h4>
+            {sharedSpaces.map((sp) => (
+              <button key={sp.id} onClick={() => useUi.getState().openSpace(sp.id)} className="block w-full truncate rounded-md px-2 py-1 text-left text-sm text-muted hover:bg-surface hover:text-fg">
+                {sp.name}
+              </button>
+            ))}
+          </div>
+        )}
         {sharedGroups.length > 0 && (
           <div className="rounded-card bg-surface-2/70 p-3">
             <h4 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-faint">Gemeinsame Gruppen — {sharedGroups.length}</h4>
