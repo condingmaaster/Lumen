@@ -122,6 +122,35 @@ export function useNavShortcuts() {
         else ui.openHome(ui.lastDm)
         return
       }
+      // Alt+Shift+↑/↓: previous/next channel of this server with unread messages (as in Discord), skipping muted ones.
+      // Also from the message field, but not on a Mac, where Option+Shift+arrows select text there. Comes after a
+      // focused list entry or window, which move with the same keys and take them first.
+      if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.defaultPrevented && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+        const ui = useUi.getState()
+        if (ui.settings || hasOpenLayer() || ui.view.kind !== 'space') return
+        const t = e.target as HTMLElement | null
+        if (t?.closest?.('input, select, [contenteditable="true"]') || (t?.closest?.('textarea') && /Mac/.test(navigator.platform))) return
+        e.preventDefault()
+        if (e.repeat) return
+        const { spaceId, channelId } = ui.view
+        const { spaces, unread } = useStore.getState()
+        const space = spaces.find((s) => s.id === spaceId)
+        if (!space) return
+        const channels = textChannels(space, channelId)
+        const from = channels.findIndex((c) => c.id === channelId)
+        const step = e.key === 'ArrowDown' ? 1 : -1
+        const n = channels.length
+        // Once round the list from the open channel (from the top or bottom edge if it isn't listed).
+        const start = from >= 0 ? from : step > 0 ? -1 : n
+        for (let k = 1; k <= n; k++) {
+          const c = channels[(((start + step * k) % n) + n) % n]
+          if (c.id === channelId || isMuted(c.id) || !(unread[c.id] > 0)) continue
+          ui.openSpace(space.id, c.id)
+          return
+        }
+        flash('Keine ungelesenen Kanäle mehr in diesem Server.')
+        return
+      }
       if (e.defaultPrevented || e.altKey || e.repeat) return
       const ui = useUi.getState()
       const mod = e.ctrlKey || e.metaKey

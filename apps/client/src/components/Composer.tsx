@@ -743,7 +743,8 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
               submit()
             } else if (e.key === 'Escape' && replyId) {
               setReply(channelId, undefined)
-            } else if (e.key === 'ArrowUp' && !text) {
+            } else if (e.key === 'ArrowUp' && !text && !e.altKey && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
+              // Plain ↑ only: Alt+Shift+↑ (unread channel) and the like belong to other shortcuts.
               e.preventDefault()
               onEditLast()
             }
