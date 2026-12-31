@@ -441,7 +441,8 @@ function ScreenTile({
   }, [windowFs])
   const toggleFs = () => {
     if (windowFs) return setWindowFs(false)
-    if (document.fullscreenElement) return void document.exitFullscreen()
+    // Another tile in full screen: this one takes over instead of just closing that one.
+    if (document.fullscreenElement && document.fullscreenElement === ref.current) return void document.exitFullscreen()
     const el = ref.current
     if (!el?.requestFullscreen) return setWindowFs(true)
     el.requestFullscreen().catch(() => setWindowFs(true))
@@ -713,6 +714,11 @@ function StageBody({
   for (const p of extraBridged) tiles.push({ key: p.identity, kind: 'bridge', p })
 
   const focused = focus ? tiles.find((t) => t.key === focus) : undefined
+  // A focused share that ended stays forgotten: when it comes back later the grid stays a grid.
+  const focusGone = !!focus && !focused
+  useEffect(() => {
+    if (focusGone) setFocus(null)
+  }, [focusGone])
   const rest = focused ? tiles.filter((t) => t !== focused) : tiles
   // Own tile order (this device), drag or Alt+Shift+arrows. Applied as CSS order, so a moved tile's video
   // never re-attaches; new people join where they would anyway.

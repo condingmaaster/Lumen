@@ -145,6 +145,10 @@ export function SoundboardButton({ variant }: { variant: 'panel' | 'round' }) {
   const v = useVoice()
   const ref = useRef<HTMLSpanElement>(null)
   const [anchor, setAnchor] = useState<DOMRect | null>(null)
+  // Dropped out of the call: the popover must not come back at an old spot after reconnecting.
+  useEffect(() => {
+    if (v.state !== 'connected') setAnchor(null)
+  }, [v.state])
   if (v.state !== 'connected' || !v.channelId) return null
   const toggle = () => setAnchor(anchor ? null : (ref.current?.getBoundingClientRect() ?? null))
   return (

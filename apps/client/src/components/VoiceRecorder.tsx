@@ -46,7 +46,15 @@ export function VoiceRecorder({ onSend, onClose }: { onSend: (file: File) => voi
       (stream) => {
         if (!live) return stream.getTracks().forEach((t) => t.stop())
         const type = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4'].find((t) => MediaRecorder.isTypeSupported(t))
-        const r = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 48_000 } : undefined)
+        let r: MediaRecorder
+        try {
+          r = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 48_000 } : undefined)
+        } catch {
+          // No usable recorder: the microphone must not stay open behind a bar that never starts.
+          stream.getTracks().forEach((t) => t.stop())
+          toast('Aufnehmen klappt hier gerade nicht.', { kind: 'error' })
+          return close.current()
+        }
         r.ondataavailable = (e) => e.data.size && chunks.push(e.data)
         r.onstop = () => {
           stream.getTracks().forEach((t) => t.stop())
@@ -60,7 +68,13 @@ export function VoiceRecorder({ onSend, onClose }: { onSend: (file: File) => voi
           const stamp = `${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`
           send.current(new File(chunks, `Sprachnachricht-${stamp}.${ext}`, { type: mime }))
         }
-        r.start(1000)
+        try {
+          r.start(1000)
+        } catch {
+          stream.getTracks().forEach((t) => t.stop())
+          toast('Aufnehmen klappt hier gerade nicht.', { kind: 'error' })
+          return close.current()
+        }
         rec.current = r
         started.current = Date.now()
         setState('recording')

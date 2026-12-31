@@ -75,9 +75,9 @@ function PickerDialog() {
     if (!sources) return
     setSelected((cur) => {
       if (cur === ALL_SCREENS ? multi : cur && sources.some((s) => s.id === cur)) return cur
-      return screens[0]?.id ?? null
+      return (tab === 'windows' ? windows : screens)[0]?.id ?? null
     })
-  }, [sources, screens, multi])
+  }, [sources, screens, windows, multi, tab])
 
   const go = (id = selected) => {
     if (!id) return
@@ -109,7 +109,12 @@ function PickerDialog() {
               type="button"
               role="tab"
               aria-selected={tab === id}
-              onClick={() => setTab(id)}
+              onClick={() => {
+                setTab(id)
+                // "Live gehen" shares what this tab shows as picked, never a pick hidden on the other tab.
+                const shown = id === 'screens' ? screens : windows
+                setSelected((cur) => (cur === ALL_SCREENS ? id === 'screens' : shown.some((s) => s.id === cur)) ? cur : (shown[0]?.id ?? null))
+              }}
               className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
                 tab === id ? 'bg-accent text-on-accent shadow-sm' : 'text-muted hover:bg-surface-2 hover:text-fg'
               }`}
