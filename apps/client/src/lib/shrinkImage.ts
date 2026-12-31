@@ -18,6 +18,8 @@ export async function shrinkImage(file: File): Promise<File> {
   try {
     if (file.type !== 'image/jpeg' && (await animated(file))) return file
     const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' })
+    // Past what a canvas can hold (about 16k × 16k in Chromium) the original goes, untouched.
+    if (bmp.width * bmp.height > 200_000_000) return (bmp.close(), file)
     const scale = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height))
     if (scale === 1 && file.size < SMALL) return (bmp.close(), file)
     const canvas = document.createElement('canvas')

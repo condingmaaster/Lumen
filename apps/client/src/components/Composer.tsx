@@ -176,7 +176,9 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
     queueFiles(take)
   }
   const queueFiles = (files: File[]) => {
-    for (const file of files) {
+    // Counted again here: other files may have joined while photos were being shrunk.
+    const free = MAX_ATTACHMENTS - uploadsRef.current.filter((u) => u.channelId === channelId).length
+    for (const file of files.slice(0, Math.max(free, 0))) {
       const u: Upload = {
         key: crypto.randomUUID(),
         channelId,
