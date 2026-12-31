@@ -3,7 +3,7 @@ import { dockable } from './dockParts'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { openDm } from '../lib/actions'
-import { DMS_PANEL, EMOJI_PANEL, FRIENDS_PANEL, NOTES_PANEL, dockChat, popChat } from '../lib/dock'
+import { ACTIVE_PANEL, DMS_PANEL, EMOJI_PANEL, FRIENDS_PANEL, NOTES_PANEL, dockChat, popChat } from '../lib/dock'
 import type { DockSide } from '../lib/dock'
 import { isMobile } from '../lib/mobile'
 import { EASE, play, springFrames, stagger } from '../lib/anim'
@@ -166,6 +166,7 @@ function QuickSwitcher({ onClose, recent }: { onClose: () => void; recent: boole
       [EMOJI_PANEL, 'Emojis anheften', 'emoji smiley', Smile],
       ['settings:appearance', 'Einstellungen als Fenster', 'optionen settings', Settings],
       [FRIENDS_PANEL, 'Freunde', 'friends', Users],
+      [ACTIVE_PANEL, 'Gerade aktiv', 'aktiv sprachkanal voice wer ist da', Volume2],
       [DMS_PANEL, 'Direktnachrichten', 'dms nachrichten', AtSign],
     ]
     if (!isMobile())
