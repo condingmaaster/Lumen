@@ -31,6 +31,7 @@ import { dockFromList } from './dockParts'
 import { panelKey, popChat } from '../lib/dock'
 import { isMobile } from '../lib/mobile'
 import { EdgePill, useUnreadEdges } from './UnreadPills'
+import { linkTarget } from '../lib/links'
 
 function RailButton({
   label,
@@ -485,7 +486,9 @@ export function ServerRail() {
   const dmUnread = useStore((s) => unreadDms.slice(RAIL_DMS).reduce((n, id) => n + (s.unread[id] ?? 0), 0))
   const incoming = useStore((s) => Object.values(s.friends).filter((f) => f.kind === 'incoming').length)
   // Saved messages (this device): the count sits on the bookmark, and it lights up when this chat holds one.
-  const saved = useBookmarks((s) => Object.keys(s.items).length)
+  // Only ones the list can show (not from a space left since or a thread that isn't loaded).
+  const savedItems = useBookmarks((s) => s.items)
+  const saved = useStore((s) => Object.values(savedItems).filter((b) => linkTarget(s, b.channelId)).length)
   const pulse = useBookmarks((s) => s.pulse)
   const here = useBookmarks((s) => {
     const id = view.kind === 'home' ? view.dmId : view.channelId

@@ -192,7 +192,8 @@ function QuickSwitcher({ onClose, recent }: { onClose: () => void; recent: boole
     // Without a query: unread first, then conversations, then the rest.
     if (!query && recent) {
       const keys = recentKeys()
-      return keys.map((k) => items.find((i) => i.key === k)).filter((i): i is Item => !!i)
+      // Alt+R with # or @ typed: still only channels or only people.
+      return keys.map((k) => items.find((i) => i.key === k)).filter((i): i is Item => !!i && (!only || only.includes(i.kind)))
     }
     if (!query) scored.sort((a, b) => (b.i.unread > 0 ? 1 : 0) - (a.i.unread > 0 ? 1 : 0))
     else scored.sort((a, b) => a.s - b.s || b.i.unread - a.i.unread)
