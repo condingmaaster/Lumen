@@ -120,10 +120,12 @@ export async function uploadAttachment(
       } catch {
         /* not json */
       }
-      if (xhr.status === 201 && data) {
+      // A 201 without a usable attachment would break the message it goes into.
+      const ok = (d: unknown): d is Attachment => !!d && typeof d === 'object' && ['id', 'filename', 'content_type', 'url'].every((k) => typeof (d as Record<string, unknown>)[k] === 'string')
+      if (xhr.status === 201 && ok(data)) {
         // Keep the original locally right away, so our own upload never needs a download.
-        remember((data as Attachment).id, file)
-        resolve(data as Attachment)
+        remember(data.id, file)
+        resolve(data)
       } else {
         const err = data as { error?: string; message?: string } | null
         reject(

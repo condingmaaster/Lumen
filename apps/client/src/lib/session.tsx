@@ -42,8 +42,14 @@ function jwtExpiry(token: string): number {
   }
 }
 
+// A stored login of the wrong shape (hand-edited, from an old version) counts as signed out.
+const readStored = (): Stored | null => {
+  const v = load<Stored | null>(KEY, null)
+  return v && typeof v.access_token === 'string' && typeof v.refresh_token === 'string' && typeof v.user?.id === 'string' ? v : null
+}
+
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const [stored, setStored] = useState<Stored | null>(() => load<Stored | null>(KEY, null))
+  const [stored, setStored] = useState<Stored | null>(readStored)
   // `?demo` opens the offline preview directly (used by the live preview on the landing page).
   const [demo, setDemo] = useState(() => new URLSearchParams(location.search).has('demo'))
   const refreshing = useRef<Promise<string | null> | null>(null)
@@ -75,7 +81,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
       if (e.key !== KEY) return
-      const next = load<Stored | null>(KEY, null)
+      const next = readStored()
       if (next && latest.current && next.user.id === latest.current.user.id) {
         latest.current = next
         setStored(next)
@@ -93,7 +99,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const withLock = <T,>(fn: () => Promise<T>) =>
       navigator.locks ? navigator.locks.request('lumen-refresh', fn) : fn()
     refreshing.current ??= withLock(async () => {
-      const disk = load<Stored | null>(KEY, null)
+      const disk = readStored()
       if (disk && latest.current && disk.user.id === latest.current.user.id && disk.refresh_token !== latest.current.refresh_token) {
         latest.current = disk
         setStored(disk)

@@ -219,6 +219,10 @@ export function useConnection() {
           console.warn('[gateway] malformed frame')
           return
         }
+        if (!frame || typeof frame !== 'object' || typeof frame.op !== 'string') {
+          console.warn('[gateway] malformed frame')
+          return
+        }
         // Apply READY before flipping to online, so 'online' subscribers see the fresh state.
         useStore.getState().apply(frame)
         if (frame.op === 'ready') {
