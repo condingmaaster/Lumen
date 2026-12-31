@@ -32,6 +32,7 @@ import type { ModePref } from '../lib/theme'
 import { buildLabel } from '../build'
 import { useUi } from '../lib/ui'
 import { panelKey, popChat } from '../lib/dock'
+import { dockable } from './dockParts'
 import type { SettingsPage } from '../lib/ui'
 import { AppIconPicker } from './AppIconPicker'
 import { COSMETIC_KEYS, cosmeticsOf, decorationOf, effectOf, themeProps } from '../lib/cosmetics'
@@ -216,8 +217,9 @@ function Settings({ page }: { page: SettingsPage }) {
             <span className="text-xs font-semibold text-faint">ESC</span>
             <button
               hidden={page === 'profile'}
+              {...dockable(panelKey('settings', page), { after: closeSettings })}
               onClick={() => void (closeSettings(), popChat(panelKey('settings', page)))}
-              title="Als Fenster (Einstellungen offen lassen, während du weitermachst)"
+              title="Als Fenster (Einstellungen offen lassen, während du weitermachst; an den Rand ziehen = andocken)"
               className="mt-3 grid h-9 w-9 place-items-center rounded-full text-faint transition-colors hover:bg-surface-2 hover:text-fg"
             >
               <PictureInPicture2 size={18} />

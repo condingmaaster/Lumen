@@ -8,6 +8,7 @@ import { EmojiPicker } from './EmojiPicker'
 import { EMOJI_PANEL, popChat } from '../lib/dock'
 import { isMobile } from '../lib/mobile'
 import { insertIntoComposer } from './UserMenu'
+import { dockable } from './dockParts'
 
 /** Emoji and sticker tabs in one panel (composer). */
 export function ExpressionPicker({ onPickEmoji, onPickSticker, onClose }: { onPickEmoji: (e: string) => void; onPickSticker: (s: Sticker) => void; onClose: () => void }) {
@@ -25,6 +26,7 @@ export function ExpressionPicker({ onPickEmoji, onPickSticker, onClose }: { onPi
         </button>
         {!isMobile() && (
           <button
+            {...dockable(EMOJI_PANEL, { after: onClose })}
             onClick={() => (onClose(), popChat(EMOJI_PANEL))}
             title="Emojis als Fenster anheften (bleibt offen, ein Klick fügt ins Eingabefeld ein)"
             aria-label="Emojis als Fenster anheften"

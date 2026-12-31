@@ -7,6 +7,7 @@ import { useState } from 'react'
 import { panelKey, popChat } from '../lib/dock'
 import { isMobile } from '../lib/mobile'
 import { fenceParts } from '../lib/tasks'
+import { dockable } from './dockParts'
 
 const YT = /https?:\/\/(?:www\.|m\.|music\.)?(?:youtube\.com\/(?:watch\?(?:[^\s#]*&)?v=|shorts\/|live\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])(?:[^\s<]*?[?&#](?:t|start)=(\d+)s?)?/g
 
@@ -70,8 +71,9 @@ function YouTubeCard({ id, start }: { id: string; start: number }) {
       {!isMobile() && (
         <button
           type="button"
+          {...dockable(videoPanel(id, start), { after: () => setPlaying(false) })}
           onClick={() => (setPlaying(false), popChat(videoPanel(id, start)))}
-          title="Als Fenster abspielen (weiterlesen, während es läuft)"
+          title="Als Fenster abspielen (weiterlesen, während es läuft; an den Rand ziehen = andocken)"
           className="absolute top-1.5 right-1.5 z-10 rounded-lg bg-black/60 p-1.5 text-white/80 opacity-0 transition-opacity group-hover/yt:opacity-100 hover:text-white focus-visible:opacity-100"
         >
           <PictureInPicture2 size={16} />

@@ -44,6 +44,7 @@ import {
 } from '../lib/attachments'
 import { useFewImages } from '../lib/fewImages'
 import { panelKey, popChat } from '../lib/dock'
+import { dockable } from './dockParts'
 import { isMobile } from '../lib/mobile'
 import { useStore } from '../lib/store'
 import { load, save } from '../lib/storage'
@@ -499,12 +500,13 @@ async function copyImage(url: string) {
 // window still shows its picture after a reload; else looked up in the loaded messages.
 const IMAGES_KEY = 'lumen.imageWindows'
 const openImages = new Map<string, Attachment>(load<[string, Attachment][]>(IMAGES_KEY, []))
-export function popImage(a: Attachment) {
+function rememberImage(a: Attachment) {
   openImages.delete(a.id)
   openImages.set(a.id, a)
   save(IMAGES_KEY, [...openImages].slice(-12))
-  popChat(panelKey('image', a.id))
+  return panelKey('image', a.id)
 }
+export const popImage = (a: Attachment) => popChat(rememberImage(a))
 function findImage(s: ReturnType<typeof useStore.getState>, id: string): Attachment | undefined {
   const known = openImages.get(id)
   if (known) return known
@@ -759,7 +761,7 @@ export function Lightbox({
             <Download size={20} />
           </button>
           {!isMobile() && (
-            <button onClick={() => (popImage(a), onClose())} className="rounded-full p-2 text-white/80 hover:bg-white/10 hover:text-white" title="Als Fenster (weiterlesen, während das Bild offen bleibt)">
+            <button {...dockable(() => rememberImage(a), { after: onClose })} onClick={() => (popImage(a), onClose())} className="rounded-full p-2 text-white/80 hover:bg-white/10 hover:text-white" title="Als Fenster (weiterlesen, während das Bild offen bleibt; an den Rand ziehen = andocken)">
               <PictureInPicture2 size={20} />
             </button>
           )}
