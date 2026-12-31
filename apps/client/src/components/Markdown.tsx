@@ -28,16 +28,16 @@ import { isMobile } from '../lib/mobile'
 // links and [masked](https://…) links, "# / ## / ###" headings, "-# " small text, "- " and "1. " lists, @mentions, #channel links, <:name:id> custom emoji, {effect:text} text effects (lib/textfx.ts), "XYZ 80 64 -30" coordinates and "[ ] task" lines. Builds React nodes, never HTML strings.
 // The coordinate alternative has to stay in step with XYZ in lib/search.ts.
 const BASE_TOKEN =
-  /([xX][yY][zZ](?:\s*:)?\s+-?\d{1,8}[,\s]+-?\d{1,4}[,\s]+-?\d{1,8}(?=\s|$)|<a?:[a-z0-9_]{2,32}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}>|\*\*\*[^*]+\*\*\*|\*\*[^*]+\*\*|__[^_]+__|~~[^~]+~~|\*[^*\s][^*]*\*|`[^`]+`|\|\|[^|]+\|\||\[[^\]\n]{1,200}\]\(https?:\/\/(?:[^\s()<]|\([^\s()<]*\))+\)|<https?:\/\/[^\s<>]+>|https?:\/\/[^\s<]+|@[a-zA-Z0-9_.-]{2,32}|#[\wäöüÄÖÜß-]{1,32})/
+  /(\\[*_~`|<>#@[\]():\\-]|[xX][yY][zZ](?:\s*:)?\s+-?\d{1,8}[,\s]+-?\d{1,4}[,\s]+-?\d{1,8}(?=\s|$)|<a?:[a-z0-9_]{2,32}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}>|\*\*\*[^*]+\*\*\*|\*\*(?:[^*]|\*(?!\*))+\*\*|__[^_]+__|~~[^~]+~~|\*[^*\s][^*]*\*|`[^`]+`|\|\|[^|]+\|\||\[[^\]\n]{1,200}\]\(https?:\/\/(?:[^\s()<]|\([^\s()<]*\))+\)|<https?:\/\/[^\s<>]+>|https?:\/\/[^\s<]+|@[a-zA-Z0-9_.-]{2,32}|#[\wäöüÄÖÜß-]{1,32})/
 const TOKEN = new RegExp(`(${FX_TOKEN}|${TIME_TOKEN}|${BASE_TOKEN.source.slice(1)}`, 'g')
 
-/** A bare link ends before trailing punctuation and an unmatched ")": in "(siehe https://x.de/a)." only https://x.de/a is the link. */
+/** A bare link ends before trailing punctuation and an unmatched ")" or "]": in "(siehe https://x.de/a)." only https://x.de/a is the link. */
 function trimUrl(t: string): [string, string] {
   let end = t.length
   const count = (ch: string) => t.slice(0, end).split(ch).length - 1
   while (end > 0) {
     const c = t[end - 1]
-    if (/[.,;:!?'"]/.test(c) || (c === ')' && count(')') > count('('))) end--
+    if (/[.,;:!?'"]/.test(c) || (c === ')' && count(')') > count('(')) || (c === ']' && count(']') > count('['))) end--
     else break
   }
   return [t.slice(0, end), t.slice(end)]
@@ -238,6 +238,12 @@ function Inline({ text, self, onMention, known }: Omit<Props, 'jumbo' | 'taskId'
     // "xyz 1 2 3" glued to a word (no lookbehind in the pattern, see search.ts) stays plain text.
     if ((t[0] === 'x' || t[0] === 'X') && !startsWord(text, i)) continue
     if (i > last) out.push(text.slice(last, i))
+    // "\*" shows a plain "*" (as in Discord): the character after a backslash starts nothing.
+    if (t[0] === '\\') {
+      out.push(t.slice(1))
+      last = i + t.length
+      continue
+    }
     const xyz = XYZ.exec(t)
     const fx = t.startsWith('{') ? parseFx(t) : null
     if (fx)
@@ -256,19 +262,19 @@ function Inline({ text, self, onMention, known }: Omit<Props, 'jumbo' | 'taskId'
     else if (t.startsWith('***'))
       out.push(
         <strong key={i}>
-          <em>{emojify(t.slice(3, -3), 0)}</em>
+          <em><Inline text={t.slice(3, -3)} self={self} onMention={onMention} known={known} /></em>
         </strong>,
       )
-    else if (t.startsWith('**')) out.push(<strong key={i}>{emojify(t.slice(2, -2), 0)}</strong>)
-    else if (t.startsWith('__')) out.push(<u key={i}>{emojify(t.slice(2, -2), 0)}</u>)
-    else if (t.startsWith('~~')) out.push(<s key={i}>{emojify(t.slice(2, -2), 0)}</s>)
+    else if (t.startsWith('**')) out.push(<strong key={i}><Inline text={t.slice(2, -2)} self={self} onMention={onMention} known={known} /></strong>)
+    else if (t.startsWith('__')) out.push(<u key={i}><Inline text={t.slice(2, -2)} self={self} onMention={onMention} known={known} /></u>)
+    else if (t.startsWith('~~')) out.push(<s key={i}><Inline text={t.slice(2, -2)} self={self} onMention={onMention} known={known} /></s>)
     else if (t.startsWith('`'))
       out.push(
         <code key={i} className="rounded bg-surface-2 px-1 py-0.5 font-mono text-[0.88em]">
           {t.slice(1, -1)}
         </code>,
       )
-    else if (t.startsWith('||')) out.push(<Spoiler key={i}>{t.slice(2, -2)}</Spoiler>)
+    else if (t.startsWith('||')) out.push(<Spoiler key={i}><Inline text={t.slice(2, -2)} self={self} onMention={onMention} known={known} /></Spoiler>)
     else if (t.startsWith('[')) {
       const at = t.indexOf('](')
       const url = t.slice(at + 2, -1)
@@ -335,7 +341,7 @@ function Inline({ text, self, onMention, known }: Omit<Props, 'jumbo' | 'taskId'
           if (name.length + 1 < t.length) out.push(t.slice(name.length + 1))
         }
       }
-    } else out.push(<em key={i}>{emojify(t.slice(1, -1), 0)}</em>)
+    } else out.push(<em key={i}><Inline text={t.slice(1, -1)} self={self} onMention={onMention} known={known} /></em>)
     last = i + t.length
   }
   if (last < text.length) out.push(text.slice(last))
@@ -635,7 +641,7 @@ function Spoiler({ children }: { children: ReactNode }) {
         e.preventDefault()
         toggle()
       }}
-      className={`lm-spoiler cursor-pointer rounded px-1 transition-colors ${shown ? 'bg-surface-2 text-fg' : 'bg-fg/80 text-transparent'}`}
+      className={`lm-spoiler cursor-pointer rounded px-1 transition-colors ${shown ? 'bg-surface-2 text-fg' : 'bg-fg/80 text-transparent [&>*]:invisible'}`}
     >
       {children}
     </span>
@@ -646,6 +652,6 @@ function Spoiler({ children }: { children: ReactNode }) {
 export function mentions(text: string, username: string | undefined): boolean {
   if (!username) return false
   const esc = username.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  // "@jo.na" is someone else than "@jo" (names may hold dots); a dot ending the sentence is fine.
-  return new RegExp(`(^|[^\\w.])@${esc}(?![\\w-]|\\.\\w)`, 'i').test(text)
+  // "@jo.na" is someone else than "@jo" (names may hold dots); a dot ending the sentence is fine. "\@jo" is written out.
+  return new RegExp(`(^|[^\\w.\\\\])@${esc}(?![\\w-]|\\.\\w)`, 'i').test(text)
 }

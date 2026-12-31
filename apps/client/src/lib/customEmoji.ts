@@ -54,7 +54,8 @@ export const useEmojiIndex = () => emojiIndex(useStore((s) => s.spaces))
 /** `:name:` → `<:name:id>` for custom emoji, unicode shortcodes → emoji; existing tokens stay untouched. */
 export function resolveShortcodes(text: string): string {
   const { emojiByName } = emojiIndex()
-  return text.replace(new RegExp(`${TOKEN_SRC}|:([a-z0-9_+-]{2,}):`, 'gi'), (m, code?: string) => {
+  // "\:smile:" stays written out (the message shows ":smile:").
+  return text.replace(new RegExp(`${TOKEN_SRC}|\\\\:[a-z0-9_+-]{2,}:|:([a-z0-9_+-]{2,}):`, 'gi'), (m, code?: string) => {
     if (!code) return m
     const custom = emojiByName.get(code.toLowerCase())
     if (custom) return `<${custom.animated ? 'a' : ''}:${custom.name}:${custom.id}>`

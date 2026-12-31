@@ -36,3 +36,7 @@ test('jumbo: only emoji, up to 27', () => {
   assert.equal(jumboCount(''), 0)
   assert.equal(stickerIdOf(` <sticker:${ID}> `), ID)
 })
+
+test('a backslash keeps :shortcode: as text', () => {
+  assert.equal(resolveShortcodes('\\:smile: :smile:'), '\\:smile: 😄')
+})

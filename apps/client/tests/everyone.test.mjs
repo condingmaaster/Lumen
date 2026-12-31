@@ -16,3 +16,8 @@ test('not inside a ```code block```, even with a stray backtick in it', () => {
   assert.ok(!hasPingAll('```\nmy `code\n@everyone\n```'))
   assert.ok(hasPingAll('```\ncode\n```\n@everyone'))
 })
+
+test('a backslash writes @everyone out without pinging', () => {
+  assert.ok(!hasPingAll('\\@everyone'))
+  assert.ok(hasPingAll('\\ @everyone'))
+})
