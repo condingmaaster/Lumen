@@ -33,8 +33,9 @@ export function toggleStickerFavorite(id: string, exists: (id: string) => boolea
   put('fav', on ? [...lists.fav, id] : lists.fav.filter((x) => x !== id))
   return on
 }
-/** The sticker just sent goes to the front of "Zuletzt verwendet". */
-export const pushRecentSticker = (id: string) => put('recent', [id, ...lists.recent.filter((x) => x !== id)].slice(0, MAX.recent))
+/** The sticker just sent goes to the front of "Zuletzt verwendet"; gone ones (`exists`) leave their slots. */
+export const pushRecentSticker = (id: string, exists: (id: string) => boolean = () => true) =>
+  put('recent', [id, ...lists.recent.filter((x) => x !== id && exists(x))].slice(0, MAX.recent))
 
 if (typeof window !== 'undefined')
   addEventListener('storage', (e) => {

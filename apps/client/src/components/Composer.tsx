@@ -470,7 +470,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
   const sendSticker = (st: { id: string }) => {
     if (offline) return
     sendMessage(channelId, stickerMarker(st.id), reply ? replyId : undefined)
-    pushRecentSticker(st.id)
+    pushRecentSticker(st.id, (x) => emojiIndex().stickerById.has(x))
     setReply(channelId, undefined)
     clearField()
   }
@@ -1080,7 +1080,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
             onPickSticker={(st) => {
               if (offline) return
               sendMessage(channelId, stickerMarker(st.id), reply ? replyId : undefined)
-              pushRecentSticker(st.id)
+              pushRecentSticker(st.id, (x) => emojiIndex().stickerById.has(x))
               setReply(channelId, undefined)
               resetTyping(channelId)
             }}
