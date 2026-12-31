@@ -103,7 +103,9 @@ export function ImageTile({ a, single, onOpen, msg }: { a: Attachment; single: b
   // Keeps loading in Bildarm too, so the lightbox opens at once and the local copy stays as before.
   const src = useAttachmentSrc(a)
   const fewImages = useFewImages((s) => s.fewImages)
-  const [hidden, setHidden] = useState(() => isSpoiler(a.filename) && !useReading.getState().spoilers)
+  const showSpoilers = useReading((s) => s.spoilers)
+  const [covered, setHidden] = useState(() => isSpoiler(a.filename))
+  const hidden = covered && !showSpoilers
   const menu = useContextMenu()
   if (fewImages) {
     return (

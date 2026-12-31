@@ -474,8 +474,8 @@ function MessageLink({ url }: { url: string }) {
   const m = useStore((s) => (messageId ? s.messages[channelId]?.find((x) => x.id === messageId) : undefined))
   let preview: string | null = null
   if (m) {
-    // By code points, so an emoji at the cut stays whole.
-    const text = [...plainText(m.content).replace(/\s+/g, ' ').trim()]
+    // Spoilers stay covered; by code points, so an emoji at the cut stays whole.
+    const text = [...plainText(m.content).replace(/\|\|[\s\S]*?\|\|/g, '▒▒▒').replace(/\s+/g, ' ').trim()]
     const body = text.length ? (text.length > 140 ? `${text.slice(0, 140).join('')}…` : text.join('')) : m.attachments?.length ? 'Anhang' : ''
     preview = `${m.author.display_name || m.author.username}: ${body}`
   }
@@ -572,7 +572,13 @@ function MaskedLink({ url, children }: { url: string; children: ReactNode }) {
 /** Hidden until clicked; another click hides it again. With "Spoiler immer zeigen" it starts open. */
 function Spoiler({ children }: { children: ReactNode }) {
   const always = useReading((s) => s.spoilers)
+  // A click overrides the setting until the setting itself changes (then it rules again).
   const [flipped, setFlipped] = useState(false)
+  const [seen, setSeen] = useState(always)
+  if (seen !== always) {
+    setSeen(always)
+    setFlipped(false)
+  }
   const shown = always !== flipped
   const toggle = () => setFlipped((v) => !v)
   return (
