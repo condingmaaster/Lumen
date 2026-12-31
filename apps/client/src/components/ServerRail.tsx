@@ -3,6 +3,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { HTMLAttributes, ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useBookmarks } from '../lib/bookmarks'
+import { useMentionsInbox } from '../lib/mentionsInbox'
+import type { MentionEntry } from '../lib/mentionsInbox'
 import { FOLDER_COLORS, addToFolder, dissolveFolder, folderOf, mergeServers, recolorFolder, removeFromFolder, renameFolder, toggleFolder, useServerFolders } from '../lib/serverFolders'
 import type { ServerFolder } from '../lib/serverFolders'
 import { motionOk, play, springFrames } from '../lib/anim'
@@ -139,10 +141,27 @@ function spaceUnread(s: ReturnType<typeof useStore.getState>, space: Space, mute
   return n
 }
 
+/**
+ * The red number on a server, as in Discord: @mentions (Erwähnungen list) in its channels and threads that are still
+ * unread, at most as many as a channel has unread messages. Muted servers keep it: mentions still notify.
+ */
+function spaceMentions(s: ReturnType<typeof useStore.getState>, space: Space, items: MentionEntry[]) {
+  if (!items.length) return 0
+  const ids = new Set(space.categories.flatMap((c) => c.channels.map((ch) => ch.id)))
+  for (const t of Object.values(s.threads)) if (t.space_id === space.id) ids.add(t.id)
+  const per = new Map<string, number>()
+  for (const e of items) if (ids.has(e.channelId)) per.set(e.channelId, (per.get(e.channelId) ?? 0) + 1)
+  let n = 0
+  for (const [id, count] of per) n += Math.min(count, s.unread[id] ?? 0)
+  return n
+}
+
 function SpaceButton({ space, active, sortProps }: { space: Space; active: boolean; sortProps: HTMLAttributes<HTMLDivElement> }) {
   const muted = useMuted((s) => s.ids)
   const hidden = useHiddenChannels((s) => s.ids)
   const unread = useStore((s) => spaceUnread(s, space, muted, hidden))
+  const mentionItems = useMentionsInbox((s) => s.items)
+  const mentions = useStore((s) => spaceMentions(s, space, mentionItems))
   const openSpace = useUi((s) => s.openSpace)
   const menu = useContextMenu()
   // "Kanal erstellen" opens the dialog after the menu has closed, so its state lives here.
@@ -151,7 +170,7 @@ function SpaceButton({ space, active, sortProps }: { space: Space; active: boole
   const icon = mediaUrl(space.icon_url)
   return (
     <>
-      <RailButton label={space.name} active={active} unread={unread > 0} onClick={() => openSpace(space.id)} onContextMenu={menu.open} sortProps={sortProps} intentSpace={space.id}>
+      <RailButton label={mentions ? `${space.name}, ${mentions} Erwähnung${mentions === 1 ? '' : 'en'}` : space.name} active={active} unread={unread > 0} badge={mentions} onClick={() => openSpace(space.id)} onContextMenu={menu.open} sortProps={sortProps} intentSpace={space.id}>
         {icon ? (
           <img src={icon} alt="" className="h-full w-full object-cover" />
         ) : (
@@ -192,6 +211,8 @@ function FolderGroup({ folder, spaces, activeId, sortItem }: { folder: ServerFol
   const muted = useMuted((s) => s.ids)
   const hidden = useHiddenChannels((s) => s.ids)
   const unread = useStore((s) => spaces.reduce((n, sp) => n + spaceUnread(s, sp, muted, hidden), 0))
+  const mentionItems = useMentionsInbox((s) => s.items)
+  const mentions = useStore((s) => spaces.reduce((n, sp) => n + spaceMentions(s, sp, mentionItems), 0))
   const menu = useContextMenu()
   const holdsActive = spaces.some((sp) => sp.id === activeId)
   return (
@@ -200,6 +221,7 @@ function FolderGroup({ folder, spaces, activeId, sortItem }: { folder: ServerFol
         label={folder.open ? `${folder.name} (zuklappen)` : folder.name}
         active={!folder.open && holdsActive}
         unread={!folder.open && unread > 0}
+        badge={folder.open ? 0 : mentions}
         onClick={() => toggleFolder(folder.id)}
         onContextMenu={menu.open}
         // Closed, the folder is dragged as a whole by its first server (ServerRail moveServer).
