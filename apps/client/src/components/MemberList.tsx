@@ -1,5 +1,6 @@
 import { ChevronRight, Crown, PanelRight, PictureInPicture2, UserMinus } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { create } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 import { ensureUser, removeGroupMember } from '../lib/actions'
 import type { DmChannel, PublicUser, Space } from '../lib/protocol'
@@ -45,6 +46,13 @@ export function GroupMemberList({ dm, fill }: { dm: DmChannel; fill?: boolean })
 type Fold = { online?: boolean; offline?: boolean }
 const FOLD_KEY = 'lumen.members.fold'
 const readFold = (): Fold => ((v) => (v && typeof v === 'object' ? (v as Fold) : {}))(load<unknown>(FOLD_KEY, null))
+// A store, not component state: the side list and a docked or popped-out one fold together.
+const useFold = create<Fold>(readFold)
+const flipFold = (k: keyof Fold) => {
+  useFold.setState((f) => ({ [k]: !f[k] }))
+  const f = useFold.getState()
+  save(FOLD_KEY, f.online || f.offline ? { online: f.online, offline: f.offline } : null)
+}
 
 /** Presence and member changes re-sort the list: note the rows' places just before (A8). */
 const beforeMembers = (cb: () => void) => useStore.subscribe((s, p) => (s.presences !== p.presences || s.users !== p.users) && cb())
@@ -62,13 +70,7 @@ function Grouped({ users, ownerId, dm, spaceId, fill }: { users: PublicUser[]; o
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [users, presences, nicknames, friendNicks])
   // Someone who goes online or offline glides to the new place instead of jumping (A8).
-  const [fold, setFold] = useState<Fold>(readFold)
-  const flip = (k: keyof Fold) =>
-    setFold((f) => {
-      const next = { ...f, [k]: !f[k] }
-      save(FOLD_KEY, next.online || next.offline ? next : null)
-      return next
-    })
+  const fold = useFold()
   const box = useRef<HTMLElement>(null)
   useFlipList(box, `${online.map((u) => u.id).join()}|${offline.map((u) => u.id).join()}`, beforeMembers)
 
@@ -84,7 +86,7 @@ function Grouped({ users, ownerId, dm, spaceId, fill }: { users: PublicUser[]; o
       {(spaceId || dm) && !fill && <MembersDockButtons id={spaceId ?? dm!.id} />}
       {dm && <Heading count={users.length} className="mb-3">Mitglieder</Heading>}
       {online.length > 0 && (
-        <Heading count={online.length} folded={!!fold.online} onToggle={() => flip('online')}>
+        <Heading count={online.length} folded={!!fold.online} onToggle={() => flipFold('online')}>
           Online
         </Heading>
       )}
@@ -92,7 +94,7 @@ function Grouped({ users, ownerId, dm, spaceId, fill }: { users: PublicUser[]; o
         <MemberRow key={u.id} user={u} owner={u.id === ownerId} dm={dm} spaceId={spaceId} />
       ))}
       {offline.length > 0 && (
-        <Heading count={offline.length} className={online.length ? 'mt-5' : ''} folded={!!fold.offline} onToggle={() => flip('offline')}>
+        <Heading count={offline.length} className={online.length ? 'mt-5' : ''} folded={!!fold.offline} onToggle={() => flipFold('offline')}>
           Offline
         </Heading>
       )}
