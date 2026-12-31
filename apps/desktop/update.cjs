@@ -311,7 +311,9 @@ function processAlive(pid) {
 /** Await before requestSingleInstanceLock(): after an update the old process may still hold it (waits at most 30 s, without blocking the event loop). */
 async function waitForPrevious(argv = process.argv) {
   const i = argv.indexOf(AFTER_UPDATE_ARG)
-  const pid = i >= 0 ? Number.parseInt(argv[i + 1], 10) : NaN
+  // Also as one word (--after-update=123): app.relaunch lets Chromium move switches away from their values.
+  const joined = argv.find((a) => a.startsWith(`${AFTER_UPDATE_ARG}=`))
+  const pid = Number.parseInt(joined ? joined.slice(AFTER_UPDATE_ARG.length + 1) : i >= 0 ? argv[i + 1] : '', 10)
   if (!Number.isInteger(pid) || pid === process.pid) return
   for (const end = Date.now() + 30_000; Date.now() < end && processAlive(pid); ) await new Promise((r) => setTimeout(r, 200))
 }

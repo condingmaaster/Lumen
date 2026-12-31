@@ -42,8 +42,9 @@ function applyLogin() {
       // A development run (electron .) has no app of its own to start.
       if (!app.isPackaged && !process.env.APPIMAGE) return
       fs.mkdirSync(path.dirname(f), { recursive: true })
-      // Desktop Entry quoting: \ " ` $ escaped inside the quotes, % doubled (it starts field codes).
-      const quoted = exe.replace(/[\\"`$]/g, (c) => `\\${c}`).replace(/%/g, '%%')
+      // Desktop Entry quoting: \ " ` $ escaped inside the quotes, then every \ doubled again for the string value
+      // (so a real backslash ends up as four), % doubled (it starts field codes).
+      const quoted = exe.replace(/[\\"`$]/g, (c) => `\\${c}`).replace(/\\/g, '\\\\').replace(/%/g, '%%')
       fs.writeFileSync(f, `[Desktop Entry]\nType=Application\nName=Lumen\nExec="${quoted}" ${HIDDEN_ARG}\n${icon && !icon.includes('.asar') ? `Icon=${icon}\n` : ''}X-GNOME-Autostart-enabled=true\nNoDisplay=false\n`)
     } catch (e) {
       console.error('[startup] autostart', e)
@@ -99,8 +100,11 @@ function init() {
 
 // Hardware acceleration takes effect at the next start: Lumen starts again by itself (the AppImage, not its
 // temporary mount, when run from one).
+// The new process waits for this one to be gone (update.cjs waitForPrevious), as quitting can take a moment
+// (the keyboard lamps are handed back first): it would otherwise find the app still running and just close.
 function restart() {
-  const args = process.argv.slice(1).filter((a) => a !== HIDDEN_ARG)
+  const old = process.argv.slice(1)
+  const args = old.filter((a, i) => a !== HIDDEN_ARG && !a.startsWith('--after-update') && old[i - 1] !== '--after-update').concat(`--after-update=${process.pid}`)
   app.relaunch(process.env.APPIMAGE ? { execPath: process.env.APPIMAGE, args } : { args })
   app.quit()
 }
@@ -114,8 +118,9 @@ function register(win, iconPath) {
   // written to disk, see main.cjs will-quit).
   win.on('query-session-end', () => (quitting = true))
   win.on('session-end', () => (quitting = true))
-  // macOS: a click on the Dock icon brings the hidden window back.
-  app.on('activate', () => showWindow(win))
+  // macOS: a click on the Dock icon brings the hidden window back. Not the activate that comes with the start
+  // itself, which would undo "Minimiert starten".
+  setTimeout(() => app.on('activate', () => showWindow(win)), 2000)
   win.on('close', (event) => {
     if (quitting || !tray) return
     event.preventDefault()
