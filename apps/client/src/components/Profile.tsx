@@ -436,9 +436,7 @@ export function ProfileModalHost() {
   const userId = useUi((s) => s.profileUserId)
   const close = () => useUi.getState().openProfile(null)
   const user = useUser(userId)
-  const sharedGroups = useStore((s) =>
-    userId ? Object.values(s.dms).filter((d) => d.kind === 'group_dm' && d.recipients.some((r) => r.id === userId)).length : 0,
-  )
+  const sharedGroups = useStore(useShallow((s) => (userId ? Object.values(s.dms).filter((d) => d.kind === 'group_dm' && d.recipients.some((r) => r.id === userId)) : [])))
   const sharedSpaces = useSharedSpaces(userId)
   const friend = useStore((s) => (userId ? s.friends[userId] : undefined))
   const card = useRef<HTMLDivElement>(null)
@@ -480,9 +478,16 @@ export function ProfileModalHost() {
                   ))}
                 </div>
               )}
-              {sharedGroups > 0 && (
+              {sharedGroups.length > 0 && (
                 <div className="rounded-lg bg-surface-2 px-3 py-2 text-xs text-muted">
-                  {sharedGroups} gemeinsame {sharedGroups === 1 ? 'Gruppe' : 'Gruppen'}
+                  <div className="mb-1">
+                    {sharedGroups.length} gemeinsame {sharedGroups.length === 1 ? 'Gruppe' : 'Gruppen'}
+                  </div>
+                  {sharedGroups.map((g) => (
+                    <button key={g.id} onClick={() => (close(), useUi.getState().openHome(g.id))} className="block w-full truncate rounded px-1 py-0.5 text-left text-fg/80 hover:bg-surface hover:text-fg">
+                      {g.name || g.recipients.map(displayName).join(', ')}
+                    </button>
+                  ))}
                 </div>
               )}
               {user.accent_color && (
