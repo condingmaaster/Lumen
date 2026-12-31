@@ -474,8 +474,8 @@ function MessageLink({ url }: { url: string }) {
   const m = useStore((s) => (messageId ? s.messages[channelId]?.find((x) => x.id === messageId) : undefined))
   let preview: string | null = null
   if (m) {
-    // Spoilers stay covered; by code points, so an emoji at the cut stays whole.
-    const text = [...plainText(m.content).replace(/\|\|[\s\S]*?\|\|/g, '▒▒▒').replace(/\s+/g, ' ').trim()]
+    // By code points, so an emoji at the cut stays whole (plainText covers spoilers).
+    const text = [...plainText(m.content).replace(/\s+/g, ' ').trim()]
     const body = text.length ? (text.length > 140 ? `${text.slice(0, 140).join('')}…` : text.join('')) : m.attachments?.length ? 'Anhang' : ''
     preview = `${m.author.display_name || m.author.username}: ${body}`
   }

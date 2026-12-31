@@ -4,6 +4,7 @@
 
 import { emojiByCode, emojiOnlyCount, replaceShortcodes } from './emoji'
 import type { CustomEmoji, Space, Sticker } from './protocol'
+import { useReading } from './reading'
 import { useStore } from './store'
 import { TIME_TOKEN, formatTime, parseTimeToken } from './timestamps'
 
@@ -63,10 +64,12 @@ export function resolveShortcodes(text: string): string {
 }
 
 /** Readable one-line form for quotes and notifications: `:name:` instead of tokens, "Sticker" for sticker messages. */
-export function plainText(content: string): string {
+// Spoilers (`||…||`) come out as ▒▒▒ (reply quotes, notifications, thread names …), as in Discord, unless
+// "Spoiler immer zeigen" is on here; `spoilers: false` covers them regardless (text others will see).
+export function plainText(content: string, spoilers = useReading.getState().spoilers): string {
   const sticker = stickerIdOf(content)
   if (sticker) return `Sticker ${emojiIndex().stickerById.get(sticker)?.name ?? ''}`.trim()
-  return content
+  return (spoilers ? content : content.replace(/\|\|[\s\S]+?\|\|/g, '▒▒▒'))
     .replace(customToken(), (_m, _a, name: string) => `:${name}:`)
     .replace(new RegExp(TIME_TOKEN, 'g'), (t) => {
       const ts = parseTimeToken(t)

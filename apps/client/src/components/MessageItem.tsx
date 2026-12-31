@@ -883,6 +883,8 @@ function EditBox({ message, onDone }: { message: Message; onDone: () => void }) 
   }, [text])
 
   const save = async () => {
+    // Untouched text stays as it is, even with emoticons sent unconverted earlier (else it would count as edited).
+    if (text.trim() === message.content) return onDone()
     const content = resolveShortcodes(convertEmoticons(text.trim()))
     if (!content) return setError('Leere Nachrichten kannst du löschen statt speichern.')
     if (content === message.content) return onDone()

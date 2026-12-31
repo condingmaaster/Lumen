@@ -8,6 +8,7 @@ export const canSpeak = () => typeof speechSynthesis !== 'undefined'
 /** The message as it would be said: no markdown signs, links as "Link". */
 export function speakable(content: string): string {
   return plainText(content)
+    .replace(/▒▒▒/g, ' Spoiler ')
     .replace(/```[\s\S]*?```/g, ' Codeblock. ')
     .replace(/\[([^\]\n]+)\]\(https?:\/\/[^)]+\)/g, '$1')
     .replace(/https?:\/\/\S+/g, 'Link')

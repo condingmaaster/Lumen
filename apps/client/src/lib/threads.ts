@@ -44,7 +44,7 @@ export function canManageThread(t: Thread, meId: string | undefined, spaces: Spa
 
 /** Default name: the start of the root message's text. */
 export function defaultThreadName(m: Message): string {
-  const text = plainText(m.content).replace(/\s+/g, ' ').trim()
+  const text = plainText(m.content, false).replace(/\s+/g, ' ').trim()
   const short = [...text].slice(0, THREAD_NAME_FROM_ROOT_LEN).join('').trim()
   return short || (m.poll ? [...m.poll.question].slice(0, THREAD_NAME_FROM_ROOT_LEN).join('').trim() : m.event ? [...m.event.title].slice(0, THREAD_NAME_FROM_ROOT_LEN).join('').trim() : '') || 'Thread'
 }
