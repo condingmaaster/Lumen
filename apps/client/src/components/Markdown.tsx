@@ -28,7 +28,7 @@ import { isMobile } from '../lib/mobile'
 // links and [masked](https://…) links, "# / ## / ###" headings, "-# " small text, "- " and "1. " lists, @mentions, #channel links, <:name:id> custom emoji, {effect:text} text effects (lib/textfx.ts), "XYZ 80 64 -30" coordinates and "[ ] task" lines. Builds React nodes, never HTML strings.
 // The coordinate alternative has to stay in step with XYZ in lib/search.ts.
 const BASE_TOKEN =
-  /(\\[*_~`|<>#@[\]():\\-]|[xX][yY][zZ](?:\s*:)?\s+-?\d{1,8}[,\s]+-?\d{1,4}[,\s]+-?\d{1,8}(?=\s|$)|<a?:[a-z0-9_]{2,32}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}>|\*\*\*[^*]+\*\*\*|\*\*(?:`[^`]+`|`(?![^`]*`)|[^*`]|\*(?!\*))+\*\*|__[^_]+__|_[^_\s][^_\n]*_(?!\w)|~~[^~]+~~|\*(?=[^*\s])(?:`[^`]+`|`(?![^`]*`)|[^*`])+\*|`[^`]+`|\|\|[^|]+\|\||\[[^\]\n]{1,200}\]\((?:<https?:\/\/[^\s<>]+>|https?:\/\/(?:[^\s()<]|\([^\s()<]*\))+)\)|<https?:\/\/[^\s<>]+>|https?:\/\/[^\s<]+|@[a-zA-Z0-9_.-]{2,32}|#[\wäöüÄÖÜß-]{1,32})/
+  /(\\[*_~`|<>#@[\]():\\-]|[xX][yY][zZ](?:\s*:)?\s+-?\d{1,8}[,\s]+-?\d{1,4}[,\s]+-?\d{1,8}(?=\s|$)|<a?:[a-z0-9_]{2,32}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}>|\*\*\*[^*]+\*\*\*|\*\*(?:`[^`]+`|`(?![^`]*`)|[^*`]|\*(?!\*))+\*\*|__(?:[^_]|_(?!_))+__|_[^_\s][^_\n]*_(?!\w)|~~[^~]+~~|\*(?=[^*\s])(?:`[^`]+`|`(?![^`]*`)|\*\*[^*]+\*\*|[^*`])+\*|`[^`]+`|\|\|(?:[^|]|\|(?!\|))+\|\||\[[^\]\n]{1,200}\]\((?:<https?:\/\/[^\s<>]+>|https?:\/\/(?:[^\s()<]|\([^\s()<]*\))+)\)|<https?:\/\/[^\s<>]+>|https?:\/\/[^\s<]+|@[a-zA-Z0-9_.-]{2,32}|#[\wäöüÄÖÜß-]{1,32})/
 const TOKEN = new RegExp(`(${FX_TOKEN}|${TIME_TOKEN}|${BASE_TOKEN.source.slice(1)}`, 'g')
 
 /** A bare link ends before trailing punctuation and an unmatched ")" or "]": in "(siehe https://x.de/a)." only https://x.de/a is the link. */
@@ -264,7 +264,8 @@ function Inline({ text, self, onMention, known }: Omit<Props, 'jumbo' | 'taskId'
       const [, name, id] = t.slice(1, -1).split(':')
       out.push(<CustomEmojiImg key={i} id={id} name={name} />)
     } else if (xyz) out.push(<Coords key={i} x={Number(xyz[1])} y={Number(xyz[2])} z={Number(xyz[3])} />)
-    else if (t.startsWith('***'))
+    // Only a real ***x*** ("***a**" is bold "*a", not an empty bold italic).
+    else if (t.startsWith('***') && t.endsWith('***') && t.length > 6)
       out.push(
         <strong key={i}>
           <em><Inline text={t.slice(3, -3)} self={self} onMention={onMention} known={known} /></em>

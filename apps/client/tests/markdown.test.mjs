@@ -67,3 +67,12 @@ test('@mention: not in links or code', async () => {
   assert.ok(!mentions('foo@jona.de', 'jona'))
   assert.ok(mentions('`x` und @jona', 'jona'))
 })
+
+test('bold inside italics, pipes in spoilers, single underscores in underline', () => {
+  assert.match(html('*kursiv **fett** text*'), /<em>kursiv <strong>fett<\/strong> text<\/em>/)
+  assert.match(html('***a**'), /<strong>\*a<\/strong>/)
+  assert.match(html('***x***'), /<strong><em>x<\/em><\/strong>/)
+  assert.ok(!html('||ls | grep foo||').includes('||'))
+  assert.match(html('__a_b__'), /<u>a_b<\/u>/)
+  assert.ok(!html('foo_bar_baz').includes('<em>'))
+})
