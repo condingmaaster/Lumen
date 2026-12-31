@@ -20,6 +20,8 @@ export function EventDialog({ channelId, onClose }: { channelId: string; onClose
     const starts = new Date(`${date}T${time}`).getTime()
     if (!title.trim()) return setError('Gib dem Termin einen Titel.')
     if (!Number.isFinite(starts)) return setError('Datum und Uhrzeit fehlen.')
+    // A time skipped when the clocks go forward would quietly become an hour later.
+    if (new Date(starts).toTimeString().slice(0, 5) !== time.slice(0, 5)) return setError('Diese Uhrzeit gibt es an dem Tag nicht (Zeitumstellung).')
     if (starts < Date.now() - 60_000) return setError('Dieser Zeitpunkt liegt schon in der Vergangenheit.')
     sendMessage(channelId, '', undefined, [], { title: title.trim(), starts_at: starts, place: place.trim() || null })
     onClose()

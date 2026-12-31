@@ -87,7 +87,12 @@ export async function createThread(m: Message, name: string): Promise<Thread> {
     try {
       thread = await rest<Thread>('POST', `/channels/${enc(m.channel_id)}/messages/${enc(m.id)}/thread`, { name: clean || null })
     } catch (e) {
-      const have = threadOfRoot(useStore.getState(), m.id)
+      // Someone else started it a moment ago: its thread_create may still be on the way.
+      let have = threadOfRoot(useStore.getState(), m.id)
+      for (let i = 0; !have && e instanceof ApiError && e.code === 'thread_exists' && i < 10; i++) {
+        await new Promise((r) => setTimeout(r, 150))
+        have = threadOfRoot(useStore.getState(), m.id)
+      }
       if (e instanceof ApiError && e.code === 'thread_exists' && have) thread = have
       else throw e
     }

@@ -85,7 +85,8 @@ function NameField({ value, onChange, placeholder }: { value: string; onChange: 
         Thread-Name
         <span className={`tabular-nums normal-case ${left < 10 ? 'text-warning' : ''}`}>{left}</span>
       </span>
-      <input autoFocus value={value} maxLength={MAX_THREAD_NAME_LEN} onChange={(e) => onChange(e.target.value)} onFocus={(e) => e.currentTarget.select()} placeholder={placeholder} className={inputClass} />
+      {/* Cut by characters like the counter and the check (maxLength would count an emoji twice). */}
+      <input autoFocus value={value} onChange={(e) => onChange([...e.target.value].slice(0, MAX_THREAD_NAME_LEN).join(''))} onFocus={(e) => e.currentTarget.select()} placeholder={placeholder} className={inputClass} />
     </label>
   )
 }

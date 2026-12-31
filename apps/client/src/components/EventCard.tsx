@@ -116,9 +116,11 @@ export function EventsPanel({ spaceId }: { spaceId: string }) {
         <button
           type="button"
           onClick={() => void toggleRsvp(m).catch(() => toast('Zusage hat nicht geklappt', { kind: 'error' }))}
+          // Over, or not sent yet: the count only (like the card's own button).
+          disabled={m.event!.starts_at < cut || !!m.pending || !!m.failed}
           aria-pressed={yes}
           title={yes ? 'Zusage zurücknehmen' : 'Zusagen'}
-          className={`mr-1.5 flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold transition-colors ${yes ? 'bg-success/20 text-success' : 'text-faint hover:bg-surface hover:text-fg'}`}
+          className={`mr-1.5 flex shrink-0 items-center disabled:pointer-events-none gap-1 rounded-full px-2 py-0.5 text-xs font-semibold transition-colors ${yes ? 'bg-success/20 text-success' : 'text-faint hover:bg-surface hover:text-fg'}`}
         >
           <Check size={13} /> {m.event!.rsvp_user_ids.length}
         </button>
