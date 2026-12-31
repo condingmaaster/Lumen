@@ -8,6 +8,7 @@ import { load, save } from './storage'
 export const SIZE_RANGE = { min: 14, max: 21, step: 1 }
 export const LINE_RANGE = { min: 1.35, max: 1.95, step: 0.05 }
 export const GAP_RANGE = { min: 0, max: 24, step: 1 }
+export const SATURATION_RANGE = { min: 0, max: 100, step: 5 }
 
 interface ReadingState {
   /** Reading mode is a momentary view: never persisted, so the app never starts with hidden columns. */
@@ -42,6 +43,8 @@ interface ReadingState {
   gifs: boolean
   /** Others' name styles (font, colors, effects) shown; off, every name in plain text ("Namensstile anzeigen"). */
   nameStyles: boolean
+  /** Colour strength of the whole app in percent, Discord's "Sättigung" (null: full colour, no filter at all). */
+  saturation: number | null
 }
 
 export const useReading = create<ReadingState>(() => ({
@@ -63,6 +66,7 @@ export const useReading = create<ReadingState>(() => ({
   compactAvatars: load('lumen.read.compactAvatars', false),
   gifs: load('lumen.read.gifs', true),
   nameStyles: load('lumen.read.nameStyles', true),
+  saturation: load<number | null>('lumen.read.saturation', null),
 }))
 
 export const toggleReading = () => useReading.setState((s) => ({ reading: !s.reading }))
@@ -84,6 +88,7 @@ export const setSendButton = (sendButton: boolean) => useReading.setState({ send
 export const setCompactAvatars = (compactAvatars: boolean) => useReading.setState({ compactAvatars })
 export const setGifs = (gifs: boolean) => useReading.setState({ gifs })
 export const setNameStyles = (nameStyles: boolean) => useReading.setState({ nameStyles })
+export const setSaturation = (saturation: number | null) => useReading.setState({ saturation: saturation === 100 ? null : saturation })
 
 // CSS reads <html data-reading data-contrast data-compact data-underline data-compact-av data-read-size data-read-line> and --lm-read-size / --lm-read-line / --lm-group-gap.
 function apply(s: ReadingState) {
@@ -107,6 +112,9 @@ function apply(s: ReadingState) {
     root.dataset.readLine = ''
     root.style.setProperty('--lm-read-line', `${s.line}`)
   }
+  // On the root element a filter makes no containing block, so fixed layers (menus, windows) stay where they are.
+  if (s.saturation == null) root.style.removeProperty('filter')
+  else root.style.filter = `saturate(${s.saturation}%)`
   if (s.gap == null) root.style.removeProperty('--lm-group-gap')
   else root.style.setProperty('--lm-group-gap', `${s.gap}px`)
 }
@@ -116,6 +124,7 @@ useReading.subscribe((s) => {
   save('lumen.read.size', s.size)
   save('lumen.read.line', s.line)
   save('lumen.read.gap', s.gap)
+  save('lumen.read.saturation', s.saturation)
   save('lumen.read.contrast', s.contrast)
   save('lumen.read.compact', s.compact)
   save('lumen.read.spoilers', s.spoilers)

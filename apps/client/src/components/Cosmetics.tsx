@@ -20,19 +20,22 @@ export function StyledName({
   className = '',
   style,
   spaceId,
+  preview,
 }: {
   user: PublicUser
   /** Show the member's nickname in this space (if any) instead of the display name. */
   spaceId?: string | null
   anim?: 'loop' | 'hover'
   live?: boolean
+  /** The settings preview of my own style: shown even with name styles switched off. */
+  preview?: boolean
   className?: string
   style?: CSSProperties
 }) {
   const stored = useLiveUser(user)
   const u = live ? stored : user
   // Switched off on this device: plain names (the settings preview still shows the style being picked).
-  const plain = !useReading((s) => s.nameStyles) && live
+  const plain = !useReading((s) => s.nameStyles) && !preview
   const { style: own, ...data } = plain ? {} : nameStyleProps(u)
   const name = useMemberName(spaceId, u)!
   const fx = plain ? undefined : fxById(nameTextFx(u.name_effect) ?? '')

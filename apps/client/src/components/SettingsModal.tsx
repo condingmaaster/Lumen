@@ -26,7 +26,7 @@ import { setMotion, useMotion } from '../lib/motion'
 import type { MotionPref } from '../lib/motion'
 import { COLOR_PRESETS, MAX_CUSTOM, colorGradient, setColorTheme, setCustomAngle, setCustomColors, useColorTheme } from '../lib/colorTheme'
 import { setEmoticons, useEmoticons } from '../lib/emoticons'
-import { GAP_RANGE, LINE_RANGE, SIZE_RANGE, setCompact, setContrast, setAnimEmoji, setEmbeds, setShowReactions, setStickerHints, setUnderline, setShowTyping, setSpellcheck, setSendButton, setCompactAvatars, setGifs, setNameStyles, setSpoilers, setReadGap, setReadLine, setReadSize, useReading } from '../lib/reading'
+import { GAP_RANGE, LINE_RANGE, SATURATION_RANGE, SIZE_RANGE, setCompact, setContrast, setAnimEmoji, setEmbeds, setShowReactions, setStickerHints, setUnderline, setShowTyping, setSpellcheck, setSendButton, setCompactAvatars, setGifs, setNameStyles, setSaturation, setSpoilers, setReadGap, setReadLine, setReadSize, useReading } from '../lib/reading'
 import { setSaver, useSaver } from '../lib/saver'
 import { restartTour } from '../lib/tour'
 import { setFewImages, useFewImages } from '../lib/fewImages'
@@ -951,7 +951,7 @@ function ProfilePage() {
                   decoAnim="loop"
                 />
               </div>
-              <StyledName user={preview} live={false} anim="loop" className="block font-display text-xl font-bold leading-tight" />
+              <StyledName user={preview} live={false} preview anim="loop" className="block font-display text-xl font-bold leading-tight" />
               <div className="text-sm text-muted">@{me.username}</div>
               {deco.pronouns?.trim() && <div className="text-sm text-muted">{deco.pronouns.trim()}</div>}
             </div>
@@ -1160,7 +1160,7 @@ function ColorThemePicker() {
 
 /** Message text size, line height and contrast, local to this device (Alt+L toggles the reading mode itself). */
 function ReadingControls() {
-  const { size, line, gap, contrast, compact, spoilers, embeds, animEmoji, reactions, stickerHints, underline, typing, spellcheck, sendButton, compactAvatars, gifs, nameStyles } = useReading()
+  const { size, line, gap, contrast, compact, spoilers, embeds, animEmoji, reactions, stickerHints, underline, typing, spellcheck, sendButton, compactAvatars, gifs, nameStyles, saturation } = useReading()
   const forcedSend = useNeedsSendButton()
   const emoticons = useEmoticons((s) => s.on)
   const slider = (label: string, value: number | null, fallback: number, range: { min: number; max: number; step: number }, onChange: (v: number | null) => void, show: (v: number) => string) => (
@@ -1186,6 +1186,7 @@ function ReadingControls() {
       {slider('Schriftgröße', size, 15, SIZE_RANGE, setReadSize, (v) => `${v} px`)}
       {slider('Zeilenhöhe', line, 1.6, LINE_RANGE, setReadLine, (v) => v.toFixed(2).replace('.', ','))}
       {slider('Gruppenabstand', gap, 17, GAP_RANGE, setReadGap, (v) => `${v} px`)}
+      {slider('Sättigung', saturation, 100, SATURATION_RANGE, setSaturation, (v) => `${v} %`)}
       <ToggleRow title="Mehr Kontrast" desc="Dunklerer Chat-Hintergrund und kräftigerer Nebentext. Gilt nur auf diesem Gerät." on={contrast} onChange={setContrast} />
       <ToggleRow title="Links immer unterstreichen" desc="Links in Nachrichten sind auch ohne Farbe gut zu erkennen, nicht erst beim Darüberfahren. Gilt nur auf diesem Gerät." on={underline} onChange={setUnderline} />
       <ToggleRow title="Kompakte Nachrichten" desc="Ohne Profilbilder, Name und Uhrzeit stehen direkt vor dem Text – mehr Nachrichten auf einen Blick. Gilt nur auf diesem Gerät." on={compact} onChange={setCompact} />
@@ -1195,7 +1196,7 @@ function ReadingControls() {
       <ToggleRow title="Link-Vorschauen anzeigen" desc="Verlinkte Videos bekommen einen Player unter der Nachricht. Aus: nur der Link. Einzelne Links ohne Vorschau: in <spitze Klammern> setzen. Gilt nur auf diesem Gerät." on={embeds} onChange={setEmbeds} />
       <ToggleRow title="Animierte Emojis und Sticker abspielen" desc="Aus: bewegte Server-Emojis und Sticker stehen still und bewegen sich erst, wenn du mit der Maus darauf zeigst. Gilt nur auf diesem Gerät." on={animEmoji} onChange={setAnimEmoji} />
       <ToggleRow title="GIFs automatisch abspielen" desc="Aus: hochgeladene GIF-Bilder stehen still und laufen erst, wenn du mit der Maus darauf zeigst. Gilt nur auf diesem Gerät." on={gifs} onChange={setGifs} />
-      <ToggleRow title="Namensstile anzeigen" desc="Aus: Namen erscheinen überall in normaler Schrift, ohne Farben, Schriftarten und Effekte der anderen. Gilt nur auf diesem Gerät." on={nameStyles} onChange={setNameStyles} />
+      <ToggleRow title="Namensstile anzeigen" desc="Aus: Namen erscheinen überall in normaler Schrift, ohne Schriftarten, Farbverläufe und Effekte (die einfache Namensfarbe bleibt). Gilt nur auf diesem Gerät." on={nameStyles} onChange={setNameStyles} />
       <ToggleRow title="Emoji-Reaktionen anzeigen" desc="Aus: unter Nachrichten stehen keine Reaktionen. Reagieren geht weiter über das Menü der Nachricht. Gilt nur auf diesem Gerät." on={reactions} onChange={setShowReactions} />
       <ToggleRow title="Sticker-Vorschläge" desc="Besteht deine Nachricht nur aus einem Wort oder Emoji, das zu einem Sticker passt, erscheint er über dem Eingabefeld; ein Klick schickt den Sticker statt des Textes. Gilt nur auf diesem Gerät." on={stickerHints} onChange={setStickerHints} />
       <ToggleRow title="Zeigen, wenn ich tippe" desc="Andere sehen „… tippt“, solange du schreibst. Aus: von diesem Gerät geht kein Tipp-Hinweis raus, du siehst das Tippen der anderen aber weiter." on={typing} onChange={setShowTyping} />
