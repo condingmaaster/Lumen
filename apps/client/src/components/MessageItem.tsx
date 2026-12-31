@@ -110,7 +110,7 @@ export function agoOf(t: number, now = Date.now()) {
 
 const findUser = (name: string) => Object.values(useStore.getState().users).find((x) => x.username.toLowerCase() === name.toLowerCase())
 
-const fullStamp = (t: number) => new Date(t).toLocaleString('de-DE', { dateStyle: 'full', timeStyle: 'short' })
+const fullStamp = (t: number) => `${new Date(t).toLocaleDateString('de-DE', { dateStyle: 'full' })} um ${timeOf(t)}`
 
 interface Props {
   message: Message
