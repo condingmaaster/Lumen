@@ -57,6 +57,8 @@ function open(channelId: string) {
 
 // Messages already handled: one sent twice (a second connection, a replay after reconnecting) pings once.
 const handled = new Set<string>()
+/** Cut to `n` characters (an emoji is one), with … only when something was cut. */
+const clip = (t: string, n: number) => ((c) => (c.length > n ? `${c.slice(0, n).join('')}…` : t))([...t])
 
 function handle(m: Message) {
   if (handled.has(m.id)) return
@@ -114,13 +116,13 @@ function handle(m: Message) {
       author: info.isDm ? displayName(m.author) : memberName(spaceOfChannel(s.spaces, m.channel_id), m.author, s.spaces),
       avatar: m.author.avatar_url ?? null,
       where: info.isDm ? '' : info.title,
-      text: prefs.hidePreview ? 'Neue Nachricht' : said.length > 140 ? `${[...said].slice(0, 140).join('')}…` : said,
+      text: prefs.hidePreview ? 'Neue Nachricht' : clip(said, 140),
     })
   }
 
   if (focused || !prefs.desktopNotifications || streamerHides('notifications') || typeof Notification === 'undefined' || Notification.permission !== 'granted') return
   const text = plainFx(plainText(m.content)) || (m.event ? `Termin: ${m.event.title}` : m.poll ? `Umfrage: ${m.poll.question}` : '')
-  const body = prefs.hidePreview ? 'Neue Nachricht' : text.length > 180 ? `${[...text].slice(0, 180).join('')}…` : text
+  const body = prefs.hidePreview ? 'Neue Nachricht' : clip(text, 180)
   try {
     const n = new Notification(info.isDm ? displayName(m.author) : `${memberName(spaceOfChannel(s.spaces, m.channel_id), m.author, s.spaces)} in ${info.title}`, {
       body,
