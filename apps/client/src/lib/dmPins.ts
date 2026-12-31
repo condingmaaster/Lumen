@@ -4,7 +4,7 @@
 import { create } from 'zustand'
 import { moveId } from './order'
 import type { Target } from './order'
-import { load, save } from './storage'
+import { baseKey, load, save } from './storage'
 
 const KEY = 'lumen.dms.pinned'
 const read = () => {
@@ -16,7 +16,8 @@ export const useDmPins = create<{ ids: string[] }>(() => ({ ids: read() }))
 // Changed in another tab: this one follows, so it never writes its old list back over it.
 if (typeof window !== 'undefined')
   addEventListener('storage', (e) => {
-    if (e.key === KEY || e.key === null) useDmPins.setState({ ids: read() })
+    const key = baseKey(e.key)
+    if (key === KEY || key === null) useDmPins.setState({ ids: read() })
   })
 
 export const togglePin = (dmId: string) =>

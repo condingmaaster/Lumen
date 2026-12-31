@@ -7,6 +7,7 @@ import type { Attachment, ClientFrame, Message, NewEvent, NewPoll, ServerFrame }
 import { collectWaitingAttachments, setAttachmentOwner } from './attachments'
 import { startHistory, stopHistory } from './history'
 import { useDrafts } from './drafts'
+import { ownerSwitchPending } from './storage'
 import { useSession } from './session'
 import { useStore } from './store'
 
@@ -186,7 +187,8 @@ export function useConnection() {
   tokenGetter = accessToken
 
   useEffect(() => {
-    if (!user || demo) return
+    // The page reloads into this account's own lists first (lib/session): nothing may reach the old ones.
+    if (!user || demo || ownerSwitchPending(user.id)) return
     const store = useStore.getState()
     let closed = false
     let retry = 0

@@ -4,7 +4,7 @@
 import { create } from 'zustand'
 import type { Message } from './protocol'
 import { displayName } from './protocol'
-import { load, save } from './storage'
+import { baseKey, load, save } from './storage'
 
 export interface MentionEntry {
   channelId: string
@@ -61,8 +61,9 @@ useMentionsRead.subscribe((s) => save('lumen.mentionsRead', s.upTo))
 // Changed in another tab (opened, removed, read there): this one follows instead of writing its old list back.
 if (typeof window !== 'undefined')
   addEventListener('storage', (e) => {
-    if (e.key === null || e.key.startsWith('lumen.mentionsInbox')) useMentionsInbox.setState(readInbox())
-    if (e.key === null || e.key === 'lumen.mentionsRead') useMentionsRead.setState(readUpTo())
+    const key = baseKey(e.key)
+    if (key === null || key.startsWith('lumen.mentionsInbox')) useMentionsInbox.setState(readInbox())
+    if (key === null || key === 'lumen.mentionsRead') useMentionsRead.setState(readUpTo())
   })
 
 /** Chats with nothing unread: their mentions so far count as read. */

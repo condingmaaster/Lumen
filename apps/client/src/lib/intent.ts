@@ -9,7 +9,7 @@
 import { loaderOf } from '../components/profileFx/meta'
 import { effectOf } from './cosmetics'
 import { loadHistory, mediaUrl } from './connection'
-import { load, save } from './storage'
+import { baseKey, load, save } from './storage'
 import { useStore } from './store'
 import { useUi } from './ui'
 import { preloadLiveKit } from './voice'
@@ -200,8 +200,9 @@ if (typeof window !== 'undefined') {
   addEventListener('pointermove', onMove, { passive: true })
   // Switched off or habits forgotten in another tab: this one follows, and never writes the old habits back.
   addEventListener('storage', (e) => {
-    if (e.key === OFF_KEY || e.key === null) off = load<boolean>(OFF_KEY, false) === true
-    if (e.key === KEY || e.key === null) {
+    const key = baseKey(e.key)
+    if (key === OFF_KEY || key === null) off = load<boolean>(OFF_KEY, false) === true
+    if (key === KEY || key === null) {
       const v = load<unknown>(KEY, {})
       habits = valid(v) ? v : {}
     }

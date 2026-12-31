@@ -6,7 +6,7 @@
 import { create } from 'zustand'
 import type { Message } from './protocol'
 import { displayName } from './protocol'
-import { load, save } from './storage'
+import { baseKey, load, save } from './storage'
 
 export interface Bookmark {
   channelId: string
@@ -48,7 +48,8 @@ export const useBookmarks = create<{ items: Record<string, Bookmark>; pulse: num
 // Changed in another tab: this one follows, so it never writes its old list back over it.
 if (typeof window !== 'undefined')
   addEventListener('storage', (e) => {
-    if (e.key === KEY || e.key === null) useBookmarks.setState({ items: objectOr(load<unknown>(KEY, {})) })
+    const key = baseKey(e.key)
+    if (key === KEY || key === null) useBookmarks.setState({ items: objectOr(load<unknown>(KEY, {})) })
   })
 
 export const isBookmarked = (messageId: string) => Object.hasOwn(useBookmarks.getState().items, messageId)

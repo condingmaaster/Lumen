@@ -3,7 +3,7 @@
 // friendship, DMs and everything on the server stay as they are.
 
 import { create } from 'zustand'
-import { load, save } from './storage'
+import { baseKey, load, save } from './storage'
 
 const KEY = 'lumen.ignored'
 const read = () => {
@@ -16,7 +16,8 @@ export const useIgnored = create<{ ids: string[] }>(() => ({ ids: read() }))
 // Changed in another tab: this one follows, so it never writes its old list back over it.
 if (typeof window !== 'undefined')
   addEventListener('storage', (e) => {
-    if (e.key === KEY || e.key === null) useIgnored.setState({ ids: read() })
+    const key = baseKey(e.key)
+    if (key === KEY || key === null) useIgnored.setState({ ids: read() })
   })
 
 export const isIgnored = (userId: string) => useIgnored.getState().ids.includes(userId)

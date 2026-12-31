@@ -7,6 +7,10 @@ globalThis.localStorage = {
   setItem: (k, v) => void mem.set(k, String(v)),
   removeItem: (k) => void mem.delete(k),
   clear: () => mem.clear(),
+  get length() {
+    return mem.size
+  },
+  key: (i) => [...mem.keys()][i] ?? null,
 }
 // The little of a browser that modules read while loading.
 globalThis.location ??= new URL('http://localhost:5173/')

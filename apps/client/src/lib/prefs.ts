@@ -3,7 +3,7 @@
 
 import { create } from 'zustand'
 import type { OwnStatus } from './protocol'
-import { load, save } from './storage'
+import { baseKey, load, save } from './storage'
 
 interface PrefsState {
   desktopNotifications: boolean
@@ -65,7 +65,8 @@ export const usePrefs = create<PrefsState>((set) => ({ ...read(), set: (p) => se
 const OURS = /^lumen\.(notify\.|presence\.|sounds$|discord\.activity$)/
 if (typeof window !== 'undefined')
   addEventListener('storage', (e) => {
-    if (e.key === null || OURS.test(e.key)) usePrefs.setState(read())
+    const key = baseKey(e.key)
+    if (key === null || OURS.test(key)) usePrefs.setState(read())
   })
 
 usePrefs.subscribe((s) => {

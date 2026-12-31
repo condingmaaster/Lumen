@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { ReactNode } from 'react'
 import { ApiError, api } from './api'
 import type { AuthResult, User } from './api'
-import { load, save } from './storage'
+import { load, ownerSwitchPending, save } from './storage'
 
 // TODO(phase 1): keep the refresh token in the OS keychain on desktop instead of localStorage.
 const KEY = 'lumen.session'
@@ -60,6 +60,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     saveSession(stored)
+    // Another account than this page's private lists belong to (lib/storage): start over with that account's own.
+    // Only once it is really stored: with blocked storage the page would come back without it, again and again.
+    if (stored && ownerSwitchPending(stored.user.id)) location.reload()
   }, [stored])
 
   const signIn = useCallback((r: AuthResult) => {
@@ -83,9 +86,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const onStorage = (e: StorageEvent) => {
       if (e.key !== KEY) return
       const next = readStored()
-      if (next && latest.current && next.user.id === latest.current.user.id) {
+      // Same account with rotated tokens, or another account signed in there: this tab follows.
+      if (next && (!latest.current || next.user.id !== latest.current.user.id || next.refresh_token !== latest.current.refresh_token)) {
         latest.current = next
         setStored(next)
+        setDemo(false)
       } else if (!next && latest.current) {
         // Signed out in another tab: this one follows instead of using the tokens until they run out.
         latest.current = null
@@ -106,9 +111,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       navigator.locks ? navigator.locks.request('lumen-refresh', fn) : fn()
     refreshing.current ??= withLock(async () => {
       const disk = readStored()
-      if (disk && latest.current && disk.user.id === latest.current.user.id && disk.refresh_token !== latest.current.refresh_token) {
+      if (disk && latest.current && (disk.user.id !== latest.current.user.id || disk.refresh_token !== latest.current.refresh_token)) {
+        const otherAccount = disk.user.id !== latest.current.user.id
         latest.current = disk
         setStored(disk)
+        // Another account took over this device meanwhile: never refresh (and save) the old one over it.
+        if (otherAccount) return null
       }
       const cur = latest.current
       if (!cur) return null

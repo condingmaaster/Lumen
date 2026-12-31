@@ -1,7 +1,105 @@
 // localStorage can be missing or throw (private windows, blocked storage); never let that break the app.
+
+// What belongs to an account (its saved messages, mentions, notes, mutes …) is kept per account: someone else
+// signing in on this device never sees it. Device settings (look, layout, sounds) stay shared.
+const PRIVATE = new Set([
+  'lumen.bookmarks',
+  'lumen.mentionsInbox',
+  'lumen.mentionsInbox.seen',
+  'lumen.mentionsInbox.dismissed',
+  'lumen.mentionsRead',
+  'lumen.friendNicks',
+  'lumen.ignored',
+  'lumen.keywords',
+  'lumen.muted',
+  'lumen.mutedUntil',
+  'lumen.notifyLevel',
+  'lumen.notifyLevel.channels',
+  'lumen.hiddenChannels',
+  'lumen.hideMuted',
+  'lumen.serverFolders',
+  'lumen.dms.pinned',
+  'lumen.favorites',
+  'lumen.suppressEveryone',
+  'lumen.lastChannel',
+  'lumen.search.recent',
+  'lumen.order',
+  'lumen.intent',
+  'lumen.notes',
+  'lumen.tasks',
+  'lumen.presence.custom',
+  'lumen.presence.customUntil',
+  'lumen.presence.status',
+  'lumen.presence.statusUntil',
+])
+const PRIVATE_PREFIXES = ['lumen.note.', 'lumen.notes.']
+const isPrivate = (key: string) => !key.includes('@') && (PRIVATE.has(key) || PRIVATE_PREFIXES.some((p) => key.startsWith(p)))
+/** The account the private data on this device was last used by (stays after signing out). */
+const OWNER_KEY = 'lumen.dataOwner'
+
+function storedKeys(): string[] {
+  const keys: string[] = []
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i)
+    if (k != null) keys.push(k)
+  }
+  return keys
+}
+
+/**
+ * Fixed for the page's life: the signed-in account, else the last one. Signing into another account reloads the
+ * page (lib/session), so every list loads that account's data from the start.
+ */
+const owner: string = (() => {
+  try {
+    const session: unknown = JSON.parse(localStorage.getItem('lumen.session') ?? 'null')
+    const user = (session as { user?: { id?: unknown } } | null)?.user?.id
+    const signedIn = typeof user === 'string' ? user : ''
+    const lastRaw = localStorage.getItem(OWNER_KEY)
+    const last: unknown = lastRaw == null ? '' : JSON.parse(lastRaw)
+    if (signedIn && lastRaw == null) {
+      // First start with per-account data: what this device had so far belongs to the account signed in now.
+      for (const k of storedKeys()) {
+        if (!isPrivate(k)) continue
+        const v = localStorage.getItem(k)
+        if (v != null && localStorage.getItem(`${k}@${signedIn}`) == null) localStorage.setItem(`${k}@${signedIn}`, v)
+        localStorage.removeItem(k)
+      }
+    }
+    if (signedIn && signedIn !== last) localStorage.setItem(OWNER_KEY, JSON.stringify(signedIn))
+    return signedIn || (typeof last === 'string' ? last : '')
+  } catch {
+    return ''
+  }
+})()
+
+/** The account whose private data this page uses ('' before anyone ever signed in here). */
+export const storageOwner = () => owner
+
+/** True when this page's private lists belong to another account than `userId` and a reload will switch them. */
+export function ownerSwitchPending(userId: string): boolean {
+  if (userId === owner) return false
+  try {
+    const s: unknown = JSON.parse(localStorage.getItem('lumen.session') ?? 'null')
+    return (s as { user?: { id?: unknown } } | null)?.user?.id === userId
+  } catch {
+    return false
+  }
+}
+
+/** A storage event's key as this page's lists know it: another account's copy (or an old unscoped one) is none of theirs. */
+export function baseKey(key: string | null): string | null {
+  if (key === null) return null
+  const at = key.lastIndexOf('@')
+  if (at >= 0) return key.slice(at + 1) === owner ? key.slice(0, at) : ''
+  return owner && isPrivate(key) ? '' : key
+}
+
+const scoped = (key: string) => (owner && isPrivate(key) ? `${key}@${owner}` : key)
+
 export function load<T>(key: string, fallback: T): T {
   try {
-    const raw = localStorage.getItem(key)
+    const raw = localStorage.getItem(scoped(key))
     if (raw == null) return fallback
     const v: unknown = JSON.parse(raw)
     // A stored null or a value of another kind than the fallback (hand-edited, an old version) would break
@@ -17,14 +115,16 @@ export function load<T>(key: string, fallback: T): T {
 /** Runs `follow` when another tab changed `key` (or cleared all storage), so this tab takes it over instead of
  * later writing its own old value back over it. */
 export function onOtherTab(key: string, follow: () => void) {
-  if (typeof window !== 'undefined') addEventListener('storage', (e) => (e.key === key || e.key === null) && follow())
+  const k = scoped(key)
+  if (typeof window !== 'undefined') addEventListener('storage', (e) => (e.key === k || e.key === null) && follow())
 }
 
 /** Returns whether the value really was stored (false when storage is blocked or full). */
 export function save(key: string, value: unknown): boolean {
   try {
-    if (value === undefined || value === null) localStorage.removeItem(key)
-    else localStorage.setItem(key, JSON.stringify(value))
+    const k = scoped(key)
+    if (value === undefined || value === null) localStorage.removeItem(k)
+    else localStorage.setItem(k, JSON.stringify(value))
     return true
   } catch {
     return false

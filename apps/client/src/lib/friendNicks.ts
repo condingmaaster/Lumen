@@ -2,7 +2,7 @@
 // wherever a display name would be (DMs, friends, notifications …); a space nickname still wins inside its space.
 
 import { create } from 'zustand'
-import { load, save } from './storage'
+import { baseKey, load, save } from './storage'
 import { useStore } from './store'
 
 const KEY = 'lumen.friendNicks'
@@ -17,7 +17,8 @@ export const useFriendNicks = create<{ nicks: Record<string, string> }>(() => ({
 // Changed in another tab: this one follows, so it never writes its old list back over it.
 if (typeof window !== 'undefined')
   addEventListener('storage', (e) => {
-    if (e.key === KEY || e.key === null) useFriendNicks.setState({ nicks: nicksOr(load<unknown>(KEY, {})) })
+    const key = baseKey(e.key)
+    if (key === KEY || key === null) useFriendNicks.setState({ nicks: nicksOr(load<unknown>(KEY, {})) })
   })
 
 // Never on your own name (another account may have set one for you on this device). The store is read only

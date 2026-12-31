@@ -3,7 +3,7 @@
 // A mute can run out ("für 1 Stunde"): then the channel has an end time in `until` and comes back by itself.
 
 import { create } from 'zustand'
-import { load, save } from './storage'
+import { baseKey, load, save } from './storage'
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [])
 const levels = (v: unknown, ok: readonly NotifyLevel[]): Record<string, NotifyLevel> =>
@@ -91,7 +91,7 @@ useHiddenChannels.subscribe((s) => save('lumen.hiddenChannels', s.ids.length ? s
 // Changed in another tab: this one follows, so it never writes its old lists back over them.
 if (typeof window !== 'undefined')
   addEventListener('storage', (e) => {
-    const k = e.key
+    const k = baseKey(e.key)
     if (k === null || k === 'lumen.muted' || k === 'lumen.mutedUntil')
       useMuted.setState({ ids: strings(load<unknown>('lumen.muted', [])), until: cleanUntil(load<unknown>('lumen.mutedUntil', {})) })
     if (k === null || k === 'lumen.hideMuted') useHideMuted.setState({ spaces: strings(load<unknown>('lumen.hideMuted', [])) })
