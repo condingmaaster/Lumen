@@ -76,3 +76,7 @@ test('bold inside italics, pipes in spoilers, single underscores in underline', 
   assert.match(html('__a_b__'), /<u>a_b<\/u>/)
   assert.ok(!html('foo_bar_baz').includes('<em>'))
 })
+
+test('underline with an underscore inside a masked link', () => {
+  assert.match(html('[__a_b__](https://x.de)'), /<u>a_b<\/u>/)
+})

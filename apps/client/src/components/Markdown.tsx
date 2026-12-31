@@ -548,7 +548,7 @@ const trusted = (host: string) => !!host && (host === location.hostname || host 
  * (as Discord does), unless that site is trusted.
  */
 // Inside a [masked link] only text styles count (as in Discord): no mentions, links or clickable emoji in a link.
-const LINK_STYLE = /\*\*\*[^*]+\*\*\*|\*\*[^*]+\*\*|__[^_]+__|~~[^~]+~~|\*[^*\s][^*]*\*|`[^`]+`/g
+const LINK_STYLE = /\*\*\*[^*]+\*\*\*|\*\*[^*]+\*\*|__(?:[^_]|_(?!_))+__|~~[^~]+~~|\*[^*\s][^*]*\*|`[^`]+`/g
 function linkText(text: string): ReactNode {
   const out: ReactNode[] = []
   let last = 0
