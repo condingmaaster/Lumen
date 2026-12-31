@@ -50,7 +50,12 @@ type Box = { left: number; top: number; width: number; height: number }
 
 /** Where each chat's own window was last (screen pixels, so also which monitor); only on this device. */
 const BOXES = 'lumen.oswins'
-const boxes = load<Record<string, Box>>(BOXES, {})
+const isBox = (b: unknown): b is Box => {
+  const x = b as Box
+  return !!x && [x.left, x.top, x.width, x.height].every((n) => typeof n === 'number' && Number.isFinite(n)) && x.width > 0 && x.height > 0
+}
+// Hand-edited or broken entries are left out: a window must never open at NaN or with no size.
+const boxes: Record<string, Box> = Object.fromEntries(Object.entries(load<Record<string, unknown>>(BOXES, {})).filter(([, b]) => isBox(b))) as Record<string, Box>
 const fresh: Record<string, Box> = {}
 
 /** The window's current place, noted while it is open (kept when it closes). */
