@@ -41,6 +41,8 @@ function UnicodeEmoji({ char, emoji }: { char: string; emoji: Emoji }) {
         role="button"
         tabIndex={0}
         aria-label={`:${shortName(emoji)}:`}
+        // Hover shows the shortcode, as in Discord (not while its card is open).
+        title={card.anchor ? undefined : `:${shortName(emoji)}:`}
         className="lm-uemoji cursor-pointer"
         onClick={(e) => (e.stopPropagation(), card.toggle(e.currentTarget))}
         onKeyDown={(e) => {
