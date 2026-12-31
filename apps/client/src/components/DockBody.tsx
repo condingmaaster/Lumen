@@ -1,5 +1,5 @@
 // What a docked panel or floating window shows: a chat (channel, DM, thread) or one of the lists that
-// dock like chats (lib/dock panels: a server's member list, a channel's pinned messages, threads and media, the quick lists, the friends page, a chat's search, the DM list, someone's profile, the soundboard, who is in a voice channel, a picture, a YouTube video, the notepad, the settings, the emoji picker, a server's events).
+// dock like chats (lib/dock panels: a server's member list, a channel's pinned messages, threads and media, the quick lists, the friends page, a chat's search, the DM list, someone's profile, the soundboard, who is in a voice channel, a picture, a YouTube video, the notepad, the settings, the emoji picker, a server's events or channels).
 
 import { parsePanel } from '../lib/dock'
 import { useStore, voiceIn } from '../lib/store'
@@ -20,7 +20,7 @@ import { NotesPanel } from './NotesPanel'
 import { SettingsWindow } from './SettingsModal'
 import { EmojiWindow } from './StickerPicker'
 import { EventsPanel } from './EventCard'
-import { BridgedMember, VoiceMember } from './ChannelSidebar'
+import { BridgedMember, ChannelsPanel, VoiceMember } from './ChannelSidebar'
 import { bridgedOfState, useVoice } from '../lib/voice'
 import { useShallow } from 'zustand/react/shallow'
 
@@ -29,6 +29,7 @@ export function DockBody({ chat, folded }: { chat: { channelId: string; thread?:
   if (!panel) return <ChatView key={chat.channelId} channelId={chat.channelId} thread={chat.thread} docked folded={folded} />
   if (panel.kind === 'search') return <SearchPanel key={chat.channelId} channelId={panel.id} />
   if (panel.kind === 'friends') return <FriendsPage key={chat.channelId} docked />
+  if (panel.kind === 'channels') return <ChannelsPanel key={chat.channelId} spaceId={panel.id} />
   if (panel.kind === 'events') return <EventsPanel key={chat.channelId} spaceId={panel.id} />
   if (panel.kind === 'emoji') return <EmojiWindow key={chat.channelId} />
   if (panel.kind === 'settings') return <SettingsWindow key={chat.channelId} start={panel.id} />

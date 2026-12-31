@@ -278,7 +278,7 @@ export function dockFromList(chatOf: (id: string) => string | null | undefined) 
 /** The hook form, for a header button that opens a list (threads, media, pins, members). */
 export const useButtonDock = (key: string, after?: () => void) => dockable(key, { after })
 
-export type ChatKind = 'thread' | 'dm' | 'channel' | 'members' | 'pins' | 'threads' | 'media' | 'quick' | 'friends' | 'search' | 'dms' | 'profile' | 'sounds' | 'voice' | 'image' | 'video' | 'notes' | 'settings' | 'emoji' | 'events'
+export type ChatKind = 'thread' | 'dm' | 'channel' | 'members' | 'pins' | 'threads' | 'media' | 'quick' | 'friends' | 'search' | 'dms' | 'profile' | 'sounds' | 'voice' | 'image' | 'video' | 'notes' | 'settings' | 'emoji' | 'events' | 'channels'
 
 export function useChatName(chat: { channelId: string; thread?: boolean }): { name: string; kind: ChatKind } {
   return useStore(useShallow((s) => chatNameOf(s, chat)))
@@ -296,6 +296,7 @@ export function chatNameOf(s: ReturnType<typeof useStore.getState>, chat: { chan
   if (panel?.kind === 'friends') return { name: 'Freunde', kind: 'friends' as ChatKind }
   if (panel?.kind === 'dms') return { name: 'Direktnachrichten', kind: 'dms' as ChatKind }
   if (panel?.kind === 'sounds') return { name: 'Soundboard', kind: 'sounds' as ChatKind }
+  if (panel?.kind === 'channels') return { name: `Kanäle · ${s.spaces.find((sp) => sp.id === panel.id)?.name ?? 'Server'}`, kind: 'channels' as ChatKind }
   if (panel?.kind === 'events') return { name: `Ereignisse · ${s.spaces.find((sp) => sp.id === panel.id)?.name ?? 'Server'}`, kind: 'events' as ChatKind }
   if (panel?.kind === 'emoji') return { name: 'Emojis', kind: 'emoji' as ChatKind }
   if (panel?.kind === 'settings') return { name: 'Einstellungen', kind: 'settings' as ChatKind }
@@ -343,7 +344,7 @@ export function openInMain(chat: { channelId: string; thread?: boolean }) {
   if (panel?.kind === 'sounds' || panel?.kind === 'image' || panel?.kind === 'video' || panel?.kind === 'notes' || panel?.kind === 'emoji')
     return popChat(chat.channelId)
   if (panel?.kind === 'settings') return ui.openSettings(SETTINGS_PAGES.includes(panel.id as SettingsPage) ? (panel.id as SettingsPage) : undefined)
-  if (panel?.kind === 'events') return useStore.getState().spaces.some((sp) => sp.id === panel.id) ? ui.openSpace(panel.id) : undefined
+  if (panel?.kind === 'events' || panel?.kind === 'channels') return useStore.getState().spaces.some((sp) => sp.id === panel.id) ? ui.openSpace(panel.id) : undefined
   if (panel?.kind === 'voice') {
     const ch = findChannel(useStore.getState().spaces, panel.id)
     return ch ? ui.openSpace(ch.space_id) : undefined

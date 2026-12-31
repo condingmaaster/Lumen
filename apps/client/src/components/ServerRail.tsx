@@ -1,4 +1,4 @@
-import { Bookmark, CheckCheck, Copy, Eye, EyeOff, HeadphoneOff, MessageCircle, Plus, Search, Smile, Tag } from 'lucide-react'
+import { Bookmark, CheckCheck, Copy, Eye, EyeOff, HeadphoneOff, MessageCircle, PictureInPicture2, Plus, Search, Smile, Tag } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { HTMLAttributes, ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
@@ -19,6 +19,8 @@ import { MenuItem, MenuSeparator, Portal, copyText, useContextMenu } from './Ove
 import { ChannelDialog } from './ChannelDialog'
 import { useSwitcher } from './QuickSwitcher'
 import { dockFromList } from './dockParts'
+import { panelKey, popChat } from '../lib/dock'
+import { isMobile } from '../lib/mobile'
 
 function RailButton({
   label,
@@ -205,6 +207,7 @@ function SpaceMenu({ space, unread, close, onCreateChannel }: { space: Space; un
       <MenuSeparator />
       <MenuItem icon={<Tag size={16} />} label="Server-Profil bearbeiten" onClick={() => settings('server-profile')} />
       <MenuItem icon={<Smile size={16} />} label="Emojis und Sticker" onClick={() => settings('emojis')} />
+      {!isMobile() && <MenuItem icon={<PictureInPicture2 size={16} />} label="Kanäle als Fenster (nebenher)" onClick={() => (close(), popChat(panelKey('channels', space.id)))} />}
       <MenuItem icon={<Copy size={16} />} label="Server-ID kopieren" onClick={() => (close(), copyText(space.id))} />
     </>
   )
