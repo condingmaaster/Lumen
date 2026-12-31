@@ -4,7 +4,7 @@
 import { create } from 'zustand'
 import { load, save } from './storage'
 
-export const useFewImages = create<{ fewImages: boolean }>(() => ({ fewImages: load<boolean>('lumen.fewImages', false) }))
+export const useFewImages = create<{ fewImages: boolean }>(() => ({ fewImages: load<unknown>('lumen.fewImages', false) === true }))
 
 export function setFewImages(fewImages: boolean) {
   useFewImages.setState({ fewImages })

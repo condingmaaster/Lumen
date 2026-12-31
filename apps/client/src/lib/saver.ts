@@ -5,7 +5,7 @@
 import { create } from 'zustand'
 import { load, save } from './storage'
 
-export const useSaver = create<{ saver: boolean }>(() => ({ saver: load<boolean>('lumen.saver', false) }))
+export const useSaver = create<{ saver: boolean }>(() => ({ saver: load<unknown>('lumen.saver', false) === true }))
 
 /** True when the power saver is on. */
 export const saverOn = () => useSaver.getState().saver
