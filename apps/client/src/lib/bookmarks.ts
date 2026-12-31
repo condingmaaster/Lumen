@@ -53,7 +53,7 @@ export function toggleBookmark(m: Message): boolean {
     useBookmarks.setState({ items: next })
     return false
   }
-  const text = m.content.trim().replace(/\s+/g, ' ').slice(0, 140) || (m.attachments?.length ? 'Anhang' : '')
+  const text = [...m.content.trim().replace(/\s+/g, ' ')].slice(0, 140).join('') || (m.attachments?.length ? 'Anhang' : '')
   const next = { ...items, [m.id]: { channelId: m.channel_id, messageId: m.id, author: displayName(m.author), text, at: m.created_at, savedAt: Date.now() } }
   // Over the limit the oldest saves make room.
   const keys = Object.keys(next)

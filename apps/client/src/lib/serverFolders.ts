@@ -55,6 +55,6 @@ export function mergeServers(id: string, onto: string) {
 
 export const removeFromFolder = (spaceId: string) => put(useServerFolders.getState().folders.map((f) => ({ ...f, spaceIds: f.spaceIds.filter((id) => id !== spaceId) })))
 export const toggleFolder = (id: string) => edit(id, (f) => ({ ...f, open: !f.open || undefined }))
-export const renameFolder = (id: string, name: string) => edit(id, (f) => ({ ...f, name: name.trim().slice(0, 40) || 'Ordner' }))
+export const renameFolder = (id: string, name: string) => edit(id, (f) => ({ ...f, name: [...name.trim()].slice(0, 40).join('') || 'Ordner' }))
 export const recolorFolder = (id: string, color: string) => edit(id, (f) => ({ ...f, color }))
 export const dissolveFolder = (id: string) => put(useServerFolders.getState().folders.filter((f) => f.id !== id))

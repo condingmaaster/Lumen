@@ -300,7 +300,7 @@ function QuickBody({ kind, onPicked, docked }: { kind: Kind; onPicked?: () => vo
   } else {
     for (const [id, text] of Object.entries(drafts)) {
       const p = places.get(id)
-      if (p && text.trim()) entries.push({ ...p, icon: <Pencil size={18} />, hint: `${p.space ? `${p.space} · ` : ''}${text.trim().replace(/\s+/g, ' ').slice(0, 80)}` })
+      if (p && text.trim()) entries.push({ ...p, icon: <Pencil size={18} />, hint: `${p.space ? `${p.space} · ` : ''}${[...text.trim().replace(/\s+/g, ' ')].slice(0, 80).join('')}` })
     }
   }
 

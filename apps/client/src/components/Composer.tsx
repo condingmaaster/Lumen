@@ -227,7 +227,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
   const renameUpload = (u: Upload, wanted: string) => {
     const ext = fileEnding(u.file.name)
     // eslint-disable-next-line no-control-regex -- control characters do not belong in a file name
-    let name = wanted.replace(/[\\/\u0000-\u001f]/g, '').trim().slice(0, 120)
+    let name = [...wanted.replace(/[\\/\u0000-\u001f]/g, '').trim()].slice(0, 120).join('')
     if (isSpoiler(name)) name = name.slice(SPOILER.length)
     if (ext && !name.toLowerCase().endsWith(ext.toLowerCase())) name += ext
     if (!name || name === ext) return
@@ -784,7 +784,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
         >
           <span className="min-w-0 flex-1 truncate">
             Antwort an <strong className="text-fg">{nameOf(shownReply.author)}</strong>
-            <span className="ml-2 text-faint">{plainText(shownReply.content).slice(0, 120)}</span>
+            <span className="ml-2 text-faint">{[...plainText(shownReply.content)].slice(0, 120).join('')}</span>
           </span>
           <button
             onClick={() => setReply(channelId, undefined)}

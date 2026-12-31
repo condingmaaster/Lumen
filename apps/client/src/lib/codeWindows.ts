@@ -41,6 +41,6 @@ export function codeName(id: string) {
   const c = snippets.get(id)
   if (!c) return 'Code'
   const first = c.text.split('\n').find((l) => l.trim())?.trim() ?? ''
-  const short = first.length > 40 ? `${first.slice(0, 40)}…` : first
+  const short = first.length > 40 ? `${[...first].slice(0, 40).join('')}…` : first
   return [c.lang ? c.lang.toUpperCase() : 'Code', short].filter(Boolean).join(' · ')
 }

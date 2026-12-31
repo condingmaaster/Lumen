@@ -723,7 +723,7 @@ function TextChannelRow({
         onContextMenu={menu.open}
         data-active={active || undefined}
         aria-current={active ? 'page' : undefined}
-        title={draft ? `Entwurf: ${draft.trim().slice(0, 80)}` : undefined}
+        title={draft ? `Entwurf: ${[...draft.trim()].slice(0, 80).join('')}` : undefined}
         className={`lm-chan relative flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-[15px] transition-colors ${
           active
             ? 'bg-accent-soft text-fg shadow-[inset_2px_0_0_var(--lm-accent)]'

@@ -25,7 +25,7 @@ function valid(v: unknown): DockLayout[] {
     if (!l || typeof l !== 'object') continue
     const { id, name, dock, savedAt } = l as Record<string, unknown>
     if (typeof id !== 'string' || typeof name !== 'string' || !dock || typeof dock !== 'object' || out.some((x) => x.id === id)) continue
-    out.push({ id, name: name.slice(0, 40), dock: dock as DockSnapshot, savedAt: typeof savedAt === 'number' ? savedAt : 0 })
+    out.push({ id, name: [...name].slice(0, 40).join(''), dock: dock as DockSnapshot, savedAt: typeof savedAt === 'number' ? savedAt : 0 })
     if (out.length >= MAX_LAYOUTS) break
   }
   return out
@@ -39,7 +39,7 @@ const set = (layouts: DockLayout[]) => useDockLayouts.setState({ layouts })
 /** Saves the dock as it is now: a new layout, or over an existing one (id). False when the list is full. */
 export function saveDockLayout(name: string, id?: string): boolean {
   const { layouts } = useDockLayouts.getState()
-  const clean = name.trim().slice(0, 40)
+  const clean = [...name.trim()].slice(0, 40).join('')
   if (id) {
     set(layouts.map((l) => (l.id === id ? { ...l, name: clean || l.name, dock: dockSnapshot(), savedAt: Date.now() } : l)))
     return true
@@ -50,7 +50,7 @@ export function saveDockLayout(name: string, id?: string): boolean {
 }
 
 export const renameDockLayout = (id: string, name: string) =>
-  name.trim() && set(useDockLayouts.getState().layouts.map((l) => (l.id === id ? { ...l, name: name.trim().slice(0, 40) } : l)))
+  name.trim() && set(useDockLayouts.getState().layouts.map((l) => (l.id === id ? { ...l, name: [...name.trim()].slice(0, 40).join('') } : l)))
 
 export const deleteDockLayout = (id: string) => set(useDockLayouts.getState().layouts.filter((l) => l.id !== id))
 

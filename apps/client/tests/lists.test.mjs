@@ -59,3 +59,9 @@ test('keywords: a long one ending in an emoji is not cut in half', () => {
   assert.equal(k.useKeywords.getState().words[0], word)
   assert.ok(k.hasKeyword(`x ${word} y`))
 })
+
+test('mention inbox: a long text is cut by characters, never inside an emoji', async () => {
+  const { mentionEntry } = await import('../src/lib/mentionsInbox.ts')
+  const e = mentionEntry({ id: 'm', channel_id: 'c', author: { id: 'u', username: 'a' }, content: `${'x'.repeat(139)}😀 und mehr`, created_at: 1 })
+  assert.equal(e.text, `${'x'.repeat(139)}😀`)
+})

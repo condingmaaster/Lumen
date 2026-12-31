@@ -36,7 +36,7 @@ export const mentionEntry = (m: Message): MentionEntry => ({
   channelId: m.channel_id,
   messageId: m.id,
   author: displayName(m.author),
-  text: m.content.trim().replace(/\s+/g, ' ').slice(0, 140) || (m.attachments?.length ? 'Anhang' : ''),
+  text: [...m.content.trim().replace(/\s+/g, ' ')].slice(0, 140).join('') || (m.attachments?.length ? 'Anhang' : ''),
   at: m.created_at,
 })
 
