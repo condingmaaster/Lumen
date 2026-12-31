@@ -1,4 +1,4 @@
-import { Bell, BellOff, BellRing, CalendarDays, Check, CheckCheck, ChevronDown, ChevronsDownUp, ChevronsUpDown, Copy, Eye, EyeOff, Search, HeadphoneOff, Hash, Link2, Mail, MessageSquare, MessagesSquare, MicOff, PanelTop, Pencil, PencilLine, PictureInPicture2, Plus, Settings, Star, Tag, Trash2, UserPlus, Users, Video, Volume2, VolumeX } from 'lucide-react'
+import { Bell, BellOff, BellRing, CalendarDays, Check, CheckCheck, ChevronDown, ChevronsDownUp, ChevronsUpDown, Copy, Eye, EyeOff, ListChecks, Search, HeadphoneOff, Hash, Link2, Mail, MessageSquare, MessagesSquare, MicOff, PanelTop, Pencil, PencilLine, PictureInPicture2, Plus, Settings, Star, Tag, Trash2, UserPlus, Users, Video, Volume2, VolumeX } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { HTMLAttributes } from 'react'
 import { useShallow } from 'zustand/react/shallow'
@@ -6,7 +6,8 @@ import { markRead, markUnread, setVoiceStatus } from '../lib/actions'
 import { useBarTravel } from '../lib/barTravel'
 import { useDrafts } from '../lib/drafts'
 import { toggleFavorite, useFavorites } from '../lib/favorites'
-import { muteFor, setChannelNotifyLevel, setNotifyLevel, toggleHideMuted, unmute, useChannelNotify, useHideMuted, useMuted, useNotifyLevel } from '../lib/muted'
+import { muteFor, setChannelHidden, setChannelNotifyLevel, setNotifyLevel, toggleHideMuted, unmute, useChannelNotify, useHiddenChannels, useHideMuted, useMuted, useNotifyLevel } from '../lib/muted'
+import { BrowseChannels } from './BrowseChannels'
 import type { NotifyLevel } from '../lib/muted'
 import type { Category, Channel, Space, Thread, VoiceState } from '../lib/protocol'
 import { EASE, cancelEffect, height, motionOk, play, settled, springFrames, stagger } from '../lib/anim'
@@ -110,7 +111,11 @@ export function SpaceSidebar({ space }: { space: Space }) {
   const firstCategory = categories[0]
   const hideMuted = useHideMuted((s) => s.spaces.includes(space.id))
   const mutedIds = useMuted((s) => s.ids)
-  const hiddenIds = hideMuted ? mutedIds.filter((id) => id !== current) : []
+  const ownHidden = useHiddenChannels((s) => s.ids)
+  // Muted ones (when this server hides them) and the ones left out by hand; never the open channel.
+  const hiddenIds = [...(hideMuted ? mutedIds : []), ...ownHidden].filter((id) => id !== current)
+  const leftOut = space.categories.reduce((n, c) => n + c.channels.filter((ch) => ownHidden.includes(ch.id)).length, 0)
+  const [browsing, setBrowsing] = useState(false)
   const catIds = categories.map((c) => c.id)
   const catSort = useReorder({ group: `cats:${space.id}`, ids: catIds, onMove: (id, target) => moveInScope(categoriesScope(space.id), catIds, id, target) })
 
@@ -175,6 +180,12 @@ export function SpaceSidebar({ space }: { space: Space }) {
                   label={hideMuted ? 'Stummgeschaltete Kanäle zeigen' : 'Stummgeschaltete Kanäle verbergen'}
                   onClick={() => (menu.close(), toggleHideMuted(space.id))}
                 />
+                <MenuItem
+                  icon={<ListChecks size={16} />}
+                  label="Kanäle durchsuchen"
+                  hint={leftOut ? <span className="shrink-0 text-xs opacity-70">{leftOut} aus</span> : undefined}
+                  onClick={() => (menu.close(), setBrowsing(true))}
+                />
                 <MenuSeparator />
                 <NotifyLevelItems spaceId={space.id} close={menu.close} />
                 <MenuSeparator />
@@ -204,7 +215,13 @@ export function SpaceSidebar({ space }: { space: Space }) {
         ))}
       </div>
       {dialog && <ChannelDialog spaceId={space.id} category={dialog.category} channel={dialog.channel} onClose={() => setDialog(null)} />}
+      {leftOut > 0 && (
+        <button type="button" onClick={() => setBrowsing(true)} className="mt-3 w-full rounded-md px-2 py-1.5 text-left text-xs text-faint hover:bg-surface-2 hover:text-muted">
+          {leftOut === 1 ? '1 Kanal ausgeblendet' : `${leftOut} Kanäle ausgeblendet`} · Kanäle durchsuchen
+        </button>
+      )}
       {removing && <DeleteChannelDialog channel={removing} onClose={() => setRemoving(null)} />}
+      {browsing && <BrowseChannels space={space} onClose={() => setBrowsing(false)} />}
     </SidebarFrame>
   )
 }
@@ -593,6 +610,11 @@ function ChannelMenu({
           onClick={() => setNotifyChoice(true)}
         />
       )}
+      <MenuItem
+        icon={<EyeOff size={16} />}
+        label="Aus meiner Liste ausblenden"
+        onClick={() => (close(), setChannelHidden(channel.id, true), toast(`#${channel.name} ausgeblendet. Zurückholen: Servermenü → „Kanäle durchsuchen“.`, { ttl: 5000 }))}
+      />
       {onVoiceStatus && (
         <MenuItem icon={<PencilLine size={16} />} label="Status setzen" onClick={() => (close(), onVoiceStatus())} />
       )}

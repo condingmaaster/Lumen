@@ -7,7 +7,7 @@ import { FOLDER_COLORS, addToFolder, dissolveFolder, folderOf, mergeServers, rec
 import type { ServerFolder } from '../lib/serverFolders'
 import { motionOk, play, springFrames } from '../lib/anim'
 import { mediaUrl } from '../lib/connection'
-import { muteFor, toggleHideMuted, unmute, useHideMuted, useMuted } from '../lib/muted'
+import { muteFor, toggleHideMuted, unmute, useHiddenChannels, useHideMuted, useMuted } from '../lib/muted'
 import { replay } from '../lib/fx'
 import { moveId, moveInScope, setOrder, sortedCategories, useOrder, useOrdered } from '../lib/order'
 import type { Target } from '../lib/order'
@@ -128,18 +128,21 @@ const initials = (name: string) =>
     .toUpperCase()
 
 /** Unread messages of a server: its text channels and their threads. A muted server (rail menu) counts none; @mentions still notify. */
-function spaceUnread(s: ReturnType<typeof useStore.getState>, space: Space, muted: string[]) {
+function spaceUnread(s: ReturnType<typeof useStore.getState>, space: Space, muted: string[], hidden: string[]) {
   if (muted.includes(space.id)) return 0
+  // Channels left out of the list ("Kanäle durchsuchen") count as muted.
+  const off = (id: string) => muted.includes(id) || hidden.includes(id)
   let n = 0
-  for (const c of space.categories) for (const ch of c.channels) if (ch.kind === 'text' && !muted.includes(ch.id)) n += s.unread[ch.id] ?? 0
+  for (const c of space.categories) for (const ch of c.channels) if (ch.kind === 'text' && !off(ch.id)) n += s.unread[ch.id] ?? 0
   // Threads follow their channel's mute.
-  for (const t of Object.values(s.threads)) if (t.space_id === space.id && !muted.includes(t.parent_id)) n += s.unread[t.id] ?? 0
+  for (const t of Object.values(s.threads)) if (t.space_id === space.id && !off(t.parent_id)) n += s.unread[t.id] ?? 0
   return n
 }
 
 function SpaceButton({ space, active, sortProps }: { space: Space; active: boolean; sortProps: HTMLAttributes<HTMLDivElement> }) {
   const muted = useMuted((s) => s.ids)
-  const unread = useStore((s) => spaceUnread(s, space, muted))
+  const hidden = useHiddenChannels((s) => s.ids)
+  const unread = useStore((s) => spaceUnread(s, space, muted, hidden))
   const openSpace = useUi((s) => s.openSpace)
   const menu = useContextMenu()
   // "Kanal erstellen" opens the dialog after the menu has closed, so its state lives here.
@@ -187,7 +190,8 @@ function FolderItems({ spaceId, close }: { spaceId: string; close: () => void })
 /** A folder in the rail (its colour is #rrggbb, tinted with a hex alpha: Safari 15 has no color-mix): closed, a tile of its servers' icons (a click opens it); open, its servers below its head. */
 function FolderGroup({ folder, spaces, activeId, sortItem }: { folder: ServerFolder; spaces: Space[]; activeId: string | null; sortItem: (id: string) => HTMLAttributes<HTMLDivElement> }) {
   const muted = useMuted((s) => s.ids)
-  const unread = useStore((s) => spaces.reduce((n, sp) => n + spaceUnread(s, sp, muted), 0))
+  const hidden = useHiddenChannels((s) => s.ids)
+  const unread = useStore((s) => spaces.reduce((n, sp) => n + spaceUnread(s, sp, muted, hidden), 0))
   const menu = useContextMenu()
   const holdsActive = spaces.some((sp) => sp.id === activeId)
   return (

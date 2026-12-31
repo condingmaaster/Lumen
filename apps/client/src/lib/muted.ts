@@ -95,3 +95,12 @@ export const channelNotifyLevel = (channelId: string): NotifyLevel | undefined =
 export const setChannelNotifyLevel = (channelId: string, level: NotifyLevel | null) =>
   useChannelNotify.setState((s) => ({ ids: level === null ? without(s.ids, channelId) : { ...s.ids, [channelId]: level } }))
 useChannelNotify.subscribe((s) => save('lumen.notifyLevel.channels', s.ids))
+
+// "Kanäle durchsuchen" as in Discord: channels left out of this device's sidebar. The open channel stays.
+const storedHidden = load<unknown>('lumen.hiddenChannels', [])
+export const useHiddenChannels = create<{ ids: string[] }>(() => ({
+  ids: Array.isArray(storedHidden) ? storedHidden.filter((x) => typeof x === 'string') : [],
+}))
+export const setChannelHidden = (id: string, hidden: boolean) =>
+  useHiddenChannels.setState((s) => ({ ids: hidden ? (s.ids.includes(id) ? s.ids : [...s.ids, id]) : s.ids.filter((x) => x !== id) }))
+useHiddenChannels.subscribe((s) => save('lumen.hiddenChannels', s.ids.length ? s.ids : null))
