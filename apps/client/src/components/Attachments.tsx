@@ -194,7 +194,8 @@ const TEXT_EXT = /\.(txt|log|md|json|ya?ml|toml|cfg|conf|ini|properties|csv|js|t
 /** Small text files get a preview in the chat, like Discord's "message.txt". */
 const previewable = (a: Attachment) => a.size > 0 && a.size <= 64 * 1024 && (a.content_type.startsWith('text/') || TEXT_EXT.test(a.filename))
 
-function useText(a: Attachment) {
+/** The file's text; 'gone' when neither the server nor this device has it any more. */
+function useText(a: Attachment): string | null | 'gone' {
   const src = useAttachmentSrc(a)
   const [text, setText] = useState<string | null>(null)
   useEffect(() => {
@@ -207,13 +208,13 @@ function useText(a: Attachment) {
       live = false
     }
   }, [src])
-  return text
+  return src.state === 'expired' ? 'gone' : text
 }
 
 function TextPreview({ a }: { a: Attachment }) {
   const text = useText(a)
   const [open, setOpen] = useState(false)
-  if (text === null || !text) return null
+  if (text === null || text === 'gone' || !text) return null
   const lines = text.split('\n')
   const long = lines.length > 8 || text.length > 900
   return (
@@ -223,7 +224,7 @@ function TextPreview({ a }: { a: Attachment }) {
           type="button"
           {...dockable(() => rememberAttachment(a, 'file'))}
           onClick={() => popChat(rememberAttachment(a, 'file'))}
-          className="absolute top-1 right-1 rounded-md bg-surface/90 p-1 text-muted opacity-0 transition-opacity group-hover/text:opacity-100 hover:text-fg focus-visible:opacity-100"
+          className="pointer-events-none absolute top-1 right-1 rounded-md bg-surface/90 p-1 text-muted opacity-0 transition-opacity group-hover/text:pointer-events-auto group-hover/text:opacity-100 hover:text-fg focus-visible:pointer-events-auto focus-visible:opacity-100"
           title="Als Fenster öffnen (an den Rand ziehen = andocken)"
           aria-label={`${a.filename} als Fenster öffnen`}
         >
@@ -516,7 +517,10 @@ async function copyImage(url: string) {
 // Pictures and text files opened as a window ("image:<attachment id>", "file:<attachment id>"): remembered on
 // this device (the last few), so the window still shows them after a reload; else looked up in the loaded messages.
 const IMAGES_KEY = 'lumen.imageWindows'
-const openImages = new Map<string, Attachment>(load<[string, Attachment][]>(IMAGES_KEY, []))
+const storedImages = load<unknown>(IMAGES_KEY, [])
+const openImages = new Map<string, Attachment>(
+  (Array.isArray(storedImages) ? storedImages : []).filter((e): e is [string, Attachment] => Array.isArray(e) && typeof e[0] === 'string' && typeof e[1]?.id === 'string'),
+)
 function rememberAttachment(a: Attachment, kind: 'image' | 'file' = 'image') {
   openImages.delete(a.id)
   openImages.set(a.id, a)
@@ -540,7 +544,9 @@ export function TextFileWindow({ id }: { id: string }) {
 }
 
 function TextFileBody({ a }: { a: Attachment }) {
-  const text = useText(a)
+  const loaded = useText(a)
+  if (loaded === 'gone') return <p className="flex-1 bg-surface p-6 text-center text-sm text-muted">Diese Datei ist nicht mehr auf dem Server und nicht auf diesem Gerät.</p>
+  const text = loaded
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(text ?? '')
