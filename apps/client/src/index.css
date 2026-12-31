@@ -1904,7 +1904,7 @@ html[data-compact="on"] .lm-msg[data-grouped] .lm-msg-gutter .lm-time {
   line-height: inherit;
 }
 html[data-compact="on"] .lm-msg:not([data-grouped]) {
-  margin-top: 6px;
+  margin-top: var(--lm-group-gap, 6px);
 }
 html[data-compact="on"] .lm-msg-head {
   float: left;

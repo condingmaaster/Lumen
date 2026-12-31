@@ -7,12 +7,15 @@ import { load, save } from './storage'
 
 export const SIZE_RANGE = { min: 14, max: 21, step: 1 }
 export const LINE_RANGE = { min: 1.35, max: 1.95, step: 0.05 }
+export const GAP_RANGE = { min: 0, max: 24, step: 2 }
 
 interface ReadingState {
   /** Reading mode is a momentary view: never persisted, so the app never starts with hidden columns. */
   reading: boolean
   size: number | null
   line: number | null
+  /** Space above each message group in px ("Abstand zwischen Nachrichtengruppen"); null = the theme's. */
+  gap: number | null
   contrast: boolean
   compact: boolean
   /** Spoilers (text and pictures) shown right away, as Discord's "Spoiler-Inhalte zeigen: immer". */
@@ -31,6 +34,7 @@ export const useReading = create<ReadingState>(() => ({
   reading: false,
   size: load<number | null>('lumen.read.size', null),
   line: load<number | null>('lumen.read.line', null),
+  gap: load<number | null>('lumen.read.gap', null),
   contrast: load('lumen.read.contrast', false),
   compact: load('lumen.read.compact', false),
   spoilers: load('lumen.read.spoilers', false),
@@ -44,6 +48,7 @@ export const toggleReading = () => useReading.setState((s) => ({ reading: !s.rea
 export const setReading = (reading: boolean) => useReading.setState({ reading })
 export const setReadSize = (size: number | null) => useReading.setState({ size })
 export const setReadLine = (line: number | null) => useReading.setState({ line })
+export const setReadGap = (gap: number | null) => useReading.setState({ gap })
 export const setContrast = (contrast: boolean) => useReading.setState({ contrast })
 export const setCompact = (compact: boolean) => useReading.setState({ compact })
 export const setSpoilers = (spoilers: boolean) => useReading.setState({ spoilers })
@@ -52,7 +57,7 @@ export const setAnimEmoji = (animEmoji: boolean) => useReading.setState({ animEm
 export const setShowReactions = (reactions: boolean) => useReading.setState({ reactions })
 export const setStickerHints = (stickerHints: boolean) => useReading.setState({ stickerHints })
 
-// CSS reads <html data-reading data-contrast data-compact data-read-size data-read-line> and --lm-read-size / --lm-read-line.
+// CSS reads <html data-reading data-contrast data-compact data-read-size data-read-line> and --lm-read-size / --lm-read-line / --lm-group-gap.
 function apply(s: ReadingState) {
   const root = document.documentElement
   root.dataset.reading = s.reading ? 'on' : 'off'
@@ -72,12 +77,15 @@ function apply(s: ReadingState) {
     root.dataset.readLine = ''
     root.style.setProperty('--lm-read-line', `${s.line}`)
   }
+  if (s.gap == null) root.style.removeProperty('--lm-group-gap')
+  else root.style.setProperty('--lm-group-gap', `${s.gap}px`)
 }
 apply(useReading.getState())
 useReading.subscribe((s) => {
   apply(s)
   save('lumen.read.size', s.size)
   save('lumen.read.line', s.line)
+  save('lumen.read.gap', s.gap)
   save('lumen.read.contrast', s.contrast)
   save('lumen.read.compact', s.compact)
   save('lumen.read.spoilers', s.spoilers)

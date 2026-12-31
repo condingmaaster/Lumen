@@ -264,7 +264,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
       data-mention={mentioned || undefined}
       data-keyword={keyword || undefined}
       data-grouped={grouped || undefined}
-      className={`lm-msg group relative -mx-4 px-4 transition-colors outline-none focus-visible:bg-surface-2/70 focus-visible:shadow-[inset_2px_0_0_var(--lm-accent-2)] ${menu.isOpen ? 'bg-surface-2/70' : ''} ${grouped ? 'py-0.5' : 'mt-[17px] pt-0.5 pb-0.5'} ${
+      className={`lm-msg group relative -mx-4 px-4 transition-colors outline-none focus-visible:bg-surface-2/70 focus-visible:shadow-[inset_2px_0_0_var(--lm-accent-2)] ${menu.isOpen ? 'bg-surface-2/70' : ''} ${grouped ? 'py-0.5' : 'mt-[var(--lm-group-gap,17px)] pt-0.5 pb-0.5'} ${
         mentioned
           ? 'border-l-2 border-accent/70 bg-accent/[0.07] pl-[14px] hover:bg-accent/[0.11]'
           : keyword
