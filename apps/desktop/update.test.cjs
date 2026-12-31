@@ -63,8 +63,11 @@ test('the asset always matches the install kind, never a foreign package', () =>
 })
 
 test('install kind detection', () => {
-  const d = (o) => u.detectKind({ isPackaged: true, env: {}, execPath: '', ...o })
-  assert.equal(d({ platform: 'win32', execPath: 'C:\\Users\\a\\AppData\\Local\\Programs\\Lumen\\Lumen.exe' }), 'nsis')
+  const d = (o) => u.detectKind({ isPackaged: true, env: {}, execPath: '', exists: () => false, ...o })
+  const nsis = (p) => p === 'C:\\Users\\a\\AppData\\Local\\Programs\\Lumen\\Uninstall Lumen.exe'
+  assert.equal(d({ platform: 'win32', execPath: 'C:\\Users\\a\\AppData\\Local\\Programs\\Lumen\\Lumen.exe', exists: nsis }), 'nsis')
+  // MSI or zip: no NSIS uninstaller, so no Setup.exe over it.
+  assert.equal(d({ platform: 'win32', execPath: 'C:\\Users\\a\\AppData\\Local\\Programs\\Lumen\\Lumen.exe' }), 'manual')
   assert.equal(d({ platform: 'win32', execPath: 'C:\\Program Files\\WindowsApps\\X.Lumen_1\\Lumen.exe' }), 'store')
   assert.equal(d({ platform: 'linux', env: { APPIMAGE: '/home/a/Lumen.AppImage' }, execPath: '/tmp/.mount_x/lumen' }), 'appimage')
   assert.equal(d({ platform: 'linux', execPath: '/opt/Lumen/lumen' }), 'deb')

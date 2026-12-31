@@ -25,6 +25,11 @@ jobs:
             script: dist:win
             name: Lumen-Windows
             files: apps/desktop/release/Lumen-Setup.exe
+          # Its own job: the MSI (WiX) must never hold up the .exe.
+          - os: windows-latest
+            script: dist:msi
+            name: Lumen-Windows-MSI
+            files: apps/desktop/release/Lumen-Setup.msi
           # Intel Macs get a runner within minutes; the arm64 queue often waited for hours.
           # The universal build from here runs on Intel and Apple Silicon alike.
           - os: macos-15-intel

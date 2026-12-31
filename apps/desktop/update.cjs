@@ -88,9 +88,14 @@ function summarize(body, max = 3) {
  * How this copy of Lumen was installed. Only 'nsis', 'deb' and 'appimage' can update themselves;
  * 'store' (Microsoft Store updates itself), 'dev' (unpackaged) and 'manual' (anything else) never do.
  */
-function detectKind({ platform, isPackaged, env = {}, execPath = '' }) {
+function detectKind({ platform, isPackaged, env = {}, execPath = '', exists = fs.existsSync }) {
   if (!isPackaged) return 'dev'
-  if (platform === 'win32') return execPath.toLowerCase().includes('\\windowsapps\\') ? 'store' : 'nsis'
+  if (platform === 'win32') {
+    if (execPath.toLowerCase().includes('\\windowsapps\\')) return 'store'
+    // The NSIS setup leaves its uninstaller next to Lumen.exe; an MSI (or zip) install has none, and the
+    // Setup.exe over it would install Lumen a second time: that one gets the new .msi from the website.
+    return exists(path.win32.join(path.win32.dirname(execPath), 'Uninstall Lumen.exe')) ? 'nsis' : 'manual'
+  }
   if (platform === 'linux') {
     if (env.APPIMAGE) return 'appimage'
     // electron-builder installs the .deb under /opt/Lumen; anything else (e.g. a manual /usr/local copy) is not dpkg's.
