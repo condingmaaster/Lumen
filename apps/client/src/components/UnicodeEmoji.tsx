@@ -46,6 +46,7 @@ function UnicodeEmoji({ char, emoji }: { char: string; emoji: Emoji }) {
         onKeyDown={(e) => {
           if (e.key !== 'Enter' && e.key !== ' ') return
           e.preventDefault()
+          if (e.repeat) return
           card.toggle(e.currentTarget)
         }}
       >
