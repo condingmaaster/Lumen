@@ -920,7 +920,7 @@ function SearchField({ channelId, value, onChange }: { channelId: string; value:
   )
 }
 
-/** Local search over the messages on this device: free words plus von:, hat:…, am:/vor:/nach: and #channel (see lib/search.ts). */
+/** Local search over the messages on this device: free words plus von:, erwähnt:, hat:…, am:/vor:/nach: and #channel (see lib/search.ts). */
 /** What a search docked or popped out from a chat ("search:<channelId>") starts with; kept on this device so a reload or layout brings it back. */
 const SEEDS_KEY = 'lumen.dockSearch'
 const searchSeeds = new Map<string, string>(
@@ -1074,7 +1074,7 @@ function SearchResults({
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
         {results.length === 0 && (
           <p className="px-2 py-8 text-center text-sm text-muted">
-            Nichts gefunden. Gesucht wird in den Nachrichten auf deinem Gerät. Tipp: <span className="lm-kbd">von:name</span> <span className="lm-kbd">am:gestern</span> <span className="lm-kbd">vor:24.12.</span>{' '}
+            Nichts gefunden. Gesucht wird in den Nachrichten auf deinem Gerät. Tipp: <span className="lm-kbd">von:name</span> <span className="lm-kbd">erwähnt:name</span> <span className="lm-kbd">am:gestern</span> <span className="lm-kbd">vor:24.12.</span>{' '}
             {space && <span className="lm-kbd">#kanal</span>}
           </p>
         )}

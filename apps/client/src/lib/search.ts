@@ -1,4 +1,5 @@
-// Local message search: free words plus `von:name` (or `from:`, also matching the server nickname),
+// Local message search: free words plus `von:name` (or `from:`, also matching the server nickname), `erwähnt:name`
+// (or `mentions:`, an @mention of them in the text),
 // `hat:bild|video|datei|link|reaktion|pin|antwort|ort|stern|aufgabe|umfrage|event`, `#kanal` and the days
 // `am:` / `vor:` / `nach:` (also `during:` / `before:` / `after:`) with heute, gestern, 24.12. or 2026-12-24.
 // Everything is compared "folded": lower case, without accents or umlaut dots, ß as ss.
@@ -46,6 +47,8 @@ export const foldText = (text: string) => fold(text).s
 export interface Query {
   words: string[]
   from: string | null
+  /** Messages with an @mention of this (folded) name prefix. */
+  mentions: string | null
   has: string[]
   channel: string | null
   /** Only messages from this moment on / before it (unix ms), from the day filters. */
@@ -85,11 +88,11 @@ const nextDay = (start: number) => {
 }
 
 export function parseQuery(query: string, withChannels: boolean): Query {
-  const q: Query = { words: [], from: null, has: [], channel: null, after: null, before: null }
+  const q: Query = { words: [], from: null, mentions: null, has: [], channel: null, after: null, before: null }
   for (const raw of query.split(/\s+/)) {
     const t = foldText(raw)
     if (!t) continue
-    const op = /^(von|from|hat|has|am|during|on|vor|before|nach|after):(.*)$/.exec(t)
+    const op = /^(von|from|erwahnt|mentions|hat|has|am|during|on|vor|before|nach|after):(.*)$/.exec(t)
     if (op) {
       // A half-typed operator ("von:") filters nothing yet.
       if (!op[2]) continue
@@ -103,6 +106,7 @@ export function parseQuery(query: string, withChannels: boolean): Query {
           q.before = nextDay(day)
         }
       } else if (op[1] === 'von' || op[1] === 'from') q.from = op[2].replace(/^@/, '')
+      else if (op[1] === 'erwahnt' || op[1] === 'mentions') q.mentions = op[2].replace(/^@/, '')
       else q.has.push(op[2])
     } else if (withChannels && t.startsWith('#')) {
       if (t.length > 1) q.channel = t.slice(1)
@@ -126,6 +130,10 @@ const HAS_TEST: Record<string, (m: Message) => boolean> = {
   event: (m) => !!m.event,
 }
 
+/** The (folded) names @mentioned in a text, without code spans or e-mail addresses. */
+const mentionsIn = (text: string) =>
+  [...foldText(text.replace(/`[^`]*`/g, ' ')).matchAll(/(?:^|[^\w@])@([\w.-]+)/g)].map((x) => x[1])
+
 /** Whether a message passes every condition. The channel is the caller's business. `nameOf` gives the name shown
  *  for the author here (the server nickname), which `von:` matches as well. */
 export function matches(m: Message, q: Query, nameOf?: (u: Message['author']) => string): boolean {
@@ -136,6 +144,7 @@ export function matches(m: Message, q: Query, nameOf?: (u: Message['author']) =>
     !(nameOf && foldText(nameOf(m.author)).startsWith(q.from))
   )
     return false
+  if (q.mentions && !mentionsIn(m.content).some((n) => n.startsWith(q.mentions!))) return false
   if ((q.after !== null && m.created_at < q.after) || (q.before !== null && m.created_at >= q.before)) return false
   if (!q.has.every((h) => Object.hasOwn(HAS_TEST, h) && HAS_TEST[h](m))) return false
   if (!q.words.length) return true
