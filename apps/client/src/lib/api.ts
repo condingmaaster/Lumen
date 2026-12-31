@@ -43,7 +43,8 @@ async function request<T>(path: string, init: RequestInit & { token?: string } =
   if (init.token) headers.authorization = `Bearer ${init.token}`
   let res: Response
   try {
-    res = await fetch(GATEWAY_URL + path, { ...init, headers })
+    // A stalled request (sleep, dead proxy) must not hold everything waiting for it (the token refresh above all).
+    res = await fetch(GATEWAY_URL + path, { ...init, headers, signal: init.signal ?? AbortSignal.timeout?.(30_000) })
   } catch {
     throw new ApiError('network', FALLBACK_MESSAGES.network, 0)
   }

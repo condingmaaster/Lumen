@@ -55,12 +55,18 @@ export function AuthScreen() {
   const [waiting, setWaiting] = useState(false)
   const discordAbort = useRef<AbortController | null>(null)
 
+  // Answers that arrive after switching to another form (back to login, say) stay out of it.
+  const modeNow = useRef(mode)
+  modeNow.current = mode
+  const goFrom = (from: Mode, to: Mode) => modeNow.current === from && go(to)
   const run = async (fn: () => Promise<void>) => {
     setBusy(true)
     setError(null)
+    const from = modeNow.current
     try {
       await fn()
     } catch (e) {
+      if (modeNow.current !== from) return
       setUnverified(e instanceof ApiError && e.code === 'email_not_verified')
       if (e instanceof DOMException && e.name === 'AbortError') return
       setError(e instanceof Error ? e.message : String(e))
@@ -110,22 +116,23 @@ export function AuthScreen() {
     if (mode === 'login') return run(async () => signIn(await api.login(email, password, deviceName())))
     if (mode === 'register')
       return run(async () => {
-        if (password.length < 10) throw new Error('Das Passwort muss mindestens 10 Zeichen lang sein.')
+        // Counted like the server does: in characters, an emoji is one.
+        if ([...password].length < 10) throw new Error('Das Passwort muss mindestens 10 Zeichen lang sein.')
         await api.register(email, username, password)
-        go('check-mail')
+        goFrom('register', 'check-mail')
       })
     if (mode === 'forgot')
       return run(async () => {
         await api.forgot(email)
-        go('forgot-sent')
+        goFrom('forgot', 'forgot-sent')
       })
     if (mode === 'reset' && token)
       return run(async () => {
-        if (password.length < 10) throw new Error('Das Passwort muss mindestens 10 Zeichen lang sein.')
+        if ([...password].length < 10) throw new Error('Das Passwort muss mindestens 10 Zeichen lang sein.')
         await api.reset(token, password)
         clearUrl()
         setPassword('')
-        go('reset-done')
+        goFrom('reset', 'reset-done')
       })
   }
 

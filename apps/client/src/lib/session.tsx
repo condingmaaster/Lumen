@@ -86,6 +86,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (next && latest.current && next.user.id === latest.current.user.id) {
         latest.current = next
         setStored(next)
+      } else if (!next && latest.current) {
+        // Signed out in another tab: this one follows instead of using the tokens until they run out.
+        latest.current = null
+        setStored(null)
+        setDemo(false)
       }
     }
     addEventListener('storage', onStorage)
@@ -108,25 +113,31 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const cur = latest.current
       if (!cur) return null
       if (fresh(cur)) return cur.access_token
-      const t = await api.refresh(cur.refresh_token)
-      // Persist synchronously so other tabs never see the rotated-away token.
-      latest.current = { ...cur, ...t }
-      saveSession(latest.current)
-      return t
-    })
-      .then((t) => {
-        if (t === null || typeof t === 'string') return t
-        setStored((s) => (s ? { ...s, ...t } : s))
-        return t.access_token
-      })
-      .catch((e) => {
-        // A rejected refresh token means the session is gone; network errors keep it.
-        if (e instanceof ApiError && e.status >= 400 && e.status < 500) {
+      let t: Awaited<ReturnType<typeof api.refresh>>
+      try {
+        t = await api.refresh(cur.refresh_token)
+      } catch (e) {
+        // A rejected refresh token means the session is gone; network errors and rate limits keep it.
+        // Signed out or switched accounts meanwhile: that newer state stays.
+        if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 429 && latest.current === cur) {
           latest.current = null
           setStored(null)
         }
         return null
-      })
+      }
+      // Signed out (or into another account) while this was on its way: never bring the old session back.
+      if (latest.current !== cur) {
+        void api.logout(t.refresh_token).catch(() => {})
+        return null
+      }
+      // Persist synchronously so other tabs never see the rotated-away token.
+      const next = { ...cur, ...t }
+      latest.current = next
+      saveSession(next)
+      setStored(next)
+      return next.access_token
+    })
+      .catch(() => null)
       .finally(() => {
         refreshing.current = null
       })
