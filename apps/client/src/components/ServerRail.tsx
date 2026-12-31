@@ -28,6 +28,7 @@ import { useSwitcher } from './QuickSwitcher'
 import { dockFromList } from './dockParts'
 import { panelKey, popChat } from '../lib/dock'
 import { isMobile } from '../lib/mobile'
+import { EdgePill, useUnreadEdges } from './UnreadPills'
 
 function RailButton({
   label,
@@ -70,6 +71,7 @@ function RailButton({
   return (
     <div
       {...sortProps}
+      data-unread={(unread && !active) || undefined}
       className="group relative flex w-full justify-center"
       onMouseEnter={(e) => {
         const r = e.currentTarget.getBoundingClientRect()
@@ -483,10 +485,19 @@ export function ServerRail() {
   })
 
   const { nav, bar } = useSteg()
+  const { edge, go } = useUnreadEdges(nav)
 
   return (
     <nav ref={nav} className="lm-rail glass relative flex w-[72px] shrink-0 flex-col items-center gap-2 overflow-y-auto border-r border-line bg-rail py-3">
       <span ref={bar} aria-hidden="true" className="lm-rail-pill lm-steg pointer-events-none absolute top-0 left-0 h-10 w-1 rounded-r-full bg-fg" />
+      {/* Unread servers out of sight: a pill at that edge (sticky, so it stays while the rail scrolls). */}
+      {edge.up && (
+        <div className="pointer-events-none sticky top-0 z-20 -mb-2 h-0 w-full">
+          <div className="absolute inset-x-0 top-0 flex">
+            <EdgePill dir="up" label="Neu" onClick={() => go('up')} />
+          </div>
+        </div>
+      )}
       <RailButton
         label="Direktnachrichten"
         active={view.kind === 'home'}
@@ -516,6 +527,13 @@ export function ServerRail() {
       <RailButton label="Suchen (Strg+K)" onClick={() => useSwitcher.getState().set(true)}>
         <Search size={21} />
       </RailButton>
+      {edge.down && (
+        <div className="pointer-events-none sticky bottom-0 z-20 -mt-2 h-0 w-full">
+          <div className="absolute inset-x-0 bottom-0 flex">
+            <EdgePill dir="down" label="Neu" onClick={() => go('down')} />
+          </div>
+        </div>
+      )}
     </nav>
   )
 }
