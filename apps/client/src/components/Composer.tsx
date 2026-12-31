@@ -184,9 +184,14 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
     shrinking.current = shrinking.current
       .then(async () => {
         const ready: File[] = []
-        for (const f of take) ready.push(useReading.getState().shrinkUploads ? await shrinkImage(f) : f)
+        for (const f of take) {
+          if (!alive.current) return
+          ready.push(useReading.getState().shrinkUploads ? await shrinkImage(f) : f)
+        }
         if (alive.current) queueFiles(ready)
       })
+      // A failed drop must not stop the ones after it (nor end as an unhandled rejection).
+      .catch(() => {})
       .finally(() => {
         if (--pendingShrinks.current === 0) shrinking.current = DONE
       })

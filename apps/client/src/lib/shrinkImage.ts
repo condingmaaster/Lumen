@@ -1,6 +1,7 @@
 // "Bilder beim Hochladen verkleinern" (Discord's image compression on upload): a big picture goes up at most
 // 2560 px on its longest side, re-encoded, and a JPEG photo without its hidden data (camera, place) — less to
-// store on the server. Anything moving (GIF, animated PNG/WebP) or unreadable stays as it is.
+// store on the server. Anything moving (GIF, animated PNG/WebP), unreadable or too huge for a canvas stays as
+// it is (a JPEG then with its hidden data).
 
 const MAX_SIDE = 2560
 const QUALITY = 0.85
@@ -49,12 +50,12 @@ export async function shrinkImage(file: File): Promise<File> {
     const type = file.type === 'image/jpeg' ? 'image/jpeg' : 'image/webp'
     const encode = (q: number) => new Promise<Blob | null>((done) => canvas.toBlob(done, type, q))
     let blob = await encode(QUALITY)
-    // Smaller, or a JPEG that only grew a little (its hidden data is worth more than the few bytes); a JPEG
-    // that grew more gets one try at a lower quality. A browser without WebP encoding hands back a PNG: then
-    // the original goes.
-    const room = type === 'image/jpeg' ? file.size * 1.2 : file.size
-    if (blob && type === 'image/jpeg' && blob.size >= room) blob = await encode(0.75)
-    if (!blob || blob.type !== type || blob.size >= room) return file
+    // Smaller, or a JPEG that only grew a little; a JPEG that grew more gets one try at a lower quality, and
+    // that one goes whatever its size (camera and place weigh more than a few bytes). A browser without WebP
+    // encoding hands back a PNG: then the original goes.
+    const jpeg = type === 'image/jpeg'
+    if (blob && jpeg && blob.size >= file.size * 1.2) blob = await encode(0.75)
+    if (!blob || blob.type !== type || (!jpeg && blob.size >= file.size)) return file
     const name = type === file.type ? file.name : file.name.replace(/\.[^.]+$/, '') + '.webp'
     return new File([blob], name, { type, lastModified: file.lastModified })
   } catch {

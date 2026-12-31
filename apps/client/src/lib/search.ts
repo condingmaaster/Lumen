@@ -109,7 +109,7 @@ export function parseQuery(query: string, withChannels: boolean): Query {
       q.notRe.push(wholeWord(t.slice(1)))
       continue
     }
-    const op = /^(von|from|erwahnt|mentions|hat|has|am|during|on|vor|before|nach|after):(.*)$/.exec(t)
+    const op = /^(von|from|erwahnt|erwaehnt|mentions|hat|has|am|during|on|vor|before|nach|after):(.*)$/.exec(t)
     if (op) {
       // A half-typed operator ("von:") filters nothing yet.
       if (!op[2]) continue
@@ -123,7 +123,7 @@ export function parseQuery(query: string, withChannels: boolean): Query {
           q.before = nextDay(day)
         }
       } else if (op[1] === 'von' || op[1] === 'from') q.from = op[2].replace(/^@/, '')
-      else if (op[1] === 'erwahnt' || op[1] === 'mentions') q.mentions = op[2].replace(/^@/, '')
+      else if (op[1] === 'erwahnt' || op[1] === 'erwaehnt' || op[1] === 'mentions') q.mentions = op[2].replace(/^@/, '')
       else q.has.push(Object.hasOwn(HAS_ALIAS, op[2]) ? HAS_ALIAS[op[2]] : op[2])
     } else if (withChannels && t.startsWith('#')) {
       if (t.length > 1) q.channel = t.slice(1)

@@ -1139,10 +1139,10 @@ function SearchResults({
     onJump(m.channel_id, m.id)
   }
   // Discord's name list after "von:" / "erwähnt:": the people who wrote here, matching what is typed so far.
-  const nameOp = /(?:^|\s)((?:von|from|erwähnt|erwahnt|erwaehnt|mentions):)@?(\S*)$/i.exec(query)
+  const nameOp = /(?:^|\s)((?:von|from|erwähnt|erwahnt|erwaehnt|mentions):)(@?)(\S*)$/i.exec(query)
   const people = useMemo(() => {
     if (!nameOp) return []
-    const typed = foldText(nameOp[2])
+    const typed = foldText(nameOp[3])
     const seen = new Map<string, PublicUser>()
     for (const m of [...(all[channelId] ?? EMPTY)].reverse()) if (!seen.has(m.author.id)) seen.set(m.author.id, m.author)
     return [...seen.values()]
@@ -1151,7 +1151,7 @@ function SearchResults({
       .slice(0, 6)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- nameOp is derived from query
   }, [query, all, channelId, nameOf])
-  const pickPerson = (u: PublicUser) => nameOp && onQuery(`${query.slice(0, nameOp.index + nameOp[0].length - nameOp[1].length - nameOp[2].length - (nameOp[0].includes('@') ? 1 : 0))}${nameOp[1]}${u.username} `)
+  const pickPerson = (u: PublicUser) => nameOp && onQuery(`${query.slice(0, query.length - nameOp[1].length - nameOp[2].length - nameOp[3].length)}${nameOp[1]}${u.username} `)
   const toggle = (token: string) => {
     const tokens = query.split(/\s+/).filter(Boolean)
     // has:image switches the same chip as hat:bild.
