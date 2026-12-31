@@ -1,3 +1,4 @@
+import { pingsAll, useSuppressEveryone } from '../lib/everyone'
 import { AlarmClock, Bookmark, ChevronRight, Copy, CornerUpLeft, Forward, GripVertical, Hash, Link, MailOpen, MessagesSquare, Pencil, PictureInPicture2, Pin, PinOff, Plus, Share2, SmilePlus, TextQuote, Trash2, Users, Volume2, Zap } from 'lucide-react'
 import { nameColorVars } from '../lib/cosmetics'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -134,7 +135,8 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const mine = m.author.id === me?.id
-  const mentioned = !mine && (mentions(m.content, me?.username) || m.reply_to?.author.id === me?.id)
+  const suppressedAll = useSuppressEveryone((s) => s.spaces)
+  const mentioned = !mine && (mentions(m.content, me?.username) || m.reply_to?.author.id === me?.id || pingsAll(m, suppressedAll))
   const keywords = useKeywords((s) => s.words)
   const keyword = !mine && !mentioned && hasKeyword(m.content, keywords)
   const jumbo = jumboCount(m.content) > 0

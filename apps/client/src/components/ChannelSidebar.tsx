@@ -1,4 +1,5 @@
-import { Bell, BellOff, BellRing, CalendarDays, Check, CheckCheck, ChevronDown, ChevronsDownUp, ChevronsUpDown, Copy, Eye, EyeOff, ListChecks, Search, HeadphoneOff, Hash, Link2, Mail, MessageSquare, MessagesSquare, MicOff, PanelTop, Pencil, PencilLine, PictureInPicture2, Plus, Settings, Star, Tag, Trash2, UserPlus, Users, Video, Volume2, VolumeX } from 'lucide-react'
+import { toggleSuppressEveryone, useSuppressEveryone } from '../lib/everyone'
+import { AtSign, Bell, BellOff, BellRing, CalendarDays, Check, CheckCheck, ChevronDown, ChevronsDownUp, ChevronsUpDown, Copy, Eye, EyeOff, ListChecks, Search, HeadphoneOff, Hash, Link2, Mail, MessageSquare, MessagesSquare, MicOff, PanelTop, Pencil, PencilLine, PictureInPicture2, Plus, Settings, Star, Tag, Trash2, UserPlus, Users, Video, Volume2, VolumeX } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { HTMLAttributes } from 'react'
 import { useShallow } from 'zustand/react/shallow'
@@ -507,12 +508,19 @@ const levelName = (level: NotifyLevel) => NOTIFY_LEVELS.find(([id]) => id === le
 /** The server's notification setting as menu entries, the current one ticked. */
 export function NotifyLevelItems({ spaceId, close }: { spaceId: string; close: () => void }) {
   const level = useNotifyLevel((s) => s.spaces[spaceId] ?? 'mentions')
+  const quietAll = useSuppressEveryone((s) => s.spaces.includes(spaceId))
   return (
     <>
       <div className="px-2.5 pt-1 pb-0.5 text-[11px] font-bold uppercase tracking-wider text-faint">Benachrichtigungen</div>
       {NOTIFY_LEVELS.map(([id, label, Icon]) => (
         <MenuItem key={id} icon={<Icon size={16} />} label={label} hint={level === id ? <Check size={15} /> : undefined} onClick={() => (close(), setNotifyLevel(spaceId, id))} />
       ))}
+      <MenuItem
+        icon={<AtSign size={16} />}
+        label="@everyone und @here unterdrücken"
+        hint={quietAll ? <Check size={15} /> : undefined}
+        onClick={() => (close(), toggleSuppressEveryone(spaceId))}
+      />
     </>
   )
 }

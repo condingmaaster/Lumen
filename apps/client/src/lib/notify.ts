@@ -1,5 +1,6 @@
 // Desktop notifications, message sounds, window title and desktop badge for new messages.
 
+import { pingsAll } from './everyone'
 import { auraBloom } from './aura'
 import { onReminder } from './bookmarks'
 import type { Bookmark } from './bookmarks'
@@ -61,7 +62,7 @@ function handle(m: Message) {
   if (s.friends[m.author.id]?.kind === 'blocked' || isIgnored(m.author.id)) return
   const prefs = usePrefs.getState()
   const info = channelInfo(m.channel_id)
-  const mentioned = mentions(m.content, me.username) || m.reply_to?.author.id === me.id
+  const mentioned = mentions(m.content, me.username) || m.reply_to?.author.id === me.id || pingsAll(m)
   if (mentioned) recordMention(m)
   // Muted channels stay silent, except when someone means you (as in Discord: an @mention still gets through).
   // A thread follows its parent channel's mute.

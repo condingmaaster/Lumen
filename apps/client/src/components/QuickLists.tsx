@@ -1,3 +1,4 @@
+import { pingsAll } from '../lib/everyone'
 import { AlarmClock, AtSign, Bell, Bookmark, Check, CheckCheck, Hash, MessagesSquare, PanelRight, Pencil, PictureInPicture2, Star, Volume2, X } from 'lucide-react'
 import { useEffect } from 'react'
 import type { ReactNode } from 'react'
@@ -266,7 +267,7 @@ function QuickBody({ kind, onPicked, docked }: { kind: Kind; onPicked?: () => vo
     if (me)
       for (const list of Object.values(messages))
         for (const m of list)
-          if (m.author.id !== me.id && !isIgnored(m.author.id) && !all.has(m.id) && !inbox.dismissed.includes(m.id) && (mentions(m.content, me.username) || m.reply_to?.author.id === me.id))
+          if (m.author.id !== me.id && !isIgnored(m.author.id) && !all.has(m.id) && !inbox.dismissed.includes(m.id) && (mentions(m.content, me.username) || m.reply_to?.author.id === me.id || pingsAll(m)))
             all.set(m.id, mentionEntry(m))
     for (const e of [...all.values()].sort((x, y) => y.at - x.at).slice(0, 100)) {
       const p = places.get(e.channelId)

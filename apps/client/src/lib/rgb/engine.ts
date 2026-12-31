@@ -3,6 +3,7 @@
 // the settings page is open. Whenever Lumen stops driving the lamps it asks the helper to hand
 // them back to the keyboard's own effect ("restore").
 
+import { pingsAll } from '../everyone'
 import { create } from 'zustand'
 import { mentions } from '../../components/Markdown'
 import { onFrame } from '../connection'
@@ -412,7 +413,7 @@ export function bootLight() {
     const { me, friends } = useStore.getState()
     const m = f.message
     if (!me || m.author.id === me.id || friends[m.author.id]?.kind === 'blocked' || isIgnored(m.author.id)) return
-    if (mentions(m.content, me.username) || m.reply_to?.author.id === me.id) {
+    if (mentions(m.content, me.username) || m.reply_to?.author.id === me.id || pingsAll(m)) {
       const t = performance.now() / 1000
       flash = { color: hexToRgb('#a855f7'), start: t, until: t + 1.5 }
     }
