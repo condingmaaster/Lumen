@@ -67,31 +67,43 @@ interface ReadingState {
   shrinkUploads: boolean
 }
 
-export const useReading = create<ReadingState>(() => ({
-  reading: false,
-  size: load<number | null>('lumen.read.size', null),
-  line: load<number | null>('lumen.read.line', null),
-  gap: load<number | null>('lumen.read.gap', null),
-  contrast: load('lumen.read.contrast', false),
-  compact: load('lumen.read.compact', false),
-  spoilers: load('lumen.read.spoilers', false),
-  embeds: load('lumen.read.embeds', true),
-  animEmoji: load('lumen.read.animEmoji', true),
-  reactions: load('lumen.read.reactions', true),
-  stickerHints: load('lumen.read.stickerHints', true),
-  underline: load('lumen.read.underline', false),
-  typing: load('lumen.read.typing', true),
-  spellcheck: load('lumen.read.spellcheck', true),
-  sendButton: load('lumen.read.sendButton', true),
-  compactAvatars: load('lumen.read.compactAvatars', false),
-  gifs: load('lumen.read.gifs', true),
-  nameStyles: load('lumen.read.nameStyles', true),
-  saturation: load<number | null>('lumen.read.saturation', null),
-  speechRate: inRange(load<number | null>('lumen.read.speechRate', null), SPEECH_RANGE),
-  nameColor: load<'name' | 'dot' | 'off'>('lumen.read.nameColor', 'name'),
-  shrinkUploads: load('lumen.read.shrinkUploads', false),
+// Valid JSON of the wrong type (hand-edited or from an old version) falls back to the default.
+const bool = (key: string, d: boolean) => ((v) => (typeof v === 'boolean' ? v : d))(load<unknown>(key, d))
+const num = (key: string) => ((v) => (typeof v === 'number' && Number.isFinite(v) ? v : null))(load<unknown>(key, null))
+
+const read = (): Omit<ReadingState, 'reading'> => ({
+  size: num('lumen.read.size'),
+  line: num('lumen.read.line'),
+  gap: num('lumen.read.gap'),
+  contrast: bool('lumen.read.contrast', false),
+  compact: bool('lumen.read.compact', false),
+  spoilers: bool('lumen.read.spoilers', false),
+  embeds: bool('lumen.read.embeds', true),
+  animEmoji: bool('lumen.read.animEmoji', true),
+  reactions: bool('lumen.read.reactions', true),
+  stickerHints: bool('lumen.read.stickerHints', true),
+  underline: bool('lumen.read.underline', false),
+  typing: bool('lumen.read.typing', true),
+  spellcheck: bool('lumen.read.spellcheck', true),
+  sendButton: bool('lumen.read.sendButton', true),
+  compactAvatars: bool('lumen.read.compactAvatars', false),
+  gifs: bool('lumen.read.gifs', true),
+  nameStyles: bool('lumen.read.nameStyles', true),
+  saturation: num('lumen.read.saturation'),
+  speechRate: inRange(num('lumen.read.speechRate'), SPEECH_RANGE),
+  nameColor: ((v) => (v === 'dot' || v === 'off' ? v : 'name'))(load<unknown>('lumen.read.nameColor', 'name')),
+  shrinkUploads: bool('lumen.read.shrinkUploads', false),
   zoom: ((v) => (typeof v === 'number' && ZOOM_STEPS.includes(v) ? v : null))(load<unknown>('lumen.read.zoom', null)),
-}))
+})
+
+export const useReading = create<ReadingState>(() => ({ reading: false, ...read() }))
+
+// Changed in another tab: this one follows (it saves every setting on each change, so it would
+// otherwise write its old values back over the other tab's). Reading mode itself stays per tab.
+if (typeof window !== 'undefined')
+  addEventListener('storage', (e) => {
+    if (e.key === null || e.key.startsWith('lumen.read.')) useReading.setState(read())
+  })
 
 export const toggleReading = () => useReading.setState((s) => ({ reading: !s.reading }))
 export const setReading = (reading: boolean) => useReading.setState({ reading })
