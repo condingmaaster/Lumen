@@ -48,6 +48,21 @@
 .lm-tip[data-on] {
   visibility: visible;
 }
+.lm-tip[data-icon] {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 10px;
+}
+.lm-tip-icon {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  font-size: 32px;
+  line-height: 36px;
+  text-align: center;
+  object-fit: contain;
+}
 @media (pointer: coarse) {
   .lm-tip {
     display: none;

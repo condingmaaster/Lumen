@@ -69,7 +69,21 @@ function show(el: HTMLElement) {
   clearTimeout(hideTimer)
   cancelEffect(ensureTip(), 'fade')
   const wander = visible
-  t.textContent = text
+  // data-tip-glyph (an emoji) or data-tip-img (a picture) shows big beside the text, as Discord's reaction tooltip.
+  const { tipGlyph, tipImg } = el.dataset
+  if (tipGlyph || tipImg) {
+    const icon = document.createElement(tipImg ? 'img' : 'span')
+    icon.className = 'lm-tip-icon'
+    if (icon instanceof HTMLImageElement) icon.src = tipImg ?? ''
+    else icon.textContent = tipGlyph ?? ''
+    const label = document.createElement('span')
+    label.textContent = text
+    t.replaceChildren(icon, label)
+    t.dataset.icon = ''
+  } else {
+    t.textContent = text
+    delete t.dataset.icon
+  }
   const { left, top, side } = place(el, t)
   t.style.transform = `translate(${left}px, ${top}px)`
   t.dataset.on = ''
@@ -125,6 +139,9 @@ function hide(now = false) {
 const targetOf = (e: Event): HTMLElement | null => {
   const t = e.target
   if (!(t instanceof Element)) return null
+  // A reaction chip's own tooltip wins over the title of the emoji picture inside it.
+  const rich = t.closest<HTMLElement>('[data-tip-glyph], [data-tip-img]')
+  if (rich && (rich.hasAttribute('title') || stash.has(rich))) return rich
   const el = t.closest<HTMLElement>('[title]')
   if (el && !el.closest('svg') && !el.hasAttribute('data-no-tip') && el.getAttribute('title')?.trim()) return el
   return null

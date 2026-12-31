@@ -4,7 +4,7 @@ import { nameColorVars } from '../lib/cosmetics'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { deleteMessage, editMessage, markUnreadFrom, togglePin, toggleReaction } from '../lib/actions'
-import { sendMessage } from '../lib/connection'
+import { mediaUrl, sendMessage } from '../lib/connection'
 import type { ReceiptStatus } from '../lib/receipts'
 import { AttachmentList } from './Attachments'
 import { BotTag } from './BotTag'
@@ -655,6 +655,8 @@ function Reactions({
               onView(r.emoji)
             }}
             title={`${names.slice(0, 6).join(', ')}${names.length > 6 ? ` und ${names.length - 6} weitere` : ''} ${names.length === 1 && names[0] !== 'Du' ? 'hat' : 'haben'} mit ${label} reagiert${supers ? ` (${supers} Super)` : ''} · Shift+Klick: Super-Reaktion · Rechtsklick: alle ansehen`}
+            data-tip-glyph={custom ? undefined : r.emoji}
+            data-tip-img={custom ? (mediaUrl(emojiById.get(custom)?.url ?? '') ?? undefined) : undefined}
             data-mine={mine || undefined}
             data-super={supers > 0 || undefined}
             data-emoji={r.emoji}
