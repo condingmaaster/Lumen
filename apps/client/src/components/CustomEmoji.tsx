@@ -26,13 +26,16 @@ export function EmojiImage({ emoji, big, className = '' }: { emoji: CustomEmoji;
   )
 }
 
-// An animated emoji held on its first frame: drawn once into a canvas (showing a cross-origin picture there is
-// fine, only reading it back would not be), the moving picture while pointed at. Loaded once it comes into
-// view, as the lazy <img> of a playing one.
 function StillEmoji({ emoji, big, className }: { emoji: CustomEmoji; big?: boolean; className: string }) {
+  return <StillImage src={mediaUrl(emoji.url) ?? ''} label={`:${emoji.name}:`} className={`lm-cemoji ${big ? 'lm-cemoji-big' : ''} ${className}`} />
+}
+
+// An animated picture (emoji, sticker) held on its first frame: drawn once into a canvas (showing a cross-origin
+// picture there is fine, only reading it back would not be), the moving picture while pointed at. Loaded once it
+// comes into view, as the lazy <img> of a playing one.
+export function StillImage({ src, label, className }: { src: string; label: string; className: string }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const [hover, setHover] = useState(false)
-  const src = mediaUrl(emoji.url) ?? ''
   useEffect(() => {
     const c = canvas.current
     if (hover || !c) return
@@ -55,10 +58,8 @@ function StillEmoji({ emoji, big, className }: { emoji: CustomEmoji; big?: boole
       img.onload = null
     }
   }, [src, hover])
-  const cls = `lm-cemoji ${big ? 'lm-cemoji-big' : ''} ${className}`
-  const label = `:${emoji.name}:`
-  if (hover) return <img src={src} alt={label} title={label} draggable={false} className={cls} onMouseLeave={() => setHover(false)} />
-  return <canvas ref={canvas} width={1} height={1} role="img" aria-label={label} title={label} className={cls} onMouseEnter={() => setHover(true)} />
+  if (hover) return <img src={src} alt={label} title={label} draggable={false} className={className} onMouseLeave={() => setHover(false)} />
+  return <canvas ref={canvas} width={1} height={1} role="img" aria-label={label} title={label} className={className} onMouseEnter={() => setHover(true)} />
 }
 
 /** The glyph of a reaction: unicode text, or the image of a custom emoji (nothing once it was deleted). */

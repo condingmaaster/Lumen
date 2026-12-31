@@ -9,6 +9,8 @@ import { EMOJI_PANEL, popChat } from '../lib/dock'
 import { isMobile } from '../lib/mobile'
 import { insertIntoComposer } from './UserMenu'
 import { dockable } from './dockParts'
+import { StillImage } from './CustomEmoji'
+import { useReading } from '../lib/reading'
 
 /** Emoji and sticker tabs in one panel (composer). */
 export function ExpressionPicker({ onPickEmoji, onPickSticker, onClose, initialTab = 'emoji' }: { onPickEmoji: (e: string) => void; onPickSticker: (s: Sticker) => void; onClose: () => void; initialTab?: 'emoji' | 'sticker' }) {
@@ -125,6 +127,8 @@ function StickerPanel({ onPick }: { onPick: (s: Sticker) => void }) {
 /** A sticker inside a message. */
 export function StickerView({ id }: { id: string }) {
   const sticker = useEmojiIndex().stickerById.get(id)
+  const play = useReading((s) => s.animEmoji)
   if (!sticker) return <span className="text-sm text-faint italic">Sticker nicht mehr verfügbar</span>
+  if (sticker.animated && !play) return <StillImage src={mediaUrl(sticker.url) ?? ''} label={sticker.name} className="lm-sticker object-contain" />
   return <img src={mediaUrl(sticker.url) ?? ''} alt={sticker.name} title={sticker.name} draggable={false} className="lm-sticker" />
 }

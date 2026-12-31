@@ -1819,10 +1819,10 @@ html[data-underline="on"] .lm-msg a[href] {
   text-underline-offset: 2px;
 }
 /* Syntax colours in ```lang code blocks (lib/highlight), from the theme's own colours so every design keeps them readable. */
-.lm-hl-kw { color: color-mix(in oklab, var(--lm-accent-2) 80%, var(--lm-text) 20%); font-weight: 600; }
-.lm-hl-str { color: color-mix(in oklab, var(--lm-success) 75%, var(--lm-text) 25%); }
-.lm-hl-num, .lm-hl-lit { color: color-mix(in oklab, var(--lm-warning) 80%, var(--lm-text) 20%); }
-.lm-hl-com { color: var(--lm-text-faint); font-style: italic; }
+.lm-hl-kw { color: color-mix(in oklab, var(--lm-accent-2) 65%, var(--lm-text) 35%); font-weight: 600; }
+.lm-hl-str { color: color-mix(in oklab, var(--lm-success) 60%, var(--lm-text) 40%); }
+.lm-hl-num, .lm-hl-lit { color: color-mix(in oklab, var(--lm-warning) 60%, var(--lm-text) 40%); }
+.lm-hl-com { color: var(--lm-text-muted); font-style: italic; }
 .lm-hl-tag { color: color-mix(in oklab, var(--lm-danger) 70%, var(--lm-text) 30%); }
 .lm-tstamp {
   border-radius: 4px;

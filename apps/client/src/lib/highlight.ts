@@ -31,7 +31,8 @@ const LUA_KW = 'and break do else elseif end for function goto if in local not o
 const C_LIKE = (kw: string): Spec => ({ line: ['//'], block: [['/*', '*/']], quotes: `"'\``, kw, lit: C_LIKE_LIT })
 const SPECS: Record<string, Spec> = {
   js: C_LIKE(JS_KW),
-  rust: C_LIKE(RUST_KW),
+  // Only " strings: ' opens lifetimes ('a) far more often than char literals.
+  rust: { ...C_LIKE(RUST_KW), quotes: '"' },
   java: C_LIKE(JAVA_KW),
   c: C_LIKE(C_KW),
   go: C_LIKE(GO_KW),
@@ -87,12 +88,12 @@ export function highlight(code: string, lang: string | undefined): Tok[] | null 
   if (!lang || code.length > 20_000) return null
   const l = lang.toLowerCase()
   if (l === 'html' || l === 'xml' || l === 'svg' || l === 'vue') return markup(code)
-  const id = SPECS[l] ? l : ALIAS[l]
+  // Own keys only: "```constructor" must not find Object.prototype.constructor.
+  const id = Object.hasOwn(SPECS, l) ? l : Object.hasOwn(ALIAS, l) ? ALIAS[l] : undefined
   if (!id) return null
   const { re, kw, lit, ci } = compile(id)
   const out: Tok[] = []
   let last = 0
-  re.lastIndex = 0
   for (const m of code.matchAll(re)) {
     const i = m.index ?? 0
     if (i > last) out.push({ t: code.slice(last, i) })
