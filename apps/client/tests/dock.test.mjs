@@ -79,7 +79,11 @@ test('swapZones flips panels, sizes and the call', () => {
   d.dockChat('b', 'top')
   d.setDockSize('left', 300)
   d.dockCall('right')
+  d.setDockTabs('left', true)
   d.swapZones('left')
+  assert.equal(useDock.getState().tabs.right, true)
+  assert.equal(useDock.getState().tabs.left, undefined)
+  assert.equal(useDock.getState().active.right, 'a')
   assert.deepEqual(chats(), ['a@right', 'b@top'])
   assert.equal(useDock.getState().sizes.right, d.clampDock('left', 300))
   assert.equal(useDock.getState().call, 'left')
@@ -101,6 +105,8 @@ test('fitPop keeps a window on screen and within its limits', () => {
   assert.ok(box.width >= d.POP_MIN.width)
   assert.ok(box.top >= 8)
   assert.ok(box.left <= 1280 - 120)
+  // Fully on screen top to bottom (node has no window: 1280 × 800).
+  assert.ok(box.top + box.height <= 800 - 8)
 })
 
 test('a saved layout comes back, and junk in it is dropped', () => {
@@ -113,6 +119,7 @@ test('a saved layout comes back, and junk in it is dropped', () => {
   assert.deepEqual(pops(), ['w'])
   d.restoreDock({ chats: [{ channelId: 5 }, null, { channelId: 'ok', side: 'nowhere' }], pops: 'x', sizes: { left: 'big' } })
   assert.deepEqual(pops(), [])
+  assert.deepEqual(chats(), [])
   assert.equal(useDock.getState().sizes.left, undefined)
 })
 
@@ -123,4 +130,39 @@ test('snapZone: the nearest edge within SNAP px, null for a tiny column', () => 
   assert.equal(d.snapZone(400, 590, chat), 'bottom')
   assert.equal(d.snapZone(400, 300, chat), null)
   assert.equal(d.snapZone(10, 10, { left: 0, top: 0, width: 200, height: 200 }), null)
+})
+
+test('a closed window comes back with Ctrl+Shift+T where it was', () => {
+  d.popChat('w')
+  d.placePop('w', { left: 200, top: 100, width: 420, height: 500 })
+  d.closePop('w')
+  assert.deepEqual(pops(), [])
+  assert.equal(d.reopenClosed(), 'w')
+  const w = useDock.getState().pops[0]
+  assert.deepEqual([w.left, w.top, w.width, w.height], [200, 100, 420, 500])
+})
+
+test('with the dock full, a closed panel comes back as a window', () => {
+  for (let i = 0; i < d.MAX_DOCKED_CHATS; i++) d.dockChat(`c${i}`)
+  d.undockChat('c0')
+  d.dockChat('extra')
+  assert.equal(d.reopenClosed(), 'c0')
+  assert.ok(pops().includes('c0'))
+  assert.equal(useDock.getState().chats.length, d.MAX_DOCKED_CHATS)
+})
+
+test('snap, maximise and back to the box from before', () => {
+  d.popChat('w')
+  d.placePop('w', { left: 200, top: 100, width: 420, height: 500 })
+  d.snapPop('w', 'left')
+  let w = useDock.getState().pops[0]
+  assert.equal(w.snap, 'left')
+  assert.equal(w.left, 8)
+  d.toggleMaxPop('w')
+  w = useDock.getState().pops[0]
+  assert.equal(w.snap, undefined)
+  assert.equal(w.width, 1280 - 16)
+  d.toggleMaxPop('w')
+  w = useDock.getState().pops[0]
+  assert.deepEqual([w.left, w.top, w.width, w.height, w.restore], [200, 100, 420, 500, undefined])
 })

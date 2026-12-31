@@ -18,6 +18,8 @@ export async function resolve(specifier, context, next) {
 }
 
 export async function load(url, context, next) {
+  // Styles and pictures mean nothing to the logic under test.
+  if (/\.(css|svg|png|jpe?g|webp|gif|mp3|ogg|wav|woff2?)(\?.*)?$/.test(url)) return { format: 'module', source: 'export default ""', shortCircuit: true }
   if (!/\.tsx?$/.test(url)) return next(url, context)
   const file = fileURLToPath(url)
   const { code } = await transformWithOxc(await readFile(file, 'utf8'), file, { lang: file.endsWith('x') ? 'tsx' : 'ts', jsx: { runtime: 'automatic' } })
