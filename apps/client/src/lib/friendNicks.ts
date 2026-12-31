@@ -12,8 +12,11 @@ export const useFriendNicks = create<{ nicks: Record<string, string> }>(() => ({
 
 // Never on your own name (another account may have set one for you on this device). The store is read only
 // when called, so the import cycle store → protocol → here stays harmless.
-export const friendNickOf = (userId: string | undefined): string | undefined =>
-  userId && userId !== useStore.getState().me?.id ? useFriendNicks.getState().nicks[userId] : undefined
+export const friendNickOf = (userId: string | undefined): string | undefined => {
+  const meId = useStore.getState().me?.id
+  // Before login is known, nobody's: it could be your own id.
+  return userId && meId && userId !== meId ? useFriendNicks.getState().nicks[userId] : undefined
+}
 
 /** Sets, or with blank text removes, the private nickname for `userId`. */
 export function setFriendNick(userId: string, nick: string) {

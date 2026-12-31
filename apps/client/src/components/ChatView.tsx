@@ -988,6 +988,8 @@ export function SearchPanel({ channelId }: { channelId: string }) {
   )
 }
 
+const MAX_HITS = 100
+
 function SearchResults({
   channelId,
   query,
@@ -1019,8 +1021,8 @@ function SearchResults({
     save('lumen.search.oldest', !oldest)
     setOldest(!oldest)
   }
-  const results = useMemo(() => {
-    if (!q.words.length && !q.from && !q.mentions && !q.has.length && !q.channel && q.after === null && q.before === null) return []
+  const { results, more } = useMemo(() => {
+    if (!q.words.length && !q.from && !q.mentions && !q.has.length && !q.channel && q.after === null && q.before === null) return { results: [], more: 0 }
     // Without #channel the search stays in the open channel; with it, in the named one(s) of this space.
     let ids = [channelId]
     if (q.channel) {
@@ -1028,11 +1030,11 @@ function SearchResults({
       const exact = named.filter((c) => c.name === q.channel)
       ids = (exact.length ? exact : named.filter((c) => c.name.startsWith(q.channel!))).map((c) => c.id)
     }
-    return ids
+    const hits = ids
       .flatMap((id) => all[id] ?? EMPTY)
       .filter((m) => matches(m, q, nameOf) && (!q.has.includes('stern') || Object.hasOwn(bookmarks, m.id)))
       .sort((a, b) => (oldest ? a.created_at - b.created_at : b.created_at - a.created_at))
-      .slice(0, 100)
+    return { results: hits.slice(0, MAX_HITS), more: Math.max(0, hits.length - MAX_HITS) }
   }, [all, q, channelId, channelNames, bookmarks, nameOf, oldest])
   const toggle = (token: string) => {
     const tokens = query.split(/\s+/).filter(Boolean)
@@ -1043,7 +1045,7 @@ function SearchResults({
     <aside className={docked ? 'flex min-h-0 min-w-0 flex-1 flex-col' : 'glass flex w-[340px] shrink-0 flex-col border-l border-line bg-sidebar animate-in'}>
       <div className={`flex shrink-0 items-center justify-between gap-1 border-b border-line ${docked ? 'h-9 px-3' : 'h-11 px-4'}`}>
         <span role="status" className="mr-auto text-sm font-semibold">
-          {results.length} {results.length === 1 ? 'Ergebnis' : 'Ergebnisse'}
+          {results.length + more} {results.length + more === 1 ? 'Ergebnis' : 'Ergebnisse'}
         </span>
         <button
           type="button"
@@ -1092,6 +1094,11 @@ function SearchResults({
           <p className="px-2 py-8 text-center text-sm text-muted">
             Nichts gefunden. Gesucht wird in den Nachrichten auf deinem Gerät. Tipp: <span className="lm-kbd">von:name</span> <span className="lm-kbd">erwähnt:name</span> <span className="lm-kbd">am:gestern</span> <span className="lm-kbd">vor:24.12.</span>{' '}
             {space && <span className="lm-kbd">#kanal</span>}
+          </p>
+        )}
+        {more > 0 && (
+          <p className="px-1 text-xs text-faint">
+            Gezeigt werden die {MAX_HITS} {oldest ? 'ältesten' : 'neuesten'}, {more} weitere nicht. Umschalten oder genauer suchen.
           </p>
         )}
         {results.map((m) => (
