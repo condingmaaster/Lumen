@@ -439,7 +439,7 @@ export function ProfileModalHost() {
   const sharedGroups = useStore((s) =>
     userId ? Object.values(s.dms).filter((d) => d.kind === 'group_dm' && d.recipients.some((r) => r.id === userId)).length : 0,
   )
-  const sharedSpaces = useSharedSpaces(userId).length
+  const sharedSpaces = useSharedSpaces(userId)
   const friend = useStore((s) => (userId ? s.friends[userId] : undefined))
   const card = useRef<HTMLDivElement>(null)
   const spaceId = useViewSpaceId()
@@ -468,9 +468,16 @@ export function ProfileModalHost() {
             <div className="space-y-3">
               <ProfileActions user={user} onDone={close} />
               {spaceId && <NicknameButton spaceId={spaceId} userId={user.id} onOpen={close} />}
-              {sharedSpaces > 0 && (
+              {sharedSpaces.length > 0 && (
                 <div className="rounded-lg bg-surface-2 px-3 py-2 text-xs text-muted">
-                  {sharedSpaces} gemeinsame{sharedSpaces === 1 ? 'r' : ''} Server
+                  <div className="mb-1">
+                    {sharedSpaces.length} gemeinsame{sharedSpaces.length === 1 ? 'r' : ''} Server
+                  </div>
+                  {sharedSpaces.map((sp) => (
+                    <button key={sp.id} onClick={() => (close(), useUi.getState().openSpace(sp.id))} className="block w-full truncate rounded px-1 py-0.5 text-left text-fg/80 hover:bg-surface hover:text-fg">
+                      {sp.name}
+                    </button>
+                  ))}
                 </div>
               )}
               {sharedGroups > 0 && (
