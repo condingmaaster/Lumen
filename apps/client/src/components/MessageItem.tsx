@@ -232,8 +232,10 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
         const k = e.key.toLowerCase()
         const act = (run: () => void) => (e.preventDefault(), run())
         if (plain && !e.shiftKey && stepMessage(el, e.key)) return e.preventDefault()
-        if (e.key === 'Escape') return act(() => composerNear(el)?.focus())
-        if (!actionable) return
+        // Esc is not taken: it still marks the chat read or leaves reading mode (navKeys).
+        if (e.key === 'Escape') return void composerNear(el)?.focus()
+        const typing = () => e.key.length === 1 && e.key !== ' ' && plain && composerNear(el)?.focus()
+        if (!actionable) return void typing()
         if (e.key === 'Enter' && e.altKey && !e.ctrlKey && !e.metaKey) return act(() => markUnreadFrom(m))
         if ((e.key === 'Backspace' || e.key === 'Delete') && !e.altKey && !e.ctrlKey && !e.metaKey && (mine || canModerate)) return act(() => remove(e.shiftKey))
         if (!plain || e.key.length !== 1) return
@@ -246,7 +248,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
         if (k === 's') return act(remember)
         if (k === 'f') return act(() => openForward(m))
         // Any other typing goes on in the message field, as with nothing focused.
-        if (e.key !== ' ') composerNear(el)?.focus()
+        typing()
       }}
       onDoubleClick={(e) => {
         // Double-click on free message area starts a reply; text, links and controls keep their own behaviour.

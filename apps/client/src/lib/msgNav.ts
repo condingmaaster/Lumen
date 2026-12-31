@@ -16,11 +16,16 @@ export function focusMessage(el: HTMLElement | null | undefined) {
   return true
 }
 
-// The message field belonging to the same chat as `from` (main view, docked panel or floating window).
+const AREA = '.lm-dock-main, .lm-dockpanel, .lm-pop'
+
+// The message field belonging to the same chat as `from` (main view, docked panel or floating window), never
+// one of another area.
 export function composerNear(from: Element) {
+  const stop = from.closest(AREA)
   for (let at = from.parentElement; at; at = at.parentElement) {
     const field = at.querySelector<HTMLTextAreaElement>('.lm-composer textarea:not([disabled])')
     if (field) return field
+    if (at === stop) break
   }
   return null
 }
