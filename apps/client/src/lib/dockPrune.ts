@@ -4,7 +4,7 @@
 // "gibt es nicht mehr" panel.
 
 import { parsePanel, useDock } from './dock'
-import type { DockedChat } from './dock'
+import type { DockedChat, PanelKind } from './dock'
 import type { Space } from './protocol'
 import { onFrame } from './connection'
 import { useStore } from './store'
@@ -29,6 +29,8 @@ function drop(gone: (c: { channelId: string; thread?: boolean }) => boolean) {
  * a saved layout comes back (lib/dockLayouts). DMs are never dropped from the store, so a missing one is
  * gone too. Threads stay: archived ones are not always loaded.
  */
+const LOOSE = new Set<PanelKind>(['friends', 'quick', 'dms', 'profile', 'sounds', 'image', 'video', 'notes', 'settings', 'emoji'])
+
 export function dropUnknown() {
   const s = useStore.getState()
   if (!s.me) return
@@ -38,7 +40,8 @@ export function dropUnknown() {
   drop((c: Pick<DockedChat, 'channelId' | 'thread'>) => {
     if (c.thread) return false
     const panel = parsePanel(c.channelId)
-    if (panel?.kind === 'friends' || panel?.kind === 'quick' || panel?.kind === 'dms' || panel?.kind === 'profile' || panel?.kind === 'sounds') return false
+    // Not about a server, channel or DM: nothing in the store to miss.
+    if (panel && LOOSE.has(panel.kind)) return false
     return !known.has(panel?.id ?? c.channelId)
   })
 }

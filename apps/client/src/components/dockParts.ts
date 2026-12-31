@@ -13,6 +13,7 @@ import { displayName } from '../lib/protocol'
 import { useStore } from '../lib/store'
 import { openThread } from '../lib/threads'
 import { useUi } from '../lib/ui'
+import { SETTINGS_PAGES } from '../lib/ui'
 import type { SettingsPage } from '../lib/ui'
 import { isMidWidth, isMobile } from '../lib/mobile'
 import { reducedMotion } from '../lib/motion'
@@ -340,7 +341,7 @@ export function openInMain(chat: { channelId: string; thread?: boolean }) {
   // No main view of its own: it floats instead.
   if (panel?.kind === 'sounds' || panel?.kind === 'image' || panel?.kind === 'video' || panel?.kind === 'notes' || panel?.kind === 'emoji')
     return popChat(chat.channelId)
-  if (panel?.kind === 'settings') return ui.openSettings(panel.id as SettingsPage)
+  if (panel?.kind === 'settings') return ui.openSettings(SETTINGS_PAGES.includes(panel.id as SettingsPage) ? (panel.id as SettingsPage) : undefined)
   if (panel?.kind === 'voice') {
     const ch = findChannel(useStore.getState().spaces, panel.id)
     return ch ? ui.openSpace(ch.space_id) : undefined

@@ -215,7 +215,8 @@ function Settings({ page }: { page: SettingsPage }) {
             </button>
             <span className="text-xs font-semibold text-faint">ESC</span>
             <button
-              onClick={() => void (blockedByUnsaved() || (closeSettings(), popChat(panelKey('settings', page))))}
+              hidden={page === 'profile'}
+              onClick={() => void (closeSettings(), popChat(panelKey('settings', page)))}
               title="Als Fenster (Einstellungen offen lassen, während du weitermachst)"
               className="mt-3 grid h-9 w-9 place-items-center rounded-full text-faint transition-colors hover:bg-surface-2 hover:text-fg"
             >
@@ -266,9 +267,10 @@ function PageBody({ page, onLogout }: { page: SettingsPage; onLogout: () => void
   )
 }
 
-/** "settings:<page>": the settings as a window or docked panel, the page picked at the top (logging out stays in the full settings). */
+/** "settings:<page>": the settings as a window or docked panel, the page picked at the top (logging out and the profile stay in the full settings). */
 export function SettingsWindow({ start }: { start: string }) {
-  const pages = NAV.flatMap((g) => g.items).filter(([id]) => id !== 'light' || rgbBridge())
+  // The profile page stays in the full settings: it has unsaved changes that closing a window would just drop.
+  const pages = NAV.flatMap((g) => g.items).filter(([id]) => id !== 'profile' && (id !== 'light' || rgbBridge()))
   const [page, setPage] = useState<SettingsPage>(() => (pages.find(([id]) => id === start)?.[0] ?? 'appearance') as SettingsPage)
   const openFull = useUi((s) => s.openSettings)
   return (

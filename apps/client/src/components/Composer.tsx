@@ -32,6 +32,7 @@ import { animating, launchSend, nowFrame, usePresence } from './chatFx'
 const MAX = 4000
 /** The composer focused last (channel or thread panel): "Erwähnen" inserts there. */
 let lastComposer: HTMLTextAreaElement | null = null
+const inserted = new WeakSet<Event>()
 
 /** "Zitieren" from the message menu: the text as a "> " quote into the composer of that chat. */
 export const quoteInComposer = (channelId: string, text: string) =>
@@ -271,6 +272,9 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
       const el = ref.current
       if (!el) return
       if (lastComposer && lastComposer !== el && lastComposer.isConnected) return
+      // No composer used yet (or it closed): only the first one takes it, not every open chat.
+      if (inserted.has(e)) return
+      inserted.add(e)
       const start = el.selectionStart ?? el.value.length
       const end = el.selectionEnd ?? el.value.length
       const next = el.value.slice(0, start) + value + el.value.slice(end)

@@ -46,6 +46,7 @@ import { useFewImages } from '../lib/fewImages'
 import { panelKey, popChat } from '../lib/dock'
 import { isMobile } from '../lib/mobile'
 import { useStore } from '../lib/store'
+import { load, save } from '../lib/storage'
 import { reducedMotion } from '../lib/motion'
 import { toast } from '../lib/toast'
 import type { Attachment } from '../lib/protocol'
@@ -494,10 +495,14 @@ async function copyImage(url: string) {
   }
 }
 
-// Pictures opened as a window ("image:<attachment id>"): remembered here, and looked up in the loaded messages after a reload.
-const openImages = new Map<string, Attachment>()
+// Pictures opened as a window ("image:<attachment id>"): remembered on this device (the last few), so the
+// window still shows its picture after a reload; else looked up in the loaded messages.
+const IMAGES_KEY = 'lumen.imageWindows'
+const openImages = new Map<string, Attachment>(load<[string, Attachment][]>(IMAGES_KEY, []))
 export function popImage(a: Attachment) {
+  openImages.delete(a.id)
   openImages.set(a.id, a)
+  save(IMAGES_KEY, [...openImages].slice(-12))
   popChat(panelKey('image', a.id))
 }
 function findImage(s: ReturnType<typeof useStore.getState>, id: string): Attachment | undefined {
