@@ -64,3 +64,15 @@ test('hat: filters', () => {
   assert.ok(find('hat:weitergeleitet', msg({ content: 'Text\n-# Weitergeleitet von Max aus #allgemein' })))
   assert.ok(!find('hat:gibtsnicht', msg()))
 })
+
+test('search: quoted text is literal, phrases light up across line breaks, more letters fold', async () => {
+  const s = await import('../src/lib/search.ts')
+  const q = s.parseQuery('"-30 grad" "am: Montag"', true)
+  assert.deepEqual(q.words, ['-30 grad', 'am: montag'])
+  assert.deepEqual(q.not, [])
+  assert.equal(s.parseQuery('von:"Max M"', true).from, 'max m')
+  assert.deepEqual(s.parseQuery('-"gute nacht"', true).not, ['gute nacht'])
+  assert.deepEqual(s.highlightRanges('also gute\nNacht', ['gute nacht']), [[5, 15]])
+  assert.deepEqual(s.highlightRanges('Café da', ['cafe']), [[0, 5]])
+  assert.equal(s.foldText('Øl Łódź'), 'ol lodz')
+})

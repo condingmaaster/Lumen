@@ -36,7 +36,8 @@ export function fold(text: string): { s: string; map: number[] } {
   const map: number[] = []
   let at = 0
   for (const ch of text) {
-    const f = ch.toLowerCase().replace(/ß/g, 'ss').normalize('NFD').replace(/\p{M}/gu, '')
+    // ø, ł and đ carry no separate accent mark, so NFD leaves them as they are.
+    const f = ch.toLowerCase().replace(/ß/g, 'ss').replace(/ø/g, 'o').replace(/ł/g, 'l').replace(/đ/g, 'd').normalize('NFD').replace(/\p{M}/gu, '')
     for (let k = 0; k < f.length; k++) map.push(at)
     s += f
     at += ch.length
@@ -107,6 +108,11 @@ export function parseQuery(query: string, withChannels: boolean): Query {
     const t = phrase !== undefined ? foldText(`${lead}${phrase}`).trim().replace(/\s+/g, ' ') : foldText(plain)
     // A lone "-" (or -" being typed) filters nothing yet.
     if (!t || t === '-') continue
+    // A quoted phrase alone is just text: "-30 grad" or "am: Montag" is searched for as written.
+    if (phrase !== undefined && !lead) {
+      q.words.push(t)
+      continue
+    }
     if (t.startsWith('-')) {
       q.not.push(t.slice(1))
       q.notRe.push(wholeWord(t.slice(1)))
@@ -205,13 +211,16 @@ export function highlightRanges(text: string, words: string[]): [number, number]
   if (!words.length) return []
   const { s, map } = fold(text)
   // Longest first: with "ab" and "abc" all of "abc" lights up.
-  const re = new RegExp([...words].sort((a, b) => b.length - a.length).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g')
+  const re = new RegExp([...words].sort((a, b) => b.length - a.length).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+')).join('|'), 'g')
   const out: [number, number][] = []
   for (const m of s.matchAll(re)) {
     if (!m[0]) continue
     const a = m.index ?? 0
     const last = map[a + m[0].length - 1]
-    out.push([map[a], last + (text.codePointAt(last)! > 0xffff ? 2 : 1)])
+    let end = last + (text.codePointAt(last)! > 0xffff ? 2 : 1)
+    // A separate accent after the last letter ("e" + U+0301) belongs to it.
+    while (end < text.length && /\p{M}/u.test(text[end])) end++
+    out.push([map[a], end])
   }
   return out
 }
