@@ -6,6 +6,7 @@
 import { create } from 'zustand'
 import { mentions } from '../../components/Markdown'
 import { onFrame } from '../connection'
+import { isIgnored } from '../ignored'
 import { load, save } from '../storage'
 import { screenBridge } from '../screenshare'
 import { useStore } from '../store'
@@ -408,9 +409,9 @@ export function bootLight() {
   // Lumen events: @mention pulses purple, an incoming call green while it rings.
   onFrame((f) => {
     if (f.op !== 'message_create' || !useLight.getState().events) return
-    const me = useStore.getState().me
+    const { me, friends } = useStore.getState()
     const m = f.message
-    if (!me || m.author.id === me.id) return
+    if (!me || m.author.id === me.id || friends[m.author.id]?.kind === 'blocked' || isIgnored(m.author.id)) return
     if (mentions(m.content, me.username) || m.reply_to?.author.id === me.id) {
       const t = performance.now() / 1000
       flash = { color: hexToRgb('#a855f7'), start: t, until: t + 1.5 }
