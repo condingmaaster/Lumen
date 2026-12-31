@@ -311,9 +311,9 @@ function Inline({ text, self, onMention, known }: Omit<Props, 'jumbo' | 'taskId'
     }
     else if (t.startsWith('#')) out.push(startsWord(text, i) ? <ChannelRef key={i} name={t.slice(1)} /> : t)
     else if (t.startsWith('@')) {
-      // Only treat as a mention at a word boundary (not inside e-mail addresses).
+      // Only treat as a mention at a word boundary (not inside e-mail addresses, nor after a "/", as mentions() and the pings count it).
       const before = text[i - 1]
-      if (before && /[\w.]/.test(before)) out.push(t)
+      if (before && /[\w./]/.test(before)) out.push(t)
       else {
         const name = t.slice(1).replace(/[.]+$/, '')
         const isSelf = !!self && name.toLowerCase() === self
