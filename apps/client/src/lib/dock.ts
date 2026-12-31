@@ -426,8 +426,17 @@ function freeSpot(others: PopBox[]): { left: number; top: number } {
   return best
 }
 
+/** The first window ever on this device: once, how docking works. */
+const TIP = 'lumen.tip.dock'
+function firstTip() {
+  if (load<boolean>(TIP, false)) return
+  save(TIP, true)
+  setTimeout(() => toast('Tipp: Zieh das Fenster an der Titelleiste an einen Rand, dann dockt es dort an. Rechtsklick auf die Titelleiste zeigt alles Weitere.', { ttl: 9000 }), 600)
+}
+
 export function popChat(channelId: string, thread = false, at?: { x: number; y: number }) {
   fresh = channelId
+  firstTip()
   useDock.setState((s) => {
     const had = s.pops.find((p) => p.channelId === channelId)
     const rest = s.pops.filter((p) => p.channelId !== channelId)
