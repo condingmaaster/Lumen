@@ -32,7 +32,8 @@ function ensureTip() {
 function hold(el: HTMLElement) {
   const text = el.getAttribute('title')
   if (text === null) return stash.get(el) ?? ''
-  if (!el.hasAttribute('aria-label') && !el.hasAttribute('aria-labelledby') && !el.textContent?.trim()) {
+  // Our own name follows a changed title; one the element brought itself stays.
+  if (el.dataset.lmAria !== undefined || (!el.hasAttribute('aria-label') && !el.hasAttribute('aria-labelledby') && !el.textContent?.trim())) {
     el.setAttribute('aria-label', text)
     el.dataset.lmAria = ''
   }

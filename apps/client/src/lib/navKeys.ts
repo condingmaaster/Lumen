@@ -193,7 +193,8 @@ export function useNavShortcuts() {
         if (areas.length < 2) return
         e.preventDefault()
         const now = areas.findIndex((el) => el.contains(document.activeElement))
-        const next = areas[(now + (e.shiftKey ? -1 : 1) + areas.length) % areas.length]
+        // From outside every area: forward to the first, back to the last.
+        const next = areas[now < 0 ? (e.shiftKey ? areas.length - 1 : 0) : (now + (e.shiftKey ? -1 : 1) + areas.length) % areas.length]
         const field = next.querySelector<HTMLElement>('.lm-composer textarea, textarea, [contenteditable="true"]')
         const target = field ?? next.querySelector<HTMLElement>('button, [tabindex="0"], a[href]') ?? next
         target.focus({ preventScroll: true })
