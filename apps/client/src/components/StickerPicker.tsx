@@ -16,7 +16,16 @@ export function ExpressionPicker({ onPickEmoji, onPickSticker, onClose, initialT
   const tabClass = (on: boolean) =>
     `flex flex-1 items-center justify-center gap-1.5 rounded-lg py-1.5 text-sm font-medium transition-colors ${on ? 'bg-accent-soft text-fg' : 'text-muted hover:bg-surface-2 hover:text-fg'}`
   return (
-    <div className="glass flex h-[440px] w-[384px] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-card border border-line bg-elevated shadow-2xl">
+    <div
+      onKeyDown={(e) => {
+        // Ctrl+E / Ctrl+S switch tabs here too (the search field has the cursor once it is open).
+        const k = e.key.toLowerCase()
+        if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || (k !== 'e' && k !== 's')) return
+        e.preventDefault()
+        setTab(k === 'e' ? 'emoji' : 'sticker')
+      }}
+      className="glass flex h-[440px] w-[384px] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-card border border-line bg-elevated shadow-2xl"
+    >
       <div className="flex gap-1 border-b border-line p-1.5">
         <button onClick={() => setTab('emoji')} className={tabClass(tab === 'emoji')}>
           <Smile size={16} /> Emojis

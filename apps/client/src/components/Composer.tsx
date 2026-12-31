@@ -85,7 +85,8 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
   const [pollOpen, setPollOpen] = useState(false)
   const ref = useRef<HTMLTextAreaElement>(null)
   const pickerClosedAt = useRef(0)
-  const pickerTab = useRef<'emoji' | 'sticker'>('emoji')
+  // Which tab the picker opens on; `n` remounts it when a shortcut switches tabs while it is open.
+  const [pickerTab, setPickerTab] = useState<{ tab: 'emoji' | 'sticker'; n: number }>({ tab: 'emoji', n: 0 })
   const emojiBtn = useRef<HTMLButtonElement>(null)
   const conn = useStore((s) => s.conn)
   const replyId = useUi((s) => s.replyTo[channelId])
@@ -716,9 +717,9 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
               // Ctrl+E (without a selection) / Ctrl+S: emoji or sticker picker, as in Discord.
               if (!e.shiftKey && ((k === 'e' && t.selectionStart === t.selectionEnd) || k === 's')) {
                 e.preventDefault()
-                if (emojiBtn.current && !picker) {
-                  pickerTab.current = k === 'e' ? 'emoji' : 'sticker'
-                  setPicker(anchorOf(emojiBtn.current))
+                if (emojiBtn.current) {
+                  setPickerTab((p) => ({ tab: k === 'e' ? 'emoji' : 'sticker', n: p.n + 1 }))
+                  if (!picker) setPicker(anchorOf(emojiBtn.current))
                 }
                 return
               }
@@ -802,7 +803,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
           ref={emojiBtn}
           onClick={(e) => {
             if (Date.now() - pickerClosedAt.current < 250) return
-            pickerTab.current = 'emoji'
+            setPickerTab((p) => ({ tab: 'emoji', n: p.n + 1 }))
             setPicker(picker ? null : anchorOf(e.currentTarget))
           }}
           className={`group/emoji p-1 transition-colors ${picker ? 'text-accent' : 'text-faint hover:text-fg'}`}
@@ -862,7 +863,8 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
           }}
         >
           <ExpressionPicker
-            initialTab={pickerTab.current}
+            key={pickerTab.n}
+            initialTab={pickerTab.tab}
             onPickEmoji={(e) => {
               const el = ref.current
               const start = el?.selectionStart ?? text.length
