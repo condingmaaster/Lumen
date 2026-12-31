@@ -21,6 +21,10 @@ interface PrefsState {
   quiet: boolean
   /** Desktop notifications name the sender only, not the text (screen sharing, streaming). */
   hidePreview: boolean
+  /** Desktop app: unread count on the app icon in the taskbar / dock (Discord's "Symbol für ungelesene Nachrichten"). */
+  taskbarBadge: boolean
+  /** Desktop app: the taskbar entry blinks when a notification comes in while Lumen is in the background. */
+  flashTaskbar: boolean
   quietFrom: string
   quietTo: string
   set: (p: Partial<Omit<PrefsState, 'set'>>) => void
@@ -37,6 +41,8 @@ export const usePrefs = create<PrefsState>((set) => ({
   discordActivity: load('lumen.discord.activity', true),
   quiet: load('lumen.notify.quiet', false),
   hidePreview: load('lumen.notify.hidePreview', false),
+  taskbarBadge: load('lumen.notify.taskbarBadge', true),
+  flashTaskbar: load('lumen.notify.flashTaskbar', true),
   quietFrom: load('lumen.notify.quietFrom', '22:00'),
   quietTo: load('lumen.notify.quietTo', '07:00'),
   set: (p) => set(p),
@@ -53,6 +59,8 @@ usePrefs.subscribe((s) => {
   save('lumen.discord.activity', s.discordActivity)
   save('lumen.notify.quiet', s.quiet)
   save('lumen.notify.hidePreview', s.hidePreview)
+  save('lumen.notify.taskbarBadge', s.taskbarBadge)
+  save('lumen.notify.flashTaskbar', s.flashTaskbar)
   save('lumen.notify.quietFrom', s.quietFrom)
   save('lumen.notify.quietTo', s.quietTo)
 })

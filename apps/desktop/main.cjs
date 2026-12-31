@@ -49,6 +49,16 @@ function createWindow() {
   })
   win.once('ready-to-show', () => win.show())
 
+  // Zoomstufe: once the page handles zoom itself (preload onZoomKey), Ctrl +/−/0 go to it instead of the default
+  // menu's own zoom, which would change the zoom past the page's saved step.
+  win.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown' || !ownZoom.has(win.webContents) || !(input.control || input.meta) || input.alt) return
+    const dir = input.key === '+' || input.code === 'NumpadAdd' || (input.key === '=' && !input.shift) ? 1 : input.key === '-' || input.code === 'NumpadSubtract' ? -1 : input.code === 'Digit0' && !input.shift ? 0 : null
+    if (dir === null) return
+    event.preventDefault()
+    win.webContents.send('zoom:key', dir)
+  })
+
   // Open external links in the system browser, never inside the app.
   win.webContents.setWindowOpenHandler(({ url, frameName }) => {
     // Multi-screen: a chat pulled out into a window of its own (client lib/osWindows). An empty page the
@@ -411,6 +421,33 @@ ipcMain.on('app:set-icon', (event, png) => {
   const image = valid ? nativeImage.createFromDataURL(png) : nativeImage.createFromPath(path.join(__dirname, 'icon.png'))
   if (!image.isEmpty()) win.setIcon(image)
 })
+
+const ownZoom = new WeakSet()
+ipcMain.on('zoom:own', (event) => ownZoom.add(event.sender))
+
+ipcMain.on('app:badge', (_event, count) => {
+  // Linux (Unity launcher API, e.g. KDE, Ubuntu docks) and macOS; Windows has no number badge on the taskbar.
+  const n = Math.max(0, Math.floor(Number(count) || 0))
+  try {
+    app.setBadgeCount(n)
+  } catch {
+    /* not supported on this desktop */
+  }
+})
+
+ipcMain.on('app:flash', (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender)
+  if (!win || win.isDestroyed() || win.isFocused()) return
+  win.flashFrame(true)
+  // One stop-listener per blinking spell, however many messages come in meanwhile.
+  if (flashing.has(win)) return
+  flashing.add(win)
+  win.once('focus', () => {
+    flashing.delete(win)
+    if (!win.isDestroyed()) win.flashFrame(false)
+  })
+})
+const flashing = new WeakSet()
 
 rgb.register()
 minecraft.register()

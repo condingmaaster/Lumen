@@ -1482,6 +1482,22 @@ function NotificationsPage() {
         on={prefs.hidePreview}
         onChange={(v) => prefs.set({ hidePreview: v })}
       />
+      {'lumenDesktop' in window && (
+        <>
+          <ToggleRow
+            title="Ungelesen-Zähler in der Taskleiste"
+            desc="Die Zahl ungelesener Direktnachrichten und Erwähnungen erscheint am Lumen-Symbol (unter Linux und macOS, wo die Taskleiste das kann)."
+            on={prefs.taskbarBadge}
+            onChange={(v) => prefs.set({ taskbarBadge: v })}
+          />
+          <ToggleRow
+            title="Taskleiste blinken lassen"
+            desc="Kommt eine Benachrichtigung, während Lumen im Hintergrund ist, blinkt der Eintrag in der Taskleiste, bis du Lumen wieder öffnest."
+            on={prefs.flashTaskbar}
+            onChange={(v) => prefs.set({ flashTaskbar: v })}
+          />
+        </>
+      )}
       <ToggleRow
         title="Nur bei Erwähnungen"
         desc="Nur benachrichtigen, wenn dich jemand @erwähnt oder dir antwortet – auch in Direktnachrichten."

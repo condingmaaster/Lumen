@@ -10,6 +10,9 @@ contextBridge.exposeInMainWorld('lumenDesktop', {
   discordListen: () => ipcRenderer.invoke('discord:listen'),
   discordOpen: (url) => ipcRenderer.invoke('discord:open', url),
   discordCancel: () => ipcRenderer.invoke('discord:cancel'),
+  // Unread count on the taskbar / dock icon (0 clears it) and a blinking taskbar entry for a new notification.
+  setBadge: (count) => ipcRenderer.send('app:badge', Math.max(0, Math.floor(Number(count) || 0))),
+  flash: () => ipcRenderer.send('app:flash'),
   // Custom app icon: PNG data URL for the window/taskbar icon, or null for the default.
   setIcon: (png) => ipcRenderer.send('app:set-icon', png),
   // "Senden an Lumen" / "Öffnen mit Lumen" (share.cjs): files waiting from the start, then new ones as they come.
@@ -39,6 +42,13 @@ contextBridge.exposeInMainWorld('lumenDesktop', {
   },
   // Zoomstufe (client lib/reading): the whole window's zoom, 1 = 100 %.
   setZoom: (f) => webFrame.setZoomFactor(Math.min(2, Math.max(0.5, Number(f) || 1))),
+  // Ctrl +/−/0 from the main process (1, -1, 0); registering takes those keys away from the default menu.
+  onZoomKey: (cb) => {
+    const h = (_e, dir) => cb(dir)
+    ipcRenderer.on('zoom:key', h)
+    ipcRenderer.send('zoom:own')
+    return () => ipcRenderer.removeListener('zoom:key', h)
+  },
   // Write localStorage to disk now (see main.cjs); used after the login is saved.
   flushStorage: () => ipcRenderer.send('storage:flush'),
   // Rich Presence: { enabled, activity: { details, state, start } | null }.

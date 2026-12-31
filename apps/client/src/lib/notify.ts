@@ -89,6 +89,14 @@ function handle(m: Message) {
   if (viewing) return
 
   playMessageSound(mentioned || keyword)
+  // The taskbar entry blinks until Lumen comes to the front (desktop app; main.cjs stops it on focus).
+  if (!focused && prefs.flashTaskbar) {
+    try {
+      desktop()?.flash?.()
+    } catch {
+      /* optional desktop bridge */
+    }
+  }
 
   if (!focused && !streamerHides('notifications')) {
     const said = plainFx(plainText(m.content)) || (m.event ? `Termin: ${m.event.title}` : m.poll ? `Umfrage: ${m.poll.question}` : '')
@@ -143,6 +151,8 @@ function remind(b: Bookmark, more: number) {
   }
 }
 
+const desktop = () => (window as unknown as { lumenDesktop?: { setBadge?: (count: number) => void; flash?: () => void } }).lumenDesktop
+
 function updateBadge() {
   const s = useStore.getState()
   let count = 0
@@ -155,7 +165,7 @@ function updateBadge() {
   }
   document.title = count ? `(${count}) Lumen` : 'Lumen'
   try {
-    ;(window as unknown as { lumenDesktop?: { setBadge?: (count: number) => void } }).lumenDesktop?.setBadge?.(count)
+    desktop()?.setBadge?.(usePrefs.getState().taskbarBadge ? count : 0)
   } catch {
     /* optional desktop bridge */
   }
@@ -189,6 +199,7 @@ export function useNotifications() {
       }
     })
     const offMuted = useMuted.subscribe(updateBadge)
+    const offBadgePref = usePrefs.subscribe((p, was) => p.taskbarBadge !== was.taskbarBadge && updateBadge())
     updateBadge()
     onReminder(remind)
     return () => {
@@ -196,6 +207,7 @@ export function useNotifications() {
       offFrame()
       offStore()
       offMuted()
+      offBadgePref()
       document.title = 'Lumen'
     }
   }, [])

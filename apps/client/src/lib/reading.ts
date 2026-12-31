@@ -12,8 +12,12 @@ export const SATURATION_RANGE = { min: 0, max: 100, step: 5 }
 export const SPEECH_RANGE = { min: 0.5, max: 2, step: 0.1 }
 /** Discord's zoom steps (desktop app only: in a browser its own zoom does this). */
 export const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2]
-const desktopZoom = () => (window as unknown as { lumenDesktop?: { setZoom?: (f: number) => void } }).lumenDesktop?.setZoom
+const bridge = () => (window as unknown as { lumenDesktop?: { setZoom?: (f: number) => void; onZoomKey?: (cb: (dir: 1 | -1 | 0) => void) => void } }).lumenDesktop
+const desktopZoom = () => bridge()?.setZoom
 export const canZoom = () => !!desktopZoom()
+/** Ctrl + (also = and the number pad), Ctrl − and Ctrl 0 as a zoom step, or null. Shift+0 stays free (it is "=" on German keys). The same test runs in the desktop main process. */
+export const zoomDir = (key: string, code: string, shift: boolean): 1 | -1 | 0 | null =>
+  key === '+' || code === 'NumpadAdd' || (key === '=' && !shift) ? 1 : key === '-' || code === 'NumpadSubtract' ? -1 : code === 'Digit0' && !shift ? 0 : null
 
 /** A stored number outside its slider's range (edited by hand, an older version) counts as unset. */
 const inRange = (v: number | null, r: { min: number; max: number }) => (typeof v === 'number' && v >= r.min && v <= r.max ? v : null)
@@ -83,7 +87,7 @@ export const useReading = create<ReadingState>(() => ({
   saturation: load<number | null>('lumen.read.saturation', null),
   speechRate: inRange(load<number | null>('lumen.read.speechRate', null), SPEECH_RANGE),
   nameColor: load<'name' | 'dot' | 'off'>('lumen.read.nameColor', 'name'),
-  zoom: inRange(load<number | null>('lumen.read.zoom', null), { min: 0.5, max: 2 }),
+  zoom: ((v) => (typeof v === 'number' && ZOOM_STEPS.includes(v) ? v : null))(load<unknown>('lumen.read.zoom', null)),
 }))
 
 export const toggleReading = () => useReading.setState((s) => ({ reading: !s.reading }))
@@ -148,6 +152,14 @@ function apply(s: ReadingState) {
   else root.style.setProperty('--lm-group-gap', `${s.gap}px`)
 }
 apply(useReading.getState())
+// The desktop app hands Ctrl +/−/0 over from its main process (before its own menu would zoom).
+let onZoomed: ((zoom: number | null) => void) | null = null
+/** Who tells the user the new zoom after a key (navKeys flashes it). */
+export const onZoomKey = (cb: (zoom: number | null) => void) => void (onZoomed = cb)
+bridge()?.onZoomKey?.((dir) => {
+  stepZoom(dir)
+  onZoomed?.(useReading.getState().zoom)
+})
 useReading.subscribe((s) => {
   apply(s)
   save('lumen.read.size', s.size)
