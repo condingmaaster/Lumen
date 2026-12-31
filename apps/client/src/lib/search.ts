@@ -48,8 +48,10 @@ export const foldText = (text: string) => fold(text).s
 export interface Query {
   /** Folded words and "quoted phrases" that must all appear. */
   words: string[]
-  /** Folded -words: messages containing one of them are left out. */
+  /** Folded -words: messages containing one of them (as a whole word) are left out. */
   not: string[]
+  /** `not` as whole-word patterns, built once per query. */
+  notRe: RegExp[]
   from: string | null
   /** Messages with an @mention of this (folded) name prefix. */
   mentions: string | null
@@ -91,15 +93,19 @@ const nextDay = (start: number) => {
   return d.setDate(d.getDate() + 1)
 }
 
+const wholeWord = (w: string) => new RegExp(`(?:^|[^\\p{L}\\p{N}])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:$|[^\\p{L}\\p{N}])`, 'u')
+
 export function parseQuery(query: string, withChannels: boolean): Query {
-  const q: Query = { words: [], not: [], from: null, mentions: null, has: [], channel: null, after: null, before: null }
+  const q: Query = { words: [], not: [], notRe: [], from: null, mentions: null, has: [], channel: null, after: null, before: null }
   // "a phrase" stays one piece, also after an operator or minus (von:"Max M", -"gute nacht"); an unclosed quote
   // runs to the end while it is being typed.
   for (const [, lead, phrase, plain] of query.matchAll(/([^\s"]*)"([^"]*)"?|(\S+)/g)) {
     const t = phrase !== undefined ? foldText(`${lead}${phrase}`).trim().replace(/\s+/g, ' ') : foldText(plain)
-    if (!t) continue
-    if (t.length > 1 && t.startsWith('-')) {
+    // A lone "-" (or -" being typed) filters nothing yet.
+    if (!t || t === '-') continue
+    if (t.startsWith('-')) {
       q.not.push(t.slice(1))
+      q.notRe.push(wholeWord(t.slice(1)))
       continue
     }
     const op = /^(von|from|erwahnt|mentions|hat|has|am|during|on|vor|before|nach|after):(.*)$/.exec(t)
@@ -160,10 +166,9 @@ export function matches(m: Message, q: Query, nameOf?: (u: Message['author']) =>
   if (!q.words.length && !q.not.length) return true
   const hay = foldText([m.content, ...(m.attachments ?? []).map((a) => a.filename)].join(' ')).replace(/\s+/g, ' ')
   // Left out are whole words only: "-an" must not drop every message with "dann" in it.
-  return q.words.every((w) => hay.includes(w)) && !q.not.some((w) => wholeWord(w).test(hay))
+  return q.words.every((w) => hay.includes(w)) && !q.notRe.some((re) => re.test(hay))
 }
 
-const wholeWord = (w: string) => new RegExp(`(?:^|[^\\p{L}\\p{N}])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:$|[^\\p{L}\\p{N}])`, 'u')
 
 /** Character ranges of `text` that match one of the (already folded) words. */
 export function highlightRanges(text: string, words: string[]): [number, number][] {

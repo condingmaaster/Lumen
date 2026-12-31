@@ -955,7 +955,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
 }
 
 /** ".png", ".tar.gz" – nothing for ".bashrc" or names with no ending. */
-const fileEnding = (name: string) => /.(\.tar)?\.[^.\s/\\]{1,10}$/.exec(name)?.[0].slice(1) ?? ''
+const fileEnding = (name: string) => /.(\.tar)?\.[^.\s/\\]{1,10}$/i.exec(name)?.[0].slice(1) ?? ''
 
 /** B11: the card springs in, fills with its progress and gets a shine once it's up. */
 function UploadCard({ u, onRemove, onSpoiler, onRename }: { u: Upload; onRemove: () => void; onSpoiler?: () => void; onRename?: (name: string) => void }) {

@@ -14,7 +14,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { UserAvatar } from './Avatar'
 import { MessageItem, stampOf } from './MessageItem'
 import { Composer } from './Composer'
-import { ConfirmDialog, Floating, MenuItem, MenuPanel, anchorOf, hasOpenLayer } from './Overlay'
+import { ConfirmDialog, Floating, MenuItem, MenuPanel, Portal, anchorOf, hasOpenLayer } from './Overlay'
 import type { Anchor } from './Overlay'
 import { CallButton } from './voice/CallButton'
 import { DmCall } from './voice/VoiceStage'
@@ -899,15 +899,20 @@ function SearchField({ channelId, value, onChange }: { channelId: string; value:
     // After the frame: a freshly opened chat focuses its composer in this same commit.
     requestAnimationFrame(() => ref.current?.focus())
   }, [request, channelId])
-  const [focused, setFocused] = useState(false)
+  const [focused, setFocused] = useState<DOMRect | null>(null)
+  const list = useRef<HTMLDivElement>(null)
   return (
-    <div className="lm-search group/search relative ml-2 hidden md:block">
+    // Tab into the list of recent searches keeps it open; leaving field and list closes it. The list is portalled
+    // (the glass header is its own stacking layer, banners below it would cover it), its blur still bubbles here.
+    <div
+      className="lm-search group/search relative ml-2 hidden md:block"
+      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && !list.current?.contains(e.relatedTarget) && setFocused(null)}
+    >
       <Search size={15} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-faint" />
       <input
         ref={ref}
         value={value}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
+        onFocus={(e) => setFocused(e.currentTarget.getBoundingClientRect())}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => e.key === 'Escape' && (onChange(''), e.currentTarget.blur())}
         placeholder="Suchen"
@@ -920,7 +925,13 @@ function SearchField({ channelId, value, onChange }: { channelId: string; value:
       ) : (
         <span className="lm-kbd pointer-events-none absolute top-1/2 right-2 -translate-y-1/2">Strg F</span>
       )}
-      {focused && !value && <RecentSearches onPick={onChange} className="glass absolute top-full right-0 z-30 mt-1 w-60 rounded-xl border border-line bg-sidebar p-1.5 shadow-lg" />}
+      {focused && !value.trim() && (
+        <Portal>
+          <div ref={list} className="fixed z-[70] w-60" style={{ top: focused.bottom + 4, left: Math.max(8, Math.min(focused.left, innerWidth - 248)) }}>
+            <RecentSearches onPick={onChange} className="glass rounded-xl border border-line bg-sidebar p-1.5 shadow-lg" />
+          </div>
+        </Portal>
+      )}
     </div>
   )
 }
@@ -1010,7 +1021,8 @@ const rememberSearch = (query: string) => {
 function RecentSearches({ onPick, className = 'mb-2' }: { onPick: (q: string) => void; className?: string }) {
   const [recent, setRecent] = useState(loadRecent)
   const forget = (q: string | null) => {
-    const next = q === null ? [] : recent.filter((x) => x !== q)
+    // From storage, not this list: another open search may have changed it meanwhile.
+    const next = q === null ? [] : loadRecent().filter((x) => x !== q)
     save(RECENT_KEY, next)
     setRecent(next)
   }
