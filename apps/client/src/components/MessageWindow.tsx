@@ -5,6 +5,7 @@ import { CornerDownRight } from 'lucide-react'
 import { openMessageLink } from '../lib/links'
 import type { Message } from '../lib/protocol'
 import { useStore } from '../lib/store'
+import { toast } from '../lib/toast'
 import { MessageItem } from './MessageItem'
 
 export function messageOf(s: ReturnType<typeof useStore.getState>, id: string): Message | undefined {
@@ -17,7 +18,9 @@ export function MessageWindow({ id }: { id: string }) {
   const me = useStore((s) => s.me)
   const [channelId, messageId] = id.split('~')
   // Answering, editing or a quoted message happen in the chat itself.
-  const toChat = (target: string | null = messageId) => void openMessageLink(channelId, target)
+  const toChat = (target: string | null = messageId) => {
+    if (!openMessageLink(channelId, target)) toast('Diesen Kanal gibt es nicht mehr, oder du hast keinen Zugriff darauf.', { kind: 'error' })
+  }
   const go = (
     <button type="button" onClick={() => toChat()} className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-muted hover:bg-surface-2 hover:text-fg">
       <CornerDownRight size={14} /> Zur Nachricht
@@ -34,7 +37,7 @@ export function MessageWindow({ id }: { id: string }) {
     <div className="min-h-0 flex-1 overflow-y-auto bg-surface px-4 pt-1 pb-3">
       <div className="flex justify-end">{go}</div>
       <div className="-mt-[17px]">
-        <MessageItem message={message} grouped={false} me={me} canModerate={false} editing={false} onEdit={() => toChat()} onReply={() => toChat()} onJump={(target) => toChat(target)} />
+        <MessageItem message={message} grouped={false} me={me} canModerate={false} editing={false} outside onEdit={() => toChat()} onReply={() => toChat()} onJump={(target) => toChat(target)} />
       </div>
     </div>
   )

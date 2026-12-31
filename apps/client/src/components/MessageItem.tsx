@@ -118,9 +118,12 @@ interface Props {
   onJump: (id: string) => void
   /** My own messages in DMs: ticks (a primitive, so marker updates only re-render rows whose status changed). */
   status?: ReceiptStatus
+  /** Shown outside the chat (a message window): no "msg-<id>" anchor, so jumps in the chat still find the chat's copy. */
+  outside?: boolean
 }
 
-export const MessageItem = memo(function MessageItem({ message: m, grouped, me, canModerate, editing, onEdit, onReply, onJump, status }: Props) {
+export const MessageItem = memo(function MessageItem({ message: m, grouped, me, canModerate, editing, onEdit, onReply, onJump, status, outside }: Props) {
+  const root = useRef<HTMLDivElement>(null)
   const [reactAnchor, setReactAnchor] = useState<Anchor | null>(null)
   // "Reaktionen ansehen": the emoji whose list is open first.
   const [whoReacted, setWhoReacted] = useState<string | null>(null)
@@ -174,7 +177,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
   // A fresh save lights the message up for a moment (the CSS keeps still with motion off or the saver on).
   const remember = () => {
     if (!toggleBookmark(m)) return
-    const el = document.getElementById(`msg-${m.id}`)
+    const el = root.current
     if (!el) return
     replay(el, 'lm-saved-glow')
     el.addEventListener('animationend', () => el.classList.remove('lm-saved-glow'), { once: true })
@@ -207,7 +210,8 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
 
   return (
     <div
-      id={`msg-${m.id}`}
+      ref={root}
+      id={outside ? undefined : `msg-${m.id}`}
       onContextMenu={(e) => {
         // Keep the native menu for selected text and links.
         if (!actionable || getSelection()?.toString() || (e.target as HTMLElement).closest('a')) return
@@ -403,7 +407,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
                 </button>
               ))}
           </div>
-          <MenuItem icon={<SmilePlus size={16} />} label="Reaktion hinzufügen" onClick={() => (close(), setReactAnchor(anchorOf(document.getElementById(`msg-${m.id}`)!)))} />
+          <MenuItem icon={<SmilePlus size={16} />} label="Reaktion hinzufügen" onClick={() => (close(), setReactAnchor(anchorOf(root.current!)))} />
           {m.reactions.length > 0 && <MenuItem icon={<Users size={16} />} label="Reaktionen ansehen" onClick={() => (close(), setWhoReacted(m.reactions[0].emoji))} />}
           <MenuItem icon={<CornerUpLeft size={16} />} label="Antworten" onClick={() => (close(), onReply(m.id))} />
           {m.content.trim() && <MenuItem icon={<TextQuote size={16} />} label="Zitieren" onClick={() => (close(), quoteInComposer(m.channel_id, m.content))} />}

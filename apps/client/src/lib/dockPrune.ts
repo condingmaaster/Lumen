@@ -29,7 +29,7 @@ function drop(gone: (c: { channelId: string; thread?: boolean }) => boolean) {
  * a saved layout comes back (lib/dockLayouts). DMs are never dropped from the store, so a missing one is
  * gone too. Threads stay: archived ones are not always loaded.
  */
-const LOOSE = new Set<PanelKind>(['friends', 'quick', 'dms', 'profile', 'sounds', 'image', 'video', 'notes', 'settings', 'emoji'])
+const LOOSE = new Set<PanelKind>(['friends', 'active', 'quick', 'dms', 'profile', 'sounds', 'image', 'video', 'notes', 'settings', 'emoji'])
 
 /** What a dock entry is about: a panel's server, channel or DM (a poll's or message's channel), else the chat itself. */
 const aboutOf = (key: string) => {
@@ -48,6 +48,9 @@ export function dropUnknown() {
     const panel = parsePanel(c.channelId)
     // Not about a server, channel or DM: nothing in the store to miss.
     if (panel && LOOSE.has(panel.kind)) return false
+    // A poll or message may sit in an archived thread that is not loaded; its window says so itself. (A deletion
+    // while Lumen runs still closes it, below.)
+    if (panel && (panel.kind === 'poll' || panel.kind === 'msg')) return false
     return !known.has(aboutOf(c.channelId))
   })
 }
