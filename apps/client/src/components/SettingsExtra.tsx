@@ -232,6 +232,7 @@ const SHORTCUTS: [string, [string, string[]][]][] = [
       ['Zur ersten ungelesenen Nachricht', ['Shift', 'Bild↑']],
       ['Chat als gelesen markieren', ['Esc']],
       ['Ganzen Server als gelesen markieren', ['Shift', 'Esc']],
+      ['Eingehenden Anruf annehmen', [mod, 'Enter']],
       ['Mikrofon an/aus', [mod, 'Shift', 'M']],
       ['Ton an/aus', [mod, 'Shift', 'D']],
       ['Diese Liste', [mod, '/']],

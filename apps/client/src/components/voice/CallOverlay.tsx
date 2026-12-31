@@ -151,6 +151,20 @@ function IncomingCall({ call }: { call: Call }) {
     sendVoice({ op: 'call_decline', channel_id: call.channel_id })
   }
 
+  // Ctrl+Enter answers (as in Discord), caught before the message field would send with it.
+  const acceptRef = useRef(accept)
+  acceptRef.current = accept
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.repeat || e.isComposing) return
+      e.preventDefault()
+      e.stopPropagation()
+      void acceptRef.current(false)
+    }
+    addEventListener('keydown', onKey, true)
+    return () => removeEventListener('keydown', onKey, true)
+  }, [])
+
   // Glint follows the mouse across the glass, like the design: mouse only, not while dragging,
   // at most one write per frame.
   const glint = useRef(0)
