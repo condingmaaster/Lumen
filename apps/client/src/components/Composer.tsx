@@ -1,4 +1,4 @@
-import { CalendarPlus, EyeOff, Hash, ListChecks, FileUp, Paperclip, PlusCircle, SendHorizontal, Smile, Sparkles, X } from 'lucide-react'
+import { AtSign, CalendarPlus, EyeOff, Hash, ListChecks, FileUp, Paperclip, PlusCircle, SendHorizontal, Smile, Sparkles, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { forComposer, leftWindow } from '../lib/dropTo'
 import { LargeUploadError, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, SPOILER, formatSize, isSpoiler, uploadAttachment } from '../lib/attachments'
@@ -69,6 +69,7 @@ type Suggestion =
   | { kind: 'user'; user: PublicUser }
   | { kind: 'command'; command: SlashCommand }
   | { kind: 'channel'; channel: Channel }
+  | { kind: 'all'; name: 'everyone' | 'here' }
 
 interface Props {
   channelId: string
@@ -123,6 +124,8 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
   }, [replyVisible, replyBar.leaving, replyBar.ref])
   const meId = useStore((s) => s.me?.id)
   const space = useStore((s) => s.spaces.find((x) => x.id === spaceId))
+  // @everyone / @here count from the server owner and in group DMs (lib/everyone): only offered there.
+  const canPingAll = useStore((s) => (space ? space.owner_id === s.me?.id : s.dms[channelId]?.kind === 'group_dm'))
   const offline = conn !== 'online'
   const { emojis: customEmojis, stickers } = useEmojiIndex()
   const stickerHints = useReading((s) => s.stickerHints)
@@ -436,12 +439,14 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
         .map((channel) => ({ kind: 'channel' as const, channel }))
     }
     const q = (mentionQ ?? '').toLowerCase()
-    return mentionable
+    const users = mentionable
       .filter((u) => u.id !== meId && (u.username.toLowerCase().startsWith(q) || (u.display_name ?? '').toLowerCase().startsWith(q) || nameOf(u).toLowerCase().startsWith(q)))
       .slice(0, 8)
       .map((user) => ({ kind: 'user' as const, user }))
+    const all = canPingAll && q ? (['everyone', 'here'] as const).filter((n) => n.startsWith(q)).map((name) => ({ kind: 'all' as const, name })) : []
+    return [...users.slice(0, 8 - all.length), ...all]
     // eslint-disable-next-line react-hooks/exhaustive-deps -- slash follows token and inSpace
-  }, [token, dismissed, emojiQ, mentionQ, channelQ, space, mentionable, meId, customEmojis, nameOf, inSpace])
+  }, [token, dismissed, emojiQ, mentionQ, channelQ, space, mentionable, meId, customEmojis, nameOf, inSpace, canPingAll])
 
   useEffect(() => setSel(0), [token])
 
@@ -492,6 +497,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
     } else if (s.kind === 'custom') insertAt(start, caret, `:${s.emoji.name}: `)
     else if (s.kind === 'command') insertAt(start, caret, `/${s.command.name}${s.command.args ? ' ' : ''}`)
     else if (s.kind === 'channel') insertAt(start, caret, `#${s.channel.name} `)
+    else if (s.kind === 'all') insertAt(start, caret, `@${s.name} `)
     else insertAt(start, caret, `@${s.user.username} `)
   }
 
@@ -677,7 +683,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
               'Befehle'
             ) : suggestions[0].kind === 'channel' ? (
               'Kanäle'
-            ) : suggestions[0].kind !== 'user' ? (
+            ) : suggestions[0].kind !== 'user' && suggestions[0].kind !== 'all' ? (
               <>
                 Emojis passend zu <span className="text-fg normal-case">{token}</span>
               </>
@@ -687,7 +693,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
           </div>
           {suggestions.map((s, i) => (
             <button
-              key={s.kind === 'emoji' ? s.emoji.char : s.kind === 'custom' ? s.emoji.id : s.kind === 'command' ? s.command.name : s.kind === 'channel' ? s.channel.id : s.user.id}
+              key={s.kind === 'emoji' ? s.emoji.char : s.kind === 'custom' ? s.emoji.id : s.kind === 'command' ? s.command.name : s.kind === 'channel' ? s.channel.id : s.kind === 'all' ? s.name : s.user.id}
               onMouseDown={(e) => {
                 e.preventDefault()
                 accept(s)
@@ -708,6 +714,12 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
                 <>
                   <Hash size={18} className="w-6 shrink-0 text-faint" />
                   <span className="font-medium text-fg">{s.channel.name}</span>
+                </>
+              ) : s.kind === 'all' ? (
+                <>
+                  <AtSign size={18} className="w-6 shrink-0 text-faint" />
+                  <span className="font-medium text-fg">@{s.name}</span>
+                  <span className="ml-auto truncate pl-3 text-xs text-faint">{s.name === 'everyone' ? 'Alle, die hier mitlesen' : 'Alle, die gerade online sind'}</span>
                 </>
               ) : s.kind === 'custom' ? (
                 <>
