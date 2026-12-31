@@ -3,6 +3,7 @@
 
 import { forgetAttachments } from './attachments'
 import { create } from 'zustand'
+import { isIgnored } from './ignored'
 import type {
   Call,
   DmChannel,
@@ -581,7 +582,7 @@ export const useStore = create<LumenState>((set, get) => ({
 export function typingIn(s: LumenState, channelId: string): PublicUser[] {
   const now = Date.now()
   return Object.entries(s.typing[channelId] ?? {})
-    .filter(([, until]) => until > now)
+    .filter(([id, until]) => until > now && !isIgnored(id))
     .map(([id]) => s.users[id])
     .filter(Boolean)
 }

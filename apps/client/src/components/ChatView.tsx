@@ -1,4 +1,4 @@
-import { ArrowDown, Ban, AtSign, Check, CheckCheck, ChevronLeft, Hash, LogOut, MessagesSquare, MoreHorizontal, PanelRight, Pencil, PictureInPicture2, Search, Trash2, UserPlus, Users, X } from 'lucide-react'
+import { ArrowDown, Ban, EyeOff, AtSign, Check, CheckCheck, ChevronLeft, Hash, LogOut, MessagesSquare, MoreHorizontal, PanelRight, Pencil, PictureInPicture2, Search, Trash2, UserPlus, Users, X } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { removeGroupMember, renameGroup } from '../lib/actions'
 import { isDemoMode, loadHistory, loadOlder } from '../lib/connection'
@@ -7,6 +7,7 @@ import { displayName } from '../lib/protocol'
 import { markNewestDelivered, markRead, receiptStatus } from '../lib/receipts'
 import type { ReceiptStatus } from '../lib/receipts'
 import { typingIn, useStore } from '../lib/store'
+import { useIgnored } from '../lib/ignored'
 import { staleFocus, useMembersShown, useUi } from '../lib/ui'
 import { useShallow } from 'zustand/react/shallow'
 import { UserAvatar } from './Avatar'
@@ -99,13 +100,15 @@ export function ChatView({
   const loaded = useStore((s) => !!s.historyLoaded[channelId])
   const setReply = useUi((s) => s.setReply)
   const [editing, setEditing] = useState<string | null>(null)
-  // Messages of blocked people collapse into one bar per run, as in Discord; a click shows that run.
-  const blockedIds = useStore(useShallow((s) => Object.values(s.friends).filter((f) => f.kind === 'blocked').map((f) => f.user.id)))
+  // Messages of blocked (and ignored, lib/ignored) people collapse into one bar per run, as in Discord; a click shows that run.
+  const blocked = useStore(useShallow((s) => Object.values(s.friends).filter((f) => f.kind === 'blocked').map((f) => f.user.id)))
+  const ignored = useIgnored((s) => s.ids)
+  const blockedIds = useMemo(() => [...blocked, ...ignored], [blocked, ignored])
   const [shownBlocked, setShownBlocked] = useState<Set<string>>(() => new Set())
   const blockRuns = useMemo(() => {
-    const runs = new Map<string, { start: string; count: number }>()
+    const runs = new Map<string, { start: string; count: number; blocked: boolean }>()
     if (!blockedIds.length) return runs
-    let run: { start: string; count: number } | null = null
+    let run: { start: string; count: number; blocked: boolean } | null = null
     let day = ''
     for (const m of messages) {
       // A new day starts a new run, so no date line stands alone between hidden messages.
@@ -118,12 +121,14 @@ export function ChatView({
         run = null
         continue
       }
-      if (!run) run = { start: keyOf(m), count: 0 }
+      if (!run) run = { start: keyOf(m), count: 0, blocked: false }
       run.count++
+      // A run with anyone blocked in it reads "blockiert"; only ignored people, "ignoriert".
+      if (blocked.includes(m.author.id)) run.blocked = true
       runs.set(keyOf(m), run)
     }
     return runs
-  }, [messages, blockedIds])
+  }, [messages, blockedIds, blocked])
   const blockRunsRef = useRef(blockRuns)
   blockRunsRef.current = blockRuns
   const [historyError, setHistoryError] = useState<string | null>(null)
@@ -598,6 +603,7 @@ export function ChatView({
                   {run && firstShown && (
                     <BlockedBar
                       count={run.count}
+                      ignored={!run.blocked}
                       open={open}
                       onToggle={() =>
                         setShownBlocked((s) => {
@@ -726,11 +732,12 @@ function morphTitle(h1: Element | null, prev: typeof lastTitle, dir: number) {
   )
 }
 
-function BlockedBar({ count, open, onToggle }: { count: number; open: boolean; onToggle: () => void }) {
+function BlockedBar({ count, ignored, open, onToggle }: { count: number; ignored?: boolean; open: boolean; onToggle: () => void }) {
+  const what = ignored ? 'ignorierte' : 'blockierte'
   return (
     <div className="my-1 flex items-center gap-2 py-1 pl-14 text-sm text-faint">
-      <Ban size={15} className="shrink-0" />
-      {count === 1 ? '1 blockierte Nachricht' : `${count} blockierte Nachrichten`}
+      {ignored ? <EyeOff size={15} className="shrink-0" /> : <Ban size={15} className="shrink-0" />}
+      {count === 1 ? `1 ${what} Nachricht` : `${count} ${what} Nachrichten`}
       <span aria-hidden>–</span>
       <button type="button" onClick={onToggle} className="text-accent hover:underline">
         {open ? 'Ausblenden' : 'Anzeigen'}

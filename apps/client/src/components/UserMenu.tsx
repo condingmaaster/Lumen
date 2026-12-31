@@ -1,4 +1,4 @@
-import { AtSign, Ban, Copy, IdCard, MessageCircle, PictureInPicture2, Tag, UserCheck, UserPlus, UserRound, UserX } from 'lucide-react'
+import { AtSign, Ban, Copy, Eye, EyeOff, IdCard, MessageCircle, PictureInPicture2, Tag, UserCheck, UserPlus, UserRound, UserX } from 'lucide-react'
 import { create } from 'zustand'
 import { acceptFriend, addFriend, blockUser, openDm, removeFriend, unblockUser } from '../lib/actions'
 import { displayName } from '../lib/protocol'
@@ -11,6 +11,7 @@ import { useUi } from '../lib/ui'
 import { canEditNickname, useViewSpaceId } from '../lib/nicknames'
 import { openNicknameDialog } from './NicknameDialog'
 import { ConfirmDialog, MenuItem, MenuSeparator, copyText } from './Overlay'
+import { setIgnored, useIgnored } from '../lib/ignored'
 
 /** "Freund entfernen" / "Blockieren" from a right-click menu ask first; the menu closes before the dialog opens. */
 const useFriendConfirm = create<{ ask: { user: PublicUser; what: 'remove' | 'block' } | null }>(() => ({ ask: null }))
@@ -72,6 +73,7 @@ export function UserMenuItems({ user, close, mention = true }: { user: PublicUse
 /** Friend and block entries for someone else (user menu, 1:1 DM row). */
 export function FriendMenuItems({ user, close }: { user: PublicUser; close: () => void }) {
   const friend = useStore((s) => s.friends[user.id]?.kind)
+  const ignored = useIgnored((s) => s.ids.includes(user.id))
   const confirm = (what: 'remove' | 'block') => (close(), useFriendConfirm.setState({ ask: { user, what } }))
   return (
     <>
@@ -89,6 +91,16 @@ export function FriendMenuItems({ user, close }: { user: PublicUser; close: () =
           onClick={() => (close(), addFriend(user.username).then(() => toast('Freundschaftsanfrage gesendet', { kind: 'ok', ttl: 2200 }), failed))}
         />
       ) : null}
+      {friend !== 'blocked' &&
+        (ignored ? (
+          <MenuItem icon={<Eye size={16} />} label="Nicht mehr ignorieren" onClick={() => (close(), setIgnored(user.id, false))} />
+        ) : (
+          <MenuItem
+            icon={<EyeOff size={16} />}
+            label="Ignorieren"
+            onClick={() => (close(), setIgnored(user.id, true), toast(`${displayName(user)} wird ignoriert: Nachrichten eingeklappt, keine Benachrichtigungen. Nur auf diesem Gerät, sie merken nichts.`, { kind: 'ok' }))}
+          />
+        ))}
       {friend === 'blocked' ? (
         <MenuItem icon={<Ban size={16} />} label="Blockierung aufheben" onClick={() => (close(), unblockUser(user.id).catch(failed))} />
       ) : (
