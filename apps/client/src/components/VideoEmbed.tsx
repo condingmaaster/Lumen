@@ -1,8 +1,11 @@
 // YouTube links in a message get a player card below it. Nothing is loaded from YouTube until it is clicked
-// (no thumbnail either): then the privacy-enhanced player (youtube-nocookie.com) starts right away.
+// (no thumbnail either): then the privacy-enhanced player (youtube-nocookie.com) starts right away. A video can
+// also float as a window ("video:<id>~<start>", lib/dock) and keep playing while one reads on.
 
-import { Play } from 'lucide-react'
+import { PictureInPicture2, Play } from 'lucide-react'
 import { useState } from 'react'
+import { panelKey, popChat } from '../lib/dock'
+import { isMobile } from '../lib/mobile'
 import { fenceParts } from '../lib/tasks'
 
 const YT = /https?:\/\/(?:www\.|m\.|music\.)?(?:youtube\.com\/(?:watch\?(?:[^\s#]*&)?v=|shorts\/|live\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])(?:[^\s<]*?[?&#](?:t|start)=(\d+)s?)?/g
@@ -34,19 +37,48 @@ export function VideoEmbeds({ text }: { text: string }) {
   )
 }
 
+function Player({ id, start }: { id: string; start: number }) {
+  return (
+    <iframe
+      src={`https://www.youtube-nocookie.com/embed/${id}?autoplay=1${start ? `&start=${start}` : ''}`}
+      title="YouTube-Video"
+      allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+      allowFullScreen
+      referrerPolicy="strict-origin-when-cross-origin"
+      className="absolute inset-0 h-full w-full"
+    />
+  )
+}
+
+export const videoPanel = (id: string, start: number) => panelKey('video', `${id}~${start}`)
+
+/** "video:<id>~<start>": the player as a window or docked panel. */
+export function VideoWindow({ id }: { id: string }) {
+  const [vid, start] = id.split('~')
+  if (!/^[A-Za-z0-9_-]{11}$/.test(vid)) return <p className="flex-1 bg-surface p-6 text-center text-sm text-muted">Kein Video.</p>
+  return (
+    <div className="relative min-h-0 flex-1 bg-black">
+      <Player id={vid} start={Number(start) || 0} />
+    </div>
+  )
+}
+
 function YouTubeCard({ id, start }: { id: string; start: number }) {
   const [playing, setPlaying] = useState(false)
   return (
-    <div className="lm-embed relative aspect-video w-full max-w-[min(100%,420px)] overflow-hidden rounded-xl border border-line bg-black">
+    <div className="lm-embed group/yt relative aspect-video w-full max-w-[min(100%,420px)] overflow-hidden rounded-xl border border-line bg-black">
+      {!isMobile() && (
+        <button
+          type="button"
+          onClick={() => (setPlaying(false), popChat(videoPanel(id, start)))}
+          title="Als Fenster abspielen (weiterlesen, während es läuft)"
+          className="absolute top-1.5 right-1.5 z-10 rounded-lg bg-black/60 p-1.5 text-white/80 opacity-0 transition-opacity group-hover/yt:opacity-100 hover:text-white focus-visible:opacity-100"
+        >
+          <PictureInPicture2 size={16} />
+        </button>
+      )}
       {playing ? (
-        <iframe
-          src={`https://www.youtube-nocookie.com/embed/${id}?autoplay=1${start ? `&start=${start}` : ''}`}
-          title="YouTube-Video"
-          allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-          allowFullScreen
-          referrerPolicy="strict-origin-when-cross-origin"
-          className="absolute inset-0 h-full w-full"
-        />
+        <Player id={id} start={start} />
       ) : (
         <button
           type="button"

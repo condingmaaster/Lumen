@@ -38,7 +38,7 @@ const GROW_MAX = 8
  * chat. They use a key of their own in place of a channel id ("members:<spaceId>", "pins:<channelId>", "threads:<channelId>", "media:<channelId>"),
  * and the quick lists (mentions, saved, tasks …: "quick:<kind>"), the friends page ("friends:all") and the search of a chat ("search:<channelId>").
  */
-export type PanelKind = 'members' | 'pins' | 'threads' | 'media' | 'quick' | 'friends' | 'search' | 'dms' | 'profile' | 'sounds' | 'voice' | 'image'
+export type PanelKind = 'members' | 'pins' | 'threads' | 'media' | 'quick' | 'friends' | 'search' | 'dms' | 'profile' | 'sounds' | 'voice' | 'image' | 'video'
 export const panelKey = (kind: PanelKind, id: string) => `${kind}:${id}`
 export const FRIENDS_PANEL = panelKey('friends', 'all')
 /** The list of direct messages beside a server's channels. */
@@ -46,7 +46,7 @@ export const DMS_PANEL = panelKey('dms', 'all')
 /** The soundboard of the running call. */
 export const SOUNDS_PANEL = panelKey('sounds', 'call')
 export function parsePanel(key: string): { kind: PanelKind; id: string } | null {
-  const m = /^(members|pins|threads|media|quick|friends|search|dms|profile|sounds|voice|image):(.+)$/.exec(key)
+  const m = /^(members|pins|threads|media|quick|friends|search|dms|profile|sounds|voice|image|video):(.+)$/.exec(key)
   return m ? { kind: m[1] as PanelKind, id: m[2] } : null
 }
 
@@ -87,6 +87,11 @@ const SNAP_SPOTS: readonly string[] = ['left', 'right', 'tl', 'tr', 'bl', 'br']
 export const MAX_POPS = 4
 export const POP_MIN = { width: 300, height: 260 }
 export const POP_BASE = { width: 400, height: 520 }
+/** A new window's size: a video opens wide (16:9 under the title bar), a picture squarer, everything else as a chat. */
+function popBase(key: string) {
+  const kind = parsePanel(key)?.kind
+  return kind === 'video' ? { width: 480, height: 310 } : kind === 'image' ? { width: 480, height: 420 } : POP_BASE
+}
 
 /** Width (left/right) or height (top/bottom) of each dock zone in px. */
 export const DOCK_RANGE: Record<DockSide, { min: number; max: number; base: number }> = {
@@ -456,7 +461,8 @@ export function popChat(channelId: string, thread = false, at?: { x: number; y: 
     const rest = s.pops.filter((p) => p.channelId !== channelId)
     const last = popBoxes[channelId]
     // Pulled out to a spot: there. Else where this chat's window was last, else a free place.
-    const base = had ?? (at ? { left: at.x - 120, top: at.y - 18, ...POP_BASE } : last ? { ...last } : { ...freeSpot(rest), ...POP_BASE })
+    const size = popBase(channelId)
+    const base = had ?? (at ? { left: at.x - 120, top: at.y - 18, ...size } : last ? { ...last } : { ...freeSpot(rest), ...size })
     // Already floating: it comes to the front as it is (pinned, maximised, folded or see-through), out of the bar.
     const win: PoppedChat = had ? { ...had, minimized: undefined } : { channelId, ...(thread ? { thread: true } : {}), ...fitPop(base.left, base.top, base.width, base.height) }
     tooMany([...rest, win].slice(0, -MAX_POPS).map((pop) => ({ pop })))
