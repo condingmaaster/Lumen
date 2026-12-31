@@ -94,6 +94,9 @@ const nextDay = (start: number) => {
   return d.setDate(d.getDate() + 1)
 }
 
+const PINNED = /^(?:pinned|angeheftet):(true|ja|yes|wahr|false|nein|no|falsch)?$/
+const PIN_YES = /^(true|ja|yes|wahr)$/
+
 const wholeWord = (w: string) => new RegExp(`(?:^|[^\\p{L}\\p{N}])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:$|[^\\p{L}\\p{N}])`, 'u')
 
 export function parseQuery(query: string, withChannels: boolean): Query {
@@ -110,9 +113,9 @@ export function parseQuery(query: string, withChannels: boolean): Query {
       continue
     }
     // Discord's "pinned:true" is "hat:pin" here ("pinned:false" filters nothing, like an empty operator).
-    const pinned = /^(?:pinned|angeheftet):(true|ja|false|nein)?$/.exec(t)
+    const pinned = PINNED.exec(t)
     if (pinned) {
-      if (pinned[1] === 'true' || pinned[1] === 'ja') q.has.push('pin')
+      if (PIN_YES.test(pinned[1] ?? '')) q.has.push('pin')
       continue
     }
     const op = /^(von|from|erwahnt|erwaehnt|mentions|hat|has|am|during|on|vor|before|nach|after):(.*)$/.exec(t)
@@ -148,6 +151,8 @@ const HAS_ALIAS: Record<string, string> = {
 
 /** The filter a single `hat:` / `has:` word stands for (aliases resolved), or null for any other word. */
 export function hasFilterOf(token: string): string | null {
+  const pinned = PINNED.exec(foldText(token))
+  if (pinned) return PIN_YES.test(pinned[1] ?? '') ? 'pin' : null
   const m = /^(?:hat|has):(.+)$/.exec(foldText(token))
   return m ? (Object.hasOwn(HAS_ALIAS, m[1]) ? HAS_ALIAS[m[1]] : m[1]) : null
 }
