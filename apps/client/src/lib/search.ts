@@ -1,6 +1,7 @@
 // Local message search: free words plus `von:name` (or `from:`, also matching the server nickname), `erwähnt:name`
 // (or `mentions:`, an @mention of them in the text),
-// `hat:bild|video|datei|link|reaktion|pin|antwort|ort|stern|aufgabe|umfrage|event`, `#kanal` and the days
+// `hat:bild|video|ton|datei|link|sticker|reaktion|pin|antwort|ort|stern|aufgabe|umfrage|event` (Discord's English
+// names too: has:image, sound, file, poll …), `#kanal` and the days
 // `am:` / `vor:` / `nach:` (also `during:` / `before:` / `after:`) with heute, gestern, 24.12. or 2026-12-24,
 // "an exact phrase" in quotes and -word to leave out messages with that word.
 // Everything is compared "folded": lower case, without accents or umlaut dots, ß as ss.
@@ -11,7 +12,7 @@ import type { Message } from './protocol'
 import { hasTask } from './tasks'
 
 /** `hat:` filters that the data on this device can answer. */
-export const HAS_FILTERS = ['bild', 'video', 'datei', 'link', 'reaktion', 'pin', 'antwort', 'ort', 'stern', 'aufgabe', 'umfrage', 'event'] as const
+export const HAS_FILTERS = ['bild', 'video', 'ton', 'datei', 'link', 'sticker', 'reaktion', 'pin', 'antwort', 'ort', 'stern', 'aufgabe', 'umfrage', 'event'] as const
 
 const XYZ_BODY = String.raw`xyz(?:\s*:)?\s+(-?\d{1,8})[,\s]+(-?\d{1,4})[,\s]+(-?\d{1,8})(?=\s|$)`
 
@@ -123,7 +124,7 @@ export function parseQuery(query: string, withChannels: boolean): Query {
         }
       } else if (op[1] === 'von' || op[1] === 'from') q.from = op[2].replace(/^@/, '')
       else if (op[1] === 'erwahnt' || op[1] === 'mentions') q.mentions = op[2].replace(/^@/, '')
-      else q.has.push(op[2])
+      else q.has.push(Object.hasOwn(HAS_ALIAS, op[2]) ? HAS_ALIAS[op[2]] : op[2])
     } else if (withChannels && t.startsWith('#')) {
       if (t.length > 1) q.channel = t.slice(1)
     } else q.words.push(t)
@@ -131,10 +132,18 @@ export function parseQuery(query: string, withChannels: boolean): Query {
   return q
 }
 
+/** Discord's English `has:` names (and a few plurals) for the filters above. */
+const HAS_ALIAS: Record<string, string> = {
+  image: 'bild', images: 'bild', bilder: 'bild', videos: 'video', sound: 'ton', audio: 'ton', file: 'datei', dateien: 'datei',
+  links: 'link', poll: 'umfrage', reaction: 'reaktion', pinned: 'pin', reply: 'antwort', task: 'aufgabe',
+}
+
 const HAS_TEST: Record<string, (m: Message) => boolean> = {
   bild: (m) => !!m.attachments?.some((a) => a.content_type.startsWith('image/')),
   video: (m) => !!m.attachments?.some((a) => a.content_type.startsWith('video/') || mediaType(a.filename).startsWith('video/')),
+  ton: (m) => !!m.attachments?.some((a) => a.content_type.startsWith('audio/') || mediaType(a.filename).startsWith('audio/')),
   datei: (m) => !!m.attachments?.length,
+  sticker: (m) => /^<sticker:[^>]+>$/.test(m.content.trim()),
   link: (m) => /https?:\/\/\S/.test(m.content),
   reaktion: (m) => m.reactions.some((r) => r.user_ids.length > 0),
   pin: (m) => !!m.pinned,
