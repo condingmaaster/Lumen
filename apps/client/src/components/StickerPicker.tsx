@@ -23,8 +23,11 @@ export function ExpressionPicker({ onPickEmoji, onPickSticker, onClose, initialT
         if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || (k !== 'e' && k !== 's')) return
         e.preventDefault()
         setTab(k === 'e' ? 'emoji' : 'sticker')
+        // The emoji search field goes away with its tab: the picker keeps the keys instead.
+        if (k === 's') e.currentTarget.focus({ preventScroll: true })
       }}
-      className="glass flex h-[440px] w-[384px] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-card border border-line bg-elevated shadow-2xl"
+      tabIndex={-1}
+      className="outline-none glass flex h-[440px] w-[384px] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-card border border-line bg-elevated shadow-2xl"
     >
       <div className="flex gap-1 border-b border-line p-1.5">
         <button onClick={() => setTab('emoji')} className={tabClass(tab === 'emoji')}>
