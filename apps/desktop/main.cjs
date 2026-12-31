@@ -234,10 +234,13 @@ ipcMain.on('overlay:show', (_event, on) => {
 let screenSelection = null // { id, audio, at }
 const SELECTION_TTL_MS = 10_000
 
+// null: nothing was picked (system picker, or a capture without a choice). A pick that went stale
+// stays a pick: sharing the whole screen instead of the window the user chose must never happen.
 function takeScreenSelection() {
   const sel = screenSelection
   screenSelection = null
-  return sel && Date.now() - sel.at < SELECTION_TTL_MS ? sel : null
+  if (!sel) return null
+  return Date.now() - sel.at < SELECTION_TTL_MS ? sel : { expired: true }
 }
 
 const isWayland = () => process.platform === 'linux' && (process.env.XDG_SESSION_TYPE === 'wayland' || !!process.env.WAYLAND_DISPLAY)
@@ -520,6 +523,7 @@ app.whenReady().then(async () => {
     }
     try {
       const sources = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 0, height: 0 } })
+      if (pick?.expired) return deny()
       let video
       if (pick) {
         video = sources.find((s) => s.id === pick.id)
