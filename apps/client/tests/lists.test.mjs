@@ -1,0 +1,53 @@
+// Keywords (lib/keywords.ts), personal list orders (lib/order.ts) and text effects (lib/textfx.ts).
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+
+const k = await import('../src/lib/keywords.ts')
+const o = await import('../src/lib/order.ts')
+const fx = await import('../src/lib/textfx.ts')
+
+test('keywords: whole word, any case, spaces stretch, not in links or tokens', () => {
+  const w = ['lumen', 'gute nacht']
+  assert.ok(k.hasKeyword('Lumen!', w))
+  assert.ok(!k.hasKeyword('Lumens', w))
+  assert.ok(k.hasKeyword('also gute\n  Nacht', w))
+  assert.ok(!k.hasKeyword('https://lumen.example', w))
+  assert.ok(!k.hasKeyword('<:lumen:123>', w))
+  assert.ok(!k.hasKeyword('Jonas', ['Jona']))
+  assert.ok(!k.hasKeyword('Lumen', []))
+})
+
+test('keywords: add, no doubles, limit', () => {
+  for (const w of [...k.useKeywords.getState().words]) k.removeKeyword(w)
+  assert.ok(k.addKeyword('  Lumen  '))
+  assert.ok(!k.addKeyword('lumen'))
+  assert.ok(!k.addKeyword('   '))
+  for (let i = 0; k.useKeywords.getState().words.length < k.MAX_KEYWORDS; i++) k.addKeyword(`w${i}`)
+  assert.ok(!k.addKeyword('zu viel'))
+  assert.equal(k.useKeywords.getState().words[0], 'Lumen')
+  assert.ok(k.hasKeyword('hallo LUMEN'))
+})
+
+test('order: known items in the stored order, new ones where asked', () => {
+  const id = (x) => x
+  assert.deepEqual(o.sortByOrder(['a', 'b', 'c'], id, ['c', 'a']), ['c', 'b', 'a'])
+  assert.deepEqual(o.sortByOrder(['a', 'b', 'c'], id, ['c', 'a'], 'start'), ['b', 'c', 'a'])
+  assert.deepEqual(o.sortByOrder(['a', 'b', 'c'], id, ['c', 'a'], 'end'), ['c', 'a', 'b'])
+  assert.deepEqual(o.sortByOrder(['a', 'b'], id, undefined), ['a', 'b'])
+  assert.deepEqual(o.sortByOrder(['a', 'b'], id, ['x']), ['a', 'b'])
+})
+
+test('order: moveId next to a target, unknown target changes nothing', () => {
+  assert.deepEqual(o.moveId(['a', 'b', 'c'], 'a', { id: 'c', after: true }), ['b', 'c', 'a'])
+  assert.deepEqual(o.moveId(['a', 'b', 'c'], 'c', { id: 'a', after: false }), ['c', 'a', 'b'])
+  assert.deepEqual(o.moveId(['a', 'b'], 'a', { id: 'x', after: false }), ['a', 'b'])
+  assert.deepEqual(o.moveId(['a', 'b'], 'a', { id: 'a', after: true }), ['a', 'b'])
+})
+
+test('text effects: known names, umlaut spellings, plain text for previews', () => {
+  assert.equal(fx.parseFx('{regenbogen:Hallo}').fx.id, 'regenbogen')
+  assert.equal(fx.parseFx('{glühen:warm}').fx.id, 'gluehen')
+  assert.equal(fx.parseFx('{gibtsnicht:x}'), null)
+  assert.equal(fx.plainFx('Hi {welle:du} und {gibtsnicht:x}'), 'Hi du und {gibtsnicht:x}')
+  assert.ok(!new RegExp(fx.FX_TOKEN).test(`{welle:${'x'.repeat(fx.MAX_FX_TEXT + 1)}}`))
+})
