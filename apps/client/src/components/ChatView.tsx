@@ -530,6 +530,17 @@ export function ChatView({
     stagger(rows, [{ opacity: 0, transform: `translateY(${dy}px)` }, { opacity: 1, transform: 'none' }], { step: 22, max: 8, duration: 340, easing: EASE.out })
   }
 
+  // Removed from the open group (or it was closed on another device): back to the friends page, as when leaving it here.
+  const hadDm = useRef(false)
+  useEffect(() => {
+    if (dm) hadDm.current = true
+    else if (hadDm.current && !docked) {
+      hadDm.current = false
+      const v = useUi.getState().view
+      if (v.kind === 'home' && v.dmId === channelId) useUi.getState().openHome(null)
+    }
+  }, [dm, docked, channelId])
+
   if (!channel && !dm && !thread) {
     return (
       <main className="grid min-w-0 flex-1 place-items-center bg-surface text-muted">

@@ -428,9 +428,16 @@ export const useStore = create<LumenState>((set, get) => ({
         get().upsertDm(f.dm)
         break
       case 'dm_delete': {
+        // Left or removed: nothing of it stays behind, so being added again later shows no old count or messages.
         const dms = { ...s.dms }
         delete dms[f.channel_id]
-        set({ dms })
+        const unread = { ...s.unread }
+        delete unread[f.channel_id]
+        const messages = { ...s.messages }
+        delete messages[f.channel_id]
+        const historyLoaded = { ...s.historyLoaded }
+        delete historyLoaded[f.channel_id]
+        set({ dms, unread, messages, historyLoaded })
         break
       }
       case 'friend_update':
