@@ -4,7 +4,7 @@
 // sent anywhere; the phone layout ignores it.
 
 import { create } from 'zustand'
-import { load, save } from './storage'
+import { load, onOtherTab, save } from './storage'
 import { toast } from './toast'
 import type { Rect } from './callWindow'
 
@@ -210,21 +210,22 @@ function validSizes(v: unknown): DockState['sizes'] {
   return out
 }
 
-const stored = load<Record<string, unknown>>('lumen.dock', {}) ?? {}
+const readDock = () => {
+  const stored = load<Record<string, unknown>>('lumen.dock', {}) ?? {}
+  return {
+    chats: validChats(stored.chats),
+    lastCall: isSide(stored.lastCall) ? stored.lastCall : ('top' as DockSide),
+    sizes: validSizes(stored.sizes),
+    tabs: validTabs(stored.tabs),
+    slim: validTabs(stored.slim),
+    // A chat is docked or floating, never both (only hand-edited data could have it twice).
+    pops: validPops(stored.pops).filter((p) => !validChats(stored.chats).some((c) => c.channelId === p.channelId)),
+  }
+}
 
-export const useDock = create<DockState>(() => ({
-  chats: validChats(stored.chats),
-  // A chat is docked or floating, never both (only hand-edited data could have it twice).
-  call: null,
-  lastCall: isSide(stored.lastCall) ? stored.lastCall : 'top',
-  sizes: validSizes(stored.sizes),
-  hover: null,
-  tabs: validTabs(stored.tabs),
-  slim: validTabs(stored.slim),
-  active: {},
-  pops: validPops(stored.pops).filter((p) => !validChats(stored.chats).some((c) => c.channelId === p.channelId)),
-  floatHover: false,
-}))
+export const useDock = create<DockState>(() => ({ ...readDock(), call: null, hover: null, active: {}, floatHover: false }))
+// Changed in another tab: this one follows, so its next change doesn't write the old layout back over it.
+onOtherTab('lumen.dock', () => useDock.setState(readDock()))
 
 useDock.subscribe((s, prev) => {
   if (s.chats !== prev.chats || s.sizes !== prev.sizes || s.lastCall !== prev.lastCall || s.tabs !== prev.tabs || s.slim !== prev.slim || s.pops !== prev.pops)
@@ -422,7 +423,9 @@ type PopBox = { left: number; top: number; width: number; height: number }
 
 /** Where each chat's floating window was last (only on this device), so it comes back there. */
 const POP_BOXES = 'lumen.popboxes'
-const popBoxes: Record<string, PopBox> = Object.fromEntries(Object.entries(load<Record<string, unknown>>(POP_BOXES, {}) ?? {}).filter((e): e is [string, PopBox] => validBox(e[1])))
+const readBoxes = (): Record<string, PopBox> => Object.fromEntries(Object.entries(load<Record<string, unknown>>(POP_BOXES, {}) ?? {}).filter((e): e is [string, PopBox] => validBox(e[1])))
+let popBoxes = readBoxes()
+onOtherTab(POP_BOXES, () => (popBoxes = readBoxes()))
 function keepPopBox(p: PoppedChat) {
   // A maximised or snapped window comes back where it was before, not filling the screen.
   const b = p.restore ?? p
@@ -559,7 +562,7 @@ export function arrangePops(mode: 'tile' | 'cascade') {
     const room = Math.max(1, Math.floor((vh - POP_MIN.height - 80) / step))
     const w = Math.min(460, vw - 160)
     const h = Math.min(560, vh - 160)
-    useDock.setState({ pops: pops.map((p, i) => ({ ...p, minimized: undefined, restore: undefined, snap: undefined, ...fitPop(80 + (i % room) * step, 64 + (i % room) * step, Math.min(p.width, w), Math.min(p.height, h)) })) })
+    useDock.setState({ pops: pops.map((p, i) => ({ ...p, minimized: undefined, restore: undefined, snap: undefined, parked: undefined, ...fitPop(80 + (i % room) * step, 64 + (i % room) * step, Math.min(p.width, w), Math.min(p.height, h)) })) })
     return
   }
   const cols = Math.ceil(Math.sqrt(pops.length * (vw / vh) * 0.75))
@@ -568,7 +571,7 @@ export function arrangePops(mode: 'tile' | 'cascade') {
   const w = (vw - 8 * (c + 1)) / c
   const h = (vh - 8 * (rows + 1)) / rows
   useDock.setState({
-    pops: pops.map((p, i) => ({ ...p, collapsed: undefined, minimized: undefined, restore: undefined, snap: undefined, ...fitPop(8 + (i % c) * (w + 8), 8 + Math.floor(i / c) * (h + 8), w, h) })),
+    pops: pops.map((p, i) => ({ ...p, collapsed: undefined, minimized: undefined, restore: undefined, snap: undefined, parked: undefined, ...fitPop(8 + (i % c) * (w + 8), 8 + Math.floor(i / c) * (h + 8), w, h) })),
   })
 }
 
