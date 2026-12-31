@@ -63,6 +63,8 @@ interface ReadingState {
   nameColor: 'name' | 'dot' | 'off'
   /** Zoom of the whole desktop window, Discord's "Zoomstufe" (null: 100 %). */
   zoom: number | null
+  /** Big photos go up smaller and without their hidden data (lib/shrinkImage). */
+  shrinkUploads: boolean
 }
 
 export const useReading = create<ReadingState>(() => ({
@@ -87,6 +89,7 @@ export const useReading = create<ReadingState>(() => ({
   saturation: load<number | null>('lumen.read.saturation', null),
   speechRate: inRange(load<number | null>('lumen.read.speechRate', null), SPEECH_RANGE),
   nameColor: load<'name' | 'dot' | 'off'>('lumen.read.nameColor', 'name'),
+  shrinkUploads: load('lumen.read.shrinkUploads', false),
   zoom: ((v) => (typeof v === 'number' && ZOOM_STEPS.includes(v) ? v : null))(load<unknown>('lumen.read.zoom', null)),
 }))
 
@@ -111,6 +114,7 @@ export const setGifs = (gifs: boolean) => useReading.setState({ gifs })
 export const setNameStyles = (nameStyles: boolean) => useReading.setState({ nameStyles })
 export const setSpeechRate = (speechRate: number | null) => useReading.setState({ speechRate: speechRate === 1 ? null : speechRate })
 export const setNameColor = (nameColor: 'name' | 'dot' | 'off') => useReading.setState({ nameColor })
+export const setShrinkUploads = (shrinkUploads: boolean) => useReading.setState({ shrinkUploads })
 export const setZoom = (zoom: number | null) => useReading.setState({ zoom: zoom === 1 ? null : zoom })
 /** Ctrl +/−: the next of Discord's steps up or down from the current zoom; 0 back to 100 %. */
 export const stepZoom = (dir: 1 | -1 | 0) => {
@@ -171,6 +175,7 @@ useReading.subscribe((s) => {
   save('lumen.read.speechRate', s.speechRate)
   save('lumen.read.nameColor', s.nameColor)
   save('lumen.read.zoom', s.zoom)
+  save('lumen.read.shrinkUploads', s.shrinkUploads)
   save('lumen.read.contrast', s.contrast)
   save('lumen.read.compact', s.compact)
   save('lumen.read.spoilers', s.spoilers)

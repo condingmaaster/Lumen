@@ -26,7 +26,7 @@ import { setMotion, useMotion } from '../lib/motion'
 import type { MotionPref } from '../lib/motion'
 import { COLOR_PRESETS, MAX_CUSTOM, colorGradient, setColorTheme, setCustomAngle, setCustomColors, useColorTheme } from '../lib/colorTheme'
 import { setEmoticons, useEmoticons } from '../lib/emoticons'
-import { GAP_RANGE, LINE_RANGE, SATURATION_RANGE, SIZE_RANGE, SPEECH_RANGE, ZOOM_STEPS, canZoom, setZoom, setCompact, setContrast, setAnimEmoji, setEmbeds, setShowReactions, setStickerHints, setUnderline, setShowTyping, setSpellcheck, setSendButton, setCompactAvatars, setGifs, setNameColor, setNameStyles, setSaturation, setSpeechRate, setSpoilers, setReadGap, setReadLine, setReadSize, useReading } from '../lib/reading'
+import { GAP_RANGE, LINE_RANGE, SATURATION_RANGE, SIZE_RANGE, SPEECH_RANGE, ZOOM_STEPS, canZoom, setZoom, setCompact, setContrast, setAnimEmoji, setEmbeds, setShowReactions, setStickerHints, setUnderline, setShowTyping, setSpellcheck, setSendButton, setShrinkUploads, setCompactAvatars, setGifs, setNameColor, setNameStyles, setSaturation, setSpeechRate, setSpoilers, setReadGap, setReadLine, setReadSize, useReading } from '../lib/reading'
 import { setSaver, useSaver } from '../lib/saver'
 import { restartTour } from '../lib/tour'
 import { setFewImages, useFewImages } from '../lib/fewImages'
@@ -1163,7 +1163,7 @@ function ColorThemePicker() {
 
 /** Message text size, line height and contrast, local to this device (Alt+L toggles the reading mode itself). */
 function ReadingControls() {
-  const { size, line, gap, contrast, compact, spoilers, embeds, animEmoji, reactions, stickerHints, underline, typing, spellcheck, sendButton, compactAvatars, gifs, nameStyles, saturation, speechRate, nameColor, zoom } = useReading()
+  const { size, line, gap, contrast, compact, spoilers, embeds, animEmoji, reactions, stickerHints, underline, typing, spellcheck, sendButton, shrinkUploads, compactAvatars, gifs, nameStyles, saturation, speechRate, nameColor, zoom } = useReading()
   const forcedSend = useNeedsSendButton()
   const emoticons = useEmoticons((s) => s.on)
   const slider = (label: string, value: number | null, fallback: number, range: { min: number; max: number; step: number }, onChange: (v: number | null) => void, show: (v: number) => string) => (
@@ -1249,6 +1249,12 @@ function ReadingControls() {
       <ToggleRow title="Zeigen, wenn ich tippe" desc="Andere sehen „… tippt“, solange du schreibst. Aus: von diesem Gerät geht kein Tipp-Hinweis raus, du siehst das Tippen der anderen aber weiter." on={typing} onChange={setShowTyping} />
       <ToggleRow title="Rechtschreibprüfung" desc="Vertippte Wörter im Nachrichtenfeld werden rot unterstrichen (Prüfung durch Browser bzw. System). Gilt nur auf diesem Gerät." on={spellcheck} onChange={setSpellcheck} />
       {!forcedSend && <ToggleRow title="Senden-Knopf zeigen" desc="Der Pfeil rechts im Nachrichtenfeld. Aus: gesendet wird mit Enter (auf Handy und Tablet bleibt er immer). Gilt nur auf diesem Gerät." on={sendButton} onChange={setSendButton} />}
+      <ToggleRow
+        title="Bilder beim Hochladen verkleinern"
+        desc="Große Fotos (über 1,5 MB oder 2560 Pixel) gehen kleiner und ohne versteckte Angaben (Kamera, Aufnahmeort) hoch – schneller gesendet, weniger Platz auf dem Server. GIFs und bewegte Bilder bleiben, wie sie sind. Gilt nur auf diesem Gerät."
+        on={shrinkUploads}
+        onChange={setShrinkUploads}
+      />
       <p className="mt-3 text-xs text-faint">Lesemodus: Alt + L blendet Server-, Kanal- und Mitgliederleiste aus und hält den Text auf 800 px. Esc beendet ihn.</p>
     </>
   )

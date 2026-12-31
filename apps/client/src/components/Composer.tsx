@@ -32,6 +32,7 @@ import { EASE, motionOk, play, springFrames } from '../lib/anim'
 import { enterMessages } from '../lib/msgNav'
 import { convertEmoticons } from '../lib/emoticons'
 import { getStickerLists, pushRecentSticker } from '../lib/stickerLists'
+import { shrinkImage } from '../lib/shrinkImage'
 import { animating, launchSend, nowFrame, usePresence } from './chatFx'
 
 const MAX = 4000
@@ -133,6 +134,11 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
   const ready = uploads.filter((u) => u.att).map((u) => u.att!)
 
   // Leaving the chat drops unsent files: stop their uploads and free the previews.
+  const alive = useRef(true)
+  useEffect(() => {
+    alive.current = true
+    return () => void (alive.current = false)
+  }, [])
   const uploadsRef = useRef(allUploads)
   uploadsRef.current = allUploads
   useEffect(
@@ -163,7 +169,14 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
   }
   const addFiles = (files: File[]) => {
     const room = MAX_ATTACHMENTS - uploads.length
-    for (const file of files.slice(0, Math.max(room, 0))) {
+    const take = files.slice(0, Math.max(room, 0))
+    // Shrinking takes a moment per photo: the files join the list once they are ready.
+    if (useReading.getState().shrinkUploads && take.some((f) => /^image\/(jpeg|png|webp)$/.test(f.type)))
+      return void Promise.all(take.map(shrinkImage)).then((ready) => alive.current && queueFiles(ready))
+    queueFiles(take)
+  }
+  const queueFiles = (files: File[]) => {
+    for (const file of files) {
       const u: Upload = {
         key: crypto.randomUUID(),
         channelId,
