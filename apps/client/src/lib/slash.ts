@@ -25,6 +25,7 @@ export const SLASH_COMMANDS: SlashCommand[] = [
   { name: 'zeit', args: '[morgen] 20:00', description: 'Schreibt eine Uhrzeit, die jeder in seiner Ortszeit sieht' },
   { name: 'umfrage', description: 'Startet eine Umfrage' },
   { name: 'event', description: 'Plant ein Event' },
+  { name: 'msg', args: '@Name [Text]', description: 'Schreibt jemandem eine Direktnachricht und öffnet sie' },
 ]
 
 const FACES: Record<string, string> = {
@@ -50,6 +51,8 @@ export type SlashResult =
   | { kind: 'insert'; content: string }
   /** Something else happens (a dialog, the nickname). */
   | { kind: 'action'; name: 'nick' | 'umfrage' | 'event'; arg: string }
+  /** "/msg @name text": a DM to that person (the text may be empty: then it only opens). */
+  | { kind: 'dm'; who: string; content: string }
   /** Typed wrong; the text stays in the field. */
   | { kind: 'error'; message: string }
 
@@ -76,6 +79,11 @@ export function runSlash(text: string, inSpace: boolean): SlashResult | null {
   if (name === 'zeit') {
     const t = timeTokenFrom(arg)
     return 'error' in t ? { kind: 'error', message: t.error } : { kind: 'insert', content: `${t.token} ` }
+  }
+  if (name === 'msg') {
+    const to = /^@?([\w.-]{1,32})(?:\s+([\s\S]*))?$/.exec(arg)
+    if (!to) return { kind: 'error', message: 'Wem? Zum Beispiel „/msg @max Hallo“.' }
+    return { kind: 'dm', who: to[1], content: (to[2] ?? '').trim() }
   }
   if (name === 'nick' && !inSpace) return { kind: 'error', message: 'Spitznamen gibt es nur auf Servern.' }
   return { kind: 'action', name: name as 'nick' | 'umfrage' | 'event', arg }

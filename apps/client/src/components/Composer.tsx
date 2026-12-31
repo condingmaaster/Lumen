@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { forComposer, leftWindow } from '../lib/dropTo'
 import { LargeUploadError, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, SPOILER, formatSize, isSpoiler, uploadAttachment } from '../lib/attachments'
 import { ApiError } from '../lib/api'
-import { editMessage, notifyTyping, resetTyping, toggleReaction } from '../lib/actions'
+import { editMessage, notifyTyping, openDm, resetTyping, toggleReaction } from '../lib/actions'
 import { mediaUrl, sendMessage } from '../lib/connection'
 import { getDraft, setDraft } from '../lib/drafts'
 import { emojiIndex, plainText, reactionKey, resolveShortcodes, stickerIdOf, stickerMarker, useEmojiIndex } from '../lib/customEmoji'
@@ -555,6 +555,32 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
     }
     if (cmd?.kind === 'insert') {
       insertAt(0, text.length, cmd.content)
+      return
+    }
+    if (cmd?.kind === 'dm') {
+      if (offline) return void offlineNote()
+      const s = useStore.getState()
+      const who = cmd.who.toLowerCase()
+      const known = Object.values(s.users).filter((u) => u.id !== meId)
+      const byName = known.filter((u) => (u.display_name ?? '').toLowerCase() === who)
+      const user = known.find((u) => u.username.toLowerCase() === who) ?? (byName.length === 1 ? byName[0] : undefined)
+      if (!user) {
+        toast(`Niemanden namens „${cmd.who}“ gefunden.`, { kind: 'error' })
+        return
+      }
+      const content = resolveShortcodes(convertEmoticons(cmd.content))
+      if (content.length > MAX) {
+        toast(`Die Nachricht ist zu lang (höchstens ${MAX} Zeichen).`, { kind: 'error' })
+        return
+      }
+      const t = text
+      clearField()
+      openDm([user.id])
+        .then((dm) => {
+          if (content) sendMessage(dm.id, content)
+          useUi.getState().openHome(dm.id)
+        })
+        .catch((e) => (setText((now) => now || t), toast(e instanceof Error ? e.message : 'Direktnachricht fehlgeschlagen', { kind: 'error' })))
       return
     }
     if (cmd?.kind === 'action') {
