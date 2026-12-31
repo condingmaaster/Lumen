@@ -14,6 +14,7 @@ import { toast } from '../lib/toast'
 import { ConfirmDialog, copyText } from './Overlay'
 import { load, save } from '../lib/storage'
 import { CustomEmojiImg, JumboText } from './CustomEmoji'
+import { emojify } from './UnicodeEmoji'
 import { TextFxRun } from './TextFx'
 import { FX_TOKEN, parseFx } from '../lib/textfx'
 import { TIME_TOKEN, formatTime, parseTimeToken, useNow } from '../lib/timestamps'
@@ -338,7 +339,7 @@ function Inline({ text, self, onMention, known }: Omit<Props, 'jumbo' | 'taskId'
     last = i + t.length
   }
   if (last < text.length) out.push(text.slice(last))
-  return <>{out}</>
+  return <>{out.map((n, k) => (typeof n === 'string' ? emojify(n, k) : n))}</>
 }
 
 /** A ```code block```: a language word right after the fence ("```js") becomes a label, a button copies the code,

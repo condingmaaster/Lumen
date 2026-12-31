@@ -7,6 +7,7 @@ import { FAV_MAX, isFavorite, subscribeFavorites, toggleFavorite } from '../lib/
 import { useStore } from '../lib/store'
 import { toast } from '../lib/toast'
 import { Floating, copyText, useAnchor, useMenuNav } from './Overlay'
+import { emojify } from './UnicodeEmoji'
 
 /** One custom emoji as an inline image; unknown (deleted) ones stay as `:name:` text. */
 export function CustomEmojiImg({ id, name, big }: { id: string; name: string; big?: boolean }) {
@@ -155,5 +156,5 @@ export function JumboText({ text }: { text: string }) {
     last = i + m[0].length
   }
   if (last < text.length) out.push(text.slice(last))
-  return <span className="text-[44px] leading-[1.2]">{out}</span>
+  return <span className="text-[44px] leading-[1.2]">{out.map((n, k) => (typeof n === 'string' ? emojify(n, k) : n))}</span>
 }
