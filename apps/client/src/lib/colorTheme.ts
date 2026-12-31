@@ -43,11 +43,19 @@ interface ColorThemeState {
 const validColors = (v: unknown): string[] | null =>
   Array.isArray(v) && v.length >= 2 && v.length <= MAX_CUSTOM && v.every((c) => typeof c === 'string' && HEX.test(c)) ? v : null
 
-export const useColorTheme = create<ColorThemeState>(() => ({
-  id: load<string | null>('lumen.colorTheme', null),
+const read = (): ColorThemeState => ({
+  id: ((v) => (typeof v === 'string' ? v : null))(load<unknown>('lumen.colorTheme', null)),
   custom: validColors(load<unknown>('lumen.colorTheme.custom', null)) ?? ['#8b5cf6', '#22d3ee'],
   angle: Math.min(360, Math.max(0, Number(load<unknown>('lumen.colorTheme.angle', 135)) || 0)),
-}))
+})
+
+export const useColorTheme = create<ColorThemeState>(read)
+
+// Changed in another tab: this one follows instead of writing its old colours back.
+if (typeof window !== 'undefined')
+  addEventListener('storage', (e) => {
+    if (e.key === null || e.key.startsWith('lumen.colorTheme')) useColorTheme.setState(read())
+  })
 
 export const setColorTheme = (id: string | null) => useColorTheme.setState({ id })
 export const setCustomColors = (custom: string[]) => useColorTheme.setState({ id: 'custom', custom: custom.slice(0, MAX_CUSTOM) })
