@@ -33,7 +33,7 @@ export function DockBody({ chat, folded }: { chat: { channelId: string; thread?:
   if (panel.kind === 'events') return <EventsPanel key={chat.channelId} spaceId={panel.id} />
   if (panel.kind === 'emoji') return <EmojiWindow key={chat.channelId} />
   if (panel.kind === 'settings') return <SettingsWindow key={chat.channelId} start={panel.id} />
-  if (panel.kind === 'notes') return <NotesPanel key={chat.channelId} />
+  if (panel.kind === 'notes') return <NotesPanel key={chat.channelId} id={panel.id} />
   if (panel.kind === 'video') return <VideoWindow key={chat.channelId} id={panel.id} />
   if (panel.kind === 'image') return <ImageWindow key={chat.channelId} id={panel.id} />
   if (panel.kind === 'voice') return <VoicePeoplePanel key={chat.channelId} channelId={panel.id} />

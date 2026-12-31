@@ -300,7 +300,7 @@ export function chatNameOf(s: ReturnType<typeof useStore.getState>, chat: { chan
   if (panel?.kind === 'events') return { name: `Ereignisse · ${s.spaces.find((sp) => sp.id === panel.id)?.name ?? 'Server'}`, kind: 'events' as ChatKind }
   if (panel?.kind === 'emoji') return { name: 'Emojis', kind: 'emoji' as ChatKind }
   if (panel?.kind === 'settings') return { name: 'Einstellungen', kind: 'settings' as ChatKind }
-  if (panel?.kind === 'notes') return { name: 'Notizzettel', kind: 'notes' as ChatKind }
+  if (panel?.kind === 'notes') return { name: panel.id === 'mine' ? 'Notizzettel' : 'Weiterer Notizzettel', kind: 'notes' as ChatKind }
   if (panel?.kind === 'video') return { name: 'YouTube-Video', kind: 'video' as ChatKind }
   if (panel?.kind === 'image') return { name: imageName(s, panel.id) ?? 'Bild', kind: 'image' as ChatKind }
   if (panel?.kind === 'voice') return { name: `Im Sprachkanal · ${findChannel(s.spaces, panel.id)?.name ?? 'Sprachkanal'}`, kind: 'voice' as ChatKind }
