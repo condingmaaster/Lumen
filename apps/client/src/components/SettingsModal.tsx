@@ -26,12 +26,13 @@ import { setMotion, useMotion } from '../lib/motion'
 import type { MotionPref } from '../lib/motion'
 import { COLOR_PRESETS, MAX_CUSTOM, colorGradient, setColorTheme, setCustomAngle, setCustomColors, useColorTheme } from '../lib/colorTheme'
 import { setEmoticons, useEmoticons } from '../lib/emoticons'
-import { GAP_RANGE, LINE_RANGE, SATURATION_RANGE, SIZE_RANGE, setCompact, setContrast, setAnimEmoji, setEmbeds, setShowReactions, setStickerHints, setUnderline, setShowTyping, setSpellcheck, setSendButton, setCompactAvatars, setGifs, setNameStyles, setSaturation, setSpoilers, setReadGap, setReadLine, setReadSize, useReading } from '../lib/reading'
+import { GAP_RANGE, LINE_RANGE, SATURATION_RANGE, SIZE_RANGE, SPEECH_RANGE, setCompact, setContrast, setAnimEmoji, setEmbeds, setShowReactions, setStickerHints, setUnderline, setShowTyping, setSpellcheck, setSendButton, setCompactAvatars, setGifs, setNameStyles, setSaturation, setSpeechRate, setSpoilers, setReadGap, setReadLine, setReadSize, useReading } from '../lib/reading'
 import { setSaver, useSaver } from '../lib/saver'
 import { restartTour } from '../lib/tour'
 import { setFewImages, useFewImages } from '../lib/fewImages'
 import type { ModePref } from '../lib/theme'
 import { buildLabel } from '../build'
+import { canSpeak, speak } from '../lib/speak'
 import { useUi } from '../lib/ui'
 import { panelKey, popChat } from '../lib/dock'
 import { dockable } from './dockParts'
@@ -1160,7 +1161,7 @@ function ColorThemePicker() {
 
 /** Message text size, line height and contrast, local to this device (Alt+L toggles the reading mode itself). */
 function ReadingControls() {
-  const { size, line, gap, contrast, compact, spoilers, embeds, animEmoji, reactions, stickerHints, underline, typing, spellcheck, sendButton, compactAvatars, gifs, nameStyles, saturation } = useReading()
+  const { size, line, gap, contrast, compact, spoilers, embeds, animEmoji, reactions, stickerHints, underline, typing, spellcheck, sendButton, compactAvatars, gifs, nameStyles, saturation, speechRate } = useReading()
   const forcedSend = useNeedsSendButton()
   const emoticons = useEmoticons((s) => s.on)
   const slider = (label: string, value: number | null, fallback: number, range: { min: number; max: number; step: number }, onChange: (v: number | null) => void, show: (v: number) => string) => (
@@ -1187,6 +1188,16 @@ function ReadingControls() {
       {slider('Zeilenhöhe', line, 1.6, LINE_RANGE, setReadLine, (v) => v.toFixed(2).replace('.', ','))}
       {slider('Gruppenabstand', gap, 17, GAP_RANGE, setReadGap, (v) => `${v} px`)}
       {slider('Sättigung', saturation, 100, SATURATION_RANGE, setSaturation, (v) => `${v} %`)}
+      {canSpeak() && (
+        <>
+          {slider('Vorlese-Tempo', speechRate, 1, SPEECH_RANGE, setSpeechRate, (v) => `${v.toFixed(1).replace('.', ',')}×`)}
+          <div className="flex justify-end border-b border-line py-2">
+            <button type="button" onClick={() => speak('So klingt Vorlesen in Lumen.')} className="rounded-lg bg-surface-2 px-3 py-1.5 text-xs font-medium text-fg hover:bg-accent-soft">
+              Probe anhören
+            </button>
+          </div>
+        </>
+      )}
       <ToggleRow title="Mehr Kontrast" desc="Dunklerer Chat-Hintergrund und kräftigerer Nebentext. Gilt nur auf diesem Gerät." on={contrast} onChange={setContrast} />
       <ToggleRow title="Links immer unterstreichen" desc="Links in Nachrichten sind auch ohne Farbe gut zu erkennen, nicht erst beim Darüberfahren. Gilt nur auf diesem Gerät." on={underline} onChange={setUnderline} />
       <ToggleRow title="Kompakte Nachrichten" desc="Ohne Profilbilder, Name und Uhrzeit stehen direkt vor dem Text – mehr Nachrichten auf einen Blick. Gilt nur auf diesem Gerät." on={compact} onChange={setCompact} />

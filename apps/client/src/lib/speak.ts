@@ -1,6 +1,7 @@
 // "Vorlesen": the browser's own speech (speechSynthesis) reads a message aloud, on this device only.
 
 import { plainText } from './customEmoji'
+import { useReading } from './reading'
 import { toast } from './toast'
 
 export const canSpeak = () => typeof speechSynthesis !== 'undefined'
@@ -25,6 +26,7 @@ export function speak(content: string) {
   if (!text) return
   const u = new SpeechSynthesisUtterance(text)
   u.lang = 'de-DE'
+  u.rate = useReading.getState().speechRate ?? 1
   const voice = speechSynthesis.getVoices().find((v) => v.lang.toLowerCase().startsWith('de'))
   if (voice) u.voice = voice
   // Without an installed voice (often on Linux) nothing happens at all: then say so instead of staying silent.
