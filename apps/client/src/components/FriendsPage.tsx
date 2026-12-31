@@ -6,6 +6,7 @@ import { acceptFriend, addFriend, blockUser, openDm, removeFriend, unblockUser }
 import { isDemoMode } from '../lib/connection'
 import type { Friend } from '../lib/protocol'
 import { displayName } from '../lib/protocol'
+import { useFriendNicks } from '../lib/friendNicks'
 import { useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { ACTIVE_PANEL, FRIENDS_PANEL, dockChat, popChat } from '../lib/dock'
@@ -34,6 +35,7 @@ export function FriendsPage({ docked }: { docked?: boolean }) {
   const [query, setQuery] = useState('')
   const friends = useStore(useShallow((s) => Object.values(s.friends)))
   const presences = useStore((s) => s.presences)
+  const friendNicks = useFriendNicks((f) => f.nicks)
   const pendingCount = friends.filter((f) => f.kind === 'incoming').length
 
   const list = useMemo(() => {
@@ -47,9 +49,9 @@ export function FriendsPage({ docked }: { docked?: boolean }) {
         if (tab === 'blocked') return f.kind === 'blocked'
         return false
       })
-      .filter((f) => !q || foldText(f.user.username).includes(q) || foldText(f.user.display_name ?? '').includes(q))
+      .filter((f) => !q || foldText(f.user.username).includes(q) || foldText(f.user.display_name ?? '').includes(q) || foldText(friendNicks[f.user.id] ?? '').includes(q))
       .sort((a, b) => (a.kind === b.kind ? displayName(a.user).localeCompare(displayName(b.user)) : a.kind === 'incoming' ? -1 : 1))
-  }, [friends, presences, tab, query])
+  }, [friends, presences, tab, query, friendNicks])
 
   const heading =
     tab === 'online' ? 'Online' : tab === 'offline' ? 'Offline' : tab === 'all' ? 'Alle Freunde' : tab === 'pending' ? 'Ausstehend' : 'Blockiert'
@@ -144,6 +146,7 @@ export function FriendsPage({ docked }: { docked?: boolean }) {
 
 /** Big avatars of who is online right now (Online tab). */
 function HereNow({ friends }: { friends: Friend[] }) {
+  useFriendNicks((f) => f.nicks)
   const openPopout = useUi((s) => s.openPopout)
   if (friends.length === 0) return null
   return (
@@ -303,6 +306,7 @@ function RoundButton({ title, onClick, children, tone = 'default' }: { title: st
 }
 
 function FriendRow({ friend: f, index }: { friend: Friend; index: number }) {
+  useFriendNicks((f) => f.nicks)
   const presence = useStore((s) => s.presences[f.user.id])
   const status = presence?.status ?? 'offline'
   const [menu, setMenu] = useState<Anchor | null>(null)

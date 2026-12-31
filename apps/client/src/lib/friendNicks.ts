@@ -3,13 +3,17 @@
 
 import { create } from 'zustand'
 import { load, save } from './storage'
+import { useStore } from './store'
 
 const KEY = 'lumen.friendNicks'
 export const MAX_FRIEND_NICK_LEN = 32
 
 export const useFriendNicks = create<{ nicks: Record<string, string> }>(() => ({ nicks: load<Record<string, string>>(KEY, {}) }))
 
-export const friendNickOf = (userId: string | undefined): string | undefined => (userId ? useFriendNicks.getState().nicks[userId] : undefined)
+// Never on your own name (another account may have set one for you on this device). The store is read only
+// when called, so the import cycle store → protocol → here stays harmless.
+export const friendNickOf = (userId: string | undefined): string | undefined =>
+  userId && userId !== useStore.getState().me?.id ? useFriendNicks.getState().nicks[userId] : undefined
 
 /** Sets, or with blank text removes, the private nickname for `userId`. */
 export function setFriendNick(userId: string, nick: string) {

@@ -7,7 +7,7 @@ import { EASE, play, springFrames, stagger } from '../lib/anim'
 import { mediaUrl } from '../lib/connection'
 import { decorationOf, effectOf, themeProps } from '../lib/cosmetics'
 import type { PublicUser } from '../lib/protocol'
-import { displayName } from '../lib/protocol'
+import { displayName, publicName } from '../lib/protocol'
 import { MAX_FRIEND_NICK_LEN, setFriendNick, useFriendNicks } from '../lib/friendNicks'
 import { useStore } from '../lib/store'
 import { load, save } from '../lib/storage'
@@ -358,7 +358,7 @@ function Identity({ user, size, spaceId }: { user: PublicUser; size: 'sm' | 'lg'
           <StyledName user={user} live={false} anim="loop" spaceId={spaceId} />
         </h3>
         <div className="text-sm text-muted">
-          {nickname && <span className="text-fg/80">{displayName(user)} · </span>}@{user.username} <span className="text-faint">· {STATUS_LABEL[status]}</span>
+          {nickname && <span className="text-fg/80">{publicName(user)} · </span>}@{user.username} <span className="text-faint">· {STATUS_LABEL[status]}</span>
         </div>
         {user.pronouns && <div className="text-sm text-muted">{user.pronouns}</div>}
       </div>

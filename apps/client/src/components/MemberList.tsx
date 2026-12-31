@@ -5,6 +5,7 @@ import { ensureUser, removeGroupMember } from '../lib/actions'
 import type { DmChannel, PublicUser, Space } from '../lib/protocol'
 import { displayName } from '../lib/protocol'
 import { useFlipList } from '../lib/navFx'
+import { useFriendNicks } from '../lib/friendNicks'
 import { useStore } from '../lib/store'
 import { dmKeyOf, dockable } from './dockParts'
 import { useUi } from '../lib/ui'
@@ -45,12 +46,15 @@ const beforeMembers = (cb: () => void) => useStore.subscribe((s, p) => (s.presen
 function Grouped({ users, ownerId, dm, spaceId, fill }: { users: PublicUser[]; ownerId: string | null; dm?: DmChannel; spaceId?: string; fill?: boolean }) {
   const presences = useStore((s) => s.presences)
   const nicknames = useStore((s) => (spaceId ? s.spaces.find((x) => x.id === spaceId)?.nicknames : undefined))
+  const friendNicks = useFriendNicks((f) => f.nicks)
   const { online, offline } = useMemo(() => {
     const name = (u: PublicUser) => nicknames?.[u.id] || displayName(u)
     const sorted = [...users].sort((a, b) => name(a).localeCompare(name(b), 'de'))
     const isOn = (u: PublicUser) => (presences[u.id]?.status ?? 'offline') !== 'offline'
     return { online: sorted.filter(isOn), offline: sorted.filter((u) => !isOn(u)) }
-  }, [users, presences, nicknames])
+    // friendNicks: displayName reads them, a change re-sorts and re-renders.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [users, presences, nicknames, friendNicks])
   // Someone who goes online or offline glides to the new place instead of jumping (A8).
   const box = useRef<HTMLElement>(null)
   useFlipList(box, `${online.map((u) => u.id).join()}|${offline.map((u) => u.id).join()}`, beforeMembers)

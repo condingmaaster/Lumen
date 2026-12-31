@@ -4,7 +4,7 @@
 import { useCallback } from 'react'
 import { useFriendNicks } from './friendNicks'
 import { dispatchLocal, isDemoMode, rest } from './connection'
-import { displayName, type PublicUser, type Space } from './protocol'
+import { displayName, publicName, type PublicUser, type Space } from './protocol'
 import { useStore } from './store'
 import { useUi } from './ui'
 
@@ -21,6 +21,11 @@ export function nicknameIn(spaces: Space[], spaceId: string | null | undefined, 
 /** Nickname in `spaceId` ?? display name. Pass no space id outside spaces (DMs, friends, …). */
 export function memberName(spaceId: string | null | undefined, user: Named, spaces = useStore.getState().spaces): string {
   return nicknameIn(spaces, spaceId, user.id) ?? displayName(user)
+}
+
+/** As `memberName`, without your private nickname: for text others will read. */
+export function publicMemberName(spaceId: string | null | undefined, user: Named, spaces = useStore.getState().spaces): string {
+  return nicknameIn(spaces, spaceId, user.id) ?? publicName(user)
 }
 
 /** Reactive `memberName`. */

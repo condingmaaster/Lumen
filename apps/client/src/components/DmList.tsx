@@ -15,6 +15,7 @@ import { chatRect } from '../lib/callWindow'
 import { isMobile } from '../lib/mobile'
 import { load } from '../lib/storage'
 import { muteFor, unmute, useMuted } from '../lib/muted'
+import { useFriendNicks } from '../lib/friendNicks'
 import { typingIn, useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { nameplateOf } from '../lib/cosmetics'
@@ -166,6 +167,7 @@ function useTyping(channelId: string) {
 function DmRow({ dm, active, pinned, sortProps }: { dm: DmChannel; active: boolean; pinned?: boolean; sortProps?: HTMLAttributes<HTMLDivElement> }) {
   const me = useStore((s) => s.me)
   const unread = useStore((s) => s.unread[dm.id] ?? 0)
+  useFriendNicks((f) => f.nicks) // titles show private nicknames
   const other = dm.kind === 'dm' ? dm.recipients[0] : undefined
   const plated = useStore((s) => (other ? !!nameplateOf(s.users[other.id] ?? other) : false))
   const custom = useStore((s) => (other ? s.presences[other.id]?.custom_status : null))

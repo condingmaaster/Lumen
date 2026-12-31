@@ -319,8 +319,10 @@ export type ServerFrame =
   | { op: 'thread_delete'; thread_id: string; parent_id: string; space_id: string }
   | ({ op: 'read_state' } & ReadState)
 
-/** Your private nickname for them (lib/friendNicks), else their display name, else the user name. */
-export const displayName = (u: Pick<PublicUser, 'username' | 'display_name'> & { id?: string }) => friendNickOf(u.id) || u.display_name || u.username
+/** The name everyone sees: display name, else user name. Use it for anything sent to others. */
+export const publicName = (u: Pick<PublicUser, 'username' | 'display_name'>) => u.display_name || u.username
+/** Your private nickname for them (lib/friendNicks), else their public name. Only for showing on this device. */
+export const displayName = (u: Pick<PublicUser, 'username' | 'display_name'> & { id?: string }) => friendNickOf(u.id) || publicName(u)
 
 /** Custom emoji: `<:name:id>` / `<a:name:id>` in message text, `c:<id>` as a reaction. `url` is gateway-relative. */
 export interface CustomEmoji {

@@ -17,6 +17,7 @@ import type { Target } from '../lib/order'
 import { useReorder } from '../lib/reorder'
 import type { Space } from '../lib/protocol'
 import { openQuickList } from '../lib/quickList'
+import { useFriendNicks } from '../lib/friendNicks'
 import { useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { Badge, GroupIcon, dmTitle } from './DmList'
@@ -429,6 +430,7 @@ function UnreadDm({ id }: { id: string }) {
   const count = useStore((s) => s.unread[id] ?? 0)
   const me = useStore((s) => s.me)
   const menu = useContextMenu()
+  useFriendNicks((f) => f.nicks) // the title shows private nicknames
   if (!dm) return null
   const title = dmTitle(dm, me)
   return (

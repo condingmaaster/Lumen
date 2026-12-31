@@ -11,7 +11,7 @@ import { sendMessage } from '../lib/connection'
 import { sendFiles } from '../lib/dropTo'
 import { messageLink } from '../lib/links'
 import { foldText } from '../lib/search'
-import { memberName } from '../lib/nicknames'
+import { publicMemberName } from '../lib/nicknames'
 import type { Message } from '../lib/protocol'
 import { useStore } from '../lib/store'
 import type { LumenState } from '../lib/store'
@@ -96,7 +96,8 @@ export function forwardText(m: Message, author: string, comment: string): string
 /** Who wrote it, as shown where it was written (nickname on that server). */
 function authorOf(m: Message, s: Pick<LumenState, 'spaces' | 'threads'>) {
   const spaceId = s.spaces.find((sp) => sp.categories.some((c) => c.channels.some((ch) => ch.id === m.channel_id)))?.id ?? s.threads[m.channel_id]?.space_id
-  return memberName(spaceId, m.author, s.spaces)
+  // Goes into the sent text: never the private nickname you gave them.
+  return publicMemberName(spaceId, m.author, s.spaces)
 }
 
 /** Forwards a message to a channel, thread or DM; returns the nonce of the sent copy. */
