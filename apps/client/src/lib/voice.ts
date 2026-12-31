@@ -239,8 +239,10 @@ export const bridgedOfState = (v: VoiceState): BridgedParticipant | null => {
   // A bridge id without its details (a gateway from before the field): still no Lumen user, so not "Unbekannt".
   const kind = v.user_id.startsWith('bridge:mc:') ? 'minecraft' : v.user_id.startsWith('bridge:dc:') ? 'discord' : null
   if (!kind) return null
-  const live = useLive.getState().bridged.find((p) => p.identity === v.user_id)
-  return live ?? { identity: v.user_id, name: kind === 'minecraft' ? 'Minecraft-Spieler' : 'Discord-Nutzer', kind, avatarUrl: null }
+  // LiveKit's name while they talk (callers re-render on it via useBridged), unless it is only the raw id.
+  const live = useLive.getState().bridged.find((p) => p.identity === v.user_id)?.name
+  const raw = v.user_id.slice(v.user_id.lastIndexOf(':') + 1)
+  return { identity: v.user_id, name: live && live !== raw ? live : kind === 'minecraft' ? 'Minecraft-Spieler' : 'Discord-Nutzer', kind, avatarUrl: null }
 }
 
 interface VoiceLive {

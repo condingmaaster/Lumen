@@ -26,7 +26,7 @@ import { useStore, voiceIn } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { dockable, useButtonDock, useDockDrag } from './dockParts'
 import { isActiveThread, lastActivity, openThread } from '../lib/threads'
-import { bridgeLabel, bridgedOfState, useSpeaking, useUserAudioPref, useVoice } from '../lib/voice'
+import { bridgeLabel, bridgedOfState, useBridged, useSpeaking, useUserAudioPref, useVoice } from '../lib/voice'
 import type { BridgedParticipant } from '../lib/voice'
 import { Avatar, UserAvatar } from './Avatar'
 import { Badge, DmList } from './DmList'
@@ -829,6 +829,8 @@ function VoiceChannelRow({
 }) {
   const menu = useContextMenu()
   const states = useStore(useShallow((s) => voiceIn(s, channel.id)))
+  // re-render when a bridged person's LiveKit name arrives (bridgedOfState reads it)
+  useBridged()
   const voice = useVoice()
   const openSpace = useUi((s) => s.openSpace)
   const connected = voice.channelId === channel.id

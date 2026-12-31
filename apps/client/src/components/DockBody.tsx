@@ -23,7 +23,7 @@ import { EventsPanel } from './EventCard'
 import { PollWindow } from './PollCard'
 import { MessageWindow } from './MessageWindow'
 import { BridgedMember, ChannelsPanel, VoiceMember } from './ChannelSidebar'
-import { bridgedOfState, useVoice } from '../lib/voice'
+import { bridgedOfState, useBridged, useVoice } from '../lib/voice'
 import { useShallow } from 'zustand/react/shallow'
 import { CodeWindow } from './Markdown'
 
@@ -80,6 +80,8 @@ function MembersPanel({ id }: { id: string }) {
 function VoicePeoplePanel({ channelId }: { channelId: string }) {
   const channel = useStore((s) => findChannel(s.spaces, channelId))
   const states = useStore(useShallow((s) => voiceIn(s, channelId)))
+  // re-render when a bridged person's LiveKit name arrives (bridgedOfState reads it)
+  useBridged()
   const voice = useVoice()
   if (!channel) return <p className="flex-1 bg-surface p-6 text-center text-sm text-muted">Das gibt es hier nicht mehr.</p>
   const inside = voice.channelId === channelId
