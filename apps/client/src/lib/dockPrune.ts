@@ -29,7 +29,7 @@ function drop(gone: (c: { channelId: string; thread?: boolean }) => boolean) {
  * a saved layout comes back (lib/dockLayouts). DMs are never dropped from the store, so a missing one is
  * gone too. Threads stay: archived ones are not always loaded.
  */
-const LOOSE = new Set<PanelKind>(['friends', 'active', 'quick', 'dms', 'profile', 'sounds', 'image', 'file', 'code', 'video', 'notes', 'settings', 'emoji'])
+const LOOSE = new Set<PanelKind>(['friends', 'active', 'quick', 'dms', 'profile', 'sounds', 'image', 'file', 'clip', 'code', 'video', 'notes', 'settings', 'emoji'])
 
 /** What a dock entry is about: a panel's server, channel or DM (a poll's or message's channel), else the chat itself. */
 const aboutOf = (key: string) => {

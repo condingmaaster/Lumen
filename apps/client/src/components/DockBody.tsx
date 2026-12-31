@@ -14,7 +14,7 @@ import { QuickPanel } from './QuickLists'
 import { isQuickKind } from '../lib/quickList'
 import { ThreadsPanel } from './ThreadList'
 import { SoundboardPanel } from './voice/Soundboard'
-import { ImageWindow, TextFileWindow } from './Attachments'
+import { ClipWindow, ImageWindow, TextFileWindow } from './Attachments'
 import { VideoWindow } from './VideoEmbed'
 import { NotesPanel } from './NotesPanel'
 import { SettingsWindow } from './SettingsModal'
@@ -44,6 +44,7 @@ export function DockBody({ chat, folded }: { chat: { channelId: string; thread?:
   if (panel.kind === 'image') return <ImageWindow key={chat.channelId} id={panel.id} />
   if (panel.kind === 'code') return <CodeWindow key={chat.channelId} id={panel.id} />
   if (panel.kind === 'file') return <TextFileWindow key={chat.channelId} id={panel.id} />
+  if (panel.kind === 'clip') return <ClipWindow key={chat.channelId} id={panel.id} />
   if (panel.kind === 'voice') return <VoicePeoplePanel key={chat.channelId} channelId={panel.id} />
   if (panel.kind === 'sounds') return <SoundboardPanel key={chat.channelId} />
   if (panel.kind === 'profile') return <DmProfilePanel key={chat.channelId} userId={panel.id} fill />

@@ -246,18 +246,67 @@ function TextPreview({ a }: { a: Attachment }) {
 /** Videos and sounds play right in the chat. Nothing is fetched before the click (a clip can be 100 MB). */
 function MediaPlayer({ a, type }: { a: Attachment; type: string }) {
   const [on, setOn] = useState(false)
+  const media = useRef<HTMLMediaElement | null>(null)
   const video = type.startsWith('video/')
+  const pop = !isMobile() && <ClipPopButton a={a} media={media} overlay={on && video} />
   if (!on)
     return (
-      <button onClick={() => setOn(true)} className="flex w-full items-center gap-2 border-t border-line px-3 py-2 text-left text-xs font-semibold text-accent hover:bg-surface">
-        <Play size={14} className="fill-current" />
-        {video ? 'Video hier abspielen' : 'Hier anhören'}
-      </button>
+      <div className="flex border-t border-line">
+        <button onClick={() => setOn(true)} className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-left text-xs font-semibold text-accent hover:bg-surface">
+          <Play size={14} className="fill-current" />
+          {video ? 'Video hier abspielen' : 'Hier anhören'}
+        </button>
+        {pop}
+      </div>
     )
-  return <MediaSource a={a} type={type} />
+  return video ? (
+    <div className="group/clip relative">
+      <MediaSource a={a} type={type} media={media} />
+      {pop}
+    </div>
+  ) : (
+    <div className="flex items-center">
+      <div className="min-w-0 flex-1">
+        <MediaSource a={a} type={type} media={media} />
+      </div>
+      {pop}
+    </div>
+  )
 }
 
-function MediaSource({ a, type }: { a: Attachment; type: string }) {
+// A clip popped out while it plays goes on in the window from the same moment; the chat's copy pauses.
+const clipAt = new Map<string, number>()
+const freshClips = new Set<string>()
+function popClip(a: Attachment, from?: HTMLMediaElement | null) {
+  if (from && from.currentTime > 0) clipAt.set(a.id, from.currentTime)
+  from?.pause()
+  freshClips.add(a.id)
+  popChat(rememberAttachment(a, 'clip'))
+}
+
+function ClipPopButton({ a, media, overlay }: { a: Attachment; media: { current: HTMLMediaElement | null }; overlay: boolean }) {
+  return (
+    <button
+      type="button"
+      {...dockable(() => {
+        if (media.current && media.current.currentTime > 0) clipAt.set(a.id, media.current.currentTime)
+        return rememberAttachment(a, 'clip')
+      })}
+      onClick={() => popClip(a, media.current)}
+      className={
+        overlay
+          ? 'absolute top-2 right-2 rounded-md bg-black/60 p-1.5 text-white opacity-0 transition-opacity group-hover/clip:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100'
+          : 'shrink-0 px-2.5 text-muted hover:bg-surface hover:text-fg'
+      }
+      title="Als Fenster öffnen (an den Rand ziehen = andocken)"
+      aria-label={`${a.filename} als Fenster öffnen`}
+    >
+      <PictureInPicture2 size={14} />
+    </button>
+  )
+}
+
+function MediaSource({ a, type, media, fill, autoPlay = true, startAt }: { a: Attachment; type: string; media?: { current: HTMLMediaElement | null }; fill?: boolean; autoPlay?: boolean; startAt?: number }) {
   const src = useAttachmentSrc(a)
   // The local copy has no media type; Safari won't play it without one, so it gets a typed copy.
   const [url, setUrl] = useState<string | null>(null)
@@ -279,17 +328,22 @@ function MediaSource({ a, type }: { a: Attachment; type: string }) {
       if (made) URL.revokeObjectURL(made)
     }
   }, [src, type])
-  if (src.state === 'expired' || failed) return <p className="border-t border-line px-3 py-2 text-xs text-faint">Nicht mehr auf dem Server und nicht auf diesem Gerät.</p>
+  const edge = fill ? '' : 'border-t border-line'
+  if (src.state === 'expired' || failed) return <p className={`${edge} px-3 py-2 text-xs text-faint`}>Nicht mehr auf dem Server und nicht auf diesem Gerät.</p>
   if (!url)
     return (
-      <p className="flex items-center gap-2 border-t border-line px-3 py-2 text-xs text-faint">
+      <p className={`flex items-center gap-2 ${edge} px-3 py-2 text-xs text-faint`}>
         <Loader2 size={14} className="animate-spin" /> Lädt …
       </p>
     )
+  const ref = (el: HTMLMediaElement | null) => {
+    if (media) media.current = el
+  }
+  const start = startAt ? (e: SyntheticEvent<HTMLMediaElement>) => (e.currentTarget.currentTime = startAt) : undefined
   return type.startsWith('video/') ? (
-    <video src={url} controls autoPlay playsInline onPlay={pauseOthers} className="lm-att-media block max-h-[360px] w-full border-t border-line bg-black" />
+    <video ref={ref} src={url} controls autoPlay={autoPlay} playsInline onPlay={pauseOthers} onLoadedMetadata={start} className={`lm-att-media block bg-black ${fill ? 'h-full w-full object-contain' : 'max-h-[360px] w-full border-t border-line'}`} />
   ) : (
-    <audio src={url} controls autoPlay onPlay={pauseOthers} className="lm-att-media block w-full border-t border-line px-2 py-1.5" />
+    <audio ref={ref} src={url} controls autoPlay={autoPlay} onPlay={pauseOthers} onLoadedMetadata={start} className={`lm-att-media block w-full px-2 py-1.5 ${fill ? '' : 'border-t border-line'}`} />
   )
 }
 
@@ -514,14 +568,14 @@ async function copyImage(url: string) {
   }
 }
 
-// Pictures and text files opened as a window ("image:<attachment id>", "file:<attachment id>"): remembered on
+// Pictures, text files and clips opened as a window ("image:…", "file:…", "clip:<attachment id>"): remembered on
 // this device (the last few), so the window still shows them after a reload; else looked up in the loaded messages.
 const IMAGES_KEY = 'lumen.imageWindows'
 const storedImages = load<unknown>(IMAGES_KEY, [])
 const openImages = new Map<string, Attachment>(
-  (Array.isArray(storedImages) ? storedImages : []).filter((e): e is [string, Attachment] => Array.isArray(e) && typeof e[0] === 'string' && typeof e[1]?.id === 'string'),
+  (Array.isArray(storedImages) ? storedImages : []).filter((e): e is [string, Attachment] => Array.isArray(e) && typeof e[0] === 'string' && typeof e[1]?.id === 'string' && typeof e[1]?.url === 'string'),
 )
-function rememberAttachment(a: Attachment, kind: 'image' | 'file' = 'image') {
+function rememberAttachment(a: Attachment, kind: 'image' | 'file' | 'clip' = 'image') {
   openImages.delete(a.id)
   openImages.set(a.id, a)
   save(IMAGES_KEY, [...openImages].slice(-12))
@@ -567,6 +621,29 @@ function TextFileBody({ a }: { a: Attachment }) {
         </button>
       </div>
       <pre className="min-h-0 flex-1 overflow-auto px-3 py-2 font-mono text-[12px] leading-snug whitespace-pre-wrap break-words text-fg/90 select-text">{text}</pre>
+    </div>
+  )
+}
+
+/** A video or sound as a dockable window ("clip:<attachment id>"): it plays on beside the chat. */
+export function ClipWindow({ id }: { id: string }) {
+  const a = useStore((s) => findImage(s, id))
+  // Starts by itself only when just opened (not when the window comes back after a reload).
+  const [play] = useState(() => freshClips.delete(id))
+  const [startAt] = useState(() => {
+    const t = clipAt.get(id)
+    clipAt.delete(id)
+    return t
+  })
+  const type = a && mediaType(a.filename)
+  if (!a || !type) return <p className="flex-1 bg-surface p-6 text-center text-sm text-muted">Der Clip ist nicht mehr geladen.</p>
+  const video = type.startsWith('video/')
+  return (
+    <div className={`flex min-h-0 flex-1 flex-col ${video ? 'bg-black' : 'justify-center gap-2 bg-surface px-3'}`}>
+      {!video && <p className="truncate text-center text-sm font-medium text-fg">{a.filename}</p>}
+      <div className={video ? 'min-h-0 flex-1' : ''}>
+        <MediaSource key={a.id} a={a} type={type} fill autoPlay={play} startAt={startAt} />
+      </div>
     </div>
   )
 }

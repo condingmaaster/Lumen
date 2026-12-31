@@ -283,7 +283,7 @@ export function dockFromList(chatOf: (id: string) => string | null | undefined) 
 /** The hook form, for a header button that opens a list (threads, media, pins, members). */
 export const useButtonDock = (key: string, after?: () => void) => dockable(key, { after })
 
-export type ChatKind = 'thread' | 'dm' | 'channel' | 'members' | 'pins' | 'threads' | 'media' | 'quick' | 'friends' | 'search' | 'dms' | 'profile' | 'sounds' | 'voice' | 'image' | 'video' | 'notes' | 'settings' | 'emoji' | 'events' | 'channels' | 'poll' | 'msg' | 'active' | 'file' | 'code'
+export type ChatKind = 'thread' | 'dm' | 'channel' | 'members' | 'pins' | 'threads' | 'media' | 'quick' | 'friends' | 'search' | 'dms' | 'profile' | 'sounds' | 'voice' | 'image' | 'video' | 'notes' | 'settings' | 'emoji' | 'events' | 'channels' | 'poll' | 'msg' | 'active' | 'file' | 'code' | 'clip'
 
 export function useChatName(chat: { channelId: string; thread?: boolean }): { name: string; kind: ChatKind } {
   return useStore(useShallow((s) => chatNameOf(s, chat)))
@@ -317,6 +317,7 @@ export function chatNameOf(s: ReturnType<typeof useStore.getState>, chat: { chan
   if (panel?.kind === 'image') return { name: imageName(s, panel.id) ?? 'Bild', kind: 'image' as ChatKind }
   if (panel?.kind === 'code') return { name: codeName(panel.id), kind: 'code' as ChatKind }
   if (panel?.kind === 'file') return { name: imageName(s, panel.id) ?? 'Textdatei', kind: 'file' as ChatKind }
+  if (panel?.kind === 'clip') return { name: imageName(s, panel.id) ?? 'Clip', kind: 'clip' as ChatKind }
   if (panel?.kind === 'voice') return { name: `Im Sprachkanal · ${findChannel(s.spaces, panel.id)?.name ?? 'Sprachkanal'}`, kind: 'voice' as ChatKind }
   if (panel?.kind === 'profile') {
     const u = s.users[panel.id]
@@ -338,7 +339,7 @@ export function chatNameOf(s: ReturnType<typeof useStore.getState>, chat: { chan
 }
 
 export function chatIcon(kind: ChatKind) {
-  return kind === 'thread' ? MessagesSquare : kind === 'dm' || kind === 'dms' ? AtSign : kind === 'members' || kind === 'friends' ? Users : kind === 'profile' ? UserRound : kind === 'sounds' ? Music2 : kind === 'voice' || kind === 'active' ? Volume2 : kind === 'image' ? ImageIcon : kind === 'video' ? MonitorPlay : kind === 'notes' ? StickyNote : kind === 'settings' ? Settings : kind === 'emoji' ? Smile : kind === 'events' ? CalendarDays : kind === 'pins' ? Pin : kind === 'threads' ? ListTree : kind === 'media' ? Images : kind === 'quick' || kind === 'poll' ? ListChecks : kind === 'msg' ? MessageSquareText : kind === 'file' ? FileText : kind === 'code' ? Code2 : kind === 'search' ? Search : Hash
+  return kind === 'thread' ? MessagesSquare : kind === 'dm' || kind === 'dms' ? AtSign : kind === 'members' || kind === 'friends' ? Users : kind === 'profile' ? UserRound : kind === 'sounds' ? Music2 : kind === 'voice' || kind === 'active' ? Volume2 : kind === 'image' ? ImageIcon : kind === 'video' || kind === 'clip' ? MonitorPlay : kind === 'notes' ? StickyNote : kind === 'settings' ? Settings : kind === 'emoji' ? Smile : kind === 'events' ? CalendarDays : kind === 'pins' ? Pin : kind === 'threads' ? ListTree : kind === 'media' ? Images : kind === 'quick' || kind === 'poll' ? ListChecks : kind === 'msg' ? MessageSquareText : kind === 'file' ? FileText : kind === 'code' ? Code2 : kind === 'search' ? Search : Hash
 }
 
 /** "Als Hauptansicht öffnen" for a docked or floating chat or list (the caller removes it from the dock first). */
@@ -355,7 +356,7 @@ export function openInMain(chat: { channelId: string; thread?: boolean }) {
   if (panel?.kind === 'friends' || panel?.kind === 'dms' || panel?.kind === 'active') return ui.openHome(null)
   if (panel?.kind === 'profile') return ui.openProfile(panel.id)
   // No main view of its own: it floats instead.
-  if (panel?.kind === 'sounds' || panel?.kind === 'image' || panel?.kind === 'file' || panel?.kind === 'code' || panel?.kind === 'video' || panel?.kind === 'notes' || panel?.kind === 'emoji')
+  if (panel?.kind === 'sounds' || panel?.kind === 'image' || panel?.kind === 'file' || panel?.kind === 'clip' || panel?.kind === 'code' || panel?.kind === 'video' || panel?.kind === 'notes' || panel?.kind === 'emoji')
     return popChat(chat.channelId)
   if (panel?.kind === 'settings') return ui.openSettings(SETTINGS_PAGES.includes(panel.id as SettingsPage) ? (panel.id as SettingsPage) : undefined)
   if (panel?.kind === 'events' || panel?.kind === 'channels') return useStore.getState().spaces.some((sp) => sp.id === panel.id) ? ui.openSpace(panel.id) : undefined
