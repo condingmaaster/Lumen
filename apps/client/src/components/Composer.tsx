@@ -27,6 +27,7 @@ import { LargeFilesDialog } from './LargeFilesDialog'
 import { Floating, Portal, anchorOf } from './Overlay'
 import type { Anchor } from './Overlay'
 import { EASE, motionOk, play, springFrames } from '../lib/anim'
+import { enterMessages } from '../lib/msgNav'
 import { animating, launchSend, nowFrame, usePresence } from './chatFx'
 
 const MAX = 4000
@@ -737,6 +738,11 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
                 setDismissed(token)
                 return
               }
+            }
+            // Shift+Tab: into the messages above, newest first (lib/msgNav), as in Discord.
+            if (e.key === 'Tab' && e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && enterMessages(e.currentTarget)) {
+              e.preventDefault()
+              return
             }
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault()

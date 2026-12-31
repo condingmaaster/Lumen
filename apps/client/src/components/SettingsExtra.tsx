@@ -237,6 +237,21 @@ const SHORTCUTS: [string, [string, string[]][]][] = [
     ],
   ],
   [
+    'Nachrichten mit der Tastatur',
+    [
+      ['Aus dem Nachrichtenfeld zu den Nachrichten', ['Shift', 'Tab']],
+      ['Vorherige / nächste Nachricht', ['↑', '↓']],
+      ['Seitenweise / erste / letzte Nachricht', ['Bild↑', 'Bild↓', 'Pos1', 'Ende']],
+      ['Antworten / Bearbeiten', ['R', 'E']],
+      ['Reaktion hinzufügen', ['+']],
+      ['Anheften / Thread / Weiterleiten', ['P', 'T', 'F']],
+      ['Text kopieren / Merken', ['C', 'S']],
+      ['Löschen (Shift: ohne Nachfrage)', ['Rück']],
+      ['Ab hier als ungelesen markieren', ['Alt', 'Enter']],
+      ['Zurück ins Nachrichtenfeld', ['Esc']],
+    ],
+  ],
+  [
     'Andocken und Fenster',
     [
       ['Offenen Chat oder Thread andocken (oben, unten, links, rechts)', [mod, 'Shift', '↑', '↓', '←', '→']],

@@ -23,6 +23,7 @@ import { takeSlot } from './chatFx'
 import { messageLink } from '../lib/links'
 import { quoteInComposer } from './Composer'
 import { openForward } from './ForwardDialog'
+import { composerNear, stepMessage } from '../lib/msgNav'
 import { useStore } from '../lib/store'
 import { dmKeyOf, dockable } from './dockParts'
 import { panelKey, popChat } from '../lib/dock'
@@ -223,6 +224,30 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
         e.preventDefault()
         markUnreadFrom(m)
       }}
+      onKeyDown={(e) => {
+        // Keyboard walk (lib/msgNav): only while the message itself has the focus, not one of its controls.
+        if (e.target !== e.currentTarget || e.nativeEvent.isComposing) return
+        const el = e.currentTarget
+        const plain = !e.altKey && !e.ctrlKey && !e.metaKey
+        const k = e.key.toLowerCase()
+        const act = (run: () => void) => (e.preventDefault(), run())
+        if (plain && !e.shiftKey && stepMessage(el, e.key)) return e.preventDefault()
+        if (e.key === 'Escape') return act(() => composerNear(el)?.focus())
+        if (!actionable) return
+        if (e.key === 'Enter' && e.altKey && !e.ctrlKey && !e.metaKey) return act(() => markUnreadFrom(m))
+        if ((e.key === 'Backspace' || e.key === 'Delete') && !e.altKey && !e.ctrlKey && !e.metaKey && (mine || canModerate)) return act(() => remove(e.shiftKey))
+        if (!plain || e.key.length !== 1) return
+        if (k === 'r') return act(() => onReply(m.id))
+        if (k === 'e' && mine) return act(() => onEdit(m.id))
+        if (k === '+' || k === '=') return act(() => setReactAnchor(anchorOf(el)))
+        if (k === 'p' && pinnable) return act(pin)
+        if (k === 't' && threadable) return act(() => startThreadFrom(m))
+        if (k === 'c') return act(() => copyText(m.content))
+        if (k === 's') return act(remember)
+        if (k === 'f') return act(() => openForward(m))
+        // Any other typing goes on in the message field, as with nothing focused.
+        if (e.key !== ' ') composerNear(el)?.focus()
+      }}
       onDoubleClick={(e) => {
         // Double-click on free message area starts a reply; text, links and controls keep their own behaviour.
         if (!actionable || getSelection()?.toString()) return
@@ -233,7 +258,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
       data-mention={mentioned || undefined}
       data-keyword={keyword || undefined}
       data-grouped={grouped || undefined}
-      className={`lm-msg group relative -mx-4 px-4 transition-colors ${menu.isOpen ? 'bg-surface-2/70' : ''} ${grouped ? 'py-0.5' : 'mt-[17px] pt-0.5 pb-0.5'} ${
+      className={`lm-msg group relative -mx-4 px-4 transition-colors outline-none focus-visible:bg-surface-2/70 focus-visible:shadow-[inset_2px_0_0_var(--lm-accent-2)] ${menu.isOpen ? 'bg-surface-2/70' : ''} ${grouped ? 'py-0.5' : 'mt-[17px] pt-0.5 pb-0.5'} ${
         mentioned
           ? 'border-l-2 border-accent/70 bg-accent/[0.07] pl-[14px] hover:bg-accent/[0.11]'
           : keyword
@@ -337,7 +362,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
       {!editing && !m.pending && !m.failed && (
         <div
           className={`lm-actions glass absolute -top-4 right-4 z-10 items-center rounded-xl border border-line bg-elevated p-0.5 shadow-card ${
-            reactAnchor ? 'flex' : menu.isOpen ? 'hidden' : 'hidden group-hover:flex'
+            reactAnchor ? 'flex' : menu.isOpen ? 'hidden' : 'hidden group-hover:flex group-focus-visible:flex'
           }`}
         >
           <span
