@@ -38,7 +38,7 @@ export function dropUnknown() {
   drop((c: Pick<DockedChat, 'channelId' | 'thread'>) => {
     if (c.thread) return false
     const panel = parsePanel(c.channelId)
-    if (panel?.kind === 'friends' || panel?.kind === 'quick' || panel?.kind === 'dms' || panel?.kind === 'profile') return false
+    if (panel?.kind === 'friends' || panel?.kind === 'quick' || panel?.kind === 'dms' || panel?.kind === 'profile' || panel?.kind === 'sounds') return false
     return !known.has(panel?.id ?? c.channelId)
   })
 }
