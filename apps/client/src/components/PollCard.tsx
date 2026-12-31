@@ -154,7 +154,7 @@ export function PollCardView({ message, poll, meId, inWindow }: { message: Messa
             onClick={() => popChat(pollPanel(message))}
             title="Als Fenster (Stimmen verfolgen, während du woanders schreibst; an den Rand ziehen = andocken)"
             aria-label="Umfrage als Fenster"
-            className="-my-1 rounded-md p-1 text-faint opacity-60 transition-opacity hover:bg-surface hover:text-fg hover:opacity-100 focus-visible:opacity-100"
+            className="-my-1 rounded-md p-1 text-muted transition-colors hover:bg-surface hover:text-fg"
           >
             <PictureInPicture2 size={14} />
           </button>

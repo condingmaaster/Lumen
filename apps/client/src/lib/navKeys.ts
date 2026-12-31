@@ -12,7 +12,7 @@ import type { DockSide } from './dock'
 import { hasOpenLayer } from '../components/Overlay'
 import type { Space } from './protocol'
 import { isMobile } from './mobile'
-import { isMuted, useHiddenChannels } from './muted'
+import { isMuted, useHiddenChannels, useHideMuted, useMuted } from './muted'
 import { sortByOrder, sortedCategories, sortedChannels, useOrder } from './order'
 import { setReading, toggleReading, useReading } from './reading'
 import { closeThread, openThread } from './threads'
@@ -23,7 +23,8 @@ import { getVoiceState, voiceActions } from './voice'
 /** The text channels of a space in sidebar order (including this device's own order). */
 /** With `shown`, only the ones the sidebar lists (not left out by "Kanäle durchsuchen"), plus that open one. */
 const textChannels = (space: Space, shown?: string | null) => {
-  const hidden = shown === undefined ? [] : useHiddenChannels.getState().ids
+  // As the sidebar: hand-hidden ones, and muted ones where the server hides those.
+  const hidden = shown === undefined ? [] : [...useHiddenChannels.getState().ids, ...(useHideMuted.getState().spaces.includes(space.id) ? useMuted.getState().ids : [])]
   return sortedCategories(space)
     .flatMap((c) => sortedChannels(c))
     .filter((c) => c.kind === 'text' && (c.id === shown || !hidden.includes(c.id)))

@@ -50,4 +50,19 @@ export const removeMention = (messageId: string) =>
   useMentionsInbox.setState((s) => ({ items: s.items.filter((e) => e.messageId !== messageId), dismissed: [messageId, ...s.dismissed].slice(0, 300) }))
 
 // The newest mention's own (server) time, not this device's clock: a clock running ahead would mark later mentions seen.
+// Up to which mention (its server time) each chat has been read here: the red numbers on servers count only newer ones.
+export const useMentionsRead = create<{ upTo: Record<string, number> }>(() => ({
+  upTo: ((v) => (v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([, t]) => typeof t === 'number')) : {}))(load<unknown>('lumen.mentionsRead', {})),
+}))
+useMentionsRead.subscribe((s) => save('lumen.mentionsRead', s.upTo))
+
+/** Chats with nothing unread: their mentions so far count as read. */
+export function settleMentionsRead(unread: Record<string, number>) {
+  const { upTo } = useMentionsRead.getState()
+  let next: Record<string, number> | null = null
+  for (const e of useMentionsInbox.getState().items)
+    if (!(unread[e.channelId] > 0) && e.at > ((next ?? upTo)[e.channelId] ?? 0)) (next ??= { ...upTo })[e.channelId] = e.at
+  if (next) useMentionsRead.setState({ upTo: next })
+}
+
 export const markMentionsSeen = () => useMentionsInbox.setState((s) => ({ seenAt: Math.max(s.seenAt, ...s.items.map((e) => e.at)) }))

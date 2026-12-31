@@ -29,7 +29,13 @@ function drop(gone: (c: { channelId: string; thread?: boolean }) => boolean) {
  * a saved layout comes back (lib/dockLayouts). DMs are never dropped from the store, so a missing one is
  * gone too. Threads stay: archived ones are not always loaded.
  */
-const LOOSE = new Set<PanelKind>(['friends', 'quick', 'dms', 'profile', 'sounds', 'image', 'video', 'notes', 'settings', 'emoji', 'poll'])
+const LOOSE = new Set<PanelKind>(['friends', 'quick', 'dms', 'profile', 'sounds', 'image', 'video', 'notes', 'settings', 'emoji'])
+
+/** What a dock entry is about: a panel's server, channel or DM (a poll's channel), else the chat itself. */
+const aboutOf = (key: string) => {
+  const panel = parsePanel(key)
+  return panel ? (panel.kind === 'poll' ? panel.id.split('~')[0] : panel.id) : key
+}
 
 export function dropUnknown() {
   const s = useStore.getState()
@@ -42,7 +48,7 @@ export function dropUnknown() {
     const panel = parsePanel(c.channelId)
     // Not about a server, channel or DM: nothing in the store to miss.
     if (panel && LOOSE.has(panel.kind)) return false
-    return !known.has(panel?.id ?? c.channelId)
+    return !known.has(aboutOf(c.channelId))
   })
 }
 
@@ -60,10 +66,10 @@ useStore.subscribe((s, p) => {
     for (const t of Object.values(p.threads)) if (gone.has(t.parent_id)) gone.add(t.id)
   }
   for (const id of Object.keys(p.dms)) if (!s.dms[id]) gone.add(id)
-  if (gone.size) drop((c) => gone.has(parsePanel(c.channelId)?.id ?? c.channelId))
+  if (gone.size) drop((c) => gone.has(aboutOf(c.channelId)))
 })
 
 // A thread deleted on its own (not just missing from a server update, which leaves out archived ones).
 onFrame((f) => {
-  if (f.op === 'thread_delete') drop((c) => (parsePanel(c.channelId)?.id ?? c.channelId) === f.thread_id)
+  if (f.op === 'thread_delete') drop((c) => aboutOf(c.channelId) === f.thread_id)
 })

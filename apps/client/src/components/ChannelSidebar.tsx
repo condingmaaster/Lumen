@@ -418,7 +418,13 @@ function CategorySection({
               <MenuItem
                 icon={<EyeOff size={16} />}
                 label="Kategorie ausblenden"
-                onClick={() => (close(), ids.filter((id) => id !== current).forEach((id) => setChannelHidden(id, true)), toast(`„${cat.name}“ ausgeblendet. Zurückholen: Servermenü → „Kanäle durchsuchen“.`, { ttl: 5000 }))}
+                onClick={() => {
+                  close()
+                  ids.filter((id) => id !== current).forEach((id) => setChannelHidden(id, true))
+                  // The open channel stays until you leave it, so the category does too.
+                  const stays = current && ids.includes(current) ? ' Der offene Kanal bleibt sichtbar, bis du ihn verlässt.' : ''
+                  toast(`„${cat.name}“ ausgeblendet.${stays} Zurückholen: Servermenü → „Kanäle durchsuchen“.`, { ttl: 6000 })
+                }}
               />
             )}
             <MenuItem icon={<ChevronDown size={16} className={collapsed ? '' : 'rotate-180'} />} label={collapsed ? 'Kategorie ausklappen' : 'Kategorie einklappen'} onClick={() => (close(), toggle())} />
