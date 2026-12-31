@@ -155,13 +155,29 @@ export function FloatFrame({
 
   useLayoutEffect(() => {
     if (!fit) return
-    const col = document.querySelector('[data-lm-center]')
-    if (!col || typeof ResizeObserver === 'undefined') return
+    if (typeof ResizeObserver === 'undefined') return
     const ro = new ResizeObserver(rerender)
-    ro.observe(col)
+    let col: Element | null = null
+    // The chat column is a new element when the dock layout switches (DockArea): follow the current one.
+    const watch = () => {
+      const now = document.querySelector('[data-lm-center]')
+      if (now === col) return
+      if (col) ro.unobserve(col)
+      col = now
+      if (col) ro.observe(col)
+    }
+    watch()
+    let frame = 0
     // A moved or hidden column shifts the chat without resizing it (lib/layout): measure again after the commit.
-    const off = useLayout.subscribe(() => requestAnimationFrame(rerender))
+    const off = useLayout.subscribe(() => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        watch()
+        rerender()
+      })
+    })
     return () => {
+      cancelAnimationFrame(frame)
       ro.disconnect()
       off()
     }
