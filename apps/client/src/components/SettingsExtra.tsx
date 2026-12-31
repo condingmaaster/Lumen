@@ -285,6 +285,8 @@ const SHORTCUTS: [string, [string, string[]][]][] = [
       ['Letzte eigene Nachricht bearbeiten', ['↑']],
       ['Antwort abbrechen', ['Esc']],
       ['Emoji per Kürzel', [':', 'name']],
+      ['Auf die letzte Nachricht reagieren', ['+:name:', '+😂']],
+      ['Eigene letzte Nachricht verbessern', ['s/alt/neu']],
       ['Jemanden erwähnen', ['@', 'name']],
       ['Auf einen Kanal verweisen', ['#', 'name']],
       ['Datei einfügen', [mod, 'V']],
