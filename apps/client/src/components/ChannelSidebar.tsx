@@ -8,6 +8,7 @@ import { useDrafts } from '../lib/drafts'
 import { toggleFavorite, useFavorites } from '../lib/favorites'
 import { muteFor, setChannelHidden, setChannelNotifyLevel, setNotifyLevel, toggleHideMuted, unmute, useChannelNotify, useHiddenChannels, useHideMuted, useMuted, useNotifyLevel } from '../lib/muted'
 import { BrowseChannels } from './BrowseChannels'
+import { UnreadPills } from './UnreadPills'
 import type { NotifyLevel } from '../lib/muted'
 import type { Category, Channel, Space, Thread, VoiceState } from '../lib/protocol'
 import { EASE, cancelEffect, height, motionOk, play, settled, springFrames, stagger } from '../lib/anim'
@@ -42,10 +43,16 @@ import { useSwitcher } from './QuickSwitcher'
 import { Floating, MenuItem, MenuPanel, MenuSeparator, copyText, useAnchor, useContextMenu } from './Overlay'
 
 function SidebarFrame({ header, children }: { header: React.ReactNode; children: React.ReactNode }) {
+  const scroller = useRef<HTMLDivElement>(null)
   return (
     <aside className="lm-sidebar glass flex w-60 shrink-0 flex-col border-r border-line bg-sidebar">
       {header}
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 py-3">{children}</div>
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-2 py-3">
+          {children}
+        </div>
+        <UnreadPills scroller={scroller} />
+      </div>
       <VoicePanel />
       <UserBar />
     </aside>
@@ -696,6 +703,7 @@ function TextChannelRow({
     <div
       {...sortProps}
       data-channel-row={channel.id}
+      data-unread={(!active && (unread > 0 || threadHot)) || undefined}
       data-foldable={foldable || undefined}
       inert={(leaving && foldable) || undefined}
       aria-hidden={(leaving && foldable) || undefined}
