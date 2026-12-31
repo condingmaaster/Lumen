@@ -78,6 +78,9 @@ interface Props {
   onEditLast: () => void
 }
 
+/** No photo being shrunk (lib/shrinkImage): new files can go straight into the list. */
+const DONE = Promise.resolve()
+
 export function Composer({ channelId, placeholder, mentionable, onEditLast }: Props) {
   const [text, setText] = useState(() => getDraft(channelId))
   const [caret, setCaret] = useState(0)
@@ -141,6 +144,10 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
   }, [])
   const uploadsRef = useRef(allUploads)
   uploadsRef.current = allUploads
+  const addedSinceRender = useRef(0)
+  addedSinceRender.current = 0
+  const shrinking = useRef<Promise<void>>(DONE)
+  const pendingShrinks = useRef(0)
   useEffect(
     () => () =>
       uploadsRef.current.forEach((u) => {
@@ -170,15 +177,27 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
   const addFiles = (files: File[]) => {
     const room = MAX_ATTACHMENTS - uploads.length
     const take = files.slice(0, Math.max(room, 0))
-    // Shrinking takes a moment per photo: the files join the list once they are ready.
-    if (useReading.getState().shrinkUploads && take.some((f) => /^image\/(jpeg|png|webp)$/.test(f.type)))
-      return void Promise.all(take.map(shrinkImage)).then((ready) => alive.current && queueFiles(ready))
-    queueFiles(take)
+    // Shrinking takes a moment per photo: one photo after the other (a few big ones at once would fill the
+    // memory), and every drop waits for the one before, so the files keep the order they came in.
+    if (!useReading.getState().shrinkUploads && shrinking.current === DONE) return queueFiles(take)
+    pendingShrinks.current++
+    shrinking.current = shrinking.current
+      .then(async () => {
+        const ready: File[] = []
+        for (const f of take) ready.push(useReading.getState().shrinkUploads ? await shrinkImage(f) : f)
+        if (alive.current) queueFiles(ready)
+      })
+      .finally(() => {
+        if (--pendingShrinks.current === 0) shrinking.current = DONE
+      })
   }
   const queueFiles = (files: File[]) => {
-    // Counted again here: other files may have joined while photos were being shrunk.
-    const free = MAX_ATTACHMENTS - uploadsRef.current.filter((u) => u.channelId === channelId).length
-    for (const file of files.slice(0, Math.max(free, 0))) {
+    // Counted again here: other files may have joined while photos were being shrunk (also ones added
+    // since the last render, which the list in the ref does not have yet).
+    const free = MAX_ATTACHMENTS - uploadsRef.current.filter((u) => u.channelId === channelId).length - addedSinceRender.current
+    const take = files.slice(0, Math.max(free, 0))
+    addedSinceRender.current += take.length
+    for (const file of take) {
       const u: Upload = {
         key: crypto.randomUUID(),
         channelId,

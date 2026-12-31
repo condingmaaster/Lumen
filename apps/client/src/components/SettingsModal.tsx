@@ -1251,7 +1251,7 @@ function ReadingControls() {
       {!forcedSend && <ToggleRow title="Senden-Knopf zeigen" desc="Der Pfeil rechts im Nachrichtenfeld. Aus: gesendet wird mit Enter (auf Handy und Tablet bleibt er immer). Gilt nur auf diesem Gerät." on={sendButton} onChange={setSendButton} />}
       <ToggleRow
         title="Bilder beim Hochladen verkleinern"
-        desc="Große Fotos (über 1,5 MB oder 2560 Pixel) gehen kleiner und ohne versteckte Angaben (Kamera, Aufnahmeort) hoch – schneller gesendet, weniger Platz auf dem Server. GIFs und bewegte Bilder bleiben, wie sie sind. Gilt nur auf diesem Gerät."
+        desc="Fotos gehen ohne versteckte Angaben (Kamera, Aufnahmeort) hoch, große Bilder (über 1,5 MB oder 2560 Pixel) kleiner – schneller gesendet, weniger Platz auf dem Server. GIFs und bewegte Bilder bleiben, wie sie sind. Gilt nur auf diesem Gerät."
         on={shrinkUploads}
         onChange={setShrinkUploads}
       />
