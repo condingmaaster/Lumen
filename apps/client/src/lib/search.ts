@@ -1,7 +1,7 @@
 // Local message search: free words plus `von:name` (or `from:`, also matching the server nickname), `erwähnt:name`
 // (or `mentions:`, an @mention of them in the text),
 // `hat:bild|video|ton|datei|link|sticker|reaktion|pin|antwort|ort|stern|aufgabe|umfrage|event` (Discord's English
-// names too: has:image, sound, file, poll …), `#kanal` and the days
+// names too: has:image, sound, file, poll …), `#kanal` (or `in:kanal`) and the days
 // `am:` / `vor:` / `nach:` (also `during:` / `before:` / `after:`) with heute, gestern, 24.12. or 2026-12-24,
 // "an exact phrase" in quotes and -word to leave out messages with that word.
 // Everything is compared "folded": lower case, without accents or umlaut dots, ß as ss.
@@ -125,8 +125,10 @@ export function parseQuery(query: string, withChannels: boolean): Query {
       } else if (op[1] === 'von' || op[1] === 'from') q.from = op[2].replace(/^@/, '')
       else if (op[1] === 'erwahnt' || op[1] === 'erwaehnt' || op[1] === 'mentions') q.mentions = op[2].replace(/^@/, '')
       else q.has.push(Object.hasOwn(HAS_ALIAS, op[2]) ? HAS_ALIAS[op[2]] : op[2])
-    } else if (withChannels && t.startsWith('#')) {
-      if (t.length > 1) q.channel = t.slice(1)
+    } else if (withChannels && (t.startsWith('#') || /^in:/.test(t))) {
+      // Discord's "in:kanal" (also "in:#kanal") is the same as "#kanal".
+      const name = t.replace(/^in:/, '').replace(/^#/, '')
+      if (name) q.channel = name
     } else q.words.push(t)
   }
   return q
