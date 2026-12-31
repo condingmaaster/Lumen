@@ -7,7 +7,7 @@ import { notifyTyping, resetTyping } from '../lib/actions'
 import { mediaUrl, sendMessage } from '../lib/connection'
 import { getDraft, setDraft } from '../lib/drafts'
 import { plainText, resolveShortcodes, stickerMarker, useEmojiIndex } from '../lib/customEmoji'
-import { pushRecent, searchEmojis, shortName, shortcodeQuery } from '../lib/emoji'
+import { pushRecent, searchEmojis, shortName, shortcodeQuery, withTone } from '../lib/emoji'
 import type { Emoji } from '../lib/emoji'
 import type { Attachment, Channel, CustomEmoji, PublicUser } from '../lib/protocol'
 import { useReading } from '../lib/reading'
@@ -444,7 +444,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
     const start = caret - token.length
     if (s.kind === 'emoji') {
       pushRecent(s.emoji.char)
-      insertAt(start, caret, s.emoji.char + ' ')
+      insertAt(start, caret, withTone(s.emoji.char) + ' ')
     } else if (s.kind === 'custom') insertAt(start, caret, `:${s.emoji.name}: `)
     else if (s.kind === 'command') insertAt(start, caret, `/${s.command.name}${s.command.args ? ' ' : ''}`)
     else if (s.kind === 'channel') insertAt(start, caret, `#${s.channel.name} `)
@@ -634,7 +634,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
                 </>
               ) : s.kind === 'emoji' ? (
                 <>
-                  <span className="w-6 text-center text-xl leading-none">{s.emoji.char}</span>
+                  <span className="w-6 text-center text-xl leading-none">{withTone(s.emoji.char)}</span>
                   <span className="font-medium">:{shortName(s.emoji)}:</span>
                   <span className="ml-auto truncate text-xs text-faint">{s.emoji.name}</span>
                 </>

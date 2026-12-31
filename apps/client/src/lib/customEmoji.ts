@@ -2,7 +2,7 @@
 // Text syntax: `<:name:id>` / `<a:name:id>` for emoji (animated), `<sticker:id>` as the whole content of a sticker message.
 // Reaction key: `c:<id>`.
 
-import { emojiByCode, emojiOnlyCount, replaceShortcodes } from './emoji'
+import { emojiByCode, emojiOnlyCount, replaceShortcodes, withTone } from './emoji'
 import type { CustomEmoji, Space, Sticker } from './protocol'
 import { useReading } from './reading'
 import { useStore } from './store'
@@ -59,7 +59,8 @@ export function resolveShortcodes(text: string): string {
     if (!code) return m
     const custom = emojiByName.get(code.toLowerCase())
     if (custom) return `<${custom.animated ? 'a' : ''}:${custom.name}:${custom.id}>`
-    return emojiByCode(code)?.char ?? m
+    const e = emojiByCode(code)
+    return e ? withTone(e.char) : m
   })
 }
 

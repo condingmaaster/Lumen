@@ -1,9 +1,9 @@
 import { Apple, Car, Clock, Flag, Gamepad2, Heart, Lightbulb, PawPrint, Search, Smile, User, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { EASE, motionOk, play, springFrames } from '../lib/anim'
 import { reactionKey, useEmojiIndex } from '../lib/customEmoji'
-import { CATEGORIES, findEmoji, getRecent, pushRecent, searchEmojis, shortName } from '../lib/emoji'
+import { CATEGORIES, TONES, findEmoji, getRecent, getTone, pushRecent, searchEmojis, setTone, shortName, subscribeTone, withTone } from '../lib/emoji'
 import type { Emoji } from '../lib/emoji'
 import type { CustomEmoji } from '../lib/protocol'
 import { useStore } from '../lib/store'
@@ -74,6 +74,13 @@ export function EmojiPicker({ onPick, onClose, mode = 'text', bare, className = 
   const [hover, setHover] = useState<Emoji | null>(null)
   const [activeCat, setActiveCat] = useState('recent')
   const [recent] = useState(() => getRecent())
+  const tone = useSyncExternalStore(subscribeTone, getTone)
+  const [toneOpen, setToneOpen] = useState(false)
+  const chooseTone = (t: number) => {
+    setTone(t)
+    setToneOpen(false)
+    input.current?.focus({ preventScroll: true })
+  }
   const scroller = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const sectionRefs = useRef<Record<string, HTMLElement | null>>({})
@@ -99,7 +106,7 @@ export function EmojiPicker({ onPick, onClose, mode = 'text', bare, className = 
   const pick = (e: Emoji, keepOpen: boolean, el?: Element) => {
     pushRecent(e.char)
     if (mode === 'text') fly(el)
-    onPick(e.char)
+    onPick(withTone(e.char, tone))
     if (!keepOpen) onClose?.()
   }
   const hoverUnicode = (e: Emoji | null) => {
@@ -225,6 +232,7 @@ export function EmojiPicker({ onPick, onClose, mode = 'text', bare, className = 
             </button>
           )}
         </div>
+        <ToneChooser tone={tone} open={toneOpen} onOpen={setToneOpen} onChoose={chooseTone} />
       </div>
 
       <div className="flex min-h-0 flex-1">
@@ -255,7 +263,7 @@ export function EmojiPicker({ onPick, onClose, mode = 'text', bare, className = 
             results.length || customResults?.length ? (
               <>
                 {!!customResults?.length && <CustomSection label="Eigene Emojis" emojis={customResults} onPick={pickCustom} onHover={setHoverCustom} />}
-                {!!results.length && <Section label={`Suchergebnisse – ${results.length}`} emojis={results} onPick={pick} onHover={hoverUnicode} />}
+                {!!results.length && <Section label={`Suchergebnisse – ${results.length}`} emojis={results} onPick={pick} onHover={hoverUnicode} tone={tone} />}
               </>
             ) : (
               <div className="grid h-full place-items-center text-center text-sm text-muted">
@@ -268,7 +276,7 @@ export function EmojiPicker({ onPick, onClose, mode = 'text', bare, className = 
           ) : (
             <>
               <div ref={(el) => void (sectionRefs.current.recent = el)}>
-                <Section label={sections[0].label} emojis={sections[0].emojis} onPick={pick} onHover={hoverUnicode} />
+                <Section label={sections[0].label} emojis={sections[0].emojis} onPick={pick} onHover={hoverUnicode} tone={tone} />
               </div>
               {spaceSections.map((s) => (
                 <div key={s.id} ref={(el) => void (sectionRefs.current[s.id] = el)}>
@@ -277,7 +285,7 @@ export function EmojiPicker({ onPick, onClose, mode = 'text', bare, className = 
               ))}
               {sections.slice(1).map((s) => (
                 <div key={s.id} ref={(el) => void (sectionRefs.current[s.id] = el)}>
-                  <Section label={s.label} emojis={s.emojis} onPick={pick} onHover={hoverUnicode} lazy={s.id !== 'smileys'} />
+                  <Section label={s.label} emojis={s.emojis} onPick={pick} onHover={hoverUnicode} tone={tone} lazy={s.id !== 'smileys'} />
                 </div>
               ))}
             </>
@@ -296,7 +304,7 @@ export function EmojiPicker({ onPick, onClose, mode = 'text', bare, className = 
           </>
         ) : preview ? (
           <>
-            <span className="text-[28px] leading-none">{preview.char}</span>
+            <span className="text-[28px] leading-none">{withTone(preview.char, tone)}</span>
             <div className="min-w-0 leading-tight">
               <div className="truncate text-sm font-semibold">:{shortName(preview)}:</div>
               <div className="truncate text-xs text-muted">{preview.name}</div>
@@ -348,12 +356,14 @@ const Section = memo(function Section({
   onPick,
   onHover,
   lazy,
+  tone,
 }: {
   label: string
   emojis: Emoji[]
   onPick: (e: Emoji, keepOpen: boolean, el?: Element) => void
   onHover: (e: Emoji | null) => void
   lazy?: boolean
+  tone: number
 }) {
   const rows = Math.ceil(emojis.length / COLS)
   return (
@@ -377,10 +387,65 @@ const Section = memo(function Section({
             className={`${!lazy && i < COLS * 6 ? 'lm-emoji-in ' : ''}grid aspect-square place-items-center rounded-lg text-[26px] leading-none transition-transform hover:scale-110 hover:bg-surface-2`}
             title={`:${shortName(e)}:`}
           >
-            {e.char}
+            {withTone(e.char, tone)}
           </button>
         ))}
       </div>
     </section>
   )
 })
+
+
+// The hand in the header shows the skin tone; open, the six tones fan out beside it, as in Discord.
+function ToneChooser({ tone, open, onOpen, onChoose }: { tone: number; open: boolean; onOpen: (open: boolean) => void; onChoose: (t: number) => void }) {
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const away = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) onOpen(false)
+    }
+    document.addEventListener('pointerdown', away, true)
+    return () => document.removeEventListener('pointerdown', away, true)
+  }, [open, onOpen])
+  const hand = (t: number) => `\u{1F44F}${TONES[t]}`
+  if (!open)
+    return (
+      <button
+        onClick={() => onOpen(true)}
+        title="Hautfarbe wählen"
+        aria-label="Hautfarbe wählen"
+        aria-expanded={false}
+        className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-[20px] leading-none transition-transform hover:scale-110 hover:bg-surface-2"
+      >
+        {hand(tone)}
+      </button>
+    )
+  return (
+    <div
+      ref={box}
+      role="radiogroup"
+      aria-label="Hautfarbe"
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape') return
+        e.stopPropagation()
+        onOpen(false)
+      }}
+      className="flex shrink-0 items-center gap-0.5 rounded-lg bg-surface-2 p-0.5"
+    >
+      {TONES.map((_, t) => (
+        <button
+          key={t}
+          role="radio"
+          aria-checked={t === tone}
+          aria-label={t ? `Hautfarbe ${t}` : 'Standard (gelb)'}
+          title={t ? `Hautfarbe ${t}` : 'Standard'}
+          autoFocus={t === tone}
+          onClick={() => onChoose(t)}
+          className={`grid h-7 w-7 place-items-center rounded-md text-[18px] leading-none transition-transform hover:scale-110 ${t === tone ? 'bg-accent-soft' : 'hover:bg-elevated'}`}
+        >
+          {hand(t)}
+        </button>
+      ))}
+    </div>
+  )
+}
