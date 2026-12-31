@@ -7,6 +7,7 @@ import { pulsePin } from './pins'
 import { usePrefs } from './prefs'
 import type { Channel, CustomEmoji, DmChannel, Friend, Me, Message, OwnStatus, Poll, PublicUser, Reaction, Space, Sticker } from './protocol'
 import { useStore } from './store'
+import { useReading } from './reading'
 import { isIgnored } from './ignored'
 
 const enc = encodeURIComponent
@@ -144,6 +145,7 @@ export async function closePoll(m: Message) {
 const lastTyping: Record<string, number> = {}
 /** Sends a typing frame at most every 5 s per channel. */
 export function notifyTyping(channelId: string) {
+  if (!useReading.getState().typing) return
   const now = Date.now()
   if (now - (lastTyping[channelId] ?? 0) < 5000) return
   lastTyping[channelId] = now
