@@ -33,7 +33,7 @@ import { EASE, motionOk, play, springFrames, stagger } from '../lib/anim'
 import { animating, arrive, awaitsLanding, collapseRow, dropFlights, glowTarget, landSend, nowFrame, rememberSlot, trackFlights, usePresence } from './chatFx'
 import './chatfx.css'
 import { useChannelSpaceId, useMemberNamer } from '../lib/nicknames'
-import { HAS_FILTERS, foldText, highlightRanges, matches, parseQuery } from '../lib/search'
+import { HAS_FILTERS, foldText, hasFilterOf, highlightRanges, matches, parseQuery } from '../lib/search'
 import { canManageThread, closeThread, ensureRoot, openThreadDialog, useThreadRoots } from '../lib/threads'
 import { isMobile, useIsMobile } from '../lib/mobile'
 import { plainText } from '../lib/customEmoji'
@@ -1140,8 +1140,11 @@ function SearchResults({
   }
   const toggle = (token: string) => {
     const tokens = query.split(/\s+/).filter(Boolean)
-    const has = tokens.some((t) => foldText(t) === token)
-    onQuery(has ? tokens.filter((t) => foldText(t) !== token).join(' ') : `${tokens.join(' ')} ${token} `.trimStart())
+    // has:image switches the same chip as hat:bild.
+    const want = hasFilterOf(token)
+    const same = (t: string) => foldText(t) === token || (want !== null && hasFilterOf(t) === want)
+    const has = tokens.some(same)
+    onQuery(has ? tokens.filter((t) => !same(t)).join(' ') : `${tokens.join(' ')} ${token} `.trimStart())
   }
   return (
     <aside className={docked ? 'flex min-h-0 min-w-0 flex-1 flex-col' : 'glass flex w-[340px] shrink-0 flex-col border-l border-line bg-sidebar animate-in'}>

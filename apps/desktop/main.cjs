@@ -29,6 +29,29 @@ if (process.platform === 'linux') {
   app.commandLine.appendSwitch('disable-accelerated-video-encode')
 }
 
+// Right-click menu for text fields, selected text and links (main window and the chat windows it opens).
+function editMenu(win, p) {
+  const items = []
+  if (p.isEditable && p.misspelledWord) {
+    for (const word of p.dictionarySuggestions.slice(0, 4)) items.push({ label: word, click: () => win.webContents.replaceMisspelling(word) })
+    items.push({ label: 'Zum Wörterbuch hinzufügen', click: () => win.webContents.session.addWordToSpellCheckerDictionary(p.misspelledWord) }, { type: 'separator' })
+  }
+  if (p.isEditable)
+    items.push(
+      { label: 'Ausschneiden', role: 'cut', enabled: p.editFlags.canCut },
+      { label: 'Kopieren', role: 'copy', enabled: p.editFlags.canCopy },
+      { label: 'Einfügen', role: 'paste', enabled: p.editFlags.canPaste },
+      { type: 'separator' },
+      { label: 'Alles auswählen', role: 'selectAll' },
+    )
+  else if (p.selectionText.trim()) items.push({ label: 'Kopieren', role: 'copy' })
+  if (/^https?:\/\//.test(p.linkURL)) {
+    if (items.length) items.push({ type: 'separator' })
+    items.push({ label: 'Link im Browser öffnen', click: () => shell.openExternal(p.linkURL) }, { label: 'Link kopieren', click: () => clipboard.writeText(p.linkURL) })
+  }
+  if (items.length) Menu.buildFromTemplate(items).popup({ window: win })
+}
+
 // Ctrl +/−/0 for a page that handles zoom itself (preload onZoomKey; same test as client zoomDir).
 function zoomKey(win, event, input) {
   if (input.type !== 'keyDown' || win.isDestroyed() || !ownZoom.has(win.webContents) || !(input.control || input.meta) || input.alt) return
@@ -110,6 +133,8 @@ function createWindow() {
     if (frameName === 'lumen-overlay') overlay.adopt(child, win)
     // Chat windows drawn by the main page: their Ctrl +/−/0 set the same saved step.
     child.webContents.on('before-input-event', (event, input) => zoomKey(win, event, input))
+    // … and the same right-click menu for their text fields (spelling suggestions, copy, paste).
+    if (frameName !== 'lumen-overlay') child.webContents.on('context-menu', (_event, p) => editMenu(child, p))
     // They live off Lumen's page: when it reloads or its window goes, they go too (an empty one left over
     // would also keep the app from quitting).
     const drop = () => !child.isDestroyed() && child.destroy()
@@ -143,27 +168,7 @@ function createWindow() {
 
   // Electron has no right-click menu of its own: text fields, selected text and links get the usual one.
   // Lumen's own menus (messages, channels …) cancel the event in the page, so this only shows where they don't.
-  win.webContents.on('context-menu', (_event, p) => {
-    const items = []
-    if (p.isEditable && p.misspelledWord) {
-      for (const word of p.dictionarySuggestions.slice(0, 4)) items.push({ label: word, click: () => win.webContents.replaceMisspelling(word) })
-      items.push({ label: 'Zum Wörterbuch hinzufügen', click: () => win.webContents.session.addWordToSpellCheckerDictionary(p.misspelledWord) }, { type: 'separator' })
-    }
-    if (p.isEditable)
-      items.push(
-        { label: 'Ausschneiden', role: 'cut', enabled: p.editFlags.canCut },
-        { label: 'Kopieren', role: 'copy', enabled: p.editFlags.canCopy },
-        { label: 'Einfügen', role: 'paste', enabled: p.editFlags.canPaste },
-        { type: 'separator' },
-        { label: 'Alles auswählen', role: 'selectAll' },
-      )
-    else if (p.selectionText.trim()) items.push({ label: 'Kopieren', role: 'copy' })
-    if (/^https?:\/\//.test(p.linkURL)) {
-      if (items.length) items.push({ type: 'separator' })
-      items.push({ label: 'Link im Browser öffnen', click: () => shell.openExternal(p.linkURL) }, { label: 'Link kopieren', click: () => clipboard.writeText(p.linkURL) })
-    }
-    if (items.length) Menu.buildFromTemplate(items).popup({ window: win })
-  })
+  win.webContents.on('context-menu', (_event, p) => editMenu(win, p))
 
   rgb.attach(win)
   if (DEV_URL) win.loadURL(DEV_URL)

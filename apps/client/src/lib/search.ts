@@ -138,6 +138,12 @@ const HAS_ALIAS: Record<string, string> = {
   links: 'link', poll: 'umfrage', reaction: 'reaktion', pinned: 'pin', reply: 'antwort', task: 'aufgabe',
 }
 
+/** The filter a single `hat:` / `has:` word stands for (aliases resolved), or null for any other word. */
+export function hasFilterOf(token: string): string | null {
+  const m = /^(?:hat|has):(.+)$/.exec(foldText(token))
+  return m ? (Object.hasOwn(HAS_ALIAS, m[1]) ? HAS_ALIAS[m[1]] : m[1]) : null
+}
+
 const HAS_TEST: Record<string, (m: Message) => boolean> = {
   bild: (m) => !!m.attachments?.some((a) => a.content_type.startsWith('image/')),
   video: (m) => !!m.attachments?.some((a) => a.content_type.startsWith('video/') || mediaType(a.filename).startsWith('video/')),
