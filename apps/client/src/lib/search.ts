@@ -1,6 +1,6 @@
 // Local message search: free words plus `von:name` (or `from:`, also matching the server nickname), `erwähnt:name`
 // (or `mentions:`, an @mention of them in the text),
-// `hat:bild|video|ton|datei|link|sticker|reaktion|pin|antwort|ort|stern|aufgabe|umfrage|event` (Discord's English
+// `hat:bild|video|ton|datei|link|sticker|reaktion|pin|antwort|ort|stern|aufgabe|umfrage|event|weitergeleitet` (Discord's English
 // names too: has:image, sound, file, poll …), `#kanal` (or `in:kanal`) and the days
 // `am:` / `vor:` / `nach:` (also `during:` / `before:` / `after:`) with heute, gestern, 24.12. or 2026-12-24,
 // "an exact phrase" in quotes and -word to leave out messages with that word.
@@ -12,7 +12,7 @@ import type { Message } from './protocol'
 import { hasTask } from './tasks'
 
 /** `hat:` filters that the data on this device can answer. */
-export const HAS_FILTERS = ['bild', 'video', 'ton', 'datei', 'link', 'sticker', 'reaktion', 'pin', 'antwort', 'ort', 'stern', 'aufgabe', 'umfrage', 'event'] as const
+export const HAS_FILTERS = ['bild', 'video', 'ton', 'datei', 'link', 'sticker', 'reaktion', 'pin', 'antwort', 'ort', 'stern', 'aufgabe', 'umfrage', 'event', 'weitergeleitet'] as const
 
 const XYZ_BODY = String.raw`xyz(?:\s*:)?\s+(-?\d{1,8})[,\s]+(-?\d{1,4})[,\s]+(-?\d{1,8})(?=\s|$)`
 
@@ -143,7 +143,7 @@ export function parseQuery(query: string, withChannels: boolean): Query {
 /** Discord's English `has:` names (and a few plurals) for the filters above. */
 const HAS_ALIAS: Record<string, string> = {
   image: 'bild', images: 'bild', bilder: 'bild', videos: 'video', sound: 'ton', audio: 'ton', file: 'datei', dateien: 'datei',
-  links: 'link', poll: 'umfrage', reaction: 'reaktion', pinned: 'pin', reply: 'antwort', task: 'aufgabe',
+  links: 'link', forward: 'weitergeleitet', forwarded: 'weitergeleitet', poll: 'umfrage', reaction: 'reaktion', pinned: 'pin', reply: 'antwort', task: 'aufgabe',
 }
 
 /** The filter a single `hat:` / `has:` word stands for (aliases resolved), or null for any other word. */
@@ -167,6 +167,8 @@ const HAS_TEST: Record<string, (m: Message) => boolean> = {
   aufgabe: (m) => hasTask(m.content),
   umfrage: (m) => !!m.poll,
   event: (m) => !!m.event,
+  // The source line ForwardDialog puts under every forwarded message.
+  weitergeleitet: (m) => /(?:^|\n)-# Weitergeleitet von .+ aus \S+\s*$/.test(m.content),
 }
 
 /** The (folded) names @mentioned in a text, without code spans or e-mail addresses. */
