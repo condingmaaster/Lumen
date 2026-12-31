@@ -8,9 +8,9 @@ import type { Emoji } from '../lib/emoji'
 import { toast } from '../lib/toast'
 import { Floating, copyText, useAnchor, useMenuNav } from './Overlay'
 
-const PICTO = /\p{Extended_Pictographic}|\p{Regional_Indicator}/u
+const PICTO = /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20E3/u
 // © ™ ↔ without U+FE0F are text, not emoji.
-const SHOWN = /\uFE0F|\p{Emoji_Presentation}|\p{Regional_Indicator}/u
+const SHOWN = /\uFE0F|\u20E3|\p{Emoji_Presentation}|\p{Regional_Indicator}/u
 const graphemes = typeof Intl !== 'undefined' && 'Segmenter' in Intl ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null
 
 /** The text with each known emoji as a clickable one. */
