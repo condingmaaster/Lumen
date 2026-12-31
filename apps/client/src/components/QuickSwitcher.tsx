@@ -1,9 +1,9 @@
-import { Hash, Search, Volume2 } from 'lucide-react'
+import { AtSign, Hash, Search, Settings, Smile, StickyNote, Users, Volume2 } from 'lucide-react'
 import { dockable } from './dockParts'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { openDm } from '../lib/actions'
-import { dockChat, popChat } from '../lib/dock'
+import { DMS_PANEL, EMOJI_PANEL, FRIENDS_PANEL, NOTES_PANEL, dockChat, popChat } from '../lib/dock'
 import type { DockSide } from '../lib/dock'
 import { isMobile } from '../lib/mobile'
 import { EASE, play, springFrames, stagger } from '../lib/anim'
@@ -34,7 +34,7 @@ interface Item {
   hint?: string
   icon: ReactNode
   unread: number
-  kind: 'channel' | 'dm' | 'user'
+  kind: 'channel' | 'dm' | 'user' | 'tool'
   go: () => void
   /** Opens it docked at a side, or as a window for null (text channels and conversations only). */
   dock?: (side: DockSide | null) => void
@@ -160,6 +160,17 @@ function QuickSwitcher({ onClose, recent }: { onClose: () => void; recent: boole
             .catch(() => {}),
       })
     }
+    // Windows of their own (only found by typing, the empty list stays chats): open as a window, Alt+arrows dock.
+    const tools: [string, string, string, typeof Hash][] = [
+      [NOTES_PANEL, 'Notizzettel', 'notizen notiz entwurf', StickyNote],
+      [EMOJI_PANEL, 'Emojis anheften', 'emoji smiley', Smile],
+      ['settings:appearance', 'Einstellungen als Fenster', 'optionen settings', Settings],
+      [FRIENDS_PANEL, 'Freunde', 'friends', Users],
+      [DMS_PANEL, 'Direktnachrichten', 'dms nachrichten', AtSign],
+    ]
+    if (!isMobile())
+      for (const [key, label, alt, Icon] of tools)
+        out.push({ key, label, alt, hint: 'Fenster', icon: <Icon size={18} />, unread: 0, kind: 'tool', go: () => popChat(key), dock: (side) => (side ? dockChat(key, side) : popChat(key)), chat: key })
     return out
   }, [spaces, dms, friends, unread, me])
 
@@ -174,7 +185,7 @@ function QuickSwitcher({ onClose, recent }: { onClose: () => void; recent: boole
       query = query.slice(1).trim()
     }
     const scored = items
-      .filter((i) => !only || only.includes(i.kind))
+      .filter((i) => (only ? only.includes(i.kind) : i.kind !== 'tool' || query))
       .map((i) => ({ i, s: score(i, query) }))
       .filter((x): x is { i: Item; s: number } => x.s !== null)
     // Without a query: unread first, then conversations, then the rest.
