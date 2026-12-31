@@ -7,6 +7,7 @@ import { useStore } from './store'
 const STORE = 'messages'
 /** Newest messages kept per channel; older ones are dropped when a channel grows past this. */
 const MAX_PER_CHANNEL = 10_000
+const TRIM_STEP = 200
 
 let db: IDBDatabase | null = null
 let unsubscribe: (() => void) | null = null
@@ -22,7 +23,15 @@ function open(userId: string): Promise<IDBDatabase | null> {
         const s = req.result.createObjectStore(STORE, { keyPath: 'id' })
         s.createIndex('channel', 'channel_id')
       }
-      req.onsuccess = () => resolve(req.result)
+      req.onsuccess = () => {
+        const d = req.result
+        // Another tab clears the history (settings → privacy): step aside, or its delete (and its reload) waits forever.
+        d.onversionchange = () => {
+          d.close()
+          if (db === d) db = null
+        }
+        resolve(d)
+      }
       req.onerror = () => resolve(null)
       req.onblocked = () => resolve(null)
     } catch {
@@ -69,11 +78,14 @@ export async function startHistory(userId: string): Promise<void> {
   const puts = new Map<string, Message>()
   const dels = new Set<string>()
   const trims = new Set<string>()
+  // Channel length at its last trim: the store keeps growing past the cap, so trim again only every few hundred.
+  const trimmedAt = new Map<string, number>()
   const flush = () => {
     timer = undefined
     if (!db || (!puts.size && !dels.size && !trims.size)) return
     try {
       const tx = db.transaction(STORE, 'readwrite')
+      tx.onabort = () => console.warn('[history] write failed', tx.error)
       const s = tx.objectStore(STORE)
       for (const id of dels) s.delete(id)
       for (const m of puts.values()) s.put(m)
@@ -105,7 +117,23 @@ export async function startHistory(userId: string): Promise<void> {
         dels.add(id)
         puts.delete(id)
       }
-      if (list.length > MAX_PER_CHANNEL) trims.add(channelId)
+      if (list.length > MAX_PER_CHANNEL && list.length >= (trimmedAt.get(channelId) ?? 0) + TRIM_STEP) {
+        trims.add(channelId)
+        trimmedAt.set(channelId, list.length)
+      }
+    }
+    // A whole chat gone (DM left, channel or thread deleted): its stored messages go too. An empty store is
+    // a sign-out or demo reset, never a deletion.
+    if (Object.keys(next).length) {
+      for (const [channelId, old] of Object.entries(prev)) {
+        if (channelId in next) continue
+        for (const m of old) {
+          if (!storable(m)) continue
+          dels.add(m.id)
+          puts.delete(m.id)
+        }
+        trimmedAt.delete(channelId)
+      }
     }
     prev = next
     timer ??= setTimeout(flush, 400)
