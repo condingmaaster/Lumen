@@ -30,3 +30,10 @@ test('hostile input stays fast', () => {
     assert.ok(performance.now() - t < 200, `${text.slice(0, 12)}… ${Math.round(performance.now() - t)} ms`)
   }
 })
+
+test('a * inside a code span never closes an italic; code inside bold stays code', () => {
+  assert.match(html('a*b `c*d` e*'), /a<em>b <code[^>]*>c\*d<\/code> e<\/em>/)
+  assert.match(html('**`x`** *`y`*'), /<strong><code[^>]*>x<\/code><\/strong> <em><code[^>]*>y<\/code><\/em>/)
+  assert.match(html('*kursiv*'), /<em>kursiv<\/em>/)
+  assert.ok(!html('2 * 3 * 4').includes('<em>'))
+})
