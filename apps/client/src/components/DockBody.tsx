@@ -1,5 +1,5 @@
 // What a docked panel or floating window shows: a chat (channel, DM, thread) or one of the lists that
-// dock like chats (lib/dock panels: a server's member list, a channel's pinned messages, threads and media, the quick lists, the friends page, a chat's search, the DM list, someone's profile, the soundboard, who is in a voice channel, a picture, a YouTube video, the notepad, the settings, the emoji picker, a server's events or channels, a poll).
+// dock like chats (lib/dock panels: a server's member list, a channel's pinned messages, threads and media, the quick lists, the friends page and its "Gerade aktiv" column, a chat's search, the DM list, someone's profile, the soundboard, who is in a voice channel, a picture, a YouTube video, the notepad, the settings, the emoji picker, a server's events or channels, a poll).
 
 import { parsePanel } from '../lib/dock'
 import { useStore, voiceIn } from '../lib/store'
@@ -7,7 +7,7 @@ import { Badge, DmList } from './DmList'
 import { ChatView, SearchPanel, findChannel } from './ChatView'
 import { GroupMemberList, SpaceMemberList } from './MemberList'
 import { DmProfilePanel } from './Profile'
-import { FriendsPage } from './FriendsPage'
+import { ActiveNow, FriendsPage } from './FriendsPage'
 import { MediaPanel } from './MediaList'
 import { PinsPanel } from './Pins'
 import { QuickPanel } from './QuickLists'
@@ -31,6 +31,7 @@ export function DockBody({ chat, folded }: { chat: { channelId: string; thread?:
   if (!panel) return <ChatView key={chat.channelId} channelId={chat.channelId} thread={chat.thread} docked folded={folded} />
   if (panel.kind === 'search') return <SearchPanel key={chat.channelId} channelId={panel.id} />
   if (panel.kind === 'friends') return <FriendsPage key={chat.channelId} docked />
+  if (panel.kind === 'active') return <ActiveNow key={chat.channelId} docked />
   if (panel.kind === 'channels') return <ChannelsPanel key={chat.channelId} spaceId={panel.id} />
   if (panel.kind === 'events') return <EventsPanel key={chat.channelId} spaceId={panel.id} />
   if (panel.kind === 'emoji') return <EmojiWindow key={chat.channelId} />

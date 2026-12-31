@@ -282,7 +282,7 @@ export function dockFromList(chatOf: (id: string) => string | null | undefined) 
 /** The hook form, for a header button that opens a list (threads, media, pins, members). */
 export const useButtonDock = (key: string, after?: () => void) => dockable(key, { after })
 
-export type ChatKind = 'thread' | 'dm' | 'channel' | 'members' | 'pins' | 'threads' | 'media' | 'quick' | 'friends' | 'search' | 'dms' | 'profile' | 'sounds' | 'voice' | 'image' | 'video' | 'notes' | 'settings' | 'emoji' | 'events' | 'channels' | 'poll' | 'msg'
+export type ChatKind = 'thread' | 'dm' | 'channel' | 'members' | 'pins' | 'threads' | 'media' | 'quick' | 'friends' | 'search' | 'dms' | 'profile' | 'sounds' | 'voice' | 'image' | 'video' | 'notes' | 'settings' | 'emoji' | 'events' | 'channels' | 'poll' | 'msg' | 'active'
 
 export function useChatName(chat: { channelId: string; thread?: boolean }): { name: string; kind: ChatKind } {
   return useStore(useShallow((s) => chatNameOf(s, chat)))
@@ -298,6 +298,7 @@ export function chatNameOf(s: ReturnType<typeof useStore.getState>, chat: { chan
     return { name: `Mitglieder · ${where}`, kind: 'members' as ChatKind }
   }
   if (panel?.kind === 'friends') return { name: 'Freunde', kind: 'friends' as ChatKind }
+  if (panel?.kind === 'active') return { name: 'Gerade aktiv', kind: 'active' as ChatKind }
   if (panel?.kind === 'dms') return { name: 'Direktnachrichten', kind: 'dms' as ChatKind }
   if (panel?.kind === 'sounds') return { name: 'Soundboard', kind: 'sounds' as ChatKind }
   if (panel?.kind === 'channels') return { name: `Kanäle · ${s.spaces.find((sp) => sp.id === panel.id)?.name ?? 'Server'}`, kind: 'channels' as ChatKind }
@@ -334,7 +335,7 @@ export function chatNameOf(s: ReturnType<typeof useStore.getState>, chat: { chan
 }
 
 export function chatIcon(kind: ChatKind) {
-  return kind === 'thread' ? MessagesSquare : kind === 'dm' || kind === 'dms' ? AtSign : kind === 'members' || kind === 'friends' ? Users : kind === 'profile' ? UserRound : kind === 'sounds' ? Music2 : kind === 'voice' ? Volume2 : kind === 'image' ? ImageIcon : kind === 'video' ? MonitorPlay : kind === 'notes' ? StickyNote : kind === 'settings' ? Settings : kind === 'emoji' ? Smile : kind === 'events' ? CalendarDays : kind === 'pins' ? Pin : kind === 'threads' ? ListTree : kind === 'media' ? Images : kind === 'quick' || kind === 'poll' ? ListChecks : kind === 'msg' ? MessageSquareText : kind === 'search' ? Search : Hash
+  return kind === 'thread' ? MessagesSquare : kind === 'dm' || kind === 'dms' ? AtSign : kind === 'members' || kind === 'friends' ? Users : kind === 'profile' ? UserRound : kind === 'sounds' ? Music2 : kind === 'voice' || kind === 'active' ? Volume2 : kind === 'image' ? ImageIcon : kind === 'video' ? MonitorPlay : kind === 'notes' ? StickyNote : kind === 'settings' ? Settings : kind === 'emoji' ? Smile : kind === 'events' ? CalendarDays : kind === 'pins' ? Pin : kind === 'threads' ? ListTree : kind === 'media' ? Images : kind === 'quick' || kind === 'poll' ? ListChecks : kind === 'msg' ? MessageSquareText : kind === 'search' ? Search : Hash
 }
 
 /** "Als Hauptansicht öffnen" for a docked or floating chat or list (the caller removes it from the dock first). */
@@ -348,7 +349,7 @@ export function openInMain(chat: { channelId: string; thread?: boolean }) {
     useUi.setState(isMidWidth() ? { membersDrawer: true } : { showMembers: true })
     return
   }
-  if (panel?.kind === 'friends' || panel?.kind === 'dms') return ui.openHome(null)
+  if (panel?.kind === 'friends' || panel?.kind === 'dms' || panel?.kind === 'active') return ui.openHome(null)
   if (panel?.kind === 'profile') return ui.openProfile(panel.id)
   // No main view of its own: it floats instead.
   if (panel?.kind === 'sounds' || panel?.kind === 'image' || panel?.kind === 'video' || panel?.kind === 'notes' || panel?.kind === 'emoji')

@@ -8,7 +8,7 @@ import type { Friend } from '../lib/protocol'
 import { displayName } from '../lib/protocol'
 import { useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
-import { FRIENDS_PANEL, dockChat, popChat } from '../lib/dock'
+import { ACTIVE_PANEL, FRIENDS_PANEL, dockChat, popChat } from '../lib/dock'
 import { foldText } from '../lib/search'
 import { STATUS_LABEL, UserAvatar } from './Avatar'
 import { Badge } from './DmList'
@@ -176,8 +176,8 @@ function HereNow({ friends }: { friends: Friend[] }) {
   )
 }
 
-/** Right column (wide windows): friends in voice channels or calls. */
-function ActiveNow() {
+/** Right column (wide windows): friends in voice channels or calls; docked or in a window (lib/dock "active:all") on its own. */
+export function ActiveNow({ docked }: { docked?: boolean }) {
   const friends = useStore((s) => s.friends)
   const voice = useStore((s) => s.voice)
   const spaces = useStore((s) => s.spaces)
@@ -205,8 +205,20 @@ function ActiveNow() {
   }, [friends, voice, spaces, users, openSpace])
 
   return (
-    <aside className="hidden w-[300px] shrink-0 flex-col border-l border-line px-4 pt-5 xl:flex">
-      <h2 className="mb-3 font-display text-lg font-bold">Gerade aktiv</h2>
+    <aside className={docked ? 'flex min-h-0 flex-1 flex-col overflow-y-auto bg-surface px-3 pt-3 pb-4' : 'hidden w-[300px] shrink-0 flex-col border-l border-line px-4 pt-5 xl:flex'}>
+      {!docked && (
+        <div className="mb-3 flex items-center gap-1">
+          <h2 className="min-w-0 flex-1 cursor-grab font-display text-lg font-bold" title="Ziehen: andocken oder als Fenster öffnen" {...dockable(ACTIVE_PANEL)}>
+            Gerade aktiv
+          </h2>
+          <button type="button" className="lm-win-btn" title="„Gerade aktiv“ rechts andocken" aria-label="„Gerade aktiv“ rechts andocken" onClick={() => dockChat(ACTIVE_PANEL, 'right')}>
+            <PanelRight size={14} />
+          </button>
+          <button type="button" className="lm-win-btn" title="„Gerade aktiv“ als Fenster öffnen" aria-label="„Gerade aktiv“ als Fenster öffnen" onClick={() => popChat(ACTIVE_PANEL)}>
+            <PictureInPicture2 size={14} />
+          </button>
+        </div>
+      )}
       {groups.length === 0 ? (
         <div className="lm-hero rounded-2xl px-4 py-6 text-center">
           <div className="mb-2 text-3xl">🌙</div>
