@@ -1,8 +1,10 @@
-import { Bookmark, CheckCheck, Copy, Eye, EyeOff, HeadphoneOff, MessageCircle, PictureInPicture2, Plus, Search, Smile, Tag } from 'lucide-react'
+import { Bookmark, CheckCheck, Copy, Eye, EyeOff, Folder, FolderMinus, FolderPlus, HeadphoneOff, MessageCircle, PictureInPicture2, Plus, Search, Smile, Tag } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { HTMLAttributes, ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useBookmarks } from '../lib/bookmarks'
+import { FOLDER_COLORS, addToFolder, dissolveFolder, folderOf, recolorFolder, removeFromFolder, renameFolder, toggleFolder, useServerFolders } from '../lib/serverFolders'
+import type { ServerFolder } from '../lib/serverFolders'
 import { motionOk, play, springFrames } from '../lib/anim'
 import { mediaUrl } from '../lib/connection'
 import { muteFor, toggleHideMuted, unmute, useHideMuted, useMuted } from '../lib/muted'
@@ -124,18 +126,19 @@ const initials = (name: string) =>
     .slice(0, 3)
     .toUpperCase()
 
+/** Unread messages of a server: its text channels and their threads. A muted server (rail menu) counts none; @mentions still notify. */
+function spaceUnread(s: ReturnType<typeof useStore.getState>, space: Space, muted: string[]) {
+  if (muted.includes(space.id)) return 0
+  let n = 0
+  for (const c of space.categories) for (const ch of c.channels) if (ch.kind === 'text' && !muted.includes(ch.id)) n += s.unread[ch.id] ?? 0
+  // Threads follow their channel's mute.
+  for (const t of Object.values(s.threads)) if (t.space_id === space.id && !muted.includes(t.parent_id)) n += s.unread[t.id] ?? 0
+  return n
+}
+
 function SpaceButton({ space, active, sortProps }: { space: Space; active: boolean; sortProps: HTMLAttributes<HTMLDivElement> }) {
-  const channelIds = space.categories.flatMap((c) => c.channels.filter((ch) => ch.kind === 'text').map((ch) => ch.id))
   const muted = useMuted((s) => s.ids)
-  // A muted server (rail menu) shows no unread mark; @mentions still notify.
-  const spaceMuted = muted.includes(space.id)
-  const unread = useStore((s) =>
-    spaceMuted
-      ? 0
-      : channelIds.reduce((n, id) => n + (muted.includes(id) ? 0 : (s.unread[id] ?? 0)), 0) +
-        // Threads follow their channel's mute.
-        Object.values(s.threads).reduce((n, t) => n + (t.space_id !== space.id || muted.includes(t.parent_id) ? 0 : (s.unread[t.id] ?? 0)), 0),
-  )
+  const unread = useStore((s) => spaceUnread(s, space, muted))
   const openSpace = useUi((s) => s.openSpace)
   const menu = useContextMenu()
   // "Kanal erstellen" opens the dialog after the menu has closed, so its state lives here.
@@ -159,6 +162,99 @@ function SpaceButton({ space, active, sortProps }: { space: Space; active: boole
         <SpaceMenu space={space} unread={unread} close={close} onCreateChannel={() => setCreating(true)} />
       ))}
       {creating && <ChannelDialog spaceId={space.id} category={sortedCategories(space, lists)[0]} onClose={() => setCreating(false)} />}
+    </>
+  )
+}
+
+/** "In Ordner legen": into one of the folders, a new one, or out of its own. */
+function FolderItems({ spaceId, close }: { spaceId: string; close: () => void }) {
+  const folders = useServerFolders((s) => s.folders)
+  const own = folderOf(folders, spaceId)
+  return (
+    <>
+      {folders
+        .filter((f) => f !== own)
+        .map((f) => (
+          <MenuItem key={f.id} icon={<Folder size={16} style={{ color: f.color }} />} label={`In „${f.name}“ legen`} onClick={() => (close(), addToFolder(spaceId, f.id))} />
+        ))}
+      <MenuItem icon={<FolderPlus size={16} />} label="In neuen Ordner legen" onClick={() => (close(), addToFolder(spaceId, null))} />
+      {own && <MenuItem icon={<FolderMinus size={16} />} label={`Aus „${own.name}“ nehmen`} onClick={() => (close(), removeFromFolder(spaceId))} />}
+    </>
+  )
+}
+
+/** A folder in the rail: closed, a tile of its servers' icons (a click opens it); open, its servers below its head. */
+function FolderGroup({ folder, spaces, activeId, sortItem }: { folder: ServerFolder; spaces: Space[]; activeId: string | null; sortItem: (id: string) => HTMLAttributes<HTMLDivElement> }) {
+  const muted = useMuted((s) => s.ids)
+  const unread = useStore((s) => spaces.reduce((n, sp) => n + spaceUnread(s, sp, muted), 0))
+  const menu = useContextMenu()
+  const holdsActive = spaces.some((sp) => sp.id === activeId)
+  return (
+    <div className="flex w-[56px] shrink-0 flex-col items-center gap-2 rounded-2xl transition-colors" style={folder.open ? { backgroundColor: `color-mix(in srgb, ${folder.color} 16%, transparent)`, paddingBottom: 6 } : undefined}>
+      <RailButton
+        label={folder.open ? `${folder.name} (zuklappen)` : folder.name}
+        active={!folder.open && holdsActive}
+        unread={!folder.open && unread > 0}
+        onClick={() => toggleFolder(folder.id)}
+        onContextMenu={menu.open}
+      >
+        {folder.open ? (
+          <Folder size={24} style={{ color: folder.color }} fill="currentColor" fillOpacity={0.35} />
+        ) : (
+          <span className="grid h-full w-full grid-cols-2 place-content-center gap-0.5 p-1.5" style={{ backgroundColor: `color-mix(in srgb, ${folder.color} 30%, transparent)` }}>
+            {spaces.slice(0, 4).map((sp) => {
+              const icon = mediaUrl(sp.icon_url)
+              return icon ? (
+                <img key={sp.id} src={icon} alt="" className="aspect-square w-full rounded-md object-cover" />
+              ) : (
+                <span key={sp.id} className="grid aspect-square w-full place-items-center rounded-md bg-surface-2 text-[8px] font-bold">
+                  {initials(sp.name).slice(0, 2)}
+                </span>
+              )
+            })}
+          </span>
+        )}
+      </RailButton>
+      {folder.open && spaces.map((sp) => <SpaceButton key={sp.id} space={sp} active={sp.id === activeId} sortProps={sortItem(sp.id)} />)}
+      {menu.render((close) => (
+        <FolderMenu folder={folder} close={close} />
+      ))}
+    </div>
+  )
+}
+
+function FolderMenu({ folder, close }: { folder: ServerFolder; close: () => void }) {
+  const [name, setName] = useState(folder.name)
+  const done = () => (renameFolder(folder.id, name), close())
+  return (
+    <>
+      <div className="px-1.5 pt-1 pb-1.5">
+        <input
+          value={name}
+          autoFocus
+          maxLength={40}
+          aria-label="Ordnername"
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && done()}
+          onBlur={() => renameFolder(folder.id, name)}
+          className="w-full rounded-md border border-line bg-surface px-2 py-1 text-sm text-fg outline-none focus:border-accent"
+        />
+      </div>
+      <div className="flex flex-wrap gap-1.5 px-2 pb-2" role="group" aria-label="Ordnerfarbe">
+        {FOLDER_COLORS.map((c) => (
+          <button
+            key={c}
+            type="button"
+            aria-label={`Farbe ${c}`}
+            aria-pressed={folder.color === c}
+            onClick={() => recolorFolder(folder.id, c)}
+            className={`h-5 w-5 rounded-full ring-offset-2 ring-offset-[var(--lm-elevated)] ${folder.color === c ? 'ring-2 ring-fg' : ''}`}
+            style={{ backgroundColor: c }}
+          />
+        ))}
+      </div>
+      <MenuSeparator />
+      <MenuItem icon={<FolderMinus size={16} />} label="Ordner auflösen" onClick={() => (close(), dissolveFolder(folder.id))} />
     </>
   )
 }
@@ -207,6 +303,9 @@ function SpaceMenu({ space, unread, close, onCreateChannel }: { space: Space; un
       <MenuSeparator />
       <MenuItem icon={<Tag size={16} />} label="Server-Profil bearbeiten" onClick={() => settings('server-profile')} />
       <MenuItem icon={<Smile size={16} />} label="Emojis und Sticker" onClick={() => settings('emojis')} />
+      <MenuSeparator />
+      <FolderItems spaceId={space.id} close={close} />
+      <MenuSeparator />
       {!isMobile() && <MenuItem icon={<PictureInPicture2 size={16} />} label="Kanäle als Fenster (nebenher)" onClick={() => (close(), popChat(panelKey('channels', space.id)))} />}
       <MenuItem icon={<Copy size={16} />} label="Server-ID kopieren" onClick={() => (close(), copyText(space.id))} />
     </>
@@ -262,6 +361,8 @@ export function ServerRail() {
   // Pulled into the middle, a server docks the channel last open there (or opens it as a window).
   const sort = useReorder({ group: 'servers', ids, onMove: (id, target) => moveInScope('servers', ids, id, target), onDock: dockFromList((id) => useUi.getState().lastChannel[id]), dockable: (id) => !!useUi.getState().lastChannel[id] })
   const view = useUi((s) => s.view)
+  const activeId = view.kind === 'space' ? view.spaceId : null
+  const folders = useServerFolders((s) => s.folders)
   const openHome = useUi((s) => s.openHome)
   // DM unread total + incoming friend requests on the home button.
   const muted = useMuted((s) => s.ids)
@@ -292,9 +393,13 @@ export function ServerRail() {
         <MessageCircle size={24} className="lm-logo" />
       </RailButton>
       <div className="my-0.5 h-0.5 w-8 rounded-full bg-line" />
-      {spaces.map((sp) => (
-        <SpaceButton key={sp.id} space={sp} active={view.kind === 'space' && view.spaceId === sp.id} sortProps={sort.item(sp.id)} />
-      ))}
+      {spaces.map((sp) => {
+        const folder = folderOf(folders, sp.id)
+        if (!folder) return <SpaceButton key={sp.id} space={sp} active={activeId === sp.id} sortProps={sort.item(sp.id)} />
+        // The folder stands where its first server is; its other servers show inside it.
+        if (spaces.find((x) => folder.spaceIds.includes(x.id)) !== sp) return null
+        return <FolderGroup key={`folder:${folder.id}`} folder={folder} spaces={spaces.filter((x) => folder.spaceIds.includes(x.id))} activeId={activeId} sortItem={sort.item} />
+      })}
       <div className="my-0.5 h-0.5 w-8 rounded-full bg-line" />
       <RailButton label="Gemerkt" badge={saved} has={here} pulse={pulse} className="lm-bm" onClick={() => openQuickList('bookmarks')}>
         <Bookmark size={21} />
