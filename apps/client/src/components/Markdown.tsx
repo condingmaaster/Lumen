@@ -24,11 +24,11 @@ import { codeOf, popCode, rememberCode } from '../lib/codeWindows'
 import { highlight } from '../lib/highlight'
 import { isMobile } from '../lib/mobile'
 
-// Small, safe subset: ```code blocks```, **bold**, *italic*, __underline__, ~~strike~~, `code`, ||spoiler||,
+// Small, safe subset: ```code blocks```, **bold**, *italic* and _italic_, __underline__, ~~strike~~, `code`, ||spoiler||,
 // links and [masked](https://…) links, "# / ## / ###" headings, "-# " small text, "- " and "1. " lists, @mentions, #channel links, <:name:id> custom emoji, {effect:text} text effects (lib/textfx.ts), "XYZ 80 64 -30" coordinates and "[ ] task" lines. Builds React nodes, never HTML strings.
 // The coordinate alternative has to stay in step with XYZ in lib/search.ts.
 const BASE_TOKEN =
-  /(\\[*_~`|<>#@[\]():\\-]|[xX][yY][zZ](?:\s*:)?\s+-?\d{1,8}[,\s]+-?\d{1,4}[,\s]+-?\d{1,8}(?=\s|$)|<a?:[a-z0-9_]{2,32}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}>|\*\*\*[^*]+\*\*\*|\*\*(?:`[^`]+`|[^*`]|\*(?!\*))+\*\*|__[^_]+__|~~[^~]+~~|\*(?=[^*\s])(?:`[^`]+`|[^*`])+\*|`[^`]+`|\|\|[^|]+\|\||\[[^\]\n]{1,200}\]\(https?:\/\/(?:[^\s()<]|\([^\s()<]*\))+\)|<https?:\/\/[^\s<>]+>|https?:\/\/[^\s<]+|@[a-zA-Z0-9_.-]{2,32}|#[\wäöüÄÖÜß-]{1,32})/
+  /(\\[*_~`|<>#@[\]():\\-]|[xX][yY][zZ](?:\s*:)?\s+-?\d{1,8}[,\s]+-?\d{1,4}[,\s]+-?\d{1,8}(?=\s|$)|<a?:[a-z0-9_]{2,32}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}>|\*\*\*[^*]+\*\*\*|\*\*(?:`[^`]+`|[^*`]|\*(?!\*))+\*\*|__[^_]+__|_[^_\s][^_\n]*_(?!\w)|~~[^~]+~~|\*(?=[^*\s])(?:`[^`]+`|[^*`])+\*|`[^`]+`|\|\|[^|]+\|\||\[[^\]\n]{1,200}\]\(https?:\/\/(?:[^\s()<]|\([^\s()<]*\))+\)|<https?:\/\/[^\s<>]+>|https?:\/\/[^\s<]+|@[a-zA-Z0-9_.-]{2,32}|#[\wäöüÄÖÜß-]{1,32})/
 const TOKEN = new RegExp(`(${FX_TOKEN}|${TIME_TOKEN}|${BASE_TOKEN.source.slice(1)}`, 'g')
 
 /** A bare link ends before trailing punctuation and an unmatched ")" or "]": in "(siehe https://x.de/a)." only https://x.de/a is the link. */
@@ -237,6 +237,8 @@ function Inline({ text, self, onMention, known }: Omit<Props, 'jumbo' | 'taskId'
     const i = m.index ?? 0
     // "xyz 1 2 3" glued to a word (no lookbehind in the pattern, see search.ts) stays plain text.
     if ((t[0] === 'x' || t[0] === 'X') && !startsWord(text, i)) continue
+    // "_kursiv_" only as a whole word: snake_case_names stay as they are.
+    if (t[0] === '_' && t[1] !== '_' && !startsWord(text, i)) continue
     if (i > last) out.push(text.slice(last, i))
     // "\*" shows a plain "*" (as in Discord): the character after a backslash starts nothing.
     if (t[0] === '\\') {
@@ -266,6 +268,7 @@ function Inline({ text, self, onMention, known }: Omit<Props, 'jumbo' | 'taskId'
         </strong>,
       )
     else if (t.startsWith('**')) out.push(<strong key={i}><Inline text={t.slice(2, -2)} self={self} onMention={onMention} known={known} /></strong>)
+    else if (t[0] === '_' && t[1] !== '_') out.push(<em key={i}><Inline text={t.slice(1, -1)} self={self} onMention={onMention} known={known} /></em>)
     else if (t.startsWith('__')) out.push(<u key={i}><Inline text={t.slice(2, -2)} self={self} onMention={onMention} known={known} /></u>)
     else if (t.startsWith('~~')) out.push(<s key={i}><Inline text={t.slice(2, -2)} self={self} onMention={onMention} known={known} /></s>)
     else if (t.startsWith('`'))

@@ -37,3 +37,10 @@ test('a * inside a code span never closes an italic; code inside bold stays code
   assert.match(html('*kursiv*'), /<em>kursiv<\/em>/)
   assert.ok(!html('2 * 3 * 4').includes('<em>'))
 })
+
+test('_italic_ as a whole word, not inside snake_case', () => {
+  assert.match(html('ganz _kursiv_ hier'), /ganz <em>kursiv<\/em> hier/)
+  assert.ok(!html('my_var_name').includes('<em>'))
+  assert.ok(!html('a_b_ c').includes('<em>'))
+  assert.match(html('__unter__'), /<u>unter<\/u>/)
+})
