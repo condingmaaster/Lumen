@@ -74,8 +74,11 @@ function show(el: HTMLElement) {
   if (tipGlyph || tipImg) {
     const icon = document.createElement(tipImg ? 'img' : 'span')
     icon.className = 'lm-tip-icon'
-    if (icon instanceof HTMLImageElement) icon.src = tipImg ?? ''
-    else icon.textContent = tipGlyph ?? ''
+    if (icon instanceof HTMLImageElement) {
+      icon.alt = ''
+      icon.onerror = () => icon.remove()
+      icon.src = tipImg ?? ''
+    } else icon.textContent = tipGlyph ?? ''
     const label = document.createElement('span')
     label.textContent = text
     t.replaceChildren(icon, label)
@@ -141,7 +144,11 @@ const targetOf = (e: Event): HTMLElement | null => {
   if (!(t instanceof Element)) return null
   // A reaction chip's own tooltip wins over the title of the emoji picture inside it.
   const rich = t.closest<HTMLElement>('[data-tip-glyph], [data-tip-img]')
-  if (rich && (rich.hasAttribute('title') || stash.has(rich))) return rich
+  if (rich && (rich.hasAttribute('title') || stash.has(rich))) {
+    // The emoji picture inside keeps no title of its own: the browser would show it over this one.
+    rich.querySelectorAll('[title]').forEach((c) => c.removeAttribute('title'))
+    return rich
+  }
   const el = t.closest<HTMLElement>('[title]')
   if (el && !el.closest('svg') && !el.hasAttribute('data-no-tip') && el.getAttribute('title')?.trim()) return el
   return null
