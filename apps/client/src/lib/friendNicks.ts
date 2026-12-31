@@ -8,7 +8,11 @@ import { useStore } from './store'
 const KEY = 'lumen.friendNicks'
 export const MAX_FRIEND_NICK_LEN = 32
 
-export const useFriendNicks = create<{ nicks: Record<string, string> }>(() => ({ nicks: load<Record<string, string>>(KEY, {}) }))
+// Valid JSON of the wrong shape (hand-edited or from an old version): only the string entries count.
+const nicksOr = (v: unknown): Record<string, string> =>
+  v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).filter(([, x]) => typeof x === 'string' && x.trim())) : {}
+
+export const useFriendNicks = create<{ nicks: Record<string, string> }>(() => ({ nicks: nicksOr(load<unknown>(KEY, {})) }))
 
 // Never on your own name (another account may have set one for you on this device). The store is read only
 // when called, so the import cycle store → protocol → here stays harmless.
