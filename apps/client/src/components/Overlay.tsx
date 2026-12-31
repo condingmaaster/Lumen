@@ -443,7 +443,10 @@ export function useMenuNav(focus = true) {
     const items = [...e.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled):not([data-nav-skip])')]
     if (!items.length) return
     e.preventDefault()
-    const at = items.indexOf(document.activeElement as HTMLElement)
+    // On a side button the arrows go on from its row.
+    const active = document.activeElement as HTMLElement | null
+    const row = active?.closest('[data-nav-skip]') ? active.parentElement?.querySelector<HTMLElement>('button:not([data-nav-skip])') : active
+    const at = items.indexOf(row as HTMLElement)
     const next =
       e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : e.key === 'ArrowDown' ? (at + 1) % items.length : at < 0 ? items.length - 1 : (at - 1 + items.length) % items.length
     items[next].focus()
