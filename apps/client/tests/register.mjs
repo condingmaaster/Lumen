@@ -8,4 +8,13 @@ globalThis.localStorage = {
   removeItem: (k) => void mem.delete(k),
   clear: () => mem.clear(),
 }
+// The little of a browser that modules read while loading.
+globalThis.location ??= new URL('http://localhost:5173/')
+globalThis.window ??= globalThis
+globalThis.navigator ??= { platform: 'Linux', userAgent: 'node', language: 'de-DE', languages: ['de-DE'] }
+const events = new EventTarget()
+globalThis.addEventListener ??= events.addEventListener.bind(events)
+globalThis.removeEventListener ??= events.removeEventListener.bind(events)
+globalThis.dispatchEvent ??= events.dispatchEvent.bind(events)
+globalThis.matchMedia ??= () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} })
 register('./ts-loader.mjs', import.meta.url)
