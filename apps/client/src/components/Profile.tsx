@@ -510,6 +510,7 @@ export function DmProfilePanel({ userId, dmId, fill }: { userId: string; dmId?: 
   const user = useUser(userId)
   const sharedGroups = useStore(useShallow((s) => Object.values(s.dms).filter((d) => d.kind === 'group_dm' && d.recipients.some((r) => r.id === userId))))
   const sharedSpaces = useSharedSpaces(userId)
+  const friend = useStore((s) => s.friends[userId])
   const panel = useRef<HTMLElement>(null)
   useCardIntro(panel, user?.id)
   if (!user) return null
@@ -533,6 +534,7 @@ export function DmProfilePanel({ userId, dmId, fill }: { userId: string; dmId?: 
         <div className="space-y-3 rounded-card bg-surface-2/70 p-3">
           {user.bio && <Section title="Über mich">{<p className="pf-bio whitespace-pre-wrap break-words">{user.bio}</p>}</Section>}
           <Section title="Mitglied seit">{memberSince(user.created_at)}</Section>
+          {friend?.kind === 'friend' && <Section title="Befreundet seit">{memberSince(friend.since)}</Section>}
           {user.id !== useStore.getState().me?.id && <FriendNick user={user} />}
           <Note userId={user.id} />
         </div>
