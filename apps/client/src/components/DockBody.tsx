@@ -1,10 +1,10 @@
 // What a docked panel or floating window shows: a chat (channel, DM, thread) or one of the lists that
-// dock like chats (lib/dock panels: a server's member list, a channel's pinned messages, threads and media, the quick lists, the friends page, a chat's search, the DM list, someone's profile, the soundboard).
+// dock like chats (lib/dock panels: a server's member list, a channel's pinned messages, threads and media, the quick lists, the friends page, a chat's search, the DM list, someone's profile, the soundboard, who is in a voice channel).
 
 import { parsePanel } from '../lib/dock'
-import { useStore } from '../lib/store'
+import { useStore, voiceIn } from '../lib/store'
 import { Badge, DmList } from './DmList'
-import { ChatView, SearchPanel } from './ChatView'
+import { ChatView, SearchPanel, findChannel } from './ChatView'
 import { GroupMemberList, SpaceMemberList } from './MemberList'
 import { DmProfilePanel } from './Profile'
 import { FriendsPage } from './FriendsPage'
@@ -14,12 +14,16 @@ import { QuickPanel } from './QuickLists'
 import { isQuickKind } from '../lib/quickList'
 import { ThreadsPanel } from './ThreadList'
 import { SoundboardPanel } from './voice/Soundboard'
+import { BridgedMember, VoiceMember } from './ChannelSidebar'
+import { bridgedOfState, useVoice } from '../lib/voice'
+import { useShallow } from 'zustand/react/shallow'
 
 export function DockBody({ chat, folded }: { chat: { channelId: string; thread?: boolean }; folded?: boolean }) {
   const panel = parsePanel(chat.channelId)
   if (!panel) return <ChatView key={chat.channelId} channelId={chat.channelId} thread={chat.thread} docked folded={folded} />
   if (panel.kind === 'search') return <SearchPanel key={chat.channelId} channelId={panel.id} />
   if (panel.kind === 'friends') return <FriendsPage key={chat.channelId} docked />
+  if (panel.kind === 'voice') return <VoicePeoplePanel key={chat.channelId} channelId={panel.id} />
   if (panel.kind === 'sounds') return <SoundboardPanel key={chat.channelId} />
   if (panel.kind === 'profile') return <DmProfilePanel key={chat.channelId} userId={panel.id} fill />
   if (panel.kind === 'dms')
@@ -48,6 +52,33 @@ function MembersPanel({ id }: { id: string }) {
   }
   if (!space) return <p className="flex-1 bg-surface p-6 text-center text-sm text-muted">Das gibt es hier nicht mehr.</p>
   return <SpaceMemberList space={space} fill />
+}
+
+/** "voice:<channel>": who is in a voice channel right now, also without being in it; a click on "Beitreten" joins. */
+function VoicePeoplePanel({ channelId }: { channelId: string }) {
+  const channel = useStore((s) => findChannel(s.spaces, channelId))
+  const states = useStore(useShallow((s) => voiceIn(s, channelId)))
+  const voice = useVoice()
+  if (!channel) return <p className="flex-1 bg-surface p-6 text-center text-sm text-muted">Das gibt es hier nicht mehr.</p>
+  const inside = voice.channelId === channelId
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto bg-sidebar p-2">
+      <div className="mb-2 flex items-center gap-2 px-1.5">
+        <span className="min-w-0 flex-1 truncate text-xs text-faint">{states.length === 0 ? 'Niemand drin' : states.length === 1 ? '1 Person drin' : `${states.length} Leute drin`}</span>
+        {!inside && (
+          <button type="button" onClick={() => void voice.join(channelId)} className="rounded-lg bg-success px-2.5 py-1 text-xs font-semibold text-white hover:brightness-110">
+            Beitreten
+          </button>
+        )}
+      </div>
+      <div className="space-y-px">
+        {states.map((v) => {
+          const b = bridgedOfState(v)
+          return b ? <BridgedMember key={v.user_id} p={b} /> : <VoiceMember key={v.user_id} state={v} />
+        })}
+      </div>
+    </div>
+  )
 }
 
 /** Unread messages of a docked or floating chat (counted while it is folded), in its title bar. */

@@ -34,7 +34,7 @@ import { VoiceStatusEditor, VoiceStatusLine } from './voice/VoiceStatus'
 import { VoiceAudioMenuItems } from './voice/VoiceAudioMenu'
 import { UserMenuItems } from './UserMenu'
 import { DockChatChoice, DockChatItem, DockSideItems } from './DockMenu'
-import { FRIENDS_PANEL, dockCall, dockChat, popChat, undockCall, useDock } from '../lib/dock'
+import { FRIENDS_PANEL, dockCall, dockChat, panelKey, popChat, undockCall, useDock } from '../lib/dock'
 import { useCallWindow } from '../lib/callWindow'
 import { ChannelDialog, DeleteChannelDialog } from './ChannelDialog'
 import { useSwitcher } from './QuickSwitcher'
@@ -570,6 +570,7 @@ function ChannelMenu({
       {text && <MenuItem icon={<Search size={16} />} label="Hier suchen" onClick={() => goAndFocus('search')} />}
       {text && <DockChatItem channelId={channel.id} onChoose={() => setDockChoice(true)} />}
       {myCall && <MenuItem icon={<PanelTop size={16} />} label="Andocken / als Fenster …" onClick={() => setDockChoice(true)} />}
+      {!text && !isMobile() && <MenuItem icon={<Users size={16} />} label="Wer drin ist, als Fenster" onClick={() => (close(), popChat(panelKey('voice', channel.id)))} />}
       <MenuItem
         icon={<Star size={16} className={fav ? 'fill-current' : undefined} />}
         label={fav ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen'}
@@ -863,7 +864,7 @@ function VoiceChannelRow({
 
 /** Someone from Discord or Minecraft, carried in by the voice bridge: no profile, no DM. Right click mutes them
  * for me or sets their volume (each talking bridged person has an own LiveKit track with this identity). */
-function BridgedMember({ p }: { p: BridgedParticipant }) {
+export function BridgedMember({ p }: { p: BridgedParticipant }) {
   const speaking = useSpeaking(p.identity)
   const muted = useUserAudioPref(p.identity).muted
   const menu = useContextMenu()
@@ -969,7 +970,7 @@ function useJoinFlight(ref: React.RefObject<HTMLElement | null>, v: VoiceState, 
   }, [ref, v.channel_id, v.joined_at, mine])
 }
 
-function VoiceMember({ state: v }: { state: VoiceState }) {
+export function VoiceMember({ state: v }: { state: VoiceState }) {
   const user = useStore((s) => s.users[v.user_id])
   const mine = useStore((s) => s.me?.id === v.user_id)
   const name = useMemberName(useChannelSpaceId(v.channel_id), user)
