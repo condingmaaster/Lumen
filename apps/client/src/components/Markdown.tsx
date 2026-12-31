@@ -7,6 +7,7 @@ import { XYZ, startsWord } from '../lib/search'
 import { fenceParts, taskDone, taskKey, taskOf, toggleTask, useTasks } from '../lib/tasks'
 import { linkTarget, openMessageLink, parseMessageLink } from '../lib/links'
 import { useStore } from '../lib/store'
+import { plainText } from '../lib/customEmoji'
 import { useUi } from '../lib/ui'
 import { toast } from '../lib/toast'
 import { ConfirmDialog, copyText } from './Overlay'
@@ -468,6 +469,14 @@ function ChannelRef({ name }: { name: string }) {
 function MessageLink({ url }: { url: string }) {
   const { channelId, messageId } = parseMessageLink(url)!
   const target = useStore(useShallow((s) => linkTarget(s, channelId)))
+  // Hovering shows who wrote the linked message and how it starts, when it is loaded on this device.
+  const preview = useStore((s) => {
+    const m = messageId ? s.messages[channelId]?.find((x) => x.id === messageId) : undefined
+    if (!m) return null
+    const text = plainText(m.content).replace(/\s+/g, ' ').trim()
+    const body = text ? (text.length > 140 ? `${text.slice(0, 140)}…` : text) : m.attachments?.length ? 'Anhang' : ''
+    return `${m.author.display_name || m.author.username}: ${body}`
+  })
   if (!target)
     return (
       <a href={url} target="_blank" rel="noreferrer" className="text-accent hover:underline">
@@ -484,7 +493,7 @@ function MessageLink({ url }: { url: string }) {
         openMessageLink(channelId, messageId)
       }}
       {...dockable(channelId, { thread: target.kind === 'thread' })}
-      title={messageId ? 'Zur Nachricht springen' : 'Kanal öffnen'}
+      title={messageId ? (preview ? `${preview}\n\nKlicken: zur Nachricht springen` : 'Zur Nachricht springen') : 'Kanal öffnen'}
       className="lm-msglink inline-flex items-center gap-1 rounded-md bg-accent-soft px-1.5 py-px align-baseline text-[0.92em] font-medium text-accent no-underline hover:underline"
     >
       <Icon size={13} className="shrink-0" />
