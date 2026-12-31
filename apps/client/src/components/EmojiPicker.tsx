@@ -84,7 +84,8 @@ export function EmojiPicker({ onPick, onClose, mode = 'text', bare, className = 
   const flipFavorite = (key: string, name: string) => {
     const before = favKeys.includes(key)
     // Ones that cannot show any more (a server left, an emoji deleted) would fill the list unseen: they go first.
-    if (!before && favKeys.length >= FAV_MAX) dropFavorites(favKeys.filter((k) => !favorites.some((f) => ('char' in f ? f.char : reactionKey(f)) === k)))
+    // Custom ones only once the servers' emoji are known (right after connecting the list may still be empty).
+    if (!before && favKeys.length >= FAV_MAX) dropFavorites(favKeys.filter((k) => (customAll.length || !k.startsWith('c:')) && !favorites.some((f) => ('char' in f ? f.char : reactionKey(f)) === k)))
     const on = toggleFavorite(key)
     setFavNote(on ? `${name} ist jetzt ein Favorit.` : before ? `${name} ist kein Favorit mehr.` : 'Mehr Favoriten gehen nicht – entferne erst einen.')
     clearTimeout(favTimer.current)
