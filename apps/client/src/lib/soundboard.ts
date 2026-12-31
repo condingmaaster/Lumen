@@ -3,6 +3,7 @@
 // AudioContext: it is never mixed into the microphone track and does not touch voice.ts.
 // Local prefs (volume, mute) live in localStorage `lumen.soundboard`.
 
+import { rethrowUpload } from './uploadError'
 import { useEffect } from 'react'
 import { create } from 'zustand'
 import { isDemoMode, mediaUrl, onFrame, rest, send } from './connection'
@@ -380,7 +381,7 @@ export async function createSound(spaceId: string, file: File, name: string, emo
   const q = new URLSearchParams({ name, volume: String(volume), duration_ms: String(ms) })
   if (emoji.trim()) q.set('emoji', emoji.trim())
   const type = file.name.toLowerCase().endsWith('.ogg') ? 'audio/ogg' : file.name.toLowerCase().endsWith('.wav') ? 'audio/wav' : 'audio/mpeg'
-  const sounds = await rest<Sound[]>('POST', `/spaces/${spaceId}/sounds?${q}`, file, type)
+  const sounds = await rest<Sound[]>('POST', `/spaces/${spaceId}/sounds?${q}`, file, type).catch(rethrowUpload)
   useSoundboard.getState().set({ sounds: { ...useSoundboard.getState().sounds, [spaceId]: sounds } })
 }
 

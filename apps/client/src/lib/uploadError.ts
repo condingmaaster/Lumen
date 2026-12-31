@@ -15,3 +15,8 @@ export function uploadRetryable(e: unknown): boolean {
   if ((e as { retryAt?: number | null }).retryAt) return false
   return e.code === 'network' || e.status >= 500 || e.status === 408 || e.status === 429
 }
+
+/** For `.catch` on any file upload (emoji, sticker, sound, profile picture): a server fault says so; anything else stays. */
+export function rethrowUpload(e: unknown): never {
+  throw e instanceof ApiError && e.status >= 500 ? new ApiError(e.code, uploadErrorText(e), e.status) : e
+}

@@ -4,6 +4,7 @@
  * chat's input. Dropped onto an open chat, files and text go into its input as before (Composer).
  * Outside Lumen a dragged message is its text and a picture its file.
  */
+import { uploadErrorText } from './uploadError'
 import type { DragEvent as ReactDragEvent } from 'react'
 import { chatNameOf, openInMain } from '../components/dockParts'
 import { findChannel } from '../components/ChatView'
@@ -167,7 +168,7 @@ export async function sendFiles(chat: string, files: File[], label: string, text
     const atts = await Promise.all(list.map((f) => uploadAttachment(chat, f, () => {}, new AbortController().signal)))
     undoToast(`Gesendet: ${label}`, chat, sendMessage(chat, text, undefined, atts))
   } catch (e) {
-    toast(e instanceof Error ? e.message : 'Senden fehlgeschlagen', { kind: 'error' })
+    toast(uploadErrorText(e), { kind: 'error' })
   }
 }
 

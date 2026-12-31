@@ -1,6 +1,7 @@
 // User actions: REST calls against the gateway, with local fallbacks in demo mode.
 // The gateway echoes changes as WS frames; responses are applied right away too so the UI feels instant.
 
+import { rethrowUpload } from './uploadError'
 import { dispatchLocal, isDemoMode, rest, send } from './connection'
 import type { Cosmetics } from './cosmetics'
 import { pulsePin } from './pins'
@@ -348,7 +349,7 @@ export async function uploadImage(kind: 'avatar' | 'banner', file: File | null) 
     if (s.me) s.setMe({ ...s.me, [`${kind}_url`]: file ? URL.createObjectURL(file) : null })
     return
   }
-  const me = file ? await rest<Me>('PUT', `/me/${kind}`, file, file.type) : await rest<Me>('DELETE', `/me/${kind}`)
+  const me = file ? await rest<Me>('PUT', `/me/${kind}`, file, file.type).catch(rethrowUpload) : await rest<Me>('DELETE', `/me/${kind}`)
   s.setMe(me)
 }
 
@@ -463,7 +464,7 @@ const byName = <T extends { name: string }>(list: T[]) => [...list].sort((a, b) 
 
 export async function uploadEmoji(spaceId: string, name: string, file: File) {
   noDemo()
-  const created = await rest<CustomEmoji>('POST', `/spaces/${spaceId}/emojis?name=${enc(name)}`, file, file.type || 'image/png')
+  const created = await rest<CustomEmoji>('POST', `/spaces/${spaceId}/emojis?name=${enc(name)}`, file, file.type || 'image/png').catch(rethrowUpload)
   const have = useStore.getState().spaces.find((x) => x.id === spaceId)?.emojis ?? []
   useStore.getState().apply({ op: 'emoji_update', space_id: spaceId, emojis: byName([...have.filter((e) => e.id !== created.id), created]) })
 }
@@ -483,7 +484,7 @@ export async function deleteEmoji(e: CustomEmoji) {
 export async function uploadSticker(spaceId: string, name: string, emoji: string, file: File) {
   noDemo()
   const q = `name=${enc(name)}${emoji ? `&emoji=${enc(emoji)}` : ''}`
-  const created = await rest<Sticker>('POST', `/spaces/${spaceId}/stickers?${q}`, file, file.type || 'image/png')
+  const created = await rest<Sticker>('POST', `/spaces/${spaceId}/stickers?${q}`, file, file.type || 'image/png').catch(rethrowUpload)
   const have = useStore.getState().spaces.find((x) => x.id === spaceId)?.stickers ?? []
   useStore.getState().apply({ op: 'sticker_update', space_id: spaceId, stickers: byName([...have.filter((x) => x.id !== created.id), created]) })
 }

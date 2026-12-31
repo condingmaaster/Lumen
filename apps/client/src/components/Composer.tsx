@@ -256,7 +256,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
         sendMessage(to, '', replyTo, [att])
         if (replyTo) setReply(to, undefined)
       })
-      .catch((e) => toast(e instanceof Error ? e.message : 'Die Sprachnachricht ließ sich nicht senden.', { kind: 'error' }))
+      .catch((e) => toast(uploadErrorText(e), { kind: 'error' }))
       .finally(() => setVoiceSending(false))
   }
   // The card of a failed upload offers another go (the server was down, the line dropped): same file, same place.
