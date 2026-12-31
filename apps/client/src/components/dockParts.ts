@@ -267,7 +267,7 @@ export function dockFromList(chatOf: (id: string) => string | null | undefined) 
 /** The hook form, for a header button that opens a list (threads, media, pins, members). */
 export const useButtonDock = (key: string, after?: () => void) => dockable(key, { after })
 
-export type ChatKind = 'thread' | 'dm' | 'channel' | 'members' | 'pins' | 'threads' | 'media' | 'quick' | 'friends' | 'search'
+export type ChatKind = 'thread' | 'dm' | 'channel' | 'members' | 'pins' | 'threads' | 'media' | 'quick' | 'friends' | 'search' | 'dms'
 
 export function useChatName(chat: { channelId: string; thread?: boolean }): { name: string; kind: ChatKind } {
   return useStore(useShallow((s) => chatNameOf(s, chat)))
@@ -283,6 +283,7 @@ export function chatNameOf(s: ReturnType<typeof useStore.getState>, chat: { chan
     return { name: `Mitglieder · ${where}`, kind: 'members' as ChatKind }
   }
   if (panel?.kind === 'friends') return { name: 'Freunde', kind: 'friends' as ChatKind }
+  if (panel?.kind === 'dms') return { name: 'Direktnachrichten', kind: 'dms' as ChatKind }
   if (panel?.kind === 'quick') return { name: isQuickKind(panel.id) ? QUICK_TITLES[panel.id] : 'Liste', kind: 'quick' as ChatKind }
   if (panel) {
     // Pins, threads, media and searches belong to a channel, a DM or a thread.
@@ -299,7 +300,7 @@ export function chatNameOf(s: ReturnType<typeof useStore.getState>, chat: { chan
 }
 
 export function chatIcon(kind: ChatKind) {
-  return kind === 'thread' ? MessagesSquare : kind === 'dm' ? AtSign : kind === 'members' || kind === 'friends' ? Users : kind === 'pins' ? Pin : kind === 'threads' ? ListTree : kind === 'media' ? Images : kind === 'quick' ? ListChecks : kind === 'search' ? Search : Hash
+  return kind === 'thread' ? MessagesSquare : kind === 'dm' || kind === 'dms' ? AtSign : kind === 'members' || kind === 'friends' ? Users : kind === 'pins' ? Pin : kind === 'threads' ? ListTree : kind === 'media' ? Images : kind === 'quick' ? ListChecks : kind === 'search' ? Search : Hash
 }
 
 /** "Als Hauptansicht öffnen" for a docked or floating chat or list (the caller removes it from the dock first). */
@@ -313,7 +314,7 @@ export function openInMain(chat: { channelId: string; thread?: boolean }) {
     useUi.setState(isMidWidth() ? { membersDrawer: true } : { showMembers: true })
     return
   }
-  if (panel?.kind === 'friends') return ui.openHome(null)
+  if (panel?.kind === 'friends' || panel?.kind === 'dms') return ui.openHome(null)
   if (panel?.kind === 'quick') return isQuickKind(panel.id) ? openQuickList(panel.id) : undefined
   const id = panel ? panel.id : chat.channelId
   if (chat.thread || useStore.getState().threads[id]) return openThread(id)

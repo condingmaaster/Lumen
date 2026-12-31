@@ -1,9 +1,9 @@
 // What a docked panel or floating window shows: a chat (channel, DM, thread) or one of the lists that
-// dock like chats (lib/dock panels: a server's member list, a channel's pinned messages, threads and media, the quick lists, the friends page, a chat's search).
+// dock like chats (lib/dock panels: a server's member list, a channel's pinned messages, threads and media, the quick lists, the friends page, a chat's search, the DM list).
 
 import { parsePanel } from '../lib/dock'
 import { useStore } from '../lib/store'
-import { Badge } from './DmList'
+import { Badge, DmList } from './DmList'
 import { ChatView, SearchPanel } from './ChatView'
 import { GroupMemberList, SpaceMemberList } from './MemberList'
 import { DmProfilePanel } from './Profile'
@@ -19,6 +19,12 @@ export function DockBody({ chat, folded }: { chat: { channelId: string; thread?:
   if (!panel) return <ChatView key={chat.channelId} channelId={chat.channelId} thread={chat.thread} docked folded={folded} />
   if (panel.kind === 'search') return <SearchPanel key={chat.channelId} channelId={panel.id} />
   if (panel.kind === 'friends') return <FriendsPage key={chat.channelId} docked />
+  if (panel.kind === 'dms')
+    return (
+      <div key={chat.channelId} className="min-h-0 flex-1 overflow-y-auto bg-sidebar px-2 pb-3">
+        <DmList docked />
+      </div>
+    )
   if (panel.kind === 'pins') return <PinsPanel key={chat.channelId} channelId={panel.id} />
   if (panel.kind === 'quick') return isQuickKind(panel.id) ? <QuickPanel key={chat.channelId} kind={panel.id} /> : null
   if (panel.kind === 'media') return <MediaPanel key={chat.channelId} channelId={panel.id} />

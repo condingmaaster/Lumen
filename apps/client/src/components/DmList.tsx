@@ -1,4 +1,4 @@
-import { CheckCheck, Copy, HeadphoneOff, IdCard, LogOut, Pin, PinOff, Plus, Search, UserRound, Users, X } from 'lucide-react'
+import { CheckCheck, Copy, HeadphoneOff, IdCard, LogOut, PanelRight, PictureInPicture2, Pin, PinOff, Plus, Search, UserRound, Users, X } from 'lucide-react'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { HTMLAttributes } from 'react'
 import { useShallow } from 'zustand/react/shallow'
@@ -10,7 +10,7 @@ import { EASE, motionOk, play, settled } from '../lib/anim'
 import { useBarTravel } from '../lib/barTravel'
 import { nowFrame, useFlipList } from '../lib/navFx'
 import { useReorder } from '../lib/reorder'
-import { dockChat, popChat } from '../lib/dock'
+import { DMS_PANEL, dockChat, popChat } from '../lib/dock'
 import { chatRect } from '../lib/callWindow'
 import { isMobile } from '../lib/mobile'
 import { load } from '../lib/storage'
@@ -55,7 +55,8 @@ export function GroupIcon({ dm, size = 32 }: { dm: DmChannel; size?: number }) {
 const beforeDms = (cb: () => void) => useStore.subscribe((s, p) => s.dms !== p.dms && cb())
 
 /** DM list for the home sidebar: pinned conversations first (own order, draggable), then by last activity. */
-export function DmList() {
+/** The conversations; `docked` as a panel or window beside a server (lib/dock DMS_PANEL). */
+export function DmList({ docked = false }: { docked?: boolean }) {
   const dms = useStore(useShallow((s) => Object.values(s.dms)))
   const [onlyHistory, setOnlyHistory] = useState(false)
   const [onlyNote, setOnlyNote] = useState(false)
@@ -75,7 +76,8 @@ export function DmList() {
   const pinned = pinIds.map((id) => shown.find((dm) => dm.id === id)).filter((dm): dm is DmChannel => !!dm)
   const rest = shown.filter((dm) => !pinIds.includes(dm.id))
   const sort = useReorder({
-    group: 'dms-pinned',
+    // Its own group as a panel: the sidebar's list may be open at the same time.
+    group: docked ? 'dms-pinned-panel' : 'dms-pinned',
     ids: pinned.map((dm) => dm.id),
     onMove: movePin,
     dockable: () => !isMobile(),
@@ -89,6 +91,16 @@ export function DmList() {
     <div ref={box}>
       <div className="group mt-4 mb-1 flex items-center justify-between px-2 text-[11px] font-bold uppercase tracking-wider text-faint">
         <span className="group-hover:text-muted">Direktnachrichten</span>
+        {!docked && (
+          <span className="lm-members-dock ml-auto hidden gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 md:flex">
+            <button type="button" className="lm-win-btn" title="Direktnachrichten rechts andocken (bleiben neben einem Server offen)" aria-label="Direktnachrichten rechts andocken" onClick={() => dockChat(DMS_PANEL, 'right')}>
+              <PanelRight size={14} />
+            </button>
+            <button type="button" className="lm-win-btn" title="Direktnachrichten als Fenster öffnen" aria-label="Direktnachrichten als Fenster öffnen" onClick={() => popChat(DMS_PANEL)}>
+              <PictureInPicture2 size={14} />
+            </button>
+          </span>
+        )}
         <button
           title="Gruppe erstellen"
           onClick={() => useUi.getState().setGroupDialog({ mode: 'create' })}
