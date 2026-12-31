@@ -156,7 +156,10 @@ let owner = ''
 const dbName = () => `lumen-attachments-${owner}`
 
 let dbPromise: Promise<IDBDatabase | null> | null = null
+// While the copies are being deleted nothing may open the database again (that would block the delete).
+let clearing = false
 function db(): Promise<IDBDatabase | null> {
+  if (clearing) return Promise.resolve(null)
   dbPromise ??= new Promise((resolve) => {
     try {
       const req = indexedDB.open(dbName(), 1)
@@ -233,9 +236,14 @@ export function setAttachmentOwner(userId: string) {
 /** Deletes this account's local attachment copies on this device. */
 export async function clearAttachmentCopies() {
   const prev = dbPromise
-  closeDb()
-  await prev
-  await deleteDb(dbName())
+  clearing = true
+  try {
+    closeDb()
+    await prev
+    await deleteDb(dbName())
+  } finally {
+    clearing = false
+  }
 }
 
 /** Drops local copies (message deleted). */
@@ -251,6 +259,7 @@ export async function forgetAttachments(ids: string[]) {
 export async function fetchAttachment(a: Attachment): Promise<Blob | null> {
   // Large files never go through memory or IndexedDB (see downloadLarge).
   if (a.large) return null
+  const who = owner
   const local = await recall(a.id)
   if (local) return local
   const url = mediaUrl(a.url)
@@ -259,13 +268,16 @@ export async function fetchAttachment(a: Attachment): Promise<Blob | null> {
   if ([403, 404, 410].includes(res.status)) return null
   if (!res.ok) throw new Error(`http_${res.status}`)
   const blob = await res.blob()
+  // Signed into another account meanwhile: the file is neither kept in that account's copies nor confirmed by it.
+  if (who !== owner) return blob
   // The server only keeps files until every recipient has one: confirm once it's stored here.
   void remember(a.id, blob).then((ok) => ok && !isDemoMode() && rest('POST', `/attachments/${a.id}/received`).catch(() => {}))
   return blob
 }
 
 let persistAsked = false
-let collecting = false
+/** The account whose waiting files are being collected right now. */
+let collecting: string | null = null
 
 /**
  * Downloads every file waiting on the server for this account (called after connecting), so they
@@ -273,19 +285,23 @@ let collecting = false
  * to evict it.
  */
 export async function collectWaitingAttachments() {
-  if (collecting || isDemoMode()) return
-  collecting = true
+  if (collecting === owner || isDemoMode()) return
+  const who = owner
+  collecting = who
   try {
     if (!persistAsked) {
       persistAsked = true
       void navigator.storage?.persist?.().catch(() => false)
     }
     const list = await rest<Attachment[]>('GET', '/attachments/waiting')
-    for (const a of list) await fetchAttachment(a).catch(() => null)
+    for (const a of list) {
+      if (owner !== who) break
+      await fetchAttachment(a).catch(() => null)
+    }
   } catch {
     /* offline or server busy: next connect tries again */
   } finally {
-    collecting = false
+    if (collecting === who) collecting = null
   }
 }
 
@@ -413,7 +429,7 @@ async function call<T>(method: string, path: string, init: CallInit = {}): Promi
 }
 
 async function sha256Hex(buf: ArrayBuffer) {
-  if (!crypto.subtle) throw new ApiError('no_crypto', 'Dieses Gerät kann die Datei nicht prüfen (unsichere Verbindung).', 0)
+  if (!crypto.subtle) throw new ApiError('no_crypto', 'Dieses Gerät kann die Datei nicht prüfen (unsichere Verbindung).', 400)
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', buf))
   return Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('')
 }
@@ -481,7 +497,13 @@ async function uploadLarge(channelId: string, file: File, onProgress: (fraction:
         signal.throwIfAborted()
         if (e instanceof ApiError && e.code === 'wrong_offset') {
           // A reply got lost on the way: continue from the server's state.
-          received = await status()
+          try {
+            received = await status()
+          } catch (e2) {
+            signal.throwIfAborted()
+            if (!transient(e2) || ++failures > MAX_FAILURES) throw e2
+            await pause(Math.min(1000 * 2 ** Math.min(failures, 5), 30_000), signal)
+          }
           continue
         }
         if (!transient(e) || ++failures > MAX_FAILURES) throw e

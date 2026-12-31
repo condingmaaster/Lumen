@@ -6,6 +6,7 @@ import { GATEWAY_URL, GATEWAY_WS_URL, PROTOCOL_VERSION } from './config'
 import type { Attachment, ClientFrame, Message, NewEvent, NewPoll, ServerFrame } from './protocol'
 import { collectWaitingAttachments, setAttachmentOwner } from './attachments'
 import { startHistory, stopHistory } from './history'
+import { useDrafts } from './drafts'
 import { useSession } from './session'
 import { useStore } from './store'
 
@@ -277,6 +278,8 @@ export function useConnection() {
       olderLoading.clear()
       historyLoading.clear()
       stopHistory()
+      // Unsent text belongs to the account that typed it.
+      useDrafts.setState({ drafts: {} })
       useStore.getState().reset()
     }
     // Reconnect only when the signed-in user changes.
