@@ -55,7 +55,13 @@ function open(channelId: string) {
   else if (info.spaceId) useUi.getState().openSpace(info.spaceId, channelId)
 }
 
+// Messages already handled: one sent twice (a second connection, a replay after reconnecting) pings once.
+const handled = new Set<string>()
+
 function handle(m: Message) {
+  if (handled.has(m.id)) return
+  handled.add(m.id)
+  if (handled.size > 500) handled.delete(handled.values().next().value!)
   const s = useStore.getState()
   const me = s.me
   if (!me || m.author.id === me.id) return
