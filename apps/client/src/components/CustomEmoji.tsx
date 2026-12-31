@@ -27,23 +27,33 @@ export function EmojiImage({ emoji, big, className = '' }: { emoji: CustomEmoji;
 }
 
 // An animated emoji held on its first frame: drawn once into a canvas (showing a cross-origin picture there is
-// fine, only reading it back would not be), the moving picture while pointed at.
+// fine, only reading it back would not be), the moving picture while pointed at. Loaded once it comes into
+// view, as the lazy <img> of a playing one.
 function StillEmoji({ emoji, big, className }: { emoji: CustomEmoji; big?: boolean; className: string }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const [hover, setHover] = useState(false)
   const src = mediaUrl(emoji.url) ?? ''
   useEffect(() => {
-    if (hover) return
+    const c = canvas.current
+    if (hover || !c) return
+    // Blank until the (new) picture is there, never the one before.
+    c.width = c.height = 1
     const img = new Image()
     img.onload = () => {
-      const c = canvas.current
-      if (!c) return
       c.width = img.naturalWidth
       c.height = img.naturalHeight
       c.getContext('2d')?.drawImage(img, 0, 0)
     }
-    img.src = src
-    return () => void (img.onload = null)
+    const seen = new IntersectionObserver(([e]) => {
+      if (!e?.isIntersecting) return
+      seen.disconnect()
+      if (src) img.src = src
+    })
+    seen.observe(c)
+    return () => {
+      seen.disconnect()
+      img.onload = null
+    }
   }, [src, hover])
   const cls = `lm-cemoji ${big ? 'lm-cemoji-big' : ''} ${className}`
   const label = `:${emoji.name}:`

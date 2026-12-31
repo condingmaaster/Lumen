@@ -77,12 +77,9 @@ export function plainText(content: string, spoilers = useReading.getState().spoi
     })
 }
 
-// Same spoiler shape as the renderer (Markdown), and like it never inside `code` or ```blocks```.
-const coverSpoilers = (text: string) =>
-  text
-    .split(/(```[\s\S]*?```|`[^`\n]*`)/)
-    .map((part, i) => (i % 2 ? part : part.replace(/\|\|[^|]+\|\|/g, '▒▒▒')))
-    .join('')
+// Same spoiler shape and order as the renderer (Markdown): left to right, code first where it starts first, so
+// `||a `b` c||` is one spoiler and `a || b` in code none.
+const coverSpoilers = (text: string) => text.replace(/```[\s\S]*?```|`[^`]+`|\|\|[^|]+\|\|/g, (m) => (m.startsWith('|') ? '▒▒▒' : m))
 
 /** Number of emoji (unicode and custom) when the text is nothing but those, otherwise 0. */
 export function jumboCount(text: string): number {
