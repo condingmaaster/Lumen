@@ -12,7 +12,7 @@ import type { DockSide } from './dock'
 import { hasOpenLayer } from '../components/Overlay'
 import type { Space } from './protocol'
 import { isMobile } from './mobile'
-import { isMuted } from './muted'
+import { isMuted, useHiddenChannels } from './muted'
 import { sortByOrder, sortedCategories, sortedChannels, useOrder } from './order'
 import { setReading, toggleReading, useReading } from './reading'
 import { closeThread, openThread } from './threads'
@@ -21,10 +21,13 @@ import { useUi } from './ui'
 import { getVoiceState, voiceActions } from './voice'
 
 /** The text channels of a space in sidebar order (including this device's own order). */
-const textChannels = (space: Space) =>
-  sortedCategories(space)
+/** With `shown`, only the ones the sidebar lists (not left out by "Kanäle durchsuchen"), plus that open one. */
+const textChannels = (space: Space, shown?: string | null) => {
+  const hidden = shown === undefined ? [] : useHiddenChannels.getState().ids
+  return sortedCategories(space)
     .flatMap((c) => sortedChannels(c))
-    .filter((c) => c.kind === 'text')
+    .filter((c) => c.kind === 'text' && (c.id === shown || !hidden.includes(c.id)))
+}
 
 let noticeTimer = 0
 /** Short live-region message above the composer (no toast system exists); a new one replaces the old. */
@@ -61,7 +64,7 @@ export function useNavShortcuts() {
         const { spaces, unread, threads } = useStore.getState()
         const space = spaces.find((s) => s.id === view.spaceId)
         if (!space) return
-        const channels = textChannels(space)
+        const channels = textChannels(space, view.channelId)
         const from = channels.findIndex((c) => c.id === view.channelId)
         // Walk once around the list, starting after the open channel (which comes last, for its threads).
         // A channel's own unread messages come before its unread threads, like the sidebar order.
@@ -83,7 +86,7 @@ export function useNavShortcuts() {
         if (view.kind !== 'space') return
         const space = useStore.getState().spaces.find((s) => s.id === view.spaceId)
         if (!space) return
-        const channels = textChannels(space)
+        const channels = textChannels(space, view.channelId)
         if (!channels.length) return
         const i = channels.findIndex((c) => c.id === view.channelId)
         const step = e.key === 'ArrowDown' ? 1 : -1
