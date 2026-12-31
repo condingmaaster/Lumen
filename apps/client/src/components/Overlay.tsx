@@ -439,7 +439,8 @@ export function useMenuNav(focus = true) {
   }, [focus])
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
-    const items = [...e.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled)')]
+    // Side buttons of a row (remove, mark read) stay reachable with Tab; the arrows go row by row.
+    const items = [...e.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled):not([data-nav-skip])')]
     if (!items.length) return
     e.preventDefault()
     const at = items.indexOf(document.activeElement as HTMLElement)

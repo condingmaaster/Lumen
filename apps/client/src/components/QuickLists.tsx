@@ -348,7 +348,7 @@ function QuickBody({ kind, onPicked, docked }: { kind: Kind; onPicked?: () => vo
           <>
           {kind === 'activity' && entries.length > 1 && (
             <div className="flex justify-end px-1 pb-1">
-              <button onClick={() => unreadIds.forEach(markRead)} className="flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-muted hover:bg-surface-2 hover:text-fg">
+              <button data-nav-skip onClick={() => unreadIds.forEach(markRead)} className="flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-muted hover:bg-surface-2 hover:text-fg">
                 <CheckCheck size={14} /> Alle als gelesen markieren
               </button>
             </div>
@@ -368,7 +368,14 @@ function QuickBody({ kind, onPicked, docked }: { kind: Kind; onPicked?: () => vo
               </button>
               {e.remove && (
                 <button
-                  onClick={e.remove}
+                  data-nav-skip
+                  onClick={(ev) => {
+                    // The row goes away: the focus moves on to the next one (or the one before), not to the page.
+                    const row = ev.currentTarget.parentElement
+                    const next = (row?.nextElementSibling ?? row?.previousElementSibling)?.querySelector<HTMLElement>('button')
+                    e.remove?.()
+                    next?.focus({ preventScroll: true })
+                  }}
                   title={kind === 'activity' ? 'Als gelesen markieren' : kind === 'mentions' ? 'Aus der Liste entfernen' : 'Aus Gemerkt entfernen'}
                   aria-label={kind === 'activity' ? `${e.title} als gelesen markieren` : undefined}
                   className="ml-1 shrink-0 rounded-md p-1.5 text-faint hover:bg-surface-2 hover:text-fg"
