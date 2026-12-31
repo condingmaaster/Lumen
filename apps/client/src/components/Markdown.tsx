@@ -345,7 +345,7 @@ function CodeBlock({ text, lang, fill }: { text: string; lang?: string; fill?: b
           aria-label="Code als Fenster öffnen"
           {...dockable(() => rememberCode({ text: code, lang }))}
           onClick={() => popCode({ text: code, lang })}
-          className={`absolute top-1.5 right-10 ${btn} opacity-0`}
+          className={`absolute top-1.5 right-10 ${btn} opacity-0 [@media(hover:none)]:opacity-100`}
         >
           <PictureInPicture2 size={14} />
         </button>

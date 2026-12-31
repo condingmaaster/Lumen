@@ -28,7 +28,8 @@ export function rememberCode(c: CodeSnippet) {
   const id = hash(`${c.lang ?? ''}\n${c.text}`)
   snippets.delete(id)
   snippets.set(id, c)
-  save(KEY, [...snippets].slice(-MAX))
+  for (const old of [...snippets.keys()].slice(0, -MAX)) snippets.delete(old)
+  save(KEY, [...snippets])
   return panelKey('code', id)
 }
 

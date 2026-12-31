@@ -149,16 +149,17 @@ export function DmList({ docked = false }: { docked?: boolean }) {
   )
 }
 
-/** Who is typing in a conversation right now, as in Discord's DM list; checked again when the last typing runs out. */
+/** Who is typing in a conversation right now, as in Discord's DM list; checked again each time someone's typing runs out. */
 function useTyping(channelId: string) {
-  const until = useStore((s) => Math.max(0, ...Object.values(s.typing[channelId] ?? {})))
-  const [, tick] = useState(0)
+  const raw = useStore((s) => s.typing[channelId])
+  const [step, tick] = useState(0)
   useEffect(() => {
-    const left = until - Date.now()
-    if (left <= 0) return
-    const t = setTimeout(() => tick((n) => n + 1), left + 50)
+    const now = Date.now()
+    const next = Math.min(...Object.values(raw ?? {}).filter((u) => u > now))
+    if (!Number.isFinite(next)) return
+    const t = setTimeout(() => tick((n) => n + 1), next - now + 50)
     return () => clearTimeout(t)
-  }, [until])
+  }, [raw, step])
   return useStore(useShallow((s) => typingIn(s, channelId).map((u) => u.id)))
 }
 
@@ -194,6 +195,7 @@ function DmRow({ dm, active, pinned, sortProps }: { dm: DmChannel; active: boole
       ref={row}
       data-dm-row
       data-active={active || undefined}
+      data-unread={(!active && !muted && unread > 0) || undefined}
       aria-current={active ? 'page' : undefined}
       data-flip-id={dm.id}
       role="button"

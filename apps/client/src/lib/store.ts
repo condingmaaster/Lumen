@@ -350,7 +350,8 @@ export const useStore = create<LumenState>((set, get) => ({
         })
         break
       case 'typing':
-        if (f.user_id === s.me?.id) break
+        // Blocked people stay quiet here too (as for their unread count).
+        if (f.user_id === s.me?.id || s.friends[f.user_id]?.kind === 'blocked') break
         set({ typing: { ...s.typing, [f.channel_id]: { ...s.typing[f.channel_id], [f.user_id]: Date.now() + TYPING_MS } } })
         break
       case 'presence_update':
