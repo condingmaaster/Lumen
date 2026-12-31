@@ -28,7 +28,7 @@ import { isMobile } from '../lib/mobile'
 // links and [masked](https://…) links, "# / ## / ###" headings, "-# " small text, "- " and "1. " lists, @mentions, #channel links, <:name:id> custom emoji, {effect:text} text effects (lib/textfx.ts), "XYZ 80 64 -30" coordinates and "[ ] task" lines. Builds React nodes, never HTML strings.
 // The coordinate alternative has to stay in step with XYZ in lib/search.ts.
 const BASE_TOKEN =
-  /(\\[*_~`|<>#@[\]():\\-]|[xX][yY][zZ](?:\s*:)?\s+-?\d{1,8}[,\s]+-?\d{1,4}[,\s]+-?\d{1,8}(?=\s|$)|<a?:[a-z0-9_]{2,32}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}>|\*\*\*[^*]+\*\*\*|\*\*(?:`[^`]+`|[^*`]|\*(?!\*))+\*\*|__[^_]+__|_[^_\s][^_\n]*_(?!\w)|~~[^~]+~~|\*(?=[^*\s])(?:`[^`]+`|[^*`])+\*|`[^`]+`|\|\|[^|]+\|\||\[[^\]\n]{1,200}\]\((?:<https?:\/\/[^\s<>]+>|https?:\/\/(?:[^\s()<]|\([^\s()<]*\))+)\)|<https?:\/\/[^\s<>]+>|https?:\/\/[^\s<]+|@[a-zA-Z0-9_.-]{2,32}|#[\wäöüÄÖÜß-]{1,32})/
+  /(\\[*_~`|<>#@[\]():\\-]|[xX][yY][zZ](?:\s*:)?\s+-?\d{1,8}[,\s]+-?\d{1,4}[,\s]+-?\d{1,8}(?=\s|$)|<a?:[a-z0-9_]{2,32}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}>|\*\*\*[^*]+\*\*\*|\*\*(?:`[^`]+`|`(?![^`]*`)|[^*`]|\*(?!\*))+\*\*|__[^_]+__|_[^_\s][^_\n]*_(?!\w)|~~[^~]+~~|\*(?=[^*\s])(?:`[^`]+`|`(?![^`]*`)|[^*`])+\*|`[^`]+`|\|\|[^|]+\|\||\[[^\]\n]{1,200}\]\((?:<https?:\/\/[^\s<>]+>|https?:\/\/(?:[^\s()<]|\([^\s()<]*\))+)\)|<https?:\/\/[^\s<>]+>|https?:\/\/[^\s<]+|@[a-zA-Z0-9_.-]{2,32}|#[\wäöüÄÖÜß-]{1,32})/
 const TOKEN = new RegExp(`(${FX_TOKEN}|${TIME_TOKEN}|${BASE_TOKEN.source.slice(1)}`, 'g')
 
 /** A bare link ends before trailing punctuation and an unmatched ")" or "]": in "(siehe https://x.de/a)." only https://x.de/a is the link. */
@@ -232,13 +232,16 @@ function TaskLine({ id, line, text, checked, children }: { id?: string; line: nu
 function Inline({ text, self, onMention, known }: Omit<Props, 'jumbo' | 'taskId'>) {
   const out: ReactNode[] = []
   let last = 0
-  for (const m of text.matchAll(TOKEN)) {
+  const re = new RegExp(TOKEN)
+  for (let m = re.exec(text); m; m = re.exec(text)) {
     const t = m[0]
-    const i = m.index ?? 0
-    // "xyz 1 2 3" glued to a word (no lookbehind in the pattern, see search.ts) stays plain text.
-    if ((t[0] === 'x' || t[0] === 'X') && !startsWord(text, i)) continue
-    // "_kursiv_" only as a whole word: snake_case_names stay as they are.
-    if (t[0] === '_' && t[1] !== '_' && !startsWord(text, i)) continue
+    const i = m.index
+    // "xyz 1 2 3" and "_kursiv_" glued to a word (no lookbehind in the pattern, see search.ts) stay plain text;
+    // the search goes on right after that character, so a mention or link further on still counts.
+    if (((t[0] === 'x' || t[0] === 'X') || (t[0] === '_' && t[1] !== '_')) && !startsWord(text, i)) {
+      re.lastIndex = i + 1
+      continue
+    }
     if (i > last) out.push(text.slice(last, i))
     // "\*" shows a plain "*" (as in Discord): the character after a backslash starts nothing.
     if (t[0] === '\\') {
@@ -662,5 +665,5 @@ export function mentions(text: string, username: string | undefined): boolean {
   if (!username) return false
   const esc = username.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   // "@jo.na" is someone else than "@jo" (names may hold dots); a dot ending the sentence is fine. "\@jo" is written out.
-  return new RegExp(`(^|[^\\w.\\\\])@${esc}(?![\\w-]|\\.\\w)`, 'i').test(text)
+  return new RegExp(`(^|[^\\w.\\\\]|\\\\\\\\)@${esc}(?![\\w-]|\\.\\w)`, 'i').test(text)
 }

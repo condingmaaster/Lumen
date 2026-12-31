@@ -21,3 +21,7 @@ test('a backslash writes @everyone out without pinging', () => {
   assert.ok(!hasPingAll('\\@everyone'))
   assert.ok(hasPingAll('\\ @everyone'))
 })
+
+test('two backslashes are one written-out backslash: the ping counts', () => {
+  assert.ok(hasPingAll('\\\\@everyone'))
+})

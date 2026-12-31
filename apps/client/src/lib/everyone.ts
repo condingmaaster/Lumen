@@ -9,7 +9,7 @@ import { load, save } from './storage'
 import { useStore } from './store'
 
 // Not after a "/" either: "https://x.com/@everyone" is a link, not a ping; "\@everyone" is written out, as in Discord.
-const PING = /(^|[^\w.@/\\])@(everyone|here)(?![\w-]|\.\w)/i
+const PING = /(^|[^\w.@/\\]|\\\\)@(everyone|here)(?![\w-]|\.\w)/i
 
 /** Whether the text holds @everyone or @here (outside ```blocks``` and `code`). */
 export const hasPingAll = (text: string) => text.includes('@') && PING.test(text.replace(/```[\s\S]*?```/g, ' ').replace(/`[^`]*`/g, ' '))

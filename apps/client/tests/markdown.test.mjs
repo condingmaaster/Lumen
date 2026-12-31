@@ -50,3 +50,9 @@ test('[text](<url>) is a masked link too', () => {
   assert.match(out, /<a href="https:\/\/x.de\/a"[^>]*>Seite<\/a>/)
   assert.ok(!out.includes('&lt;'))
 })
+
+test('a skipped _ or xyz does not swallow what follows; a lone ` stays inside bold', () => {
+  assert.match(html('snake_case hi @bob, see you_ later'), /<span role="button"[^>]*>@bob<\/span>/)
+  assert.match(html('snake_case is *cool* and foo_ bar'), /<em>cool<\/em>/)
+  assert.match(html('**Achtung ` wichtig**'), /<strong>Achtung ` wichtig<\/strong>/)
+})
