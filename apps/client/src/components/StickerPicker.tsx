@@ -11,7 +11,7 @@ import { insertIntoComposer } from './UserMenu'
 import { dockable } from './dockParts'
 import { StillImage } from './CustomEmoji'
 import { useReading } from '../lib/reading'
-import { getStickerLists, pushRecentSticker, subscribeStickerLists, toggleStickerFavorite } from '../lib/stickerLists'
+import { getStickerLists, subscribeStickerLists, toggleStickerFavorite } from '../lib/stickerLists'
 
 /** Emoji and sticker tabs in one panel (composer). */
 export function ExpressionPicker({ onPickEmoji, onPickSticker, onClose, initialTab = 'emoji' }: { onPickEmoji: (e: string) => void; onPickSticker: (s: Sticker) => void; onClose: () => void; initialTab?: 'emoji' | 'sticker' }) {
@@ -128,7 +128,7 @@ function StickerPanel({ onPick }: { onPick: (s: Sticker) => void }) {
               {g.list.map((s) => (
                 <button
                   key={s.id}
-                  onClick={() => (pushRecentSticker(s.id), onPick(s))}
+                  onClick={() => onPick(s)}
                   onContextMenu={(e) => (e.preventDefault(), flip(s))}
                   title={`${s.name}${lists.fav.includes(s.id) ? ' · Favorit' : ''} · Rechtsklick: Favorit`}
                   className="grid aspect-square place-items-center rounded-lg p-1.5 transition-transform hover:scale-105 hover:bg-surface-2">

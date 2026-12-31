@@ -31,6 +31,7 @@ import type { Anchor } from './Overlay'
 import { EASE, motionOk, play, springFrames } from '../lib/anim'
 import { enterMessages } from '../lib/msgNav'
 import { convertEmoticons } from '../lib/emoticons'
+import { getStickerLists, pushRecentSticker } from '../lib/stickerLists'
 import { animating, launchSend, nowFrame, usePresence } from './chatFx'
 
 const MAX = 4000
@@ -412,16 +413,20 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
   const stickerFits = useMemo(() => {
     if (!stickerHints || !word || word.length > 32 || /\s/.test(word) || !stickers.length) return []
     const bare = word.replace(/^:|:$/g, '')
+    const { fav, recent } = getStickerLists()
+    const mine = (id: string) => (fav.includes(id) ? 2 : recent.includes(id) ? 1 : 0)
     // A name matches from the start of one of its words, from 3 letters on ("ok" alone offers nothing).
     const named = (name: string) => [...bare].length >= 3 && name.toLowerCase().split(/[^\p{L}\p{N}]+/u).some((w) => w.startsWith(bare))
     return stickers
       .filter((st) => (st.emoji && st.emoji.replace(/\uFE0F/g, '') === text.trim().replace(/\uFE0F/g, '')) || named(st.name))
-      .sort((a, b) => Number(b.name.toLowerCase().startsWith(bare)) - Number(a.name.toLowerCase().startsWith(bare)))
+      // Name from the start first, then my favourites, then the ones I sent lately.
+      .sort((a, b) => Number(b.name.toLowerCase().startsWith(bare)) - Number(a.name.toLowerCase().startsWith(bare)) || mine(b.id) - mine(a.id))
       .slice(0, 4)
   }, [stickerHints, word, text, stickers])
   const sendSticker = (st: { id: string }) => {
     if (offline) return
     sendMessage(channelId, stickerMarker(st.id), reply ? replyId : undefined)
+    pushRecentSticker(st.id)
     setReply(channelId, undefined)
     clearField()
   }
@@ -940,6 +945,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
             onPickSticker={(st) => {
               if (offline) return
               sendMessage(channelId, stickerMarker(st.id), reply ? replyId : undefined)
+              pushRecentSticker(st.id)
               setReply(channelId, undefined)
               resetTyping(channelId)
             }}
