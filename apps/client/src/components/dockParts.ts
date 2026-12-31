@@ -105,7 +105,7 @@ export function useDockDrag(
       }
       d.moved = true
       const at = landing(e.clientX, e.clientY, chipFor?.home, undefined, chipFor?.stay)
-      setDockHover(at.side)
+      setDockHover(at.side, e.clientX, e.clientY)
       setFloatHover(!!chipFor && at.float)
       if (chipFor) showChip(chipFor.name(), at.action, e.clientX, e.clientY)
     },
@@ -152,7 +152,7 @@ function itemMove(e: PointerEvent) {
     getSelection()?.removeAllRanges()
   }
   const at = landing(e.clientX, e.clientY, undefined, d.el)
-  setDockHover(at.side)
+  setDockHover(at.side, e.clientX, e.clientY)
   setFloatHover(at.float)
   showChip(chatNameOf(useStore.getState(), { channelId: d.key, thread: d.thread }).name, at.action, e.clientX, e.clientY)
 }

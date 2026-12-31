@@ -100,6 +100,7 @@ function DropPreview() {
   const hover = useDock((s) => s.hover)
   const float = useDock((s) => s.floatHover)
   const size = useDock((s) => (s.hover ? dockSize(s, s.hover) : 0))
+  const before = useDock((s) => s.hoverBefore)
   // Read at render: the preview only shows while dragging, when the middle doesn't move.
   const c = hover ? chatRect() : null
   const rect: Rect | null = hover && c ? zoneRect(hover, c, size) : null
@@ -117,12 +118,32 @@ function DropPreview() {
   if (!hover || !rect) return null
   const Icon = SIDE_ICONS[hover]
   return (
-    <div className="lm-dock-drop" style={{ left: rect.left, top: rect.top, width: rect.width, height: rect.height }} aria-hidden="true">
-      <span className="lm-dock-drop-label">
-        <Icon size={18} /> {SIDE_NAMES[hover]} andocken
-      </span>
-    </div>
+    <>
+      <div className="lm-dock-drop" style={{ left: rect.left, top: rect.top, width: rect.width, height: rect.height }} aria-hidden="true">
+        <span className="lm-dock-drop-label">
+          <Icon size={18} /> {SIDE_NAMES[hover]} andocken
+        </span>
+      </div>
+      {before !== undefined && <GapLine side={hover} before={before} />}
+    </>
   )
+}
+
+/** The line between the zone's panels where the dragged one goes in. */
+function GapLine({ side, before }: { side: DockSide; before: string | null }) {
+  const zone = document.querySelector<HTMLElement>(`.lm-dockzone[data-dock="${side}"]`)
+  const panels = zone ? [...zone.querySelectorAll<HTMLElement>(':scope > .lm-dockpanel[data-dock-key]')] : []
+  const at = before ? panels.find((p) => p.dataset.dockKey === before) : panels[panels.length - 1]
+  if (!zone || !at) return null
+  const z = zone.getBoundingClientRect()
+  const r = at.getBoundingClientRect()
+  const across = side === 'left' || side === 'right'
+  // Held inside the zone, so the line at its very start or end still shows.
+  const clamp = (v: number, lo: number, hi: number) => Math.min(hi - 4, Math.max(lo, v - 2))
+  const style = across
+    ? { left: z.left + 6, width: z.width - 12, top: clamp(before ? r.top : r.bottom, z.top, z.bottom), height: 4 }
+    : { top: z.top + 6, height: z.height - 12, left: clamp(before ? r.left : r.right, z.left, z.right), width: 4 }
+  return <div className="lm-dock-gap" style={style} aria-hidden="true" />
 }
 
 interface ZoneTab {

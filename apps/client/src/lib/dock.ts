@@ -101,6 +101,8 @@ interface DockState {
   sizes: Partial<Record<DockSide, number>>
   /** While a call window or panel is dragged: the zone it would dock to on release. */
   hover: DockSide | null
+  /** With it: among the panels already there, the one it would go before (null: at the end; undefined: no choice). */
+  hoverBefore?: string | null
   /** Zones that show their panels as tabs (one at a time) instead of side by side. */
   tabs: Partial<Record<DockSide, boolean>>
   /** Zones folded to a slim bar of icons (one per panel), the main view getting the room. */
@@ -230,7 +232,11 @@ export function dockChat(channelId: string, side: DockSide = 'right', thread = f
     if (!had) fresh = channelId
     const rest = s.chats.filter((c) => c !== had)
     const me: DockedChat = { channelId, side, ...(thread ? { thread } : {}), ...(had?.collapsed ? { collapsed: true } : {}) }
-    const next = [...rest, me]
+    // Let go between two panels just now: there, else at the end.
+    const gap = lastGap && lastGap.side === side && Date.now() - lastGap.t < 1500 ? lastGap.before : null
+    lastGap = null
+    const at = gap ? rest.findIndex((c) => c.channelId === gap && c.side === side) : -1
+    const next = at < 0 ? [...rest, me] : [...rest.slice(0, at), me, ...rest.slice(at)]
     tooMany(next.slice(0, -MAX_DOCKED_CHATS).map((chat) => ({ chat, at: 0 })))
     // Docked into a folded zone: it opens, else the new panel would only be an icon.
     const slim = s.slim[side] ? { ...s.slim, [side]: undefined } : s.slim
@@ -354,8 +360,29 @@ export const setDockSize = (side: DockSide, px: number | null) =>
     return { sizes }
   })
 
-export const setDockHover = (side: DockSide | null) => {
-  if (useDock.getState().hover !== side) useDock.setState({ hover: side })
+/** The panel under a point along a zone (its key, null past the last): where a drop lands among them. */
+function gapAt(side: DockSide, x: number, y: number): string | null | undefined {
+  if (typeof document === 'undefined') return undefined
+  const zone = document.querySelector<HTMLElement>(`.lm-dockzone[data-dock="${side}"]:not([data-slim]):not([data-tabbed])`)
+  const panels = zone ? [...zone.querySelectorAll<HTMLElement>(':scope > .lm-dockpanel[data-dock-key]')] : []
+  if (panels.length < 1) return undefined
+  const across = side === 'left' || side === 'right'
+  for (const p of panels) {
+    const r = p.getBoundingClientRect()
+    if ((across ? y : x) < (across ? r.top + r.height / 2 : r.left + r.width / 2)) return p.dataset.dockKey!
+  }
+  return null
+}
+
+/** The last spot chosen while dragging, for dockChat right after the release (the hover is cleared by then). */
+let lastGap: { side: DockSide; before: string | null; t: number } | null = null
+
+/** With the pointer: also which spot among the zone's panels. */
+export const setDockHover = (side: DockSide | null, x?: number, y?: number) => {
+  const before = side && x != null && y != null ? gapAt(side, x, y) : undefined
+  lastGap = side && before !== undefined ? { side, before, t: Date.now() } : side ? null : lastGap
+  const s = useDock.getState()
+  if (s.hover !== side || s.hoverBefore !== before) useDock.setState({ hover: side, hoverBefore: before })
 }
 
 /**

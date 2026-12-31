@@ -335,7 +335,7 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
     // Right at the screen's edge beats docking at the chat's edge (they can be the same line).
     const near = e.altKey ? null : screenEdge(e.clientX, e.clientY)
     const zone = near || out ? null : snapZone(e.clientX, e.clientY, chatRect())
-    setDockHover(zone)
+    setDockHover(zone, e.clientX, e.clientY)
     el.dataset.docking = zone || near ? 'yes' : 'no'
     if (near !== (d.edge ?? null)) {
       d.edge = near

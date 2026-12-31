@@ -362,6 +362,15 @@
     transition: none;
   }
 }
+/* Where among a zone's panels the dragged one goes in. */
+.lm-dock-gap {
+  position: fixed;
+  z-index: 61;
+  pointer-events: none;
+  border-radius: 2px;
+  background: var(--lm-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--lm-accent) 30%, transparent);
+}
 /* A list item over the middle of the chat: it opens as a window there. */
 .lm-dock-float {
   border-style: dotted;
