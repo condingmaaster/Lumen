@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { ReactNode } from 'react'
 import { ApiError, api } from './api'
 import type { AuthResult, User } from './api'
-import { load, ownerSwitchPending, save } from './storage'
+import { load, reloadForOwner, save } from './storage'
 
 // TODO(phase 1): keep the refresh token in the OS keychain on desktop instead of localStorage.
 const KEY = 'lumen.session'
@@ -53,6 +53,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // `?demo` opens the offline preview directly (used by the live preview on the landing page).
   const [demo, setDemo] = useState(() => new URLSearchParams(location.search).has('demo'))
   const refreshing = useRef<Promise<string | null> | null>(null)
+  // The landing page's preview runs on the same origin: it never follows a real login from another tab.
+  const demoNow = useRef(demo)
+  demoNow.current = demo
   // The latest tokens, updated synchronously on refresh: refresh tokens rotate, and replaying an
   // old one (from a stale render) makes the gateway revoke the whole session.
   // Kept in sync wherever `stored` is set (not during render, which could briefly restore an old value).
@@ -62,12 +65,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     saveSession(stored)
     // Another account than this page's private lists belong to (lib/storage): start over with that account's own.
     // Only once it is really stored: with blocked storage the page would come back without it, again and again.
-    if (stored && ownerSwitchPending(stored.user.id)) location.reload()
+    if (stored) reloadForOwner(stored.user.id)
   }, [stored])
 
   const signIn = useCallback((r: AuthResult) => {
     setDemo(false)
     latest.current = { user: r.user, access_token: r.access_token, refresh_token: r.refresh_token }
+    // Stored right away: another account than the last one reloads into its own lists before anything runs.
+    saveSession(latest.current)
+    if (reloadForOwner(r.user.id)) return
     setStored(latest.current)
   }, [])
 
@@ -84,7 +90,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // Another tab may have rotated the tokens: pick them up.
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
-      if (e.key !== KEY) return
+      if (e.key !== KEY || demoNow.current) return
       const next = readStored()
       // Same account with rotated tokens, or another account signed in there: this tab follows.
       if (next && (!latest.current || next.user.id !== latest.current.user.id || next.refresh_token !== latest.current.refresh_token)) {

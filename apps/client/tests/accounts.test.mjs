@@ -56,3 +56,26 @@ test('storage events: only this account’s copy counts', async () => {
   assert.equal(s.baseKey('lumen.theme'), 'lumen.theme')
   assert.equal(s.baseKey(null), null)
 })
+
+test('a broken owner value or a full storage still keeps the signed-in account as owner', async () => {
+  localStorage.clear()
+  localStorage.setItem('lumen.dataOwner', '{kaputt')
+  session('A')
+  assert.equal((await fresh()).storageOwner(), 'A')
+
+  localStorage.clear()
+  localStorage.setItem('lumen.keywords', JSON.stringify(['x']))
+  session('A')
+  const setItem = localStorage.setItem
+  localStorage.setItem = (k, v) => {
+    if (k.includes('@') || k === 'lumen.dataOwner') throw new Error('QuotaExceededError')
+    return setItem(k, v)
+  }
+  try {
+    const s = await fresh()
+    assert.equal(s.storageOwner(), 'A')
+    assert.equal(localStorage.getItem('lumen.keywords'), '["x"]')
+  } finally {
+    localStorage.setItem = setItem
+  }
+})

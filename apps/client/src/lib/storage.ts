@@ -50,15 +50,34 @@ function storedKeys(): string[] {
  * Fixed for the page's life: the signed-in account, else the last one. Signing into another account reloads the
  * page (lib/session), so every list loads that account's data from the start.
  */
-const owner: string = (() => {
+function signedInId(): string {
   try {
-    const session: unknown = JSON.parse(localStorage.getItem('lumen.session') ?? 'null')
-    const user = (session as { user?: { id?: unknown } } | null)?.user?.id
-    const signedIn = typeof user === 'string' ? user : ''
-    const lastRaw = localStorage.getItem(OWNER_KEY)
-    const last: unknown = lastRaw == null ? '' : JSON.parse(lastRaw)
-    if (signedIn && lastRaw == null) {
+    const s: unknown = JSON.parse(localStorage.getItem('lumen.session') ?? 'null')
+    const id = (s as { user?: { id?: unknown } } | null)?.user?.id
+    return typeof id === 'string' ? id : ''
+  } catch {
+    return ''
+  }
+}
+
+const owner: string = (() => {
+  // Each step on its own: a broken or full storage must never leave a signed-in account without its owner
+  // (the page would reload for it again and again, see ownerSwitchPending).
+  const signedIn = signedInId()
+  let lastRaw: string | null = null
+  let last = ''
+  try {
+    lastRaw = localStorage.getItem(OWNER_KEY)
+    const v: unknown = lastRaw == null ? '' : JSON.parse(lastRaw)
+    if (typeof v === 'string') last = v
+  } catch {
+    /* unreadable: treated as set, so nothing is moved on a guess */
+  }
+  if (!signedIn) return last
+  try {
+    if (lastRaw == null) {
       // First start with per-account data: what this device had so far belongs to the account signed in now.
+      // A copy that fails (storage full) leaves the original in place and the owner unset: the next start tries again.
       for (const k of storedKeys()) {
         if (!isPrivate(k)) continue
         const v = localStorage.getItem(k)
@@ -66,11 +85,11 @@ const owner: string = (() => {
         localStorage.removeItem(k)
       }
     }
-    if (signedIn && signedIn !== last) localStorage.setItem(OWNER_KEY, JSON.stringify(signedIn))
-    return signedIn || (typeof last === 'string' ? last : '')
+    if (signedIn !== last) localStorage.setItem(OWNER_KEY, JSON.stringify(signedIn))
   } catch {
-    return ''
+    /* kept for the next start */
   }
+  return signedIn
 })()
 
 /** The account whose private data this page uses ('' before anyone ever signed in here). */
@@ -78,13 +97,20 @@ export const storageOwner = () => owner
 
 /** True when this page's private lists belong to another account than `userId` and a reload will switch them. */
 export function ownerSwitchPending(userId: string): boolean {
-  if (userId === owner) return false
+  return userId !== owner && signedInId() === userId
+}
+
+/** Reloads into `userId`'s own lists, at most once per tab and account (a storage that won't keep it stays put). */
+export function reloadForOwner(userId: string): boolean {
+  if (!ownerSwitchPending(userId)) return false
   try {
-    const s: unknown = JSON.parse(localStorage.getItem('lumen.session') ?? 'null')
-    return (s as { user?: { id?: unknown } } | null)?.user?.id === userId
+    if (sessionStorage.getItem('lumen.reloadFor') === userId) return false
+    sessionStorage.setItem('lumen.reloadFor', userId)
   } catch {
     return false
   }
+  location.reload()
+  return true
 }
 
 /** A storage event's key as this page's lists know it: another account's copy (or an old unscoped one) is none of theirs. */
