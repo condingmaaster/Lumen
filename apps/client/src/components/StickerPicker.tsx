@@ -1,5 +1,5 @@
 import { PictureInPicture2, Search, Smile, Sticker as StickerIcon } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useEmojiIndex } from '../lib/customEmoji'
 import { mediaUrl } from '../lib/connection'
 import type { Sticker } from '../lib/protocol'
@@ -11,6 +11,7 @@ import { insertIntoComposer } from './UserMenu'
 import { dockable } from './dockParts'
 import { StillImage } from './CustomEmoji'
 import { useReading } from '../lib/reading'
+import { getStickerLists, pushRecentSticker, subscribeStickerLists, toggleStickerFavorite } from '../lib/stickerLists'
 
 /** Emoji and sticker tabs in one panel (composer). */
 export function ExpressionPicker({ onPickEmoji, onPickSticker, onClose, initialTab = 'emoji' }: { onPickEmoji: (e: string) => void; onPickSticker: (s: Sticker) => void; onClose: () => void; initialTab?: 'emoji' | 'sticker' }) {
@@ -75,19 +76,32 @@ export function EmojiWindow() {
 
 function StickerPanel({ onPick }: { onPick: (s: Sticker) => void }) {
   const spaces = useStore((s) => s.spaces)
-  const { stickers } = useEmojiIndex()
+  const { stickers, stickerById } = useEmojiIndex()
+  const lists = useSyncExternalStore(subscribeStickerLists, getStickerLists)
   const [query, setQuery] = useState('')
   const q = query.trim().toLowerCase()
-  const groups = useMemo(
-    () =>
-      spaces
-        .map((sp) => ({
-          space: sp,
-          list: (sp.stickers ?? []).filter((s) => !q || s.name.includes(q) || (s.emoji ?? '').includes(q)),
-        }))
-        .filter((g) => g.list.length),
-    [spaces, q],
-  )
+  const groups = useMemo(() => {
+    const match = (s: Sticker) => !q || s.name.includes(q) || (s.emoji ?? '').includes(q)
+    const own = (key: string, name: string, ids: string[]) => ({
+      key,
+      name,
+      list: ids.map((id) => stickerById.get(id)).filter((s): s is Sticker => !!s && match(s)),
+    })
+    // While searching, the hits show once, under their server: no repeats from the own lists.
+    const mine = q ? [] : [own('fav', 'Favoriten', lists.fav), own('recent', 'Zuletzt verwendet', lists.recent)]
+    return [...mine, ...spaces.map((sp) => ({ key: sp.id, name: sp.name, list: (sp.stickers ?? []).filter(match) }))].filter((g) => g.list.length)
+  }, [spaces, q, lists, stickerById])
+  // A right click says for a moment what it did, in place of the search hint.
+  const [note, setNote] = useState<string | null>(null)
+  const noteTimer = useRef(0)
+  useEffect(() => () => clearTimeout(noteTimer.current), [])
+  const flip = (s: Sticker) => {
+    const was = lists.fav.includes(s.id)
+    const on = toggleStickerFavorite(s.id)
+    setNote(on ? `„${s.name}“ ist jetzt ein Favorit.` : was ? `„${s.name}“ ist kein Favorit mehr.` : 'Mehr Favoriten gehen nicht – entferne erst einen.')
+    clearTimeout(noteTimer.current)
+    noteTimer.current = window.setTimeout(() => setNote(null), 2500)
+  }
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="p-2.5">
@@ -108,11 +122,16 @@ function StickerPanel({ onPick }: { onPick: (s: Sticker) => void }) {
           </div>
         )}
         {groups.map((g) => (
-          <section key={g.space.id}>
-            <h4 className="sticky top-0 z-10 -mx-2 bg-elevated px-3 pt-1.5 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-faint">{g.space.name}</h4>
+          <section key={g.key}>
+            <h4 className="sticky top-0 z-10 -mx-2 bg-elevated px-3 pt-1.5 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-faint">{g.name}</h4>
             <div className="grid grid-cols-3 gap-1.5">
               {g.list.map((s) => (
-                <button key={s.id} onClick={() => onPick(s)} title={s.name} className="grid aspect-square place-items-center rounded-lg p-1.5 transition-transform hover:scale-105 hover:bg-surface-2">
+                <button
+                  key={s.id}
+                  onClick={() => (pushRecentSticker(s.id), onPick(s))}
+                  onContextMenu={(e) => (e.preventDefault(), flip(s))}
+                  title={`${s.name}${lists.fav.includes(s.id) ? ' · Favorit' : ''} · Rechtsklick: Favorit`}
+                  className="grid aspect-square place-items-center rounded-lg p-1.5 transition-transform hover:scale-105 hover:bg-surface-2">
                   <img src={mediaUrl(s.url) ?? ''} alt={s.name} loading="lazy" draggable={false} className="max-h-full max-w-full object-contain" />
                 </button>
               ))}
@@ -120,6 +139,11 @@ function StickerPanel({ onPick }: { onPick: (s: Sticker) => void }) {
           </section>
         ))}
       </div>
+      {!!stickers.length && (
+        <div role="status" className="border-t border-line px-3 py-1.5 text-xs text-faint">
+          {note ?? 'Rechtsklick auf einen Sticker: als Favorit merken'}
+        </div>
+      )}
     </div>
   )
 }
