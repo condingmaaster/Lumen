@@ -4,12 +4,11 @@
 
 import { create } from 'zustand'
 import type { Category, Channel, Space } from './protocol'
-import { load, save } from './storage'
+import { load, onOtherTab, save } from './storage'
 
 /** Where items the stored order doesn't know yet (a new server, a new bookmark) show up. */
 export type Fresh = 'start' | 'end' | 'natural'
 
-const stored = load<unknown>('lumen.order', {})
 const valid = (v: unknown): Record<string, string[]> => {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return {}
   const out: Record<string, string[]> = {}
@@ -17,7 +16,8 @@ const valid = (v: unknown): Record<string, string[]> => {
   return out
 }
 
-export const useOrder = create<{ lists: Record<string, string[]> }>(() => ({ lists: valid(stored) }))
+export const useOrder = create<{ lists: Record<string, string[]> }>(() => ({ lists: valid(load<unknown>('lumen.order', {})) }))
+onOtherTab('lumen.order', () => useOrder.setState({ lists: valid(load<unknown>('lumen.order', {})) }))
 
 export const setOrder = (scope: string, ids: string[]) => useOrder.setState((s) => ({ lists: { ...s.lists, [scope]: ids } }))
 

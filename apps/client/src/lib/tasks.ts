@@ -2,7 +2,7 @@
 // device only (per message id, line and text), the message on the server stays as it was written.
 
 import { create } from 'zustand'
-import { load, save } from './storage'
+import { load, onOtherTab, save } from './storage'
 
 const FENCE = /```(?:([\w+#.-]{1,20})\n)?([\s\S]*?)```/g
 
@@ -61,10 +61,12 @@ export function taskLines(content: string): TaskLine[] {
 
 export const hasTask = (content: string) => taskLines(content).length > 0
 
-const stored = load<unknown>('lumen.tasks', {})
-export const useTasks = create<{ done: Record<string, boolean> }>(() => ({
-  done: stored && typeof stored === 'object' && !Array.isArray(stored) ? (stored as Record<string, boolean>) : {},
-}))
+const read = () =>
+  ((v) => ({ done: v && typeof v === 'object' && !Array.isArray(v) ? (Object.fromEntries(Object.entries(v).filter(([, d]) => typeof d === 'boolean')) as Record<string, boolean>) : {} }))(
+    load<unknown>('lumen.tasks', {}),
+  )
+export const useTasks = create<{ done: Record<string, boolean> }>(read)
+onOtherTab('lumen.tasks', () => useTasks.setState(read()))
 
 /** The text is part of the key: after an edit that changes or moves the line, an old tick no longer applies. */
 export const taskKey = (messageId: string, line: number, text: string) => `${messageId}:${line}:${text}`

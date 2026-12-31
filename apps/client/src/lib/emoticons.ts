@@ -3,11 +3,13 @@
 // switchable on this device.
 
 import { create } from 'zustand'
-import { load, save } from './storage'
+import { load, onOtherTab, save } from './storage'
 
 const KEY = 'lumen.emoticons'
 
-export const useEmoticons = create<{ on: boolean }>(() => ({ on: load(KEY, true) }))
+const read = () => ({ on: load<unknown>(KEY, true) !== false })
+export const useEmoticons = create<{ on: boolean }>(read)
+onOtherTab(KEY, () => useEmoticons.setState(read()))
 export const setEmoticons = (on: boolean) => {
   useEmoticons.setState({ on })
   save(KEY, on)

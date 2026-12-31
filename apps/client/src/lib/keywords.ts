@@ -2,7 +2,7 @@
 // A keyword matches as a whole word, case-insensitive ("lumen" hits "Lumen!" but not "Lumens").
 
 import { create } from 'zustand'
-import { load, save } from './storage'
+import { load, onOtherTab, save } from './storage'
 
 const KEY = 'lumen.keywords'
 export const MAX_KEYWORDS = 20
@@ -11,11 +11,13 @@ export const MAX_KEYWORDS = 20
 const clean = (word: string) => [...word.trim().replace(/\s+/g, ' ')].slice(0, 40).join('')
 
 // Stored words are checked again: trimmed, without doubles (a hand-edited entry must not break the list).
-const stored = load<unknown>(KEY, [])
-const storedWords = (Array.isArray(stored) ? stored : []).filter((w): w is string => typeof w === 'string').map(clean)
-export const useKeywords = create<{ words: string[] }>(() => ({
-  words: storedWords.filter((w, i) => w && storedWords.findIndex((x) => x.toLowerCase() === w.toLowerCase()) === i).slice(0, MAX_KEYWORDS),
-}))
+function read() {
+  const stored = load<unknown>(KEY, [])
+  const words = (Array.isArray(stored) ? stored : []).filter((w): w is string => typeof w === 'string').map(clean)
+  return { words: words.filter((w, i) => w && words.findIndex((x) => x.toLowerCase() === w.toLowerCase()) === i).slice(0, MAX_KEYWORDS) }
+}
+export const useKeywords = create<{ words: string[] }>(read)
+onOtherTab(KEY, () => useKeywords.setState(read()))
 
 function put(words: string[]) {
   useKeywords.setState({ words })

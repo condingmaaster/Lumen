@@ -8,6 +8,12 @@ export function load<T>(key: string, fallback: T): T {
   }
 }
 
+/** Runs `follow` when another tab changed `key` (or cleared all storage), so this tab takes it over instead of
+ * later writing its own old value back over it. */
+export function onOtherTab(key: string, follow: () => void) {
+  if (typeof window !== 'undefined') addEventListener('storage', (e) => (e.key === key || e.key === null) && follow())
+}
+
 /** Returns whether the value really was stored (false when storage is blocked or full). */
 export function save(key: string, value: unknown): boolean {
   try {

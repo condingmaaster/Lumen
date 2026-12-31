@@ -2,7 +2,7 @@
 // first server is in the rail order (lib/order 'servers'); open, it shows its servers below its head.
 
 import { create } from 'zustand'
-import { load, save } from './storage'
+import { load, onOtherTab, save } from './storage'
 
 export interface ServerFolder {
   id: string
@@ -17,8 +17,9 @@ export const FOLDER_COLORS = ['#5865f2', '#3ba55c', '#faa61a', '#eb459e', '#ed42
 
 const valid = (f: ServerFolder) =>
   !!f && typeof f.id === 'string' && typeof f.name === 'string' && /^#[0-9a-f]{6}$/i.test(f.color) && Array.isArray(f.spaceIds) && f.spaceIds.every((id) => typeof id === 'string')
-const stored = load<unknown>(KEY, [])
-export const useServerFolders = create<{ folders: ServerFolder[] }>(() => ({ folders: Array.isArray(stored) ? stored.filter(valid) : [] }))
+const read = () => ((v) => ({ folders: Array.isArray(v) ? v.filter(valid) : [] }))(load<unknown>(KEY, []))
+export const useServerFolders = create<{ folders: ServerFolder[] }>(read)
+onOtherTab(KEY, () => useServerFolders.setState(read()))
 
 function put(next: ServerFolder[]) {
   // A folder without servers is gone.

@@ -58,3 +58,18 @@ test('reading settings: wrong types fall back, other tabs are followed, reading 
   assert.equal(r.useReading.getState().compact, true)
   assert.equal(r.useReading.getState().reading, true)
 })
+
+test('lists changed in another tab are taken over (favourites, keywords, streamer mode keeps its own share state)', async () => {
+  const { useFavorites } = await import('../src/lib/favorites.ts')
+  const { useKeywords } = await import('../src/lib/keywords.ts')
+  const { useStreamer, setStreamerSharing } = await import('../src/lib/streamer.ts')
+  localStorage.setItem('lumen.favorites', JSON.stringify(['😀', 3]))
+  localStorage.setItem('lumen.keywords', JSON.stringify([' Lumen ', 'lumen', 'mc']))
+  setStreamerSharing(true)
+  localStorage.setItem('lumen.streamer', JSON.stringify({ on: true }))
+  for (const key of ['lumen.favorites', 'lumen.keywords', 'lumen.streamer']) dispatchEvent(Object.assign(new Event('storage'), { key }))
+  assert.deepEqual(useFavorites.getState().ids, ['😀'])
+  assert.equal(useKeywords.getState().words.length, 2)
+  assert.equal(useStreamer.getState().on, true)
+  assert.equal(useStreamer.getState().sharing, true)
+})

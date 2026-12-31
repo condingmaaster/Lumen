@@ -2,7 +2,7 @@
 // shouldn't see and stays quiet. Each part can be switched off on its own. Local to this device.
 
 import { create } from 'zustand'
-import { load, save } from './storage'
+import { load, onOtherTab, save } from './storage'
 
 type Part = 'personal' | 'invites' | 'sounds' | 'notifications'
 
@@ -24,19 +24,24 @@ export interface StreamerState {
   snoozed: boolean
 }
 
-const stored = load<Partial<StreamerState>>('lumen.streamer', {}) ?? {}
 const bool = (v: unknown, d: boolean) => (typeof v === 'boolean' ? v : d)
 
-export const useStreamer = create<StreamerState>(() => ({
-  on: bool(stored.on, false),
-  auto: bool(stored.auto, true),
-  personal: bool(stored.personal, true),
-  invites: bool(stored.invites, true),
-  sounds: bool(stored.sounds, false),
-  notifications: bool(stored.notifications, true),
-  sharing: false,
-  snoozed: false,
-}))
+// What is stored; `sharing` and `snoozed` belong to this tab only.
+function read() {
+  const v = load<unknown>('lumen.streamer', {})
+  const stored: Partial<StreamerState> = v && typeof v === 'object' ? v : {}
+  return {
+    on: bool(stored.on, false),
+    auto: bool(stored.auto, true),
+    personal: bool(stored.personal, true),
+    invites: bool(stored.invites, true),
+    sounds: bool(stored.sounds, false),
+    notifications: bool(stored.notifications, true),
+  }
+}
+
+export const useStreamer = create<StreamerState>(() => ({ ...read(), sharing: false, snoozed: false }))
+onOtherTab('lumen.streamer', () => useStreamer.setState(read()))
 
 useStreamer.subscribe(({ on, auto, personal, invites, sounds, notifications }) => save('lumen.streamer', { on, auto, personal, invites, sounds, notifications }))
 

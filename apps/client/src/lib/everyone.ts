@@ -5,7 +5,7 @@
 import { create } from 'zustand'
 import { spaceOfChannel } from './nicknames'
 import type { Message } from './protocol'
-import { load, save } from './storage'
+import { load, onOtherTab, save } from './storage'
 import { useStore } from './store'
 
 // Not after a "/" either: "https://x.com/@everyone" is a link, not a ping; "\@everyone" is written out, as in Discord.
@@ -14,10 +14,9 @@ const PING = /(^|[^\w.@/\\]|\\\\)@(everyone|here)(?![\w-]|\.\w)/i
 /** Whether the text holds @everyone or @here (outside ```blocks``` and `code`). */
 export const hasPingAll = (text: string) => text.includes('@') && PING.test(text.replace(/```[\s\S]*?```/g, ' ').replace(/`[^`]*`/g, ' '))
 
-const stored = load<unknown>('lumen.suppressEveryone', [])
-export const useSuppressEveryone = create<{ spaces: string[] }>(() => ({
-  spaces: Array.isArray(stored) ? stored.filter((x) => typeof x === 'string') : [],
-}))
+const read = () => ((v) => ({ spaces: Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [] }))(load<unknown>('lumen.suppressEveryone', []))
+export const useSuppressEveryone = create<{ spaces: string[] }>(read)
+onOtherTab('lumen.suppressEveryone', () => useSuppressEveryone.setState(read()))
 export const toggleSuppressEveryone = (spaceId: string) =>
   useSuppressEveryone.setState((s) => ({ spaces: s.spaces.includes(spaceId) ? s.spaces.filter((x) => x !== spaceId) : [...s.spaces, spaceId] }))
 useSuppressEveryone.subscribe((s) => save('lumen.suppressEveryone', s.spaces))
