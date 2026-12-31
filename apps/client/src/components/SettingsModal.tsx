@@ -1275,11 +1275,12 @@ function QuietNow() {
   return <span className="text-faint">Uhr{inQuietHours() ? ' · gerade aktiv' : ''}</span>
 }
 
-/** Einblendung über anderen Apps (lib/overlay); only the desktop app can lay a window over games. */
+/** Stichwörter (lib/keywords): own words that notify and highlight like a mention. */
 function KeywordRows() {
   const words = useKeywords((s) => s.words)
   const [draft, setDraft] = useState('')
   const [note, setNote] = useState<string | null>(null)
+  const input = useRef<HTMLInputElement>(null)
   const add = () => {
     const w = draft.trim()
     if (!w) return
@@ -1300,8 +1301,11 @@ function KeywordRows() {
         }}
       >
         <input
+          ref={input}
           value={draft}
           onChange={(e) => (setDraft(e.target.value), setNote(null))}
+          aria-invalid={!!note || undefined}
+          aria-describedby={note ? 'kw-note' : undefined}
           maxLength={40}
           placeholder="z. B. CousinSMP"
           aria-label="Neues Stichwort"
@@ -1312,7 +1316,7 @@ function KeywordRows() {
         </button>
       </form>
       {note && (
-        <p className="mt-2 text-sm text-danger" role="alert">
+        <p id="kw-note" className="mt-2 text-sm text-danger" role="alert">
           {note}
         </p>
       )}
@@ -1321,7 +1325,12 @@ function KeywordRows() {
           {words.map((w) => (
             <li key={w} className="flex items-center gap-1 rounded-full border border-warning/50 bg-warning/10 py-0.5 pr-1 pl-3 text-sm">
               {w}
-              <button type="button" onClick={() => removeKeyword(w)} aria-label={`„${w}“ entfernen`} className="grid h-5 w-5 place-items-center rounded-full text-muted hover:bg-black/10 hover:text-fg">
+              <button
+                type="button"
+                onClick={() => (removeKeyword(w), input.current?.focus())}
+                aria-label={`„${w}“ entfernen`}
+                className="grid h-6 w-6 place-items-center rounded-full text-muted hover:bg-black/10 hover:text-fg"
+              >
                 <X size={12} />
               </button>
             </li>
@@ -1332,6 +1341,7 @@ function KeywordRows() {
   )
 }
 
+/** Einblendung über anderen Apps (lib/overlay); only the desktop app can lay a window over games. */
 function OverlayRows() {
   const { on, corner } = useOverlaySettings()
   const key = useOverlayKey((s) => s.key)
