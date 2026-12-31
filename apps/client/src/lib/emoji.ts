@@ -28,7 +28,7 @@ export const CATEGORIES: EmojiCategory[] = EMOJI_CATEGORIES.map((c) => ({
       char,
       codes: codes.split(','),
       name,
-      search: `${name} ${codes.replace(/[_,]/g, ' ')} ${de ?? ''}`.toLowerCase(),
+      search: fold(`${name} ${codes.replace(/[_,]/g, ' ')} ${de ?? ''}`),
       category: c.id,
     }
   }),
@@ -48,9 +48,14 @@ export const findEmoji = (char: string) =>
   BY_CHAR.get(char) ?? BY_CHAR.get(char.replace(/️/g, '')) ?? BY_CHAR.get(char.replace(TONES_RE, '').replace(/️/g, ''))
 export const emojiByCode = (code: string) => BY_CODE.get(code.toLowerCase())
 
+/** Lowercase without accents, so "uber" finds "über" and "cafe" "café". */
+export function fold(text: string): string {
+  return text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/ß/g, 'ss')
+}
+
 /** Ranked search: exact shortcode > shortcode prefix > word prefix > substring. */
 export function searchEmojis(query: string, limit = 120): Emoji[] {
-  const q = query.trim().toLowerCase().replace(/^:|:$/g, '')
+  const q = fold(query.trim()).replace(/^:|:$/g, '')
   if (!q) return []
   // The haystack has "_" as spaces, so "thumbs_up" has to be looked up as "thumbs up".
   const terms = q.replace(/_/g, ' ').trim().split(/\s+/).filter(Boolean)

@@ -126,3 +126,11 @@ test('text symbols alone stay text-sized, real emoji go big', async () => {
   assert.equal(emojiOnlyCount('©️'), 1)
   assert.equal(emojiOnlyCount('😀 👍'), 2)
 })
+
+test('search ignores accents and ß', async () => {
+  const { searchEmojis } = await import('../src/lib/emoji.ts')
+  const plain = searchEmojis('herz').map((x) => x.char)
+  assert.ok(plain.length > 0)
+  assert.deepEqual(searchEmojis('HERZ').map((x) => x.char), plain)
+  assert.deepEqual(searchEmojis('hérz').map((x) => x.char), plain)
+})

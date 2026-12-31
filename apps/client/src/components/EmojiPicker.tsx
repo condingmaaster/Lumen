@@ -3,7 +3,7 @@ import type { LucideIcon } from 'lucide-react'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { EASE, motionOk, play, springFrames } from '../lib/anim'
 import { reactionKey, useEmojiIndex } from '../lib/customEmoji'
-import { CATEGORIES, FAV_MAX, TONES, dropFavorites, findEmoji, getFavorites, getRecent, getTone, pushRecent, searchEmojis, setTone, shortName, subscribeFavorites, subscribeTone, toggleFavorite, withTone } from '../lib/emoji'
+import { CATEGORIES, FAV_MAX, TONES, dropFavorites, findEmoji, fold, getFavorites, getRecent, getTone, pushRecent, searchEmojis, setTone, shortName, subscribeFavorites, subscribeTone, toggleFavorite, withTone } from '../lib/emoji'
 import type { Emoji } from '../lib/emoji'
 import type { CustomEmoji } from '../lib/protocol'
 import { useStore } from '../lib/store'
@@ -112,7 +112,7 @@ export function EmojiPicker({ onPick, onClose, mode = 'text', bare, className = 
   }, [])
 
   const results = useMemo(() => (query.trim() ? searchEmojis(query, 200) : null), [query])
-  const q = query.trim().toLowerCase().replace(/^:|:$/g, '')
+  const q = fold(query.trim()).replace(/^:|:$/g, '')
   const customResults = useMemo(() => (q ? customAll.filter((e) => e.name.includes(q)) : null), [q, customAll])
 
   const sections = useMemo(() => {
@@ -153,6 +153,40 @@ export function EmojiPicker({ onPick, onClose, mode = 'text', bare, className = 
     const text = emojiByName.get(e.name)?.id === e.id ? `:${e.name}:` : `<${e.animated ? 'a' : ''}:${e.name}:${e.id}>`
     onPick(mode === 'reaction' ? reactionKey(e) : text)
     if (!keepOpen) onClose?.()
+  }
+
+  // Arrow keys through the tiles: a row is COLS wide, and the step crosses into the section above or below.
+  const walkGrid = (e: React.KeyboardEvent) => {
+    if (e.altKey || e.ctrlKey || e.metaKey || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return
+    const tile = e.target as HTMLElement
+    const grid = tile.parentElement
+    if (tile.tagName !== 'BUTTON' || !grid?.hasAttribute('data-emoji-grid') || !scroller.current) return
+    const grids = [...scroller.current.querySelectorAll<HTMLElement>('[data-emoji-grid]')].filter((g) => g.children.length)
+    const g = grids.indexOf(grid)
+    const tiles = [...grid.children] as HTMLElement[]
+    const i = tiles.indexOf(tile)
+    const col = i % COLS
+    const at = (el: HTMLElement | undefined, n: number) => (el ? (el.children[Math.min(n, el.children.length - 1)] as HTMLElement) : undefined)
+    let next: HTMLElement | undefined
+    if (e.key === 'ArrowRight') next = tiles[i + 1] ?? at(grids[g + 1], 0)
+    else if (e.key === 'ArrowLeft') next = tiles[i - 1] ?? at(grids[g - 1], Infinity)
+    else if (e.key === 'ArrowDown') {
+      const lastRow = Math.floor((tiles.length - 1) / COLS)
+      next = Math.floor(i / COLS) < lastRow ? tiles[Math.min(i + COLS, tiles.length - 1)] : at(grids[g + 1], col)
+    } else if (i >= COLS) next = tiles[i - COLS]
+    else if (grids[g - 1]) {
+      const above = grids[g - 1]
+      next = at(above, Math.floor((above.children.length - 1) / COLS) * COLS + col)
+    } else {
+      // Up out of the first row: back to the search.
+      e.preventDefault()
+      input.current?.focus()
+      return
+    }
+    if (!next) return
+    e.preventDefault()
+    next.focus()
+    next.scrollIntoView({ block: 'nearest' })
   }
 
   // Category jumps scroll softly; the target is re-read every frame, since lazy sections change size on the way.
@@ -250,6 +284,19 @@ export function EmojiPicker({ onPick, onClose, mode = 'text', bare, className = 
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
               // Enter takes the first tile shown: the server's own emojis come before the standard ones.
+              // Down into the grid, like Discord: arrows walk it, Enter picks the focused one.
+              if (e.key === 'ArrowDown' && !e.altKey && !e.ctrlKey && !e.metaKey) {
+                // The first tile in view, so a list scrolled down to some category stays there.
+                const box = scroller.current
+                const tiles = box ? [...box.querySelectorAll<HTMLElement>('[data-emoji-grid] > button')] : []
+                const top = box?.getBoundingClientRect().top ?? 0
+                const first = tiles.find((t) => t.getBoundingClientRect().top >= top + 30) ?? tiles[0]
+                if (first) {
+                  e.preventDefault()
+                  first.focus()
+                }
+                return
+              }
               if (e.key !== 'Enter') return
               if (customResults?.[0]) {
                 e.preventDefault()
@@ -294,7 +341,7 @@ export function EmojiPicker({ onPick, onClose, mode = 'text', bare, className = 
           })}
         </nav>
 
-        <div ref={scroller} onScroll={onScroll} className="relative min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+        <div ref={scroller} onScroll={onScroll} onKeyDown={walkGrid} className="relative min-h-0 flex-1 overflow-y-auto px-2 pb-2">
           {results ? (
             results.length || customResults?.length ? (
               <>
@@ -388,13 +435,14 @@ const CustomSection = memo(function CustomSection({
   return (
     <section>
       <h4 className="sticky top-0 z-10 -mx-2 bg-elevated px-3 pt-2.5 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-faint">{label}</h4>
-      <div className="grid gap-0.5" style={{ gridTemplateColumns: `repeat(${COLS}, minmax(0, 1fr))` }}>
+      <div data-emoji-grid className="grid gap-0.5 [&>button]:scroll-mt-9" style={{ gridTemplateColumns: `repeat(${COLS}, minmax(0, 1fr))` }}>
         {emojis.map((e) => (
           <button
             key={e.id}
             onClick={(ev) => onPick(e, ev.shiftKey, ev.currentTarget)}
             onContextMenu={(ev) => (ev.preventDefault(), onMenu(e))}
             onMouseEnter={() => onHover(e)}
+            onFocus={() => onHover(e)}
             onMouseLeave={() => onHover(null)}
             className="grid aspect-square place-items-center rounded-lg p-1 transition-transform hover:scale-110 hover:bg-surface-2"
             title={`:${e.name}:`}
@@ -429,7 +477,8 @@ const Section = memo(function Section({
     <section>
       <h4 className="sticky top-0 z-10 -mx-2 bg-elevated px-3 pt-2.5 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-faint">{label}</h4>
       <div
-        className="grid gap-0.5"
+        data-emoji-grid
+        className="grid gap-0.5 [&>button]:scroll-mt-9"
         style={{
           gridTemplateColumns: `repeat(${COLS}, minmax(0, 1fr))`,
           // Skip layout/paint of off-screen categories.
@@ -442,6 +491,7 @@ const Section = memo(function Section({
             onClick={(ev) => onPick(e, ev.shiftKey, ev.currentTarget)}
             onContextMenu={(ev) => (ev.preventDefault(), onMenu(e))}
             onMouseEnter={() => onHover(e)}
+            onFocus={() => onHover(e)}
             // The rows on screen at opening unfold diagonally; later ones just appear.
             style={!lazy && i < COLS * 6 ? ({ '--lm-d': Math.floor(i / COLS) + (i % COLS) } as React.CSSProperties) : undefined}
             className={`${!lazy && i < COLS * 6 ? 'lm-emoji-in ' : ''}grid aspect-square place-items-center rounded-lg text-[26px] leading-none transition-transform hover:scale-110 hover:bg-surface-2`}
@@ -479,7 +529,7 @@ function FavoriteSection({
   return (
     <section>
       <h4 className="sticky top-0 z-10 -mx-2 bg-elevated px-3 pt-2.5 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-faint">Favoriten</h4>
-      <div className="grid gap-0.5" style={{ gridTemplateColumns: `repeat(${COLS}, minmax(0, 1fr))` }}>
+      <div data-emoji-grid className="grid gap-0.5 [&>button]:scroll-mt-9" style={{ gridTemplateColumns: `repeat(${COLS}, minmax(0, 1fr))` }}>
         {items.map((e) =>
           'char' in e ? (
             <button
@@ -487,6 +537,7 @@ function FavoriteSection({
               onClick={(ev) => onPick(e, ev.shiftKey, ev.currentTarget)}
               onContextMenu={(ev) => (ev.preventDefault(), onMenu(e))}
               onMouseEnter={() => onHover(e)}
+            onFocus={() => onHover(e)}
               className="grid aspect-square place-items-center rounded-lg text-[26px] leading-none transition-transform hover:scale-110 hover:bg-surface-2"
               title={`:${shortName(e)}: · Rechtsklick entfernt`}
             >
@@ -498,6 +549,7 @@ function FavoriteSection({
               onClick={(ev) => onPickCustom(e, ev.shiftKey, ev.currentTarget)}
               onContextMenu={(ev) => (ev.preventDefault(), onMenuCustom(e))}
               onMouseEnter={() => onHoverCustom(e)}
+              onFocus={() => onHoverCustom(e)}
               onMouseLeave={() => onHoverCustom(null)}
               className="grid aspect-square place-items-center rounded-lg p-1 transition-transform hover:scale-110 hover:bg-surface-2"
               title={`:${e.name}: · Rechtsklick entfernt`}
