@@ -523,14 +523,51 @@ export function ImageWindow({ id }: { id: string }) {
 
 function ImageWindowBody({ a }: { a: Attachment }) {
   const src = useAttachmentSrc(a)
-  const [full, setFull] = useState(false)
   const ready = src.state === 'ready'
+  // Zoom as in the lightbox: the wheel steps around the pointer, a drag moves the zoomed picture, a double click fits.
+  const [view, setView] = useState(FIT)
+  const stage = useRef<HTMLDivElement>(null)
+  const img = useRef<HTMLImageElement>(null)
+  const pan = useRef<{ id: number; dx: number; dy: number } | null>(null)
+  const bound = (z: number, x: number, y: number) => {
+    const mx = ((z - 1) * (img.current?.offsetWidth ?? 0)) / 2
+    const my = ((z - 1) * (img.current?.offsetHeight ?? 0)) / 2
+    return { z, x: clamp(x, -mx, mx), y: clamp(y, -my, my) }
+  }
+  const zoomBy = (dir: number, at?: { clientX: number; clientY: number }) =>
+    setView((v) => {
+      const z = clamp(v.z + dir * ZOOM_STEP, ZOOM_MIN, ZOOM_MAX)
+      if (z === 1) return FIT
+      const r = stage.current?.getBoundingClientRect()
+      // The spot under the pointer stays put.
+      const px = at && r ? at.clientX - (r.left + r.width / 2) : 0
+      const py = at && r ? at.clientY - (r.top + r.height / 2) : 0
+      const k = z / v.z
+      return bound(z, px - (px - v.x) * k, py - (py - v.y) * k)
+    })
+  const zoomRef = useRef(zoomBy)
+  useEffect(() => {
+    zoomRef.current = zoomBy
+  })
+  // Native listener: React's onWheel is passive and could not keep the page from scrolling.
+  useEffect(() => {
+    const el = stage.current
+    if (!el || !ready) return
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault()
+      if (Math.abs(e.deltaY) >= 4) zoomRef.current(e.deltaY < 0 ? 1 : -1, e)
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [ready])
+  const endPan = () => (pan.current = null)
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-black/90">
       <div className="flex items-center gap-1 px-2 py-1 text-xs text-white/60">
         <span className="min-w-0 flex-1 truncate">
           {a.width && a.height ? `${a.width} × ${a.height} · ` : ''}
           {formatSize(a.size)}
+          {view.z > 1 && ` · ${Math.round(view.z * 100)} %`}
         </span>
         {ready && 'ClipboardItem' in window && (
           <button onClick={() => void copyImage(src.url)} className="rounded-full p-1.5 text-white/80 hover:bg-white/10 hover:text-white" title="Bild kopieren">
@@ -541,15 +578,29 @@ function ImageWindowBody({ a }: { a: Attachment }) {
           <Download size={15} />
         </button>
       </div>
-      <div className={`min-h-0 flex-1 ${full ? 'overflow-auto' : 'flex items-center justify-center overflow-hidden p-2'}`}>
+      <div ref={stage} className="flex min-h-0 flex-1 items-center justify-center overflow-hidden p-2">
         {ready ? (
           <img
+            ref={img}
             src={src.url}
             alt={a.filename}
             draggable={false}
-            onClick={() => setFull((f) => !f)}
-            title={full ? 'Einpassen' : 'Volle Größe'}
-            className={full ? 'max-w-none cursor-zoom-out' : 'max-h-full max-w-full cursor-zoom-in rounded object-contain'}
+            title="Mausrad = zoomen, Doppelklick = einpassen"
+            onDoubleClick={(e) => (view.z > 1 ? setView(FIT) : zoomBy(4, e))}
+            onPointerDown={(e) => {
+              if (view.z <= 1 || e.button !== 0) return
+              e.stopPropagation()
+              pan.current = { id: e.pointerId, dx: e.clientX - view.x, dy: e.clientY - view.y }
+              e.currentTarget.setPointerCapture(e.pointerId)
+            }}
+            onPointerMove={(e) => {
+              const d = pan.current
+              if (d?.id === e.pointerId) setView((v) => bound(v.z, e.clientX - d.dx, e.clientY - d.dy))
+            }}
+            onPointerUp={endPan}
+            onPointerCancel={endPan}
+            style={{ transform: view.z > 1 ? `translate(${view.x}px, ${view.y}px) scale(${view.z})` : undefined }}
+            className={`max-h-full max-w-full rounded object-contain select-none ${view.z > 1 ? 'cursor-grab active:cursor-grabbing' : 'cursor-zoom-in'}`}
           />
         ) : src.state === 'expired' ? (
           <span className="flex flex-col items-center gap-2 text-sm text-white/70">
