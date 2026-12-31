@@ -18,7 +18,7 @@ const KEY = 'lumen.overlay'
 const CORNERS: OverlayCorner[] = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
 
 export const useOverlaySettings = create<OverlaySettings>(() => {
-  const v = load<Partial<OverlaySettings>>(KEY, {})
+  const v = load<Partial<OverlaySettings> | null>(KEY, {}) ?? {}
   return { on: v.on === true, corner: CORNERS.includes(v.corner as OverlayCorner) ? (v.corner as OverlayCorner) : 'top-left' }
 })
 

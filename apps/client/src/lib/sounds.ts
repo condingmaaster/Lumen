@@ -31,9 +31,10 @@ export function setSoundsEnabled(on: boolean) {
   save(SOUNDS_KEY, on)
 }
 
-const initial = load<{ soundVolume?: number; outputDeviceId?: string }>('lumen.voice', {})
-let volume = (initial.soundVolume ?? 60) / 100
-let sinkId = initial.outputDeviceId ?? 'default'
+// Hand-edited or old values (null, a string volume) fall back instead of breaking every sound.
+const initial = load<{ soundVolume?: unknown; outputDeviceId?: unknown } | null>('lumen.voice', {}) ?? {}
+let volume = (typeof initial.soundVolume === 'number' && Number.isFinite(initial.soundVolume) ? Math.max(0, Math.min(100, initial.soundVolume)) : 60) / 100
+let sinkId = typeof initial.outputDeviceId === 'string' ? initial.outputDeviceId : 'default'
 
 let ctx: AudioContext | null = null
 let master: GainNode | null = null

@@ -28,12 +28,13 @@ interface SoundboardState {
   set: (p: Partial<Omit<SoundboardState, 'set'>>) => void
 }
 
-const savedPrefs = load<{ volume?: number; muted?: boolean }>(PREFS_KEY, {})
+// A stored null or a non-number volume (hand-edited) must not break the start.
+const savedPrefs = load<{ volume?: number; muted?: boolean } | null>(PREFS_KEY, {}) ?? {}
 
 export const useSoundboard = create<SoundboardState>((set) => ({
   sounds: {},
   joinSound: null,
-  volume: typeof savedPrefs.volume === 'number' ? Math.max(0, Math.min(100, savedPrefs.volume)) : 70,
+  volume: typeof savedPrefs.volume === 'number' && Number.isFinite(savedPrefs.volume) ? Math.max(0, Math.min(100, savedPrefs.volume)) : 70,
   muted: savedPrefs.muted === true,
   set: (p) => set(p),
 }))
@@ -211,7 +212,7 @@ function audio(): { ctx: AudioContext; out: GainNode } | null {
   }
   if (ctx.state === 'suspended') void ctx.resume().catch(() => {})
   // Same output device as the voice settings.
-  const wanted = load<{ outputDeviceId?: string }>('lumen.voice', {}).outputDeviceId ?? 'default'
+  const wanted = load<{ outputDeviceId?: string } | null>('lumen.voice', {})?.outputDeviceId ?? 'default'
   const c = ctx as AudioContext & { setSinkId?: (id: string) => Promise<void> }
   if (wanted !== sinkId && c.setSinkId) {
     sinkId = wanted

@@ -77,7 +77,7 @@ export interface ScreenSelection {
 }
 
 const PREFS_KEY = 'lumen.screen.prefs'
-export const loadScreenPrefs = () => load<{ quality?: ScreenQuality; audio?: boolean }>(PREFS_KEY, {})
+export const loadScreenPrefs = () => load<{ quality?: ScreenQuality; audio?: boolean } | null>(PREFS_KEY, {}) ?? {}
 export const saveScreenPrefs = (p: { quality: ScreenQuality; audio: boolean }) => save(PREFS_KEY, p)
 
 /* ------------------------------------------------------------------ picker */

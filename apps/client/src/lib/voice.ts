@@ -199,7 +199,8 @@ interface VoiceCore {
 }
 
 const SELF_KEY = 'lumen.voice.self'
-const savedSelf = load<{ muted?: boolean; deafened?: boolean }>(SELF_KEY, {})
+// `?? {}`: a stored null must not stop the app from starting.
+const savedSelf = load<{ muted?: boolean; deafened?: boolean } | null>(SELF_KEY, {}) ?? {}
 
 const useCore = create<VoiceCore>(() => ({
   channelId: null,
