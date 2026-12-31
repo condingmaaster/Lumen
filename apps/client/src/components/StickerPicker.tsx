@@ -1,10 +1,13 @@
-import { Search, Smile, Sticker as StickerIcon } from 'lucide-react'
+import { PictureInPicture2, Search, Smile, Sticker as StickerIcon } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useEmojiIndex } from '../lib/customEmoji'
 import { mediaUrl } from '../lib/connection'
 import type { Sticker } from '../lib/protocol'
 import { useStore } from '../lib/store'
 import { EmojiPicker } from './EmojiPicker'
+import { EMOJI_PANEL, popChat } from '../lib/dock'
+import { isMobile } from '../lib/mobile'
+import { insertIntoComposer } from './UserMenu'
 
 /** Emoji and sticker tabs in one panel (composer). */
 export function ExpressionPicker({ onPickEmoji, onPickSticker, onClose }: { onPickEmoji: (e: string) => void; onPickSticker: (s: Sticker) => void; onClose: () => void }) {
@@ -20,6 +23,16 @@ export function ExpressionPicker({ onPickEmoji, onPickSticker, onClose }: { onPi
         <button onClick={() => setTab('sticker')} className={tabClass(tab === 'sticker')}>
           <StickerIcon size={16} /> Sticker
         </button>
+        {!isMobile() && (
+          <button
+            onClick={() => (onClose(), popChat(EMOJI_PANEL))}
+            title="Emojis als Fenster anheften (bleibt offen, ein Klick fügt ins Eingabefeld ein)"
+            aria-label="Emojis als Fenster anheften"
+            className="grid w-9 shrink-0 place-items-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-fg"
+          >
+            <PictureInPicture2 size={16} />
+          </button>
+        )}
       </div>
       {tab === 'emoji' ? (
         <EmojiPicker bare onPick={onPickEmoji} onClose={onClose} />
@@ -31,6 +44,15 @@ export function ExpressionPicker({ onPickEmoji, onPickSticker, onClose }: { onPi
           }}
         />
       )}
+    </div>
+  )
+}
+
+/** "emoji:pinned": the emoji picker as a window that stays open; a click inserts into the composer used last. */
+export function EmojiWindow() {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col bg-elevated">
+      <EmojiPicker bare onPick={insertIntoComposer} />
     </div>
   )
 }

@@ -38,7 +38,7 @@ const GROW_MAX = 8
  * chat. They use a key of their own in place of a channel id ("members:<spaceId>", "pins:<channelId>", "threads:<channelId>", "media:<channelId>"),
  * and the quick lists (mentions, saved, tasks …: "quick:<kind>"), the friends page ("friends:all") and the search of a chat ("search:<channelId>").
  */
-export type PanelKind = 'members' | 'pins' | 'threads' | 'media' | 'quick' | 'friends' | 'search' | 'dms' | 'profile' | 'sounds' | 'voice' | 'image' | 'video' | 'notes' | 'settings'
+export type PanelKind = 'members' | 'pins' | 'threads' | 'media' | 'quick' | 'friends' | 'search' | 'dms' | 'profile' | 'sounds' | 'voice' | 'image' | 'video' | 'notes' | 'settings' | 'emoji'
 export const panelKey = (kind: PanelKind, id: string) => `${kind}:${id}`
 export const FRIENDS_PANEL = panelKey('friends', 'all')
 /** The list of direct messages beside a server's channels. */
@@ -47,8 +47,10 @@ export const DMS_PANEL = panelKey('dms', 'all')
 export const SOUNDS_PANEL = panelKey('sounds', 'call')
 /** The notepad (components/NotesPanel). */
 export const NOTES_PANEL = panelKey('notes', 'mine')
+/** The emoji picker pinned as a window (components/StickerPicker). */
+export const EMOJI_PANEL = panelKey('emoji', 'pinned')
 export function parsePanel(key: string): { kind: PanelKind; id: string } | null {
-  const m = /^(members|pins|threads|media|quick|friends|search|dms|profile|sounds|voice|image|video|notes|settings):(.+)$/.exec(key)
+  const m = /^(members|pins|threads|media|quick|friends|search|dms|profile|sounds|voice|image|video|notes|settings|emoji):(.+)$/.exec(key)
   return m ? { kind: m[1] as PanelKind, id: m[2] } : null
 }
 
@@ -92,7 +94,7 @@ export const POP_BASE = { width: 400, height: 520 }
 /** A new window's size: a video opens wide (16:9 under the title bar), a picture squarer, everything else as a chat. */
 function popBase(key: string) {
   const kind = parsePanel(key)?.kind
-  return kind === 'video' ? { width: 480, height: 310 } : kind === 'image' ? { width: 480, height: 420 } : kind === 'settings' ? { width: 560, height: 640 } : POP_BASE
+  return kind === 'video' ? { width: 480, height: 310 } : kind === 'image' ? { width: 480, height: 420 } : kind === 'settings' ? { width: 560, height: 640 } : kind === 'emoji' ? { width: 384, height: 440 } : POP_BASE
 }
 
 /** Width (left/right) or height (top/bottom) of each dock zone in px. */
