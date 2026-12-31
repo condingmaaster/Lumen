@@ -224,6 +224,8 @@ export function quickReactions(): string[] {
 const PICTO = /\p{Extended_Pictographic}/u
 const REGIONAL = /^[\u{1F1E6}-\u{1F1FF}]{2}$/u
 const KEYCAP = /^[0-9#*]️?⃣$/u
+// © ® ™ ‼ ⁉ ℹ and arrows without U+FE0F are text: a message of just "©" stays text-sized (❤ alone stays big).
+const TEXT_SYMBOL = /^[\u00A9\u00AE\u203C\u2049\u2122\u2139\u2194-\u2199\u21A9\u21AA]$/u
 const segmenter = typeof Intl !== 'undefined' && 'Segmenter' in Intl ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null
 
 /** Number of emoji if the text consists only of emoji (and whitespace), up to `max`; otherwise 0. */
@@ -233,7 +235,7 @@ export function emojiOnlyCount(text: string, max = 27): number {
   let n = 0
   for (const { segment } of segmenter.segment(t)) {
     if (/^\s+$/.test(segment)) continue
-    if (!(PICTO.test(segment) || REGIONAL.test(segment) || KEYCAP.test(segment))) return 0
+    if (TEXT_SYMBOL.test(segment) || !(PICTO.test(segment) || REGIONAL.test(segment) || KEYCAP.test(segment))) return 0
     if (++n > max) return 0
   }
   return n

@@ -69,12 +69,14 @@ interface Props {
 
 export function EmojiPicker({ onPick, onClose, mode = 'text', bare, className = '' }: Props) {
   const spaces = useStore((s) => s.spaces)
-  const { emojis: customAll } = useEmojiIndex()
+  const { emojis: customAll, emojiByName } = useEmojiIndex()
   // Every server's custom emoji are loaded (a server without its list yet would make its favourites look gone).
   const spacesReady = spaces.length > 0 && spaces.every((sp) => Array.isArray(sp.emojis))
   const [hoverCustom, setHoverCustom] = useState<CustomEmoji | null>(null)
   const [query, setQuery] = useState('')
   const [hover, setHover] = useState<Emoji | null>(null)
+  // A tile that vanished under the mouse (search typed) never fires mouseleave: its preview goes with it.
+  useEffect(() => setHoverCustom(null), [query])
   const [pickedCat, setPickedCat] = useState('')
   const [recent] = useState(() => getRecent())
   const tone = useSyncExternalStore(subscribeTone, getTone)
@@ -147,7 +149,9 @@ export function EmojiPicker({ onPick, onClose, mode = 'text', bare, className = 
   }
   const pickCustom = (e: CustomEmoji, keepOpen: boolean, el?: Element) => {
     if (mode === 'text') fly(el)
-    onPick(mode === 'reaction' ? reactionKey(e) : `:${e.name}:`)
+    // `:name:` resolves to the first server's emoji of that name: another server's one goes in as its token.
+    const text = emojiByName.get(e.name)?.id === e.id ? `:${e.name}:` : `<${e.animated ? 'a' : ''}:${e.name}:${e.id}>`
+    onPick(mode === 'reaction' ? reactionKey(e) : text)
     if (!keepOpen) onClose?.()
   }
 

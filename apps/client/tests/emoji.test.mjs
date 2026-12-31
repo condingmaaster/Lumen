@@ -117,3 +117,12 @@ test('emoji search: only underscores finds nothing', () => {
 test('emoticons stay as typed in a code span over two lines', () => {
   assert.equal(convertEmoticons('`x\n:) `'), '`x\n:) `')
 })
+
+test('text symbols alone stay text-sized, real emoji go big', async () => {
+  const { emojiOnlyCount } = await import('../src/lib/emoji.ts')
+  assert.equal(emojiOnlyCount('©'), 0)
+  assert.equal(emojiOnlyCount('™'), 0)
+  assert.equal(emojiOnlyCount('❤'), 1)
+  assert.equal(emojiOnlyCount('©️'), 1)
+  assert.equal(emojiOnlyCount('😀 👍'), 2)
+})
