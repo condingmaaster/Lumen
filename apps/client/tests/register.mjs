@@ -17,4 +17,9 @@ globalThis.addEventListener ??= events.addEventListener.bind(events)
 globalThis.removeEventListener ??= events.removeEventListener.bind(events)
 globalThis.dispatchEvent ??= events.dispatchEvent.bind(events)
 globalThis.matchMedia ??= () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} })
+// Only <html>'s data-* and CSS variables, which settings modules write on load (lib/reading.ts).
+const style = new Map()
+globalThis.document ??= {
+  documentElement: { dataset: {}, style: { setProperty: (k, v) => void style.set(k, v), removeProperty: (k) => void style.delete(k), getPropertyValue: (k) => style.get(k) ?? '' } },
+}
 register('./ts-loader.mjs', import.meta.url)
