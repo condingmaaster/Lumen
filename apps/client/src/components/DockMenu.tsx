@@ -6,6 +6,7 @@ import { MAX_LAYOUTS, applyDockLayoutId, saveDockLayout, toggleDockFocus, useDoc
 import { DOCK_SIDES, SIDE_NAMES, closePop, dockChat, popChat, undockChat, useDock } from '../lib/dock'
 import type { DockSide } from '../lib/dock'
 import { MenuItem, MenuSeparator } from './Overlay'
+import { useIsMobile } from '../lib/mobile'
 
 export const SIDE_ICONS: Record<DockSide, typeof PanelTop> = { top: PanelTop, bottom: PanelBottom, left: PanelLeft, right: PanelRight }
 
@@ -68,7 +69,10 @@ export function DockChatChoice({ channelId, name, thread = false, close }: { cha
 export function DockChatItem({ channelId, onChoose }: { channelId: string; onChoose: () => void }) {
   const side = useDock((s) => s.chats.find((c) => c.channelId === channelId)?.side ?? null)
   const popped = useDock((s) => s.pops.some((p) => p.channelId === channelId))
+  // The phone layout has no dock (it waits for a wide screen again).
+  const mobile = useIsMobile()
   const Icon = SIDE_ICONS[side ?? 'right']
+  if (mobile) return null
   return (
     <MenuItem
       icon={<Icon size={16} />}

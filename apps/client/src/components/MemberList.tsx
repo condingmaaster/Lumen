@@ -14,6 +14,7 @@ import { UserAvatar } from './Avatar'
 import { Nameplate, StyledName } from './Cosmetics'
 import { ConfirmDialog, useContextMenu } from './Overlay'
 import { UserMenuItems } from './UserMenu'
+import { useIsMobile } from '../lib/mobile'
 
 /**
  * Space members: READY seeds `users` with every space member; new members arrive as `user_update`.
@@ -84,6 +85,7 @@ function Grouped({ users, ownerId, dm, spaceId, fill }: { users: PublicUser[]; o
 export function MembersDockButtons({ id, what = 'Mitgliederliste', className = '-mt-2 mb-1' }: { id: string; what?: string; className?: string }) {
   const key = panelKey('members', id)
   const away = () => useUi.setState({ showMembers: false, membersDrawer: false })
+  if (useIsMobile()) return null
   return (
     <div className={`lm-members-dock flex justify-end gap-0.5 ${className}`}>
       <button type="button" className="lm-win-btn" title={`${what} rechts andocken`} aria-label={`${what} rechts andocken`} onClick={() => (dockChat(key, 'right'), away())}>
