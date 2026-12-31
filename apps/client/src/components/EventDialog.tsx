@@ -23,7 +23,10 @@ export function EventDialog({ channelId, onClose }: { channelId: string; onClose
     // A time skipped when the clocks go forward would quietly become an hour later.
     if (new Date(starts).toTimeString().slice(0, 5) !== time.slice(0, 5)) return setError('Diese Uhrzeit gibt es an dem Tag nicht (Zeitumstellung).')
     if (starts < Date.now() - 60_000) return setError('Dieser Zeitpunkt liegt schon in der Vergangenheit.')
-    sendMessage(channelId, '', undefined, [], { title: title.trim(), starts_at: starts, place: place.trim() || null })
+    // The gateway takes dates before 2100 (MAX_STARTS_AT); later ones would only fail quietly after sending.
+    if (starts >= Date.UTC(2100, 0, 1)) return setError('So weit in der Zukunft geht es nicht (nur bis Ende 2099).')
+    if (!sendMessage(channelId, '', undefined, [], { title: title.trim(), starts_at: starts, place: place.trim() || null }))
+      return setError('Gerade nicht angemeldet: Der Termin wurde nicht gesendet.')
     onClose()
   }
 

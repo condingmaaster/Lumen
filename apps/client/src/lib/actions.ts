@@ -99,6 +99,8 @@ export async function toggleRsvp(m: Message): Promise<boolean> {
  * is authoritative.
  */
 export async function togglePollVote(m: Message, option: number): Promise<boolean> {
+  const seq = (voteSeq.get(m.id) ?? 0) + 1
+  voteSeq.set(m.id, seq)
   const me = useStore.getState().me
   const find = () => useStore.getState().messages[m.channel_id]?.find((x) => x.id === m.id)?.poll
   const poll = find() ?? m.poll
@@ -117,7 +119,8 @@ export async function togglePollVote(m: Message, option: number): Promise<boolea
     await rest<void>(had ? 'DELETE' : 'PUT', `/channels/${m.channel_id}/messages/${m.id}/poll/votes/${option}`)
   } catch (e) {
     // Put back my vote(s) as they were before, on the latest state, so other people's votes survive.
-    const latest = find()
+    // A newer click on the same poll meanwhile owns my vote now: undoing this one would wipe that one.
+    const latest = voteSeq.get(m.id) === seq ? find() : undefined
     if (latest)
       apply({
         ...latest,
@@ -133,6 +136,9 @@ export async function togglePollVote(m: Message, option: number): Promise<boolea
   }
   return !had
 }
+
+/** The latest vote click per poll message (see the rollback in togglePollVote). */
+const voteSeq = new Map<string, number>()
 
 /** Closes my poll: no more votes (the gateway answers with poll_update). */
 export async function closePoll(m: Message) {

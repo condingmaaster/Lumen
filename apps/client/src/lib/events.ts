@@ -2,14 +2,15 @@
 
 import { clockOpts, useReading } from './reading'
 
-const DAY_MS = 24 * 60 * 60 * 1000
-
 /** "Samstag · 19:00 Uhr" within the coming week, "Samstag, 04.01. · 19:00 Uhr" otherwise (with the year when it's not this one). */
 export function whenOf(t: number, now = Date.now()) {
   const d = new Date(t)
   const startOfToday = new Date(now).setHours(0, 0, 0, 0)
   const weekday = d.toLocaleDateString('de-DE', { weekday: 'long' })
-  const near = t >= startOfToday && t < startOfToday + 7 * DAY_MS
+  // Seven calendar days, not 7 × 24 h: a week with a clock change has one hour more or less.
+  const weekOut = new Date(startOfToday)
+  weekOut.setDate(weekOut.getDate() + 7)
+  const near = t >= startOfToday && t < weekOut.getTime()
   const day = near
     ? weekday
     : `${weekday}, ${d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', ...(d.getFullYear() === new Date(now).getFullYear() ? {} : { year: 'numeric' }) })}`
