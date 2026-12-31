@@ -11,3 +11,8 @@ test('@everyone and @here count as a whole word', () => {
 test('not in mail addresses, links, code or longer names', () => {
   for (const t of ['max@everyone.de', 'https://x.com/@everyone', '`@everyone`', '@everyones', '@here-team', '@here.com', 'kein ping']) assert.ok(!hasPingAll(t), t)
 })
+
+test('not inside a ```code block```, even with a stray backtick in it', () => {
+  assert.ok(!hasPingAll('```\nmy `code\n@everyone\n```'))
+  assert.ok(hasPingAll('```\ncode\n```\n@everyone'))
+})

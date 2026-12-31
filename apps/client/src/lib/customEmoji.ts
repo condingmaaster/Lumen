@@ -2,7 +2,7 @@
 // Text syntax: `<:name:id>` / `<a:name:id>` for emoji (animated), `<sticker:id>` as the whole content of a sticker message.
 // Reaction key: `c:<id>`.
 
-import { emojiByCode, emojiOnlyCount, replaceShortcodes, withTone } from './emoji'
+import { emojiByCode, emojiOnlyCount, withTone } from './emoji'
 import type { CustomEmoji, Space, Sticker } from './protocol'
 import { useReading } from './reading'
 import { useStore } from './store'
@@ -54,7 +54,6 @@ export const useEmojiIndex = () => emojiIndex(useStore((s) => s.spaces))
 /** `:name:` → `<:name:id>` for custom emoji, unicode shortcodes → emoji; existing tokens stay untouched. */
 export function resolveShortcodes(text: string): string {
   const { emojiByName } = emojiIndex()
-  if (!emojiByName.size) return replaceShortcodes(text)
   return text.replace(new RegExp(`${TOKEN_SRC}|:([a-z0-9_+-]{2,}):`, 'gi'), (m, code?: string) => {
     if (!code) return m
     const custom = emojiByName.get(code.toLowerCase())

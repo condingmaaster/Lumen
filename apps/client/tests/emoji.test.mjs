@@ -113,3 +113,7 @@ test('emoji search: only underscores finds nothing', () => {
   assert.deepEqual(e.searchEmojis('_'), [])
   assert.deepEqual(e.searchEmojis(':__:'), [])
 })
+
+test('emoticons stay as typed in a code span over two lines', () => {
+  assert.equal(convertEmoticons('`x\n:) `'), '`x\n:) `')
+})

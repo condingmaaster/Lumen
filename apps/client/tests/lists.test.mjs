@@ -51,3 +51,11 @@ test('text effects: known names, umlaut spellings, plain text for previews', () 
   assert.equal(fx.plainFx('Hi {welle:du} und {gibtsnicht:x}'), 'Hi du und {gibtsnicht:x}')
   assert.ok(!new RegExp(fx.FX_TOKEN).test(`{welle:${'x'.repeat(fx.MAX_FX_TEXT + 1)}}`))
 })
+
+test('keywords: a long one ending in an emoji is not cut in half', () => {
+  for (const w of [...k.useKeywords.getState().words]) k.removeKeyword(w)
+  const word = 'a'.repeat(39) + '😀'
+  assert.ok(k.addKeyword(word))
+  assert.equal(k.useKeywords.getState().words[0], word)
+  assert.ok(k.hasKeyword(`x ${word} y`))
+})

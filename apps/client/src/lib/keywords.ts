@@ -7,7 +7,8 @@ import { load, save } from './storage'
 const KEY = 'lumen.keywords'
 export const MAX_KEYWORDS = 20
 
-const clean = (word: string) => word.trim().replace(/\s+/g, ' ').slice(0, 40)
+// By characters, not UTF-16 units: an emoji at the end is never cut in half.
+const clean = (word: string) => [...word.trim().replace(/\s+/g, ' ')].slice(0, 40).join('')
 
 // Stored words are checked again: trimmed, without doubles (a hand-edited entry must not break the list).
 const stored = load<unknown>(KEY, [])

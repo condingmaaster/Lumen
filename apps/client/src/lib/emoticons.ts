@@ -36,7 +36,7 @@ export function convertEmoticons(text: string): string {
   if (!useEmoticons.getState().on) return text
   // Odd parts are code (```block``` or `span`), untouched.
   return text
-    .split(/(```[\s\S]*?```|`[^`\n]*`)/)
+    .split(/(```[\s\S]*?```|`[^`]+`)/)
     .map((part, i) => (i % 2 ? part : part.replace(/(^|\s)(\S+)(?=\s|$)/g, (m, pre: string, tok: string) => (Object.hasOwn(MAP, tok) ? pre + MAP[tok] : m))))
     .join('')
 }
