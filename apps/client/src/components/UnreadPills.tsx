@@ -23,10 +23,13 @@ export function useUnreadEdges(scroller: RefObject<HTMLElement | null>) {
   useEffect(() => {
     const el = scroller.current
     if (!el) return
+    // At most every 60 ms (also while a fling keeps scrolling), measured after the event that asked for it.
     let timer = 0
+    let later = 0
     const check = () => {
-      clearTimeout(timer)
+      if (timer) return
       timer = window.setTimeout(() => {
+        timer = 0
         const up = outside(el, 'up').length > 0
         const down = outside(el, 'down').length > 0
         setEdge((e) => (e.up === up && e.down === down ? e : { up, down }))
@@ -36,11 +39,17 @@ export function useUnreadEdges(scroller: RefObject<HTMLElement | null>) {
     el.addEventListener('scroll', check, { passive: true })
     const ro = new ResizeObserver(check)
     ro.observe(el)
-    // Rows turn unread or read, categories open and close.
-    const mo = new MutationObserver(check)
+    // Rows turn unread or read, categories open and close; an opening category animates its height without a
+    // scroll or resize, so look again once it has settled.
+    const mo = new MutationObserver(() => {
+      check()
+      clearTimeout(later)
+      later = window.setTimeout(check, 400)
+    })
     mo.observe(el, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-unread'] })
     return () => {
       clearTimeout(timer)
+      clearTimeout(later)
       el.removeEventListener('scroll', check)
       ro.disconnect()
       mo.disconnect()
@@ -51,7 +60,10 @@ export function useUnreadEdges(scroller: RefObject<HTMLElement | null>) {
     if (!el) return
     const rows = outside(el, dir)
     const target = dir === 'up' ? rows.at(-1) : rows[0]
-    target?.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' })
+    if (!target) return
+    target.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' })
+    // From the keyboard: the pill goes away, so the focus moves on to the row it pointed at.
+    if (document.activeElement?.closest('[data-edge-pill]')) (target.querySelector<HTMLElement>('button, [tabindex]') ?? target).focus({ preventScroll: true })
   }
   return { edge, go }
 }
@@ -60,9 +72,10 @@ export function EdgePill({ dir, label = 'Ungelesen', onClick }: { dir: Dir; labe
   return (
     <button
       type="button"
+      data-edge-pill
       onClick={onClick}
       aria-label={`${dir === 'up' ? 'Nach oben' : 'Nach unten'}: ungelesen`}
-      className="pointer-events-auto mx-auto flex items-center gap-1 rounded-full bg-accent px-2.5 py-1 text-[11px] font-bold tracking-wide whitespace-nowrap text-on-accent uppercase shadow-lg transition-transform hover:scale-105 animate-pop"
+      className="pointer-events-auto mx-auto flex items-center gap-1 rounded-full bg-accent px-2.5 py-0.5 text-[11px] font-bold tracking-wide whitespace-nowrap text-on-accent uppercase shadow-lg transition-transform hover:scale-105 animate-pop"
     >
       {dir === 'up' ? <ArrowUp size={12} /> : <ArrowDown size={12} />} {label}
     </button>
@@ -75,12 +88,12 @@ export function UnreadPills({ scroller }: { scroller: RefObject<HTMLElement | nu
   return (
     <>
       {edge.up && (
-        <div className="pointer-events-none absolute inset-x-0 top-2 z-10 flex">
+        <div className="pointer-events-none absolute inset-x-0 top-1 z-10 flex">
           <EdgePill dir="up" onClick={() => go('up')} />
         </div>
       )}
       {edge.down && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-2 z-10 flex">
+        <div className="pointer-events-none absolute inset-x-0 bottom-1 z-10 flex">
           <EdgePill dir="down" onClick={() => go('down')} />
         </div>
       )}
