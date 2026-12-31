@@ -3,7 +3,7 @@
 // (localStorage `lumen.areaFx`), drawn by components/AreaEffects.tsx behind the area's content.
 
 import { create } from 'zustand'
-import { load, save } from './storage'
+import { load, onOtherTab, save } from './storage'
 
 export interface Area {
   id: string
@@ -46,7 +46,14 @@ export const DEFAULT_SPARE = ['messages', 'composer']
 
 const KEY = 'lumen.areaFx'
 
-export const useAreaFx = create<Record<string, AreaChoice>>(() => load<Record<string, AreaChoice>>(KEY, {}))
+// Hand-edited or old entries that are no choice are left out (a string strength would break the opacity).
+const valid = (c: unknown): c is AreaChoice => {
+  const x = c as AreaChoice
+  return !!x && typeof x.fx === 'string' && typeof x.strength === 'number' && Number.isFinite(x.strength) && (x.spare === undefined || (Array.isArray(x.spare) && x.spare.every((s) => typeof s === 'string')))
+}
+const read = (): Record<string, AreaChoice> => ((v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).filter(([, c]) => valid(c))) : {}))(load<unknown>(KEY, {}))
+export const useAreaFx = create<Record<string, AreaChoice>>(read)
+onOtherTab(KEY, () => useAreaFx.setState(read(), true))
 useAreaFx.subscribe((s) => save(KEY, s))
 
 export function setAreaFx(area: string, choice: AreaChoice | null) {

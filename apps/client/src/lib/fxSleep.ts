@@ -6,7 +6,7 @@
 // <html data-fx-asleep> stays as a hook for CSS.
 
 import { create } from 'zustand'
-import { load, save } from './storage'
+import { load, onOtherTab, save } from './storage'
 
 export interface SleepPrefs {
   /** Seconds without input before effects pause; 0 = never. */
@@ -25,7 +25,15 @@ export const IDLE_CHOICES = [
 
 const KEY = 'lumen.fxSleep'
 
-export const useSleepPrefs = create<SleepPrefs>(() => ({ idle: 30, background: true, ...load<Partial<SleepPrefs>>(KEY, {}) }))
+const read = (): SleepPrefs => {
+  const v = load<unknown>(KEY, {}) as Partial<SleepPrefs> | null
+  return {
+    idle: typeof v?.idle === 'number' && IDLE_CHOICES.some((c) => c.value === v.idle) ? v.idle : 30,
+    background: typeof v?.background === 'boolean' ? v.background : true,
+  }
+}
+export const useSleepPrefs = create<SleepPrefs>(read)
+onOtherTab(KEY, () => useSleepPrefs.setState(read()))
 useSleepPrefs.subscribe((s) => save(KEY, s))
 
 export const setSleepPrefs = (p: Partial<SleepPrefs>) => useSleepPrefs.setState(p)
