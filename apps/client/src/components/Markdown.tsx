@@ -1,4 +1,4 @@
-import { Check, Copy, Hash, MessageCircle, MessagesSquare } from 'lucide-react'
+import { Check, Copy, Hash, MessageCircle, MessagesSquare, PictureInPicture2 } from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
@@ -17,6 +17,8 @@ import { FX_TOKEN, parseFx } from '../lib/textfx'
 import { TIME_TOKEN, formatTime, parseTimeToken, useNow } from '../lib/timestamps'
 import type { TimeStyle } from '../lib/timestamps'
 import { dockable } from './dockParts'
+import { codeOf, popCode, rememberCode } from '../lib/codeWindows'
+import { isMobile } from '../lib/mobile'
 
 // Small, safe subset: ```code blocks```, **bold**, *italic*, __underline__, ~~strike~~, `code`, ||spoiler||,
 // links and [masked](https://…) links, "# / ## / ###" headings, "-# " small text, "- " and "1. " lists, @mentions, #channel links, <:name:id> custom emoji, {effect:text} text effects (lib/textfx.ts), "XYZ 80 64 -30" coordinates and "[ ] task" lines. Builds React nodes, never HTML strings.
@@ -328,13 +330,27 @@ function Inline({ text, self, onMention, known }: Omit<Props, 'jumbo' | 'taskId'
   return <>{out}</>
 }
 
-/** A ```code block```: a language word right after the fence ("```js") becomes a label, a button copies the code. */
-function CodeBlock({ text, lang }: { text: string; lang?: string }) {
+/** A ```code block```: a language word right after the fence ("```js") becomes a label, a button copies the code,
+ * another opens it as a window (lib/codeWindows; also pulled to the edge to dock). In a window it fills the space. */
+function CodeBlock({ text, lang, fill }: { text: string; lang?: string; fill?: boolean }) {
   const code = text.replace(/^\n|\n$/g, '')
   const [done, setDone] = useState(false)
+  const btn = `rounded-md border border-line bg-elevated p-1.5 text-muted transition-opacity hover:text-fg focus-visible:opacity-100 group-hover:opacity-100`
   return (
-    <div className="lm-codeblock group relative my-1 max-w-full">
-      <pre className="max-w-full overflow-x-auto rounded-lg border border-line bg-surface-2 p-2.5 pr-10 font-mono text-[0.85em] leading-relaxed whitespace-pre-wrap">
+    <div className={`lm-codeblock group relative max-w-full ${fill ? 'flex min-h-0 flex-1 flex-col' : 'my-1'}`}>
+      {!fill && !isMobile() && (
+        <button
+          type="button"
+          title="Als Fenster öffnen (an den Rand ziehen = andocken)"
+          aria-label="Code als Fenster öffnen"
+          {...dockable(() => rememberCode({ text: code, lang }))}
+          onClick={() => popCode({ text: code, lang })}
+          className={`absolute top-1.5 right-10 ${btn} opacity-0`}
+        >
+          <PictureInPicture2 size={14} />
+        </button>
+      )}
+      <pre className={`max-w-full overflow-x-auto border-line bg-surface-2 p-2.5 font-mono ${fill ? 'min-h-0 flex-1 overflow-y-auto pr-12' : `rounded-lg border ${isMobile() ? 'pr-10' : 'pr-20'}`} text-[0.85em] leading-relaxed whitespace-pre-wrap`}>
         {lang && <span className="mb-1 block font-sans text-[11px] font-semibold tracking-wide text-faint uppercase select-none">{lang}</span>}
         {code}
       </pre>
@@ -349,10 +365,21 @@ function CodeBlock({ text, lang }: { text: string; lang?: string }) {
             setTimeout(() => setDone(false), 1600)
           })
         }
-        className={`absolute top-1.5 right-1.5 rounded-md border border-line bg-elevated p-1.5 text-muted transition-opacity hover:text-fg focus-visible:opacity-100 group-hover:opacity-100 ${done ? 'opacity-100' : 'opacity-0 [@media(hover:none)]:opacity-100'}`}
+        className={`absolute top-1.5 right-1.5 ${btn} ${done || fill ? 'opacity-100' : 'opacity-0 [@media(hover:none)]:opacity-100'}`}
       >
         {done ? <Check size={14} /> : <Copy size={14} />}
       </button>
+    </div>
+  )
+}
+
+/** A code block as a dockable window ("code:<hash>"). */
+export function CodeWindow({ id }: { id: string }) {
+  const c = codeOf(id)
+  if (!c) return <p className="flex-1 bg-surface p-6 text-center text-sm text-muted">Dieser Code ist auf diesem Gerät nicht mehr gespeichert.</p>
+  return (
+    <div className="flex min-h-0 flex-1 flex-col bg-surface p-2 text-sm">
+      <CodeBlock text={c.text} lang={c.lang} fill />
     </div>
   )
 }
