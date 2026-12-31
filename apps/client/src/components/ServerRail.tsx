@@ -3,13 +3,14 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { HTMLAttributes, ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useBookmarks } from '../lib/bookmarks'
-import { FOLDER_COLORS, addToFolder, dissolveFolder, folderOf, recolorFolder, removeFromFolder, renameFolder, toggleFolder, useServerFolders } from '../lib/serverFolders'
+import { FOLDER_COLORS, addToFolder, dissolveFolder, folderOf, mergeServers, recolorFolder, removeFromFolder, renameFolder, toggleFolder, useServerFolders } from '../lib/serverFolders'
 import type { ServerFolder } from '../lib/serverFolders'
 import { motionOk, play, springFrames } from '../lib/anim'
 import { mediaUrl } from '../lib/connection'
 import { muteFor, toggleHideMuted, unmute, useHideMuted, useMuted } from '../lib/muted'
 import { replay } from '../lib/fx'
-import { moveInScope, sortedCategories, useOrder, useOrdered } from '../lib/order'
+import { moveId, moveInScope, setOrder, sortedCategories, useOrder, useOrdered } from '../lib/order'
+import type { Target } from '../lib/order'
 import { useReorder } from '../lib/reorder'
 import type { Space } from '../lib/protocol'
 import { openQuickList } from '../lib/quickList'
@@ -197,6 +198,8 @@ function FolderGroup({ folder, spaces, activeId, sortItem }: { folder: ServerFol
         unread={!folder.open && unread > 0}
         onClick={() => toggleFolder(folder.id)}
         onContextMenu={menu.open}
+        // Closed, the folder is dragged as a whole by its first server (ServerRail moveServer).
+        sortProps={folder.open ? undefined : sortItem(spaces[0].id)}
       >
         {folder.open ? (
           <Folder size={24} style={{ color: folder.color }} fill="currentColor" fillOpacity={0.35} />
@@ -354,12 +357,36 @@ function useSteg() {
   return { nav, bar }
 }
 
+/**
+ * A server moved in the rail. A closed folder moves as a whole (its head carries its first server); a server moved
+ * next to one in an open folder joins that folder, one moved out of its open folder leaves it.
+ */
+function moveServer(ids: string[], id: string, target: Target) {
+  const folders = useServerFolders.getState().folders
+  const mine = folderOf(folders, id)
+  const there = folderOf(folders, target.id)
+  if (mine && !mine.open) {
+    if (mine === there) return
+    const members = ids.filter((x) => mine.spaceIds.includes(x))
+    let next = ids
+    let at = target
+    for (const m of members) {
+      next = moveId(next, m, at)
+      at = { id: m, after: true }
+    }
+    return setOrder('servers', next)
+  }
+  moveInScope('servers', ids, id, target)
+  if (there?.open && there !== mine) addToFolder(id, there.id)
+  else if (mine && mine !== there) removeFromFolder(id)
+}
+
 export function ServerRail() {
   // Servers in this device's own order (drag them, or Alt+Shift+↑/↓); new servers join at the end.
   const spaces = useOrdered('servers', useStore((s) => s.spaces), (s) => s.id, 'end')
   const ids = spaces.map((s) => s.id)
   // Pulled into the middle, a server docks the channel last open there (or opens it as a window).
-  const sort = useReorder({ group: 'servers', ids, onMove: (id, target) => moveInScope('servers', ids, id, target), onDock: dockFromList((id) => useUi.getState().lastChannel[id]), dockable: (id) => !!useUi.getState().lastChannel[id] })
+  const sort = useReorder({ group: 'servers', ids, onMove: (id, target) => moveServer(ids, id, target), onMerge: mergeServers, onDock: dockFromList((id) => useUi.getState().lastChannel[id]), dockable: (id) => !!useUi.getState().lastChannel[id] })
   const view = useUi((s) => s.view)
   const activeId = view.kind === 'space' ? view.spaceId : null
   const folders = useServerFolders((s) => s.folders)

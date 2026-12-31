@@ -28,12 +28,23 @@ const edit = (id: string, change: (f: ServerFolder) => ServerFolder) => put(useS
 
 export const folderOf = (folders: ServerFolder[], spaceId: string) => folders.find((f) => f.spaceIds.includes(spaceId))
 
-/** Puts a server into a folder (out of any other one); without a folder id into a new one, which opens. */
-export function addToFolder(spaceId: string, folderId: string | null) {
+/** Puts a server into a folder (out of any other one); without a folder id into a new one, which opens. Gives the folder's id. */
+export function addToFolder(spaceId: string, folderId: string | null): string {
   const rest = useServerFolders.getState().folders.map((f) => ({ ...f, spaceIds: f.spaceIds.filter((id) => id !== spaceId) }))
-  if (folderId) return put(rest.map((f) => (f.id === folderId ? { ...f, spaceIds: [...f.spaceIds, spaceId] } : f)))
+  if (folderId) {
+    put(rest.map((f) => (f.id === folderId ? { ...f, spaceIds: [...f.spaceIds, spaceId] } : f)))
+    return folderId
+  }
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 5)
   const color = FOLDER_COLORS[rest.length % FOLDER_COLORS.length]
-  put([...rest, { id: Date.now().toString(36), name: 'Ordner', color, spaceIds: [spaceId], open: true }])
+  put([...rest, { id, name: 'Ordner', color, spaceIds: [spaceId], open: true }])
+  return id
+}
+
+/** A server dragged onto another one: into that one's folder, or both into a new folder. */
+export function mergeServers(id: string, onto: string) {
+  const there = folderOf(useServerFolders.getState().folders, onto)
+  addToFolder(id, there ? there.id : addToFolder(onto, null))
 }
 
 export const removeFromFolder = (spaceId: string) => put(useServerFolders.getState().folders.map((f) => ({ ...f, spaceIds: f.spaceIds.filter((id) => id !== spaceId) })))

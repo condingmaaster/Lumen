@@ -28,6 +28,8 @@ export interface ReorderOptions {
    */
   onDock?: (id: string, side: DockSide | null, x: number, y: number) => void
   dockable?: (id: string) => boolean
+  /** Let go on the middle of another item (vertical lists): the two go together (server folders). */
+  onMerge?: (id: string, onto: string) => void
 }
 
 type Opts = RefObject<ReorderOptions>
@@ -51,6 +53,9 @@ interface Session {
   line: HTMLDivElement | null
   /** Over the chat column: the dock side, or 'float' for a window; null while over the list. */
   dock: DockSide | 'float' | null
+  /** The item it would join when let go now (onMerge). */
+  merge: HTMLElement | null
+  mergeId: string | null
 }
 
 let session: Session | null = null
@@ -107,6 +112,14 @@ function pick(s: Session) {
   if (s.dock) clearDock(s)
   const axis = o.axis ?? 'y'
   const items = itemsOf(o)
+  // On the middle half of another item: joining it, no line.
+  const onto = o.onMerge && axis === 'y' ? items.find((it) => it.id !== s.id && inMiddle(it.el, s.y)) : undefined
+  setMerge(s, onto ?? null)
+  if (onto) {
+    s.target = null
+    if (s.line) s.line.style.opacity = '0'
+    return
+  }
   const from = items.findIndex((it) => it.id === s.id)
   let at = -1
   let target: Target | null = null
@@ -165,6 +178,19 @@ function pick(s: Session) {
     const x = Math.min(Math.max(t.after ? r.right : r.left, 2), innerWidth - 2)
     Object.assign(line.style, { left: `${x}px`, top: `${r.top}px`, height: `${r.height}px`, width: '' })
   }
+}
+
+function inMiddle(el: HTMLElement, y: number) {
+  const r = el.getBoundingClientRect()
+  return y > r.top + r.height / 4 && y < r.bottom - r.height / 4
+}
+
+function setMerge(s: Session, it: { id: string; el: HTMLElement } | null) {
+  if (s.merge === (it?.el ?? null)) return
+  if (s.merge) delete s.merge.dataset.mergeTarget
+  s.merge = it?.el ?? null
+  s.mergeId = it?.id ?? null
+  if (s.merge) s.merge.dataset.mergeTarget = ''
 }
 
 function clearDock(s: Session) {
@@ -252,6 +278,8 @@ function end(commit: boolean) {
   removeEventListener('keydown', onKey, true)
   cancelAnimationFrame(s.frame)
   s.line?.remove()
+  const mergeId = s.mergeId
+  setMerge(s, null)
   const dock = s.dock
   if (dock) clearDock(s)
   if (!s.started) return
@@ -266,6 +294,8 @@ function end(commit: boolean) {
   if (commit && dock) {
     s.opts.current.onDock?.(s.id, dock === 'float' ? null : dock, s.x, s.y)
     announce(dock === 'float' ? 'Als Fenster geöffnet.' : 'Angedockt.')
+  } else if (commit && mergeId) {
+    s.opts.current.onMerge?.(s.id, mergeId)
   } else if (commit && s.target) {
     const o = s.opts.current
     o.onMove(s.id, s.target)
@@ -283,7 +313,7 @@ function down(e: PointerEvent<HTMLElement>, id: string, opts: Opts) {
   if ((e.target as Element).closest('input, textarea, select, [contenteditable="true"], [data-no-sort]')) return
   const el = elementOf(o.group, id)
   if (!el) return
-  session = { opts, id, el, pointer: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, started: false, target: null, scroller: null, frame: 0, line: null, dock: null }
+  session = { opts, id, el, pointer: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, started: false, target: null, scroller: null, frame: 0, line: null, dock: null, merge: null, mergeId: null }
   addEventListener('pointermove', onMove)
   addEventListener('pointerup', onUp)
   addEventListener('pointercancel', onUp)
