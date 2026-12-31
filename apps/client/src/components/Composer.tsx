@@ -310,7 +310,10 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
 
   // Restore draft and focus when switching channels.
   useEffect(() => {
-    setText(getDraft(channelId))
+    // The caret goes to the end of the other chat's draft, not where it stood in this one (the popups read text before it).
+    const draft = getDraft(channelId)
+    setText(draft)
+    setCaret(draft.length)
     ref.current?.focus()
   }, [channelId])
   useEffect(() => {
@@ -413,7 +416,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
   const inSpace = !!spaceId
   const slash = slashSuggestions(before, inSpace)
   const emojiQ = slash ? null : shortcodeQuery(before)
-  const mentionQ = slash ? null : (/(^|\s)@([\w.-]{0,32})$/.exec(before)?.[2] ?? null)
+  const mentionQ = slash ? null : (/(^|\s)@([\p{L}\p{N}_.-]{0,32})$/u.exec(before)?.[2] ?? null)
   const channelQ = slash || !space ? null : (/(^|\s)#([\wäöüß-]{0,32})$/.exec(before)?.[2] ?? null)
   const token = slash
     ? `/${slash.query}`
@@ -454,7 +457,8 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
     // eslint-disable-next-line react-hooks/exhaustive-deps -- slash follows token and inSpace
   }, [token, dismissed, emojiQ, mentionQ, channelQ, space, mentionable, meId, customEmojis, nameOf, inSpace, canPingAll])
 
-  useEffect(() => setSel(0), [token])
+  // A list that shrinks under the same token (people loaded meanwhile) starts over too: the highlight and Enter agree.
+  useEffect(() => setSel(0), [token, suggestions.length])
 
   // Sticker suggestions (Discord's "Sticker-Vorschläge"): text that is just one word or emoji matching a sticker's
   // name or emoji offers those stickers; a click sends the sticker instead of the text. Never with files waiting,
