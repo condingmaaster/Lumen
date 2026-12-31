@@ -2,6 +2,7 @@
 // (space channels, its voice channels, its member list). DMs and global places keep displayName.
 
 import { useCallback } from 'react'
+import { useFriendNicks } from './friendNicks'
 import { dispatchLocal, isDemoMode, rest } from './connection'
 import { displayName, type PublicUser, type Space } from './protocol'
 import { useStore } from './store'
@@ -25,13 +26,17 @@ export function memberName(spaceId: string | null | undefined, user: Named, spac
 /** Reactive `memberName`. */
 export function useMemberName(spaceId: string | null | undefined, user: Named | null | undefined): string | undefined {
   const nick = useStore((s) => (user ? nicknameIn(s.spaces, spaceId, user.id) : undefined))
+  useFriendNicks((f) => (user ? f.nicks[user.id] : undefined))
   return user ? (nick ?? displayName(user)) : undefined
 }
 
 /** A function resolving names in one space; re-renders when that space's nicknames change. */
 export function useMemberNamer(spaceId: string | null | undefined): (user: Named) => string {
   const nicknames = useStore((s) => (spaceId ? s.spaces.find((x) => x.id === spaceId)?.nicknames : undefined))
-  return useCallback((user: Named) => nicknames?.[user.id] || displayName(user), [nicknames])
+  const friendNicks = useFriendNicks((f) => f.nicks)
+  // friendNicks in the deps: a changed private nickname gives a new namer, so users of it re-render.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useCallback((user: Named) => nicknames?.[user.id] || displayName(user), [nicknames, friendNicks])
 }
 
 /** Space id of a channel (undefined for DMs and unknown channels). */

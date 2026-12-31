@@ -1,5 +1,7 @@
 // TypeScript mirror of docs/protocol.md – keep in sync.
 
+import { friendNickOf } from './friendNicks'
+
 export type UserStatus = 'online' | 'idle' | 'dnd' | 'offline'
 export type OwnStatus = 'online' | 'idle' | 'dnd' | 'invisible'
 
@@ -317,7 +319,8 @@ export type ServerFrame =
   | { op: 'thread_delete'; thread_id: string; parent_id: string; space_id: string }
   | ({ op: 'read_state' } & ReadState)
 
-export const displayName = (u: Pick<PublicUser, 'username' | 'display_name'>) => u.display_name || u.username
+/** Your private nickname for them (lib/friendNicks), else their display name, else the user name. */
+export const displayName = (u: Pick<PublicUser, 'username' | 'display_name'> & { id?: string }) => friendNickOf(u.id) || u.display_name || u.username
 
 /** Custom emoji: `<:name:id>` / `<a:name:id>` in message text, `c:<id>` as a reaction. `url` is gateway-relative. */
 export interface CustomEmoji {

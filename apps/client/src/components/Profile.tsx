@@ -8,6 +8,7 @@ import { mediaUrl } from '../lib/connection'
 import { decorationOf, effectOf, themeProps } from '../lib/cosmetics'
 import type { PublicUser } from '../lib/protocol'
 import { displayName } from '../lib/protocol'
+import { MAX_FRIEND_NICK_LEN, setFriendNick, useFriendNicks } from '../lib/friendNicks'
 import { useStore } from '../lib/store'
 import { load, save } from '../lib/storage'
 import { useUi } from '../lib/ui'
@@ -95,6 +96,37 @@ function Badges({ user }: { user: PublicUser }) {
         </button>
       )}
     </div>
+  )
+}
+
+/** Private nickname for someone ("Freundes-Spitzname"), only you see it, on this device. */
+function FriendNick({ user }: { user: PublicUser }) {
+  const saved = useFriendNicks((f) => f.nicks[user.id] ?? '')
+  const [text, setText] = useState(saved)
+  const [seen, setSeen] = useState(saved)
+  if (seen !== saved) {
+    setSeen(saved)
+    setText(saved)
+  }
+  return (
+    <Section title="Spitzname (nur für dich)">
+      <input
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={() => setFriendNick(user.id, text)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.currentTarget.blur()
+          else if (e.key === 'Escape' && text !== saved) {
+            e.stopPropagation()
+            setText(saved)
+          }
+        }}
+        maxLength={MAX_FRIEND_NICK_LEN}
+        placeholder={`Statt „${user.display_name || user.username}“ anzeigen …`}
+        className="w-full rounded-md bg-transparent px-1 py-0.5 text-xs text-muted outline-none placeholder:text-faint hover:bg-surface-2/60 focus:bg-app/50"
+      />
+      {saved && <p className="px-1 text-[10px] text-faint">Eigentlich: {user.display_name || user.username}</p>}
+    </Section>
   )
 }
 
@@ -375,6 +407,7 @@ export function UserPopoutHost() {
               <div className="h-px bg-line" />
               {user.bio && <Section title="Über mich">{<p className="pf-bio whitespace-pre-wrap break-words">{user.bio}</p>}</Section>}
               <Section title="Mitglied seit">{memberSince(user.created_at)}</Section>
+              {user.id !== useStore.getState().me?.id && <FriendNick user={user} />}
               {user.id !== useStore.getState().me?.id && <Note userId={user.id} />}
               <ProfileActions user={user} compact onDone={close} />
               {spaceId && <NicknameButton spaceId={spaceId} userId={user.id} onOpen={close} />}
@@ -424,6 +457,7 @@ export function ProfileModalHost() {
               </Section>
               <Section title="Mitglied seit">{memberSince(user.created_at)}</Section>
               {friend?.kind === 'friend' && <Section title="Befreundet seit">{memberSince(friend.since)}</Section>}
+              {user.id !== useStore.getState().me?.id && <FriendNick user={user} />}
               {user.id !== useStore.getState().me?.id && <Note userId={user.id} />}
             </div>
             <div className="space-y-3">
@@ -476,6 +510,7 @@ export function DmProfilePanel({ userId, dmId, fill }: { userId: string; dmId?: 
         <div className="space-y-3 rounded-card bg-surface-2/70 p-3">
           {user.bio && <Section title="Über mich">{<p className="pf-bio whitespace-pre-wrap break-words">{user.bio}</p>}</Section>}
           <Section title="Mitglied seit">{memberSince(user.created_at)}</Section>
+          {user.id !== useStore.getState().me?.id && <FriendNick user={user} />}
           <Note userId={user.id} />
         </div>
         {sharedGroups.length > 0 && (
