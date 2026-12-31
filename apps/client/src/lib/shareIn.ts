@@ -79,7 +79,13 @@ export function startShareIn() {
     } catch {
       /* older app without sharing */
     }
-    if (json) void receive(JSON.parse(json) as Incoming)
+    let shared: Incoming | null = null
+    try {
+      shared = json ? (JSON.parse(json) as Incoming | null) : null
+    } catch {
+      /* broken hand-over: nothing to share */
+    }
+    if (shared && typeof shared === 'object') void receive(shared)
   }
   window.lumenSharePoke = android
   android()

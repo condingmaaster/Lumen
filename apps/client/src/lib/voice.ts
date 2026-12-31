@@ -745,7 +745,7 @@ function bridgedOf(p: Participant): BridgedParticipant | null {
   if (id.indexOf('bridge:') !== 0 || id.indexOf('bridge:hub:') === 0) return null
   let meta: { bridge?: unknown } = {}
   try {
-    meta = p.metadata ? JSON.parse(p.metadata) : {}
+    meta = (p.metadata ? JSON.parse(p.metadata) : null) ?? {}
   } catch {
     meta = {}
   }
