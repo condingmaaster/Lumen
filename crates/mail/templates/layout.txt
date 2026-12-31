@@ -16,3 +16,4 @@ LUMEN
 
 {% endif %}--
 {{ footer }}
+{{ brand }}

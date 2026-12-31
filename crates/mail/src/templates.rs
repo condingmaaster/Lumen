@@ -141,7 +141,7 @@ struct Security {
 struct Ctx {
     lang: &'static str,
     subject: String,
-    preheader: String,
+    brand: &'static str,
     heading: String,
     paragraphs: Vec<String>,
     details: Vec<Detail>,
@@ -446,7 +446,11 @@ fn build(template: Template, locale: Locale, vars: &HashMap<String, String>) -> 
     Ctx {
         lang: locale.code(),
         subject: subject.to_owned(),
-        preheader: heading.to_owned(),
+        brand: if de {
+            "Lumen, der Chat von CousinSMP · lumen.cousinsmp.de"
+        } else {
+            "Lumen, the chat of CousinSMP · lumen.cousinsmp.de"
+        },
         heading: heading.to_owned(),
         paragraphs,
         details,
