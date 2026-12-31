@@ -98,6 +98,15 @@ export function setTone(t: number) {
   save(TONE_KEY, tone)
   for (const l of toneListeners) l()
 }
+// Another window of the app (a popped-out chat) changed it: follow along.
+if (typeof window !== 'undefined')
+  addEventListener('storage', (e) => {
+    if (e.key !== TONE_KEY) return
+    const t = load<number>(TONE_KEY, 0)
+    if (t === tone) return
+    tone = t >= 0 && t < TONES.length ? t : 0
+    for (const l of toneListeners) l()
+  })
 /** For useSyncExternalStore: every open picker follows a change. */
 export function subscribeTone(l: () => void) {
   toneListeners.add(l)

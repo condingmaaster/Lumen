@@ -49,6 +49,8 @@ export function useLayer(ref: { current: HTMLElement | null }, onClose: () => vo
     const onKey = (e: KeyboardEvent) => {
       // A running drag (lib/reorder) takes Escape for itself: it cancels the drag, not the layer.
       if (e.key !== 'Escape' || topIn(el) !== el || sorting()) return
+      // A small part inside that closes itself first (the emoji picker's skin tones) marks itself so.
+      if ((e.target as Element | null)?.closest?.('[data-own-escape]')) return
       e.stopPropagation()
       e.preventDefault()
       cb.current()

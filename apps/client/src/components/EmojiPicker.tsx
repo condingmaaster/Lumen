@@ -408,9 +408,18 @@ function ToneChooser({ tone, open, onOpen, onChoose }: { tone: number; open: boo
     return () => document.removeEventListener('pointerdown', away, true)
   }, [open, onOpen])
   const hand = (t: number) => `\u{1F44F}${TONES[t]}`
+  // Closed by keyboard (Escape, a pick): the focus goes back to the hand, not lost to the page.
+  const toggle = useRef<HTMLButtonElement>(null)
+  const refocus = useRef(false)
+  useLayoutEffect(() => {
+    if (open || !refocus.current) return
+    refocus.current = false
+    toggle.current?.focus({ preventScroll: true })
+  }, [open])
   if (!open)
     return (
       <button
+        ref={toggle}
         onClick={() => onOpen(true)}
         title="Hautfarbe wählen"
         aria-label="Hautfarbe wählen"
@@ -425,10 +434,21 @@ function ToneChooser({ tone, open, onOpen, onChoose }: { tone: number; open: boo
       ref={box}
       role="radiogroup"
       aria-label="Hautfarbe"
+      data-own-escape
       onKeyDown={(e) => {
-        if (e.key !== 'Escape') return
-        e.stopPropagation()
-        onOpen(false)
+        if (e.key === 'Escape') {
+          e.stopPropagation()
+          refocus.current = true
+          onOpen(false)
+          return
+        }
+        // One tab stop, arrows move between the tones (radio group).
+        const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0
+        if (!step) return
+        e.preventDefault()
+        const radios = [...e.currentTarget.querySelectorAll<HTMLElement>('[role=radio]')]
+        const i = radios.indexOf(document.activeElement as HTMLElement)
+        radios[(i + step + radios.length) % radios.length]?.focus()
       }}
       className="flex shrink-0 items-center gap-0.5 rounded-lg bg-surface-2 p-0.5"
     >
@@ -440,6 +460,7 @@ function ToneChooser({ tone, open, onOpen, onChoose }: { tone: number; open: boo
           aria-label={t ? `Hautfarbe ${t}` : 'Standard (gelb)'}
           title={t ? `Hautfarbe ${t}` : 'Standard'}
           autoFocus={t === tone}
+          tabIndex={t === tone ? 0 : -1}
           onClick={() => onChoose(t)}
           className={`grid h-7 w-7 place-items-center rounded-md text-[18px] leading-none transition-transform hover:scale-110 ${t === tone ? 'bg-accent-soft' : 'hover:bg-elevated'}`}
         >

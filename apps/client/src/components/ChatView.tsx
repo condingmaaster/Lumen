@@ -901,6 +901,19 @@ function SearchField({ channelId, value, onChange }: { channelId: string; value:
   }, [request, channelId])
   const [focused, setFocused] = useState<DOMRect | null>(null)
   const list = useRef<HTMLDivElement>(null)
+  // The header can move under an open list (window resized, side panel opened): it follows the field.
+  const open = !!focused
+  useEffect(() => {
+    if (!open) return
+    const follow = () => ref.current && setFocused(ref.current.getBoundingClientRect())
+    addEventListener('resize', follow)
+    const ro = new ResizeObserver(follow)
+    if (ref.current?.parentElement?.parentElement) ro.observe(ref.current.parentElement.parentElement)
+    return () => {
+      removeEventListener('resize', follow)
+      ro.disconnect()
+    }
+  }, [open])
   return (
     // Tab into the list of recent searches keeps it open; leaving field and list closes it. The list is portalled
     // (the glass header is its own stacking layer, banners below it would cover it), its blur still bubbles here.
@@ -914,7 +927,12 @@ function SearchField({ channelId, value, onChange }: { channelId: string; value:
         value={value}
         onFocus={(e) => setFocused(e.currentTarget.getBoundingClientRect())}
         onChange={(e) => onChange(e.target.value)}
-        onKeyDown={(e) => e.key === 'Escape' && (onChange(''), e.currentTarget.blur())}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') return onChange(''), e.currentTarget.blur()
+          // The portalled list sits at the end of the page, so Tab is led into it by hand.
+          const first = e.key === 'Tab' && !e.shiftKey ? list.current?.querySelector<HTMLElement>('button') : null
+          if (first) e.preventDefault(), first.focus()
+        }}
         placeholder="Suchen"
         className="h-8 w-40 rounded-lg border border-line bg-app/50 pr-14 pl-8 text-sm text-fg outline-none transition-[width,border-color,box-shadow] placeholder:text-faint focus:w-60 focus:border-accent/60 focus:shadow-glow"
       />
@@ -927,7 +945,26 @@ function SearchField({ channelId, value, onChange }: { channelId: string; value:
       )}
       {focused && !value.trim() && (
         <Portal>
-          <div ref={list} className="fixed z-[70] w-60" style={{ top: focused.bottom + 4, left: Math.max(8, Math.min(focused.left, innerWidth - 248)) }}>
+          <div
+            ref={list}
+            onKeyDown={(e) => {
+              const items = [...e.currentTarget.querySelectorAll<HTMLElement>('button')]
+              const back = e.key === 'Escape' || (e.key === 'Tab' && e.shiftKey && document.activeElement === items[0])
+              // Past the last one: on to whatever follows the field in the header, as if the list sat right after it.
+              const past = e.key === 'Tab' && !e.shiftKey && document.activeElement === items[items.length - 1]
+              if (!back && !past) return
+              e.preventDefault()
+              if (back) return ref.current?.focus()
+              const box = ref.current?.parentElement
+              const all = [...document.querySelectorAll<HTMLElement>('a[href], button, input, textarea, select, [tabindex]:not([tabindex="-1"])')].filter(
+                (el) => !el.hasAttribute('disabled') && el.getClientRects().length && !list.current?.contains(el),
+              )
+              const next = box && all.find((el) => !box.contains(el) && box.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)
+              setFocused(null)
+              if (next) next.focus()
+              else ref.current?.blur()
+            }}
+            className="fixed z-[70] w-60" style={{ top: focused.bottom + 4, left: Math.max(8, Math.min(focused.left, innerWidth - 248)) }}>
             <RecentSearches onPick={onChange} className="glass rounded-xl border border-line bg-sidebar p-1.5 shadow-lg" />
           </div>
         </Portal>
