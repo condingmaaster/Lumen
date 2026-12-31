@@ -171,8 +171,9 @@ export function ChatView({
   const unreadInfo = useMemo(() => {
     if (!firstUnread) return null
     const i = messages.findIndex((m) => m.id === firstUnread)
-    return i < 0 ? null : { count: messages.slice(i).filter((m) => m.author.id !== me?.id).length || 1, since: messages[i].created_at }
-  }, [firstUnread, messages, me?.id])
+    // Counted like the badge (store.ts): not my own, not from blocked or ignored people.
+    return i < 0 ? null : { count: messages.slice(i).filter((m) => m.author.id !== me?.id && !blocked.includes(m.author.id) && !ignored.includes(m.author.id)).length || 1, since: messages[i].created_at }
+  }, [firstUnread, messages, me?.id, blocked, ignored])
 
   // A docked or floating copy only counts as shown (lib/store shownChats); the main view stays the active channel.
   useEffect(() => {

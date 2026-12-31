@@ -109,6 +109,15 @@ function rememberUsers(users: Record<string, PublicUser>, list: PublicUser[]) {
 /** Ids deleted via live frames; a history snapshot fetched earlier must not bring them back. */
 const deletedIds = new Set<string>()
 
+/** Recent live message ids already counted as unread: a replay into a chat whose history isn't loaded must not count twice. */
+const countedIds = new Set<string>()
+const countOnce = (id: string) => {
+  if (countedIds.has(id)) return false
+  countedIds.add(id)
+  if (countedIds.size > 2000) countedIds.delete(countedIds.values().next().value!)
+  return true
+}
+
 /** Drops everything `userId` wrote up to `upTo` ("delete all my messages"), locally and in its attachments. */
 function purgeAuthor(messages: Record<string, Message[]>, userId: string, upTo: number): Record<string, Message[]> {
   const next = { ...messages }
@@ -274,7 +283,7 @@ export const useStore = create<LumenState>((set, get) => ({
         const isActive = s.activeChannelId === m.channel_id || s.activeThreadId === m.channel_id || !!s.shownChats[m.channel_id]
         const mine = m.author.id === s.me?.id
         // Sent again (a second connection, a replay after reconnecting): already counted.
-        const known = !!s.messages[m.channel_id]?.some((x) => x.id === m.id)
+        const known = !countOnce(m.id) || !!s.messages[m.channel_id]?.some((x) => x.id === m.id)
         const dm = s.dms[m.channel_id]
         set({
           messages: { ...s.messages, [m.channel_id]: upsertMessage(s.messages[m.channel_id], m) },

@@ -68,8 +68,11 @@ if (typeof window !== 'undefined')
 /** Chats with nothing unread: their mentions so far count as read. */
 export function settleMentionsRead(unread: Record<string, number>) {
   const { upTo } = useMentionsRead.getState()
-  let next: Record<string, number> | null = null
-  for (const e of useMentionsInbox.getState().items)
+  const { items } = useMentionsInbox.getState()
+  // Only chats still in the inbox need a mark (ServerRail counts entries against it): deleted ones drop out.
+  const live = new Set(items.map((e) => e.channelId))
+  let next: Record<string, number> | null = Object.keys(upTo).some((id) => !live.has(id)) ? Object.fromEntries(Object.entries(upTo).filter(([id]) => live.has(id))) : null
+  for (const e of items)
     if (!(unread[e.channelId] > 0) && e.at > ((next ?? upTo)[e.channelId] ?? 0)) (next ??= { ...upTo })[e.channelId] = e.at
   if (next) useMentionsRead.setState({ upTo: next })
 }
