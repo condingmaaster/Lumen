@@ -17,14 +17,15 @@ export interface MentionEntry {
 const MAX = 100
 
 const listOr = (v: unknown): MentionEntry[] =>
-  Array.isArray(v) ? v.filter((e): e is MentionEntry => !!e && typeof e.messageId === 'string' && typeof e.channelId === 'string' && typeof e.at === 'number') : []
+  Array.isArray(v) ? v.filter((e): e is MentionEntry => !!e && typeof e.messageId === 'string' && typeof e.channelId === 'string' && typeof e.author === 'string' && typeof e.text === 'string' && typeof e.at === 'number') : []
 
 /** `seenAt`: when the list was last opened; newer entries make the badge. `dismissed`: removed by hand, so loaded history doesn't bring them back. */
-export const useMentionsInbox = create<{ items: MentionEntry[]; seenAt: number; dismissed: string[] }>(() => ({
+const readInbox = () => ({
   items: listOr(load<unknown>('lumen.mentionsInbox', [])),
-  seenAt: load('lumen.mentionsInbox.seen', 0),
+  seenAt: ((v) => (typeof v === 'number' && Number.isFinite(v) ? v : 0))(load<unknown>('lumen.mentionsInbox.seen', 0)),
   dismissed: ((v) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []))(load<unknown>('lumen.mentionsInbox.dismissed', [])),
-}))
+})
+export const useMentionsInbox = create<{ items: MentionEntry[]; seenAt: number; dismissed: string[] }>(readInbox)
 
 useMentionsInbox.subscribe((s) => {
   save('lumen.mentionsInbox', s.items)
@@ -51,10 +52,18 @@ export const removeMention = (messageId: string) =>
 
 // The newest mention's own (server) time, not this device's clock: a clock running ahead would mark later mentions seen.
 // Up to which mention (its server time) each chat has been read here: the red numbers on servers count only newer ones.
-export const useMentionsRead = create<{ upTo: Record<string, number> }>(() => ({
-  upTo: ((v) => (v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([, t]) => typeof t === 'number')) : {}))(load<unknown>('lumen.mentionsRead', {})),
-}))
+const readUpTo = () => ({
+  upTo: ((v): Record<string, number> => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).filter(([, t]) => typeof t === 'number')) : {}))(load<unknown>('lumen.mentionsRead', {})),
+})
+export const useMentionsRead = create<{ upTo: Record<string, number> }>(readUpTo)
 useMentionsRead.subscribe((s) => save('lumen.mentionsRead', s.upTo))
+
+// Changed in another tab (opened, removed, read there): this one follows instead of writing its old list back.
+if (typeof window !== 'undefined')
+  addEventListener('storage', (e) => {
+    if (e.key === null || e.key.startsWith('lumen.mentionsInbox')) useMentionsInbox.setState(readInbox())
+    if (e.key === null || e.key === 'lumen.mentionsRead') useMentionsRead.setState(readUpTo())
+  })
 
 /** Chats with nothing unread: their mentions so far count as read. */
 export function settleMentionsRead(unread: Record<string, number>) {
