@@ -13,6 +13,8 @@ interface PrefsState {
   customStatus: string | null
   /** When the custom status clears itself (unix ms; this device keeps the clock), or null for never. */
   customStatusUntil: number | null
+  /** When "Abwesend", "Nicht stören" or "Unsichtbar" goes back to "Online" by itself (unix ms), or null for never. */
+  statusUntil: number | null
   /** Desktop app: show "Lumen" as activity in Discord (Rich Presence). */
   discordActivity: boolean
   /** Quiet hours: every day from `quietFrom` to `quietTo` ("HH:MM", may wrap past midnight) this device stays as quiet as "Nicht stören". */
@@ -31,6 +33,7 @@ export const usePrefs = create<PrefsState>((set) => ({
   status: load<OwnStatus>('lumen.presence.status', 'online'),
   customStatus: load<string | null>('lumen.presence.custom', null),
   customStatusUntil: ((v) => (typeof v === 'number' && Number.isFinite(v) ? v : null))(load<unknown>('lumen.presence.customUntil', null)),
+  statusUntil: ((v) => (typeof v === 'number' && Number.isFinite(v) ? v : null))(load<unknown>('lumen.presence.statusUntil', null)),
   discordActivity: load('lumen.discord.activity', true),
   quiet: load('lumen.notify.quiet', false),
   hidePreview: load('lumen.notify.hidePreview', false),
@@ -46,6 +49,7 @@ usePrefs.subscribe((s) => {
   save('lumen.presence.status', s.status)
   save('lumen.presence.custom', s.customStatus)
   save('lumen.presence.customUntil', s.customStatusUntil)
+  save('lumen.presence.statusUntil', s.statusUntil)
   save('lumen.discord.activity', s.discordActivity)
   save('lumen.notify.quiet', s.quiet)
   save('lumen.notify.hidePreview', s.hidePreview)

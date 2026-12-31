@@ -158,9 +158,32 @@ export function resetTyping(channelId: string) {
 // ---------- Presence ----------
 
 export function setOwnPresence(status: OwnStatus, customStatus: string | null = usePrefs.getState().customStatus) {
-  usePrefs.getState().set(customStatus ? { status, customStatus } : { status, customStatus, customStatusUntil: null })
+  // A new choice starts without an end; "Online" never has one.
+  usePrefs.getState().set(customStatus ? { status, customStatus, statusUntil: null } : { status, customStatus, customStatusUntil: null, statusUntil: null })
   applyOwnPresence()
 }
+
+/** Back to "Online" by itself at `until` (unix ms), as Discord's "Für 1 Stunde …"; null keeps the status. */
+export function setStatusUntil(until: number | null) {
+  if (usePrefs.getState().status === 'online') return
+  usePrefs.getState().set({ statusUntil: until })
+}
+
+// The clock for the status end, like the one for "Löschen nach" below.
+let presenceTimer: ReturnType<typeof setTimeout> | undefined
+function watchPresenceEnd() {
+  clearTimeout(presenceTimer)
+  const { status, statusUntil: until } = usePrefs.getState()
+  if (status === 'online' || until === null) return
+  const left = until - Date.now()
+  if (left <= 0) setOwnPresence('online')
+  else presenceTimer = setTimeout(watchPresenceEnd, Math.min(left, 2 ** 31 - 1))
+}
+if (usePrefs.getState().statusUntil !== null && usePrefs.getState().statusUntil! <= Date.now()) usePrefs.getState().set({ status: 'online', statusUntil: null })
+usePrefs.subscribe((s, prev) => {
+  if (s.statusUntil !== prev.statusUntil || s.status !== prev.status) watchPresenceEnd()
+})
+watchPresenceEnd()
 
 /** The custom status text, cleared again at `until` (unix ms) or kept when null ("Löschen nach …"). */
 export function setCustomStatus(text: string | null, until: number | null) {
@@ -200,6 +223,8 @@ export function applyOwnPresence() {
   // Woken from sleep: the "Löschen nach" timer may not have fired yet, but the status is over.
   const end = usePrefs.getState().customStatusUntil
   if (end !== null && end <= Date.now()) usePrefs.getState().set({ customStatus: null, customStatusUntil: null })
+  const back = usePrefs.getState().statusUntil
+  if (back !== null && back <= Date.now()) usePrefs.getState().set({ status: 'online', statusUntil: null })
   const { status: chosen, customStatus } = usePrefs.getState()
   const status = chosen === 'online' && autoIdle ? 'idle' : chosen
   const me = useStore.getState().me

@@ -1,6 +1,6 @@
 import { Check, Copy, MessageSquareText, Pencil, Radio, Settings, Smile, X } from 'lucide-react'
 import { useState } from 'react'
-import { setCustomStatus, setOwnPresence } from '../lib/actions'
+import { setCustomStatus, setOwnPresence, setStatusUntil } from '../lib/actions'
 import { usePrefs } from '../lib/prefs'
 import type { OwnStatus } from '../lib/protocol'
 import { displayName } from '../lib/protocol'
@@ -103,6 +103,7 @@ export function UserBar() {
                   {status === o.id && <Check size={16} className="mt-0.5 text-accent" />}
                 </button>
               ))}
+              {status !== 'online' && <StatusEnd />}
               <div className="my-1 h-px bg-line" />
               <button
                 onClick={() => {
@@ -150,6 +151,40 @@ export function UserBar() {
       )}
       {editCustom && <CustomStatusDialog onClose={() => setEditCustom(false)} />}
     </footer>
+  )
+}
+
+const STATUS_ENDS: [string, number][] = [
+  ['15 Minuten', 15 * 60_000],
+  ['1 Stunde', 3_600_000],
+  ['8 Stunden', 8 * 3_600_000],
+  ['24 Stunden', 24 * 3_600_000],
+  ['3 Tage', 3 * 24 * 3_600_000],
+]
+
+/** Discord's "Für 1 Stunde …" under Abwesend / Nicht stören / Unsichtbar: back to Online by itself. */
+function StatusEnd() {
+  const until = usePrefs((s) => s.statusUntil)
+  const left = until === null ? null : new Date(until).toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' })
+  return (
+    <label className="mt-1 flex items-center gap-2 rounded-md px-2 py-1 text-xs text-muted">
+      <span className="min-w-0 flex-1">{left ? `Online ab ${left}` : 'Zurück zu Online'}</span>
+      <select
+        value=""
+        onChange={(e) => setStatusUntil(e.target.value === 'never' ? null : Date.now() + Number(e.target.value))}
+        className="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-xs text-fg outline-none focus:border-accent"
+      >
+        <option value="" disabled>
+          {until === null ? 'Nie' : 'Ändern …'}
+        </option>
+        {STATUS_ENDS.map(([label, ms]) => (
+          <option key={label} value={ms}>
+            nach {label}
+          </option>
+        ))}
+        {until !== null && <option value="never">Nie</option>}
+      </select>
+    </label>
   )
 }
 
