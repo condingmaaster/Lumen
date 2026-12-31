@@ -67,7 +67,8 @@ export function toggleBookmark(m: Message): boolean {
   // Over the limit the oldest saves make room; one still waiting to remind goes last.
   const keys = Object.keys(next)
   const waits = (k: string) => (next[k].remindAt ? 1 : 0)
-  if (keys.length > MAX) for (const k of keys.sort((a, b) => waits(a) - waits(b) || next[a].savedAt - next[b].savedAt).slice(0, keys.length - MAX)) delete next[k]
+  // Never the one just saved: with 500 reminders waiting it would go at once, though "Gemerkt" was shown.
+  if (keys.length > MAX) for (const k of keys.filter((k) => k !== m.id).sort((a, b) => waits(a) - waits(b) || next[a].savedAt - next[b].savedAt).slice(0, keys.length - MAX)) delete next[k]
   useBookmarks.setState({ items: next, pulse: pulse + 1 })
   return true
 }
@@ -100,10 +101,14 @@ function due() {
   if (!onDue) return
   const now = Date.now()
   const { items } = useBookmarks.getState()
-  const ready = Object.values(items).filter((b) => b.remindAt !== undefined && b.remindAt <= now)
-  if (ready.length) {
+  const over = Object.values(items).filter((b) => b.remindAt !== undefined && b.remindAt <= now)
+  // Another tab may have just brought it (its storage event not here yet): storage then holds it without the time.
+  // All due ones leave the waiting list here either way; only the others are shown.
+  const stored = over.length ? objectOr(load<unknown>(KEY, {})) : {}
+  const ready = over.filter((b) => !stored[b.messageId] || stored[b.messageId].remindAt === b.remindAt)
+  if (over.length) {
     const next = { ...items }
-    for (const b of ready) {
+    for (const b of over) {
       const { remindAt: _, ...rest } = b
       next[b.messageId] = rest
     }

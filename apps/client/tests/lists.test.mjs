@@ -93,3 +93,10 @@ test('keywords in code do not notify', () => {
   assert.ok(!k.hasKeyword('```\nlumen start\n```', ['Lumen']))
   assert.ok(k.hasKeyword('`x` und Lumen', ['Lumen']))
 })
+
+test('/zeit: a time the clocks skip is refused', async () => {
+  if (new Date(2026, 2, 29, 2, 30).getHours() === 2) return // no DST in this test's time zone
+  const t = await import('../src/lib/timestamps.ts')
+  assert.ok('error' in t.timeTokenFrom('29.03. 2:30', new Date(2026, 2, 28, 21, 0)))
+  assert.ok('token' in t.timeTokenFrom('29.03. 4:30', new Date(2026, 2, 28, 21, 0)))
+})

@@ -106,6 +106,8 @@ export function timeTokenFrom(arg: string, now = new Date()): { token: string } 
     if (m[1]) d.setDate(d.getDate() + DAYS[m[1].toLowerCase()])
     else if (d.getTime() < now.getTime()) d.setDate(d.getDate() + 1)
   }
+  // The night the clocks go forward has no 2:30: say so instead of quietly writing 3:30.
+  if (d.getHours() !== hour || d.getMinutes() !== minute) return { error: 'Diese Uhrzeit gibt es an dem Tag nicht (Zeitumstellung).' }
   const secs = Math.floor(d.getTime() / 1000)
   return { token: `<t:${secs}:F> (<t:${secs}:R>)` }
 }
