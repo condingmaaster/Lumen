@@ -66,9 +66,24 @@ function setAwake(next: boolean) {
   }
 }
 
+// Behind = only the background part (another window in front, minimized). Call effects follow this one alone: in a
+// call nobody touches the mouse, and who is talking must still show. <html data-fx-behind> is its CSS hook.
+let behind = false
+function setBehind(next: boolean) {
+  if (next === behind) return
+  behind = next
+  if (behind) document.documentElement.setAttribute('data-fx-behind', '')
+  else {
+    document.documentElement.removeAttribute('data-fx-behind')
+    for (const w of [...wakers]) w()
+  }
+}
+
 function check() {
   const { idle } = useSleepPrefs.getState()
-  setAwake(!away() && !(idle > 0 && performance.now() - lastInput > idle * 1000))
+  const isAway = away()
+  setBehind(isAway)
+  setAwake(!isAway && !(idle > 0 && performance.now() - lastInput > idle * 1000))
   // Loops that start while asleep (a list opened by a message, a new effect) hold still as well.
   if (!awake) holdLoops()
 }
@@ -90,16 +105,18 @@ export const fxAwake = () => awake
 
 /**
  * requestAnimationFrame loop that stops while effects sleep and starts again on wake, so a sleeping
- * effect costs nothing. `fps` caps the rate (big area layers run at 30). Returns the stop function.
+ * effect costs nothing. `fps` caps the rate (big area layers run at 30). `onlyBehind` stops it only while Lumen is
+ * in the background, not after a while without input. Returns the stop function.
  */
-export function frameLoop(tick: (now: number) => void, fps = 0) {
+export function frameLoop(tick: (now: number) => void, fps = 0, onlyBehind = false) {
+  const running = () => (onlyBehind ? !behind : awake)
   let frame = 0
   let stopped = false
   let prev = 0
   const gap = fps ? 1000 / fps - 2 : 0
   const run = (now: number) => {
     if (stopped) return
-    if (!awake) {
+    if (!running()) {
       frame = 0
       return
     }

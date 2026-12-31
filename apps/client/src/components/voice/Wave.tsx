@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { frameLoop } from '../../lib/fxSleep'
 import { reducedMotion } from '../../lib/motion'
 import { useSaverOn } from '../../lib/saver'
 
@@ -30,12 +31,8 @@ function LiveWave({ read, bars = 78, className }: { read: () => number; bars?: n
     const rects = ref.current ? [...ref.current.querySelectorAll('rect')] : []
     const history = new Array<number>(bars).fill(0)
     let smooth = 0
-    let last = 0
-    let raf = 0
-    const tick = (t: number) => {
-      raf = requestAnimationFrame(tick)
-      if (t - last < 45) return
-      last = t
+    // Holds still while Lumen is in the background (not when merely idle: in a call nobody touches anything).
+    return frameLoop(() => {
       const level = readRef.current()
       // Fast attack, slower release, like a real meter.
       smooth = level > smooth ? smooth + (level - smooth) * 0.7 : smooth + (level - smooth) * 0.25
@@ -46,9 +43,7 @@ function LiveWave({ read, bars = 78, className }: { read: () => number; bars?: n
         rects[i].setAttribute('y', String(24 - h / 2))
         rects[i].setAttribute('height', String(h))
       }
-    }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
+    }, 22, true)
   }, [bars, shape])
   return (
     <svg ref={ref} className={className} viewBox={`0 0 ${bars * 3.6 - 1.5} 48`} preserveAspectRatio="none" aria-hidden>
@@ -77,18 +72,17 @@ function LiveHalo({ read }: { read: () => number }) {
   })
   useEffect(() => {
     let smooth = 0
-    let last = 0
-    let raf = 0
-    const tick = (t: number) => {
-      raf = requestAnimationFrame(tick)
-      if (t - last < 33) return
-      last = t
+    let shown = ''
+    // Holds still while Lumen is in the background, hidden then (stage.css) so it never hangs lit.
+    return frameLoop(() => {
       const level = Math.min(1, readRef.current() * 1.6)
       smooth = level > smooth ? smooth + (level - smooth) * 0.45 : smooth + (level - smooth) * 0.08
-      ref.current?.style.setProperty('--lm-lv', smooth.toFixed(3))
-    }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
+      // Nobody talking: the value stays put, so no style work at all.
+      const next = smooth.toFixed(2)
+      if (next === shown) return
+      shown = next
+      ref.current?.style.setProperty('--lm-lv', next)
+    }, 30, true)
   }, [])
   return <div ref={ref} className="lm-halo" aria-hidden />
 }

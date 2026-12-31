@@ -310,6 +310,9 @@
   pointer-events: none;
   will-change: transform, opacity;
 }
+[data-fx-behind] .lm-halo {
+  opacity: 0;
+}
 @supports not (color: color-mix(in srgb, red, red)) {
   .lm-halo {
     background: radial-gradient(closest-side, rgb(255 206 109 / 0.55) 52%, transparent);
