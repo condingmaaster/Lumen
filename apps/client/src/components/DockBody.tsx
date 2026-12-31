@@ -21,6 +21,7 @@ import { SettingsWindow } from './SettingsModal'
 import { EmojiWindow } from './StickerPicker'
 import { EventsPanel } from './EventCard'
 import { PollWindow } from './PollCard'
+import { MessageWindow } from './MessageWindow'
 import { BridgedMember, ChannelsPanel, VoiceMember } from './ChannelSidebar'
 import { bridgedOfState, useVoice } from '../lib/voice'
 import { useShallow } from 'zustand/react/shallow'
@@ -36,6 +37,7 @@ export function DockBody({ chat, folded }: { chat: { channelId: string; thread?:
   if (panel.kind === 'settings') return <SettingsWindow key={chat.channelId} start={panel.id} />
   if (panel.kind === 'notes') return <NotesPanel key={chat.channelId} id={panel.id} />
   if (panel.kind === 'poll') return <PollWindow key={chat.channelId} id={panel.id} />
+  if (panel.kind === 'msg') return <MessageWindow key={chat.channelId} id={panel.id} />
   if (panel.kind === 'video') return <VideoWindow key={chat.channelId} id={panel.id} />
   if (panel.kind === 'image') return <ImageWindow key={chat.channelId} id={panel.id} />
   if (panel.kind === 'voice') return <VoicePeoplePanel key={chat.channelId} channelId={panel.id} />

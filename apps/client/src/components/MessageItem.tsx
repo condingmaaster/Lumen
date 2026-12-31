@@ -1,4 +1,4 @@
-import { AlarmClock, Bookmark, ChevronRight, Copy, CornerUpLeft, Forward, GripVertical, Hash, Link, MailOpen, MessagesSquare, Pencil, Pin, PinOff, Plus, Share2, SmilePlus, TextQuote, Trash2, Users, Volume2, Zap } from 'lucide-react'
+import { AlarmClock, Bookmark, ChevronRight, Copy, CornerUpLeft, Forward, GripVertical, Hash, Link, MailOpen, MessagesSquare, Pencil, PictureInPicture2, Pin, PinOff, Plus, Share2, SmilePlus, TextQuote, Trash2, Users, Volume2, Zap } from 'lucide-react'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { deleteMessage, editMessage, markUnreadFrom, togglePin, toggleReaction } from '../lib/actions'
@@ -25,6 +25,7 @@ import { quoteInComposer } from './Composer'
 import { openForward } from './ForwardDialog'
 import { useStore } from '../lib/store'
 import { dmKeyOf, dockable } from './dockParts'
+import { panelKey, popChat } from '../lib/dock'
 import { dragMessage } from '../lib/dropTo'
 import { canShareOut, shareOut } from '../lib/shareIn'
 import { useUi } from '../lib/ui'
@@ -410,6 +411,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
           {mine && <MenuItem icon={<Pencil size={16} />} label="Nachricht bearbeiten" onClick={() => (close(), onEdit(m.id))} />}
           {!m.pending && !m.failed && <MenuItem icon={<Forward size={16} />} label="Weiterleiten" onClick={() => (close(), openForward(m))} />}
           <MenuItem icon={<Bookmark size={16} />} label={saved ? 'Aus Gemerkt entfernen' : 'Merken'} onClick={() => (close(), remember())} />
+          {!m.pending && !m.failed && <MenuItem icon={<PictureInPicture2 size={16} />} label="Als Fenster öffnen" onClick={() => (close(), popChat(panelKey('msg', `${m.channel_id}~${m.id}`)))} />}
           {!m.pending && !m.failed && <RemindItems m={m} close={close} />}
           {pinnable && <MenuItem icon={m.pinned ? <PinOff size={16} /> : <Pin size={16} />} label={m.pinned ? 'Lösen' : 'Anheften'} onClick={() => (close(), pin())} />}
           <MenuItem icon={<Copy size={16} />} label="Text kopieren" onClick={() => (close(), copyText(m.content))} />

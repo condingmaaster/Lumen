@@ -31,10 +31,10 @@ function drop(gone: (c: { channelId: string; thread?: boolean }) => boolean) {
  */
 const LOOSE = new Set<PanelKind>(['friends', 'quick', 'dms', 'profile', 'sounds', 'image', 'video', 'notes', 'settings', 'emoji'])
 
-/** What a dock entry is about: a panel's server, channel or DM (a poll's channel), else the chat itself. */
+/** What a dock entry is about: a panel's server, channel or DM (a poll's or message's channel), else the chat itself. */
 const aboutOf = (key: string) => {
   const panel = parsePanel(key)
-  return panel ? (panel.kind === 'poll' ? panel.id.split('~')[0] : panel.id) : key
+  return panel ? (panel.kind === 'poll' || panel.kind === 'msg' ? panel.id.split('~')[0] : panel.id) : key
 }
 
 export function dropUnknown() {
