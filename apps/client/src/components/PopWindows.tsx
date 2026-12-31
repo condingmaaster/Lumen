@@ -180,6 +180,10 @@ interface Drag {
   out?: boolean
   /** Over another window's title bar: let go, the two share that window's place (which half this one takes). */
   pair?: { key: string; side: 'left' | 'right' }
+  /** Where left/top were set when the move began: from there it moves by transform (no new page layout each step). */
+  base?: { left: number; top: number }
+  /** Where it is now (left/top once it is let go). */
+  at?: { left: number; top: number }
   /** Shaking it: the way it goes across, where it last turned, and when the recent turns were. */
   shake?: { dir: number; at: number; turns: number[] }
 }
@@ -330,8 +334,12 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
     if (shook(d, e.clientX)) shakePop(pop.channelId)
     const at = e.altKey ? { left: d.box.left + dx, top: d.box.top + dy, gx: null, gy: null } : magnet(el, d.box.left + dx, d.box.top + dy)
     guides(at.gx, at.gy)
-    el.style.left = `${at.left}px`
-    el.style.top = `${Math.max(8, at.top)}px`
+    if (!d.base) {
+      d.base = { left: d.box.left, top: d.box.top }
+      Object.assign(el.style, { left: `${d.base.left}px`, top: `${d.base.top}px` })
+    }
+    d.at = { left: at.left, top: Math.max(8, at.top) }
+    el.style.transform = `translate(${d.at.left - d.base.left}px, ${d.at.top - d.base.top}px)`
     // Right at the screen's edge beats docking at the chat's edge (they can be the same line).
     const near = e.altKey ? null : screenEdge(e.clientX, e.clientY)
     const zone = near || out ? null : snapZone(e.clientX, e.clientY, chatRect())
@@ -356,6 +364,11 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
     markPair(d.pair, false)
     guides(null, null)
     if (!d.moved || !el) return
+    // The move by transform becomes left/top again, so React's box and the page agree from here on.
+    if (d.at) {
+      el.style.transform = ''
+      Object.assign(el.style, { left: `${d.at.left}px`, top: `${d.at.top}px` })
+    }
     document.body.classList.remove('lm-moving')
     delete el.dataset.drag
     delete el.dataset.docking
