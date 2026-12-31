@@ -9,6 +9,8 @@ import { toast } from '../lib/toast'
 import { Floating, copyText, useAnchor, useMenuNav } from './Overlay'
 
 const PICTO = /\p{Extended_Pictographic}|\p{Regional_Indicator}/u
+// © ™ ↔ without U+FE0F are text, not emoji.
+const SHOWN = /\uFE0F|\p{Emoji_Presentation}|\p{Regional_Indicator}/u
 const graphemes = typeof Intl !== 'undefined' && 'Segmenter' in Intl ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null
 
 /** The text with each known emoji as a clickable one. */
@@ -17,7 +19,7 @@ export function emojify(text: string, key: string | number): ReactNode {
   const out: ReactNode[] = []
   let plain = ''
   for (const { segment, index } of graphemes.segment(text)) {
-    const emoji = PICTO.test(segment) ? findEmoji(segment) : undefined
+    const emoji = PICTO.test(segment) && SHOWN.test(segment) ? findEmoji(segment) : undefined
     if (!emoji) {
       plain += segment
       continue
@@ -27,7 +29,8 @@ export function emojify(text: string, key: string | number): ReactNode {
     out.push(<UnicodeEmoji key={index} char={segment} emoji={emoji} />)
   }
   if (plain) out.push(plain)
-  return <Fragment key={key}>{out}</Fragment>
+  // Its own key space: siblings are keyed by text offset.
+  return <Fragment key={`e${key}`}>{out}</Fragment>
 }
 
 function UnicodeEmoji({ char, emoji }: { char: string; emoji: Emoji }) {
@@ -35,8 +38,16 @@ function UnicodeEmoji({ char, emoji }: { char: string; emoji: Emoji }) {
   return (
     <>
       <span
+        role="button"
+        tabIndex={0}
+        aria-label={`:${shortName(emoji)}:`}
         className="lm-uemoji cursor-pointer"
         onClick={(e) => (e.stopPropagation(), card.toggle(e.currentTarget))}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter' && e.key !== ' ') return
+          e.preventDefault()
+          card.toggle(e.currentTarget)
+        }}
       >
         {char}
       </span>

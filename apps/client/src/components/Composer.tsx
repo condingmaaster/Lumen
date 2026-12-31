@@ -870,7 +870,11 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
               // A link pasted over selected words makes them a [masked link](url), as in Discord.
               const url = pasted.trim()
               const words = text.slice(from, to)
-              if (to > from && /^https?:\/\/[^\s<>()]+$/.test(url) && !/^https?:\/\//.test(words.trim()) && !/[\n[\]]/.test(words) && words.trim() && words.length <= 200) {
+              // Not inside `code` or an existing [link](…), and only while the message stays short enough.
+              const inCode = (text.slice(0, from).match(/`/g)?.length ?? 0) % 2 === 1
+              const inLink = /[[(]$/.test(text.slice(0, from)) || /^[\])]/.test(text.slice(to))
+              const fits = text.length - (to - from) + url.length + 4 <= MAX
+              if (to > from && fits && !inCode && !inLink && /^https?:\/\/[^\s<>()]+$/.test(url) && !/^https?:\/\//.test(words.trim()) && !/[\n[\]]/.test(words) && words.trim() && words.length <= 200) {
                 e.preventDefault()
                 insertAt(from, to, `[${words}](${url})`)
                 return

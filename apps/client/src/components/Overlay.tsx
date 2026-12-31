@@ -464,8 +464,11 @@ export function MenuPanel({ className = '', ...rest }: ComponentProps<'div'>) {
 export function useAnchor() {
   const [anchor, setAnchor] = useState<Anchor | null>(null)
   const closedAt = useRef(0)
+  const opener = useRef<Element | null>(null)
   const toggle = (el: Element) => {
-    if (Date.now() - closedAt.current < 250) return
+    // Only the trigger that just closed it is ignored: another one (a second emoji) opens at once.
+    if (el === opener.current && Date.now() - closedAt.current < 250) return
+    opener.current = el
     setAnchor((a) => (a ? null : anchorOf(el)))
   }
   const close = () => {

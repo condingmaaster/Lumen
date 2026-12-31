@@ -262,7 +262,8 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
       }}
       onDoubleClick={(e) => {
         // Double-click on free message area starts a reply; text, links and controls keep their own behaviour.
-        if (!actionable || getSelection()?.toString()) return
+        // Cards opened from the message (portals) bubble here too: only the message itself counts.
+        if (!actionable || getSelection()?.toString() || !e.currentTarget.contains(e.target as Node)) return
         if ((e.target as HTMLElement).closest('button, a, input, textarea, img, video, audio, [role="button"], [role="checkbox"], .lm-task, .lm-spoiler, .lm-uemoji')) return
         onReply(m.id)
       }}
