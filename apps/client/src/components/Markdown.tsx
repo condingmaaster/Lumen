@@ -28,7 +28,7 @@ import { isMobile } from '../lib/mobile'
 // links and [masked](https://…) links, "# / ## / ###" headings, "-# " small text, "- " and "1. " lists, @mentions, #channel links, <:name:id> custom emoji, {effect:text} text effects (lib/textfx.ts), "XYZ 80 64 -30" coordinates and "[ ] task" lines. Builds React nodes, never HTML strings.
 // The coordinate alternative has to stay in step with XYZ in lib/search.ts.
 const BASE_TOKEN =
-  /(\\[*_~`|<>#@[\]():\\-]|[xX][yY][zZ](?:\s*:)?\s+-?\d{1,8}[,\s]+-?\d{1,4}[,\s]+-?\d{1,8}(?=\s|$)|<a?:[a-z0-9_]{2,32}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}>|\*\*\*[^*]+\*\*\*|\*\*(?:`[^`]+`|[^*`]|\*(?!\*))+\*\*|__[^_]+__|_[^_\s][^_\n]*_(?!\w)|~~[^~]+~~|\*(?=[^*\s])(?:`[^`]+`|[^*`])+\*|`[^`]+`|\|\|[^|]+\|\||\[[^\]\n]{1,200}\]\(https?:\/\/(?:[^\s()<]|\([^\s()<]*\))+\)|<https?:\/\/[^\s<>]+>|https?:\/\/[^\s<]+|@[a-zA-Z0-9_.-]{2,32}|#[\wäöüÄÖÜß-]{1,32})/
+  /(\\[*_~`|<>#@[\]():\\-]|[xX][yY][zZ](?:\s*:)?\s+-?\d{1,8}[,\s]+-?\d{1,4}[,\s]+-?\d{1,8}(?=\s|$)|<a?:[a-z0-9_]{2,32}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}>|\*\*\*[^*]+\*\*\*|\*\*(?:`[^`]+`|[^*`]|\*(?!\*))+\*\*|__[^_]+__|_[^_\s][^_\n]*_(?!\w)|~~[^~]+~~|\*(?=[^*\s])(?:`[^`]+`|[^*`])+\*|`[^`]+`|\|\|[^|]+\|\||\[[^\]\n]{1,200}\]\((?:<https?:\/\/[^\s<>]+>|https?:\/\/(?:[^\s()<]|\([^\s()<]*\))+)\)|<https?:\/\/[^\s<>]+>|https?:\/\/[^\s<]+|@[a-zA-Z0-9_.-]{2,32}|#[\wäöüÄÖÜß-]{1,32})/
 const TOKEN = new RegExp(`(${FX_TOKEN}|${TIME_TOKEN}|${BASE_TOKEN.source.slice(1)}`, 'g')
 
 /** A bare link ends before trailing punctuation and an unmatched ")" or "]": in "(siehe https://x.de/a)." only https://x.de/a is the link. */
@@ -280,7 +280,8 @@ function Inline({ text, self, onMention, known }: Omit<Props, 'jumbo' | 'taskId'
     else if (t.startsWith('||')) out.push(<Spoiler key={i}><Inline text={t.slice(2, -2)} self={self} onMention={onMention} known={known} /></Spoiler>)
     else if (t.startsWith('[')) {
       const at = t.indexOf('](')
-      const url = t.slice(at + 2, -1)
+      // "[text](<url>)": the brackets only ask for no preview (as in Discord).
+      const url = t.slice(at + 2, -1).replace(/^<(.*)>$/, '$1')
       // The real address stays visible on hover: the text alone could pretend to be another site.
       out.push(
         <MaskedLink key={i} url={url}>

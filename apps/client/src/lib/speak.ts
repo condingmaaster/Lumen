@@ -11,7 +11,7 @@ export function speakable(content: string): string {
   return plainText(content)
     .replace(/▒▒▒/g, ' Spoiler ')
     .replace(/```[\s\S]*?```/g, ' Codeblock. ')
-    .replace(/\[([^\]\n]+)\]\(https?:\/\/[^)]+\)/g, '$1')
+    .replace(/\[([^\]\n]+)\]\(<?https?:\/\/[^)]+\)/g, '$1')
     .replace(/https?:\/\/\S+/g, 'Link')
     .replace(/:([a-z0-9_]{2,32}):/g, '$1')
     .replace(/^(?:>|#{1,3}|-#)\s+/gm, '')

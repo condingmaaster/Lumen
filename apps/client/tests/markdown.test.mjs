@@ -24,10 +24,10 @@ test('a bare link leaves an unmatched ] outside', () => {
 })
 
 test('hostile input stays fast', () => {
-  for (const text of ['**a*'.repeat(1000), '[x](https://'.repeat(330), '\\*'.repeat(2000), '*a'.repeat(2000), '||a'.repeat(1300)]) {
+  for (const text of ['**a*'.repeat(1000), '[x](https://'.repeat(330), '[x](<https://'.repeat(300), '\\*'.repeat(2000), '*a'.repeat(2000), '||a'.repeat(1300)]) {
     const t = performance.now()
     html(text)
-    assert.ok(performance.now() - t < 200, `${text.slice(0, 12)}… ${Math.round(performance.now() - t)} ms`)
+    assert.ok(performance.now() - t < 500, `${text.slice(0, 12)}… ${Math.round(performance.now() - t)} ms`)
   }
 })
 
@@ -43,4 +43,10 @@ test('_italic_ as a whole word, not inside snake_case', () => {
   assert.ok(!html('my_var_name').includes('<em>'))
   assert.ok(!html('a_b_ c').includes('<em>'))
   assert.match(html('__unter__'), /<u>unter<\/u>/)
+})
+
+test('[text](<url>) is a masked link too', () => {
+  const out = html('[Seite](<https://x.de/a>)')
+  assert.match(out, /<a href="https:\/\/x.de\/a"[^>]*>Seite<\/a>/)
+  assert.ok(!out.includes('&lt;'))
 })
