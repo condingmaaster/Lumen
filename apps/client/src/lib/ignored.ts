@@ -5,11 +5,19 @@
 import { create } from 'zustand'
 import { load, save } from './storage'
 
-const stored = load<unknown>('lumen.ignored', [])
+const KEY = 'lumen.ignored'
+const read = () => {
+  const stored = load<unknown>(KEY, [])
+  return Array.isArray(stored) ? stored.filter((x): x is string => typeof x === 'string') : []
+}
 
-export const useIgnored = create<{ ids: string[] }>(() => ({
-  ids: Array.isArray(stored) ? stored.filter((x): x is string => typeof x === 'string') : [],
-}))
+export const useIgnored = create<{ ids: string[] }>(() => ({ ids: read() }))
+
+// Changed in another tab: this one follows, so it never writes its old list back over it.
+if (typeof window !== 'undefined')
+  addEventListener('storage', (e) => {
+    if (e.key === KEY || e.key === null) useIgnored.setState({ ids: read() })
+  })
 
 export const isIgnored = (userId: string) => useIgnored.getState().ids.includes(userId)
 
@@ -18,5 +26,5 @@ export function setIgnored(userId: string, on: boolean) {
   if (ids.includes(userId) === on) return
   const next = on ? [...ids, userId] : ids.filter((x) => x !== userId)
   useIgnored.setState({ ids: next })
-  save('lumen.ignored', next.length ? next : null)
+  save(KEY, next.length ? next : null)
 }
