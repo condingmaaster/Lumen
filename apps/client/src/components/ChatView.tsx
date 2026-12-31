@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { load, save } from '../lib/storage'
 import { removeGroupMember, renameGroup } from '../lib/actions'
 import { isDemoMode, loadHistory, loadOlder } from '../lib/connection'
+import { toast } from '../lib/toast'
 import type { Channel, DmChannel, Message, PublicUser, Thread } from '../lib/protocol'
 import { displayName } from '../lib/protocol'
 import { markNewestDelivered, markRead, receiptStatus } from '../lib/receipts'
@@ -140,9 +141,11 @@ export function ChatView({
     const s = useStore.getState()
     let n = s.unread[channelId] ?? 0
     if (n <= 0) return null
-    // The count leaves out my own messages (sent from another device, say): walk back over the others'.
+    // The count leaves out my own messages (sent from another device, say) and blocked or ignored people's (store.ts): walk back over the rest.
     const list = s.messages[channelId] ?? []
-    for (let i = list.length - 1; i >= 0; i--) if (list[i].author.id !== s.me?.id && --n === 0) return list[i].id
+    const quiet = new Set(useIgnored.getState().ids)
+    const counts = (m: Message) => m.author.id !== s.me?.id && s.friends[m.author.id]?.kind !== 'blocked' && !quiet.has(m.author.id)
+    for (let i = list.length - 1; i >= 0; i--) if (counts(list[i]) && --n === 0) return list[i].id
     return list[0]?.id ?? null
   })
 
@@ -251,7 +254,11 @@ export function ChatView({
     const wasBottom = atBottom.current
     const first = lastCount.current === 0
     if (atBottom.current || (added > 0 && lastMine)) scrollToBottom()
-    else if (added > 0 && !first) setUnseen((n) => n + added)
+    else if (added > 0 && !first) {
+      // Only others' messages are news (my own from another device can come in the same batch).
+      const news = messages.slice(-added).filter((m) => m.author.id !== me?.id).length
+      if (news) setUnseen((n) => n + news)
+    }
     lastCount.current = messages.length
     lastId.current = messages.length ? keyOf(messages[messages.length - 1]) : undefined
     // After the scroll, so every measurement below sees the final place of the rows.
@@ -412,7 +419,8 @@ export function ChatView({
       // Not rendered yet: widen the window, then try again once it is on screen.
       const list = useStore.getState().messages[channelId] ?? []
       const i = list.findIndex((m) => m.id === id)
-      if (i < 0) return
+      // Older than what is loaded (a quote, a search hit, a saved message): fetch pages back until it turns up.
+      if (i < 0) return void seekOlder(id)
       // A hidden message of a blocked person (a reply or search hit): show its run.
       const run = blockRunsRef.current.get(keyOf(list[i]))
       if (run) setShownBlocked((s) => (s.has(run.start) ? s : new Set(s).add(run.start)))
@@ -426,6 +434,22 @@ export function ChatView({
 
   const jumpToRef = useRef(jumpTo)
   jumpToRef.current = jumpTo
+
+  const seeking = useRef<string | null>(null)
+  async function seekOlder(id: string) {
+    if (seeking.current === id) return
+    seeking.current = id
+    try {
+      await loadHistory(channelId).catch(() => {})
+      const has = () => (useStore.getState().messages[channelId] ?? []).some((m) => m.id === id)
+      // At most 20 pages back: an id from a deleted message would otherwise load the whole channel.
+      for (let page = 0; !has() && page < 20; page++) if (!(await loadOlder(channelId).catch(() => false))) break
+      if (has()) jumpToRef.current(id)
+      else toast('Die Nachricht gibt es nicht mehr oder sie liegt sehr weit zurück.')
+    } finally {
+      seeking.current = null
+    }
+  }
 
   // Shift+Bild↑ (as in Discord): back to the first unread message, in the chat that has the focus.
   useEffect(() => {
