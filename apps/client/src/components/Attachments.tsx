@@ -52,6 +52,7 @@ import { reducedMotion } from '../lib/motion'
 import { toast } from '../lib/toast'
 import type { Attachment } from '../lib/protocol'
 import { useReading } from '../lib/reading'
+import { StillImage } from './CustomEmoji'
 import { MenuItem, Portal, useContextMenu, useLayer } from './Overlay'
 import './attachments.css'
 
@@ -104,6 +105,7 @@ export function ImageTile({ a, single, onOpen, msg }: { a: Attachment; single: b
   const src = useAttachmentSrc(a)
   const fewImages = useFewImages((s) => s.fewImages)
   const showSpoilers = useReading((s) => s.spoilers)
+  const stillGif = !useReading((s) => s.gifs) && (a.content_type === 'image/gif' || /\.gif$/i.test(a.filename))
   const [covered, setHidden] = useState(() => isSpoiler(a.filename))
   const hidden = covered && !showSpoilers
   const menu = useContextMenu()
@@ -171,7 +173,14 @@ export function ImageTile({ a, single, onOpen, msg }: { a: Attachment; single: b
       title={a.filename}
     >
       {src.state === 'ready' ? (
-        <img src={src.url} alt={a.filename} draggable={false} className={`h-full w-full ${single ? 'object-contain' : 'object-cover'} animate-in`} />
+        stillGif ? (
+          <>
+            <StillImage src={src.url} label={a.filename} className={`h-full w-full ${single ? 'object-contain' : 'object-cover'} animate-in`} />
+            <span className="pointer-events-none absolute bottom-2 left-2 rounded-md bg-black/65 px-1.5 py-0.5 text-[11px] font-bold tracking-wider text-white transition-opacity group-hover/img:opacity-0">GIF</span>
+          </>
+        ) : (
+          <img src={src.url} alt={a.filename} draggable={false} className={`h-full w-full ${single ? 'object-contain' : 'object-cover'} animate-in`} />
+        )
       ) : (
         <span className="absolute inset-0 animate-pulse bg-surface-2" />
       )}

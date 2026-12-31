@@ -26,7 +26,7 @@ import { setMotion, useMotion } from '../lib/motion'
 import type { MotionPref } from '../lib/motion'
 import { COLOR_PRESETS, MAX_CUSTOM, colorGradient, setColorTheme, setCustomAngle, setCustomColors, useColorTheme } from '../lib/colorTheme'
 import { setEmoticons, useEmoticons } from '../lib/emoticons'
-import { GAP_RANGE, LINE_RANGE, SIZE_RANGE, setCompact, setContrast, setAnimEmoji, setEmbeds, setShowReactions, setStickerHints, setUnderline, setShowTyping, setSpellcheck, setSendButton, setCompactAvatars, setSpoilers, setReadGap, setReadLine, setReadSize, useReading } from '../lib/reading'
+import { GAP_RANGE, LINE_RANGE, SIZE_RANGE, setCompact, setContrast, setAnimEmoji, setEmbeds, setShowReactions, setStickerHints, setUnderline, setShowTyping, setSpellcheck, setSendButton, setCompactAvatars, setGifs, setSpoilers, setReadGap, setReadLine, setReadSize, useReading } from '../lib/reading'
 import { setSaver, useSaver } from '../lib/saver'
 import { restartTour } from '../lib/tour'
 import { setFewImages, useFewImages } from '../lib/fewImages'
@@ -1160,7 +1160,7 @@ function ColorThemePicker() {
 
 /** Message text size, line height and contrast, local to this device (Alt+L toggles the reading mode itself). */
 function ReadingControls() {
-  const { size, line, gap, contrast, compact, spoilers, embeds, animEmoji, reactions, stickerHints, underline, typing, spellcheck, sendButton, compactAvatars } = useReading()
+  const { size, line, gap, contrast, compact, spoilers, embeds, animEmoji, reactions, stickerHints, underline, typing, spellcheck, sendButton, compactAvatars, gifs } = useReading()
   const forcedSend = useNeedsSendButton()
   const emoticons = useEmoticons((s) => s.on)
   const slider = (label: string, value: number | null, fallback: number, range: { min: number; max: number; step: number }, onChange: (v: number | null) => void, show: (v: number) => string) => (
@@ -1194,6 +1194,7 @@ function ReadingControls() {
       <ToggleRow title="Emoticons in Emojis umwandeln" desc="Beim Senden wird aus :) ein 🙂, aus <3 ein ❤️ (nicht in Code oder Links). Gilt nur auf diesem Gerät." on={emoticons} onChange={setEmoticons} />
       <ToggleRow title="Link-Vorschauen anzeigen" desc="Verlinkte Videos bekommen einen Player unter der Nachricht. Aus: nur der Link. Einzelne Links ohne Vorschau: in <spitze Klammern> setzen. Gilt nur auf diesem Gerät." on={embeds} onChange={setEmbeds} />
       <ToggleRow title="Animierte Emojis und Sticker abspielen" desc="Aus: bewegte Server-Emojis und Sticker stehen still und bewegen sich erst, wenn du mit der Maus darauf zeigst. Gilt nur auf diesem Gerät." on={animEmoji} onChange={setAnimEmoji} />
+      <ToggleRow title="GIFs automatisch abspielen" desc="Aus: hochgeladene GIF-Bilder stehen still und laufen erst, wenn du mit der Maus darauf zeigst. Gilt nur auf diesem Gerät." on={gifs} onChange={setGifs} />
       <ToggleRow title="Emoji-Reaktionen anzeigen" desc="Aus: unter Nachrichten stehen keine Reaktionen. Reagieren geht weiter über das Menü der Nachricht. Gilt nur auf diesem Gerät." on={reactions} onChange={setShowReactions} />
       <ToggleRow title="Sticker-Vorschläge" desc="Besteht deine Nachricht nur aus einem Wort oder Emoji, das zu einem Sticker passt, erscheint er über dem Eingabefeld; ein Klick schickt den Sticker statt des Textes. Gilt nur auf diesem Gerät." on={stickerHints} onChange={setStickerHints} />
       <ToggleRow title="Zeigen, wenn ich tippe" desc="Andere sehen „… tippt“, solange du schreibst. Aus: von diesem Gerät geht kein Tipp-Hinweis raus, du siehst das Tippen der anderen aber weiter." on={typing} onChange={setShowTyping} />
