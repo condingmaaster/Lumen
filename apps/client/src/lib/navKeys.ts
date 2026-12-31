@@ -101,7 +101,7 @@ export function useNavShortcuts() {
     }
     // Escape leaves reading mode, unless it already did something else (closed a layer, cleared the search) or cancels a reply.
     const onEsc = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented || !useReading.getState().reading || hasOpenLayer()) return
+      if (e.key !== 'Escape' || e.isComposing || e.defaultPrevented || !useReading.getState().reading || hasOpenLayer()) return
       if ((e.target as Element | null)?.closest?.('.lm-search')) return
       const { view, replyTo } = useUi.getState()
       const open = view.kind === 'space' ? view.channelId : view.kind === 'home' ? view.dmId : null
@@ -224,7 +224,8 @@ export function useNavShortcuts() {
       }
       // Ctrl+Shift+1…9: a saved dock layout (lib/dockLayouts). By key position, as Shift turns the digits into !"§ …
       const digit = /^Digit([1-9])$/.exec(e.code)
-      if (mod && e.shiftKey && digit && !ui.settings && !hasOpenLayer() && !isMobile()) {
+      // German keyboards: Ctrl+Shift+7 is Ctrl+/ (the shortcuts list below), so it is no layout key there.
+      if (mod && e.shiftKey && digit && e.key !== '/' && !ui.settings && !hasOpenLayer() && !isMobile()) {
         e.preventDefault()
         const name = applyDockLayout(Number(digit[1]))
         flash(name ? `Layout „${name}“` : `Kein Layout ${digit[1]} gespeichert (Einstellungen → Darstellung → Layout).`)

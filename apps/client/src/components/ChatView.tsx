@@ -881,7 +881,8 @@ function SearchField({ channelId, value, onChange }: { channelId: string; value:
   const ref = useRef<HTMLInputElement>(null)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+      // Not behind an open dialog or the settings: the field there would get the cursor unseen.
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f' && !hasOpenLayer() && !useUi.getState().settings) {
         e.preventDefault()
         ref.current?.focus()
         ref.current?.select()
