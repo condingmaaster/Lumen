@@ -708,6 +708,9 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
                       : k === 'e'
                         ? '`'
                         : null
+              // Ctrl+I / Ctrl+U without a selection open the mentions and the member list (navKeys), as in Discord.
+              const t = e.currentTarget
+              if (fmt && !e.shiftKey && (k === 'i' || k === 'u') && t.selectionStart === t.selectionEnd) return
               if (fmt) {
                 e.preventDefault()
                 wrap(fmt)
@@ -728,7 +731,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
               const typedOut = cur.kind === 'command' && token === `/${cur.command.name}`
               // A bare "#" is common in ordinary text ("Platz #"): Enter sends it, only Tab or a click picks a channel.
               const bareHash = cur.kind === 'channel' && token === '#'
-              if ((e.key === 'Tab' && clear) || (e.key === 'Enter' && !e.shiftKey && !typedOut && !bareHash)) {
+              if ((e.key === 'Tab' && !e.shiftKey && clear) || (e.key === 'Enter' && !e.shiftKey && !typedOut && !bareHash)) {
                 e.preventDefault()
                 accept(cur)
                 return

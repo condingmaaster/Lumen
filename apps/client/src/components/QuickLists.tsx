@@ -106,8 +106,28 @@ export function QuickListHost() {
       else set(next)
       e.preventDefault()
     }
+    // Ctrl+I: the mentions (as in Discord); in the message field only without a selection (Composer), in
+    // other fields never.
+    const onInbox = (e: KeyboardEvent) => {
+      if (e.code !== 'KeyI' || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.repeat || e.defaultPrevented) return
+      const field = (e.target as Element | null)?.closest?.('input, textarea, select, [contenteditable="true"]')
+      if (field && !field.closest('.lm-composer')) return
+      if (useQuickList.getState().kind || useUi.getState().settings || hasOpenLayer()) return
+      set('mentions')
+      e.preventDefault()
+    }
+    // Open, it closes again from anywhere: caught before the list's dialog keeps its keys to itself.
+    const offInbox = (e: KeyboardEvent) => {
+      if (e.code !== 'KeyI' || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.repeat) return
+      if (useQuickList.getState().kind !== 'mentions') return
+      e.preventDefault()
+      e.stopPropagation()
+      set(null)
+    }
     addEventListener('keydown', onKey)
-    return () => removeEventListener('keydown', onKey)
+    addEventListener('keydown', onInbox)
+    addEventListener('keydown', offInbox, true)
+    return () => (removeEventListener('keydown', onKey), removeEventListener('keydown', onInbox), removeEventListener('keydown', offInbox, true))
   }, [set])
   return kind ? <QuickList kind={kind} onClose={() => set(null)} /> : null
 }

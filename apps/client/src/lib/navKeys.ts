@@ -254,6 +254,15 @@ export function useNavShortcuts() {
         if (!thread) flash(dockKey ? `Angedockt (${SIDE_NAMES[dockKey]}): bleibt sichtbar, wenn du einen anderen Kanal öffnest.` : 'Als Fenster gelöst: es zeigt sich, sobald du einen anderen Kanal öffnest.')
         return
       }
+      // Ctrl+U: member list on/off (as in Discord; the narrow window's drawer closes again with it too); in the
+      // message field only without a selection (Composer).
+      if (mod && !e.shiftKey && e.code === 'KeyU' && !ui.settings && (!hasOpenLayer() || ui.membersDrawer) && !isMobile()) {
+        const field = (e.target as Element | null)?.closest?.('input, textarea, select, [contenteditable="true"]')
+        if (field && !field.closest('.lm-composer')) return
+        e.preventDefault()
+        ui.toggleMembers()
+        return
+      }
       if (mod && e.shiftKey && (e.code === 'KeyM' || e.code === 'KeyD')) {
         e.preventDefault()
         if (e.code === 'KeyM') voiceActions.toggleMute()
