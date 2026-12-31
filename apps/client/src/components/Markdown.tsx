@@ -24,6 +24,14 @@ import { codeOf, popCode, rememberCode } from '../lib/codeWindows'
 import { highlight } from '../lib/highlight'
 import { isMobile } from '../lib/mobile'
 
+/** Things inside a message that do their own thing on click (a task line or spoiler around them stays as it is). */
+const OWN_CLICK = 'a, button, [role="button"], [role="link"]'
+// Only between the click and the element listening: a message shown inside a button (a preview) still ticks.
+const ownClick = (e: { target: EventTarget; currentTarget: Element }) => {
+  const hit = (e.target as Element).closest?.(OWN_CLICK)
+  return !!hit && hit !== e.currentTarget && e.currentTarget.contains(hit)
+}
+
 // Small, safe subset: ```code blocks```, **bold**, *italic* and _italic_, __underline__, ~~strike~~, `code`, ||spoiler||,
 // links and [masked](https://…) links, "# / ## / ###" headings, "-# " small text, "- " and "1. " lists, @mentions, #channel links, <:name:id> custom emoji, {effect:text} text effects (lib/textfx.ts), "XYZ 80 64 -30" coordinates and "[ ] task" lines. Builds React nodes, never HTML strings.
 // The coordinate alternative has to stay in step with XYZ in lib/search.ts.
@@ -205,8 +213,8 @@ function TaskLine({ id, line, text, checked, children }: { id?: string; line: nu
       data-done={done || undefined}
       data-static={!key || undefined}
       onClick={(e) => {
-        // Links and mentions keep their own behaviour, a text selection is not a tick.
-        if ((e.target as HTMLElement).closest('a, [role="button"]') || getSelection()?.toString()) return
+        // Links, mentions and chips (coordinates, #channel) keep their own behaviour, a text selection is not a tick.
+        if (ownClick(e) || getSelection()?.toString()) return
         toggle()
       }}
     >
@@ -314,9 +322,10 @@ function Inline({ text, self, onMention, known }: Omit<Props, 'jumbo' | 'taskId'
     else if (t.startsWith('@')) {
       // Only treat as a mention at a word boundary (not inside e-mail addresses, nor after a "/", as mentions() and the pings count it).
       const before = text[i - 1]
-      if (before && /[\w./]/.test(before)) out.push(t)
+      const name = t.slice(1).replace(/[.]+$/, '')
+      // "@..." is punctuation, nobody's name.
+      if ((before && /[\w./]/.test(before)) || !name) out.push(t)
       else {
-        const name = t.slice(1).replace(/[.]+$/, '')
         const isSelf = !!self && name.toLowerCase() === self
         // @everyone / @here: a plain pill, nobody's profile behind it (only where the caller says it pings).
         if (/^(everyone|here)$/i.test(name) && (!known || known(name))) {
@@ -639,8 +648,7 @@ function Spoiler({ children }: { children: ReactNode }) {
   const shown = always !== flipped
   // A link, mention or emoji inside an open spoiler does its own thing and leaves the spoiler open.
   const own = (e: { target: EventTarget; currentTarget: Element }) => {
-    const hit = (e.target as Element).closest?.('a, [role="button"]')
-    return !hit || hit === e.currentTarget
+    return !ownClick(e)
   }
   const toggle = () => setFlipped((v) => !v)
   return (
