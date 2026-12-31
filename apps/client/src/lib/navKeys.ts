@@ -216,7 +216,8 @@ export function useNavShortcuts() {
         else dropUnknown()
         return
       }
-      if (mod && e.shiftKey && e.code === 'Digit0' && !ui.settings && !hasOpenLayer() && !isMobile()) {
+      // Never with Alt: AltGr is Ctrl+Alt on German keys, and AltGr+Shift types characters.
+      if (mod && e.shiftKey && !e.altKey && e.code === 'Digit0' && !ui.settings && !hasOpenLayer() && !isMobile()) {
         e.preventDefault()
         const away = toggleDockFocus()
         flash(away === 'full' ? 'Zu viel offen, um alles zurückzuholen. Schließ erst ein Fenster oder Feld.' : away === null ? 'Nichts angedockt.' : away ? 'Alles ausgeblendet. Strg+Shift+0 holt es zurück.' : 'Wieder da.')
@@ -225,7 +226,7 @@ export function useNavShortcuts() {
       // Ctrl+Shift+1…9: a saved dock layout (lib/dockLayouts). By key position, as Shift turns the digits into !"§ …
       const digit = /^Digit([1-9])$/.exec(e.code)
       // German keyboards: Ctrl+Shift+7 is Ctrl+/ (the shortcuts list below), so it is no layout key there.
-      if (mod && e.shiftKey && digit && e.key !== '/' && !ui.settings && !hasOpenLayer() && !isMobile()) {
+      if (mod && e.shiftKey && !e.altKey && digit && e.key !== '/' && !ui.settings && !hasOpenLayer() && !isMobile()) {
         e.preventDefault()
         const name = applyDockLayout(Number(digit[1]))
         flash(name ? `Layout „${name}“` : `Kein Layout ${digit[1]} gespeichert (Einstellungen → Darstellung → Layout).`)
@@ -234,7 +235,7 @@ export function useNavShortcuts() {
       // Ctrl+Shift+arrows dock the open chat (the open thread first) to that side, Ctrl+Shift+Enter pops it
       // out as a window. Not while typing: there Ctrl+Shift+arrows select words.
       const dockKey = { ArrowUp: 'top', ArrowDown: 'bottom', ArrowLeft: 'left', ArrowRight: 'right' }[e.key] as DockSide | undefined
-      if (mod && e.shiftKey && (dockKey || e.key === 'Enter') && !ui.settings && !hasOpenLayer() && !isMobile()) {
+      if (mod && e.shiftKey && !e.altKey && (dockKey || e.key === 'Enter') && !ui.settings && !hasOpenLayer() && !isMobile()) {
         const t = e.target as HTMLElement | null
         // An empty composer counts as not typing (like Esc below).
         const field = t?.closest?.('input, textarea, select, [contenteditable="true"]')
@@ -277,7 +278,7 @@ export function useNavShortcuts() {
         ui.toggleMembers()
         return
       }
-      if (mod && e.shiftKey && (e.code === 'KeyM' || e.code === 'KeyD')) {
+      if (mod && e.shiftKey && !e.altKey && (e.code === 'KeyM' || e.code === 'KeyD')) {
         e.preventDefault()
         if (e.code === 'KeyM') voiceActions.toggleMute()
         else voiceActions.toggleDeafen()
@@ -286,7 +287,7 @@ export function useNavShortcuts() {
         return
       }
       // e.key: on German keyboards "/" is Shift+7, so Shift may be held.
-      if (mod && e.key === '/') {
+      if (mod && !e.altKey && e.key === '/') {
         e.preventDefault()
         ui.openSettings('shortcuts')
         return

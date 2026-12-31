@@ -74,9 +74,9 @@ const bool = (key: string, d: boolean) => ((v) => (typeof v === 'boolean' ? v : 
 const num = (key: string) => ((v) => (typeof v === 'number' && Number.isFinite(v) ? v : null))(load<unknown>(key, null))
 
 const read = (): Omit<ReadingState, 'reading'> => ({
-  size: num('lumen.read.size'),
-  line: num('lumen.read.line'),
-  gap: num('lumen.read.gap'),
+  size: inRange(num('lumen.read.size'), SIZE_RANGE),
+  line: inRange(num('lumen.read.line'), LINE_RANGE),
+  gap: inRange(num('lumen.read.gap'), GAP_RANGE),
   contrast: bool('lumen.read.contrast', false),
   compact: bool('lumen.read.compact', false),
   spoilers: bool('lumen.read.spoilers', false),
@@ -92,7 +92,7 @@ const read = (): Omit<ReadingState, 'reading'> => ({
   gifs: bool('lumen.read.gifs', true),
   clock12: bool('lumen.read.clock12', false),
   nameStyles: bool('lumen.read.nameStyles', true),
-  saturation: num('lumen.read.saturation'),
+  saturation: inRange(num('lumen.read.saturation'), SATURATION_RANGE),
   speechRate: inRange(num('lumen.read.speechRate'), SPEECH_RANGE),
   nameColor: ((v) => (v === 'dot' || v === 'off' ? v : 'name'))(load<unknown>('lumen.read.nameColor', 'name')),
   shrinkUploads: bool('lumen.read.shrinkUploads', false),
