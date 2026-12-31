@@ -465,6 +465,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
 
   // Discord's two shorthands: "+:emoji:" (or +😂) reacts to the last message, "s/alt/neu" fixes my last one.
   // Anything that does not fit (an unknown emoji, no message yet) is sent as plain text, as Discord does.
+  const offlineNote = () => (toast('Keine Verbindung – versuch es gleich nochmal.', { kind: 'error' }), true)
   const quickCommand = (t: string): boolean => {
     const list = useStore.getState().messages[channelId] ?? []
     const plus = /^\+(\S+)$/.exec(t)
@@ -472,15 +473,17 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
       const target = [...list].reverse().find((m) => !m.pending)
       const key = reactionFor(plus[1])
       if (!target || !key) return false
-      if (offline) return true
+      if (offline) return offlineNote()
       if (!key.startsWith('c:')) pushRecent(key)
-      toggleReaction(target, key).catch((e) => toast(e instanceof Error ? e.message : 'Reaktion fehlgeschlagen', { kind: 'error' }))
+      // A failed one brings the text back, so it can be tried again.
+      toggleReaction(target, key).catch((e) => (setText((now) => now || t), toast(e instanceof Error ? e.message : 'Reaktion fehlgeschlagen', { kind: 'error' })))
       clearField()
       return true
     }
     const sub = /^s\/([^/\n]+)\/([^/\n]*)\/?$/.exec(t)
     if (!sub) return false
-    const own = [...list].reverse().find((m) => m.author.id === meId && !m.pending && !stickerIdOf(m.content))
+    // My last message with text: a picture or a sticker after it is skipped.
+    const own = [...list].reverse().find((m) => m.author.id === meId && !m.pending && !!m.content.trim() && !stickerIdOf(m.content))
     if (!own) return false
     if (!own.content.includes(sub[1])) {
       toast(`„${sub[1]}“ steht nicht in deiner letzten Nachricht.`, { kind: 'error' })
@@ -491,8 +494,9 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
       toast(next ? `Die Nachricht würde zu lang (höchstens ${MAX} Zeichen).` : 'Danach wäre die Nachricht leer – zum Löschen nimm das Menü der Nachricht.', { kind: 'error' })
       return true
     }
-    if (offline) return true
-    if (next !== own.content) editMessage(own, next).catch((e) => toast(e instanceof Error ? e.message : 'Bearbeiten fehlgeschlagen', { kind: 'error' }))
+    if (offline) return offlineNote()
+    if (next !== own.content)
+      editMessage(own, next).catch((e) => (setText((now) => now || t), toast(e instanceof Error ? e.message : 'Bearbeiten fehlgeschlagen', { kind: 'error' })))
     clearField()
     return true
   }
