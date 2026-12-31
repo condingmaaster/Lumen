@@ -79,7 +79,9 @@ export function plainText(content: string, spoilers = useReading.getState().spoi
 
 // Same spoiler shape and order as the renderer (Markdown): left to right, code first where it starts first, so
 // `||a `b` c||` is one spoiler and `a || b` in code none.
-const coverSpoilers = (text: string) => text.replace(/```[\s\S]*?```|`[^`]+`|\|\|[^|]+\|\|/g, (m) => (m.startsWith('|') ? '▒▒▒' : m))
+// Code spans stay on one line: the renderer pairs backticks only within one block (list item, quote …),
+// and covering a bit too much is better than showing a spoiler.
+const coverSpoilers = (text: string) => text.replace(/```[\s\S]*?```|`[^`\n]+`|\|\|[^|]+\|\|/g, (m) => (m.startsWith('|') ? '▒▒▒' : m))
 
 /** Number of emoji (unicode and custom) when the text is nothing but those, otherwise 0. */
 export function jumboCount(text: string): number {
