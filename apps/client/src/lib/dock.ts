@@ -236,9 +236,13 @@ export const isDocked = (channelId: string) => useDock.getState().chats.some((c)
 /** The panel or window just opened by hand: it takes the focus once it shows (components/dockParts useFreshFocus). */
 let fresh: string | null = null
 export const takeFresh = (key: string) => fresh === key && !(fresh = null)
+/** Panels or windows shrinking away right now (dockParts closeWithFlight), each with what keeps it after all. */
+export const leaving = new Map<string, () => void>()
 
 /** Docks a chat (or moves it when it is docked already). The oldest one leaves when the dock is full. */
 export function dockChat(channelId: string, side: DockSide = 'right', thread = false) {
+  // Docked again while it closes: it stays.
+  leaving.get(channelId)?.()
   useDock.setState((s) => {
     const had = s.chats.find((c) => c.channelId === channelId)
     // Only newly docked ones take the focus; one moved to another edge keeps being folded (its share was of the old zone).
@@ -458,10 +462,13 @@ function firstTip() {
 }
 
 export function popChat(channelId: string, thread = false, at?: { x: number; y: number }) {
-  fresh = channelId
+  // Opened again while it closes: it stays.
+  leaving.get(channelId)?.()
   firstTip()
   useDock.setState((s) => {
     const had = s.pops.find((p) => p.channelId === channelId)
+    // Only a window that shows anew (new, or back from the bar) takes the focus; one already in view is not mounted again.
+    if (!had || had.minimized) fresh = channelId
     const rest = s.pops.filter((p) => p.channelId !== channelId)
     const last = popBoxes[channelId]
     // Pulled out to a spot: there. Else where this chat's window was last, else a free place.

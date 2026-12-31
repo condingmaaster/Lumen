@@ -6,7 +6,7 @@ import { useEffect, useRef } from 'react'
 import type { HTMLAttributes, PointerEvent as ReactPointerEvent } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { chatRect } from '../lib/callWindow'
-import { SIDE_NAMES, dockChat, forgetGap, parsePanel, popChat, setDockHover, setFloatHover, snapZone, takeFresh, useDock } from '../lib/dock'
+import { SIDE_NAMES, dockChat, forgetGap, leaving, parsePanel, popChat, setDockHover, setFloatHover, snapZone, takeFresh, useDock } from '../lib/dock'
 import { announce } from '../lib/reorder'
 import type { DockSide } from '../lib/dock'
 import { displayName } from '../lib/protocol'
@@ -375,6 +375,7 @@ function towards(el: HTMLElement, p: { x: number; y: number }) {
 
 function flyIn(key: string, el: HTMLElement | null) {
   const p = lastPoint
+  delete flightFrom[key]
   if (!el || !p || performance.now() - p.t > 1500 || reducedMotion()) return
   const { dx, dy } = towards(el, p)
   // Opened right where it shows (a drop on its own spot): no flight.
@@ -392,7 +393,14 @@ export function closeWithFlight(key: string, el: HTMLElement | null, done: () =>
   el.style.pointerEvents = 'none'
   const { dx, dy } = towards(el, p)
   const a = el.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${dx}px, ${dy}px) scale(0.2)`, opacity: 0 }], { duration: 220, easing: 'ease-in', fill: 'forwards' })
-  a.onfinish = a.oncancel = done
+  a.onfinish = a.oncancel = () => (leaving.delete(key), done())
+  leaving.set(key, () => {
+    leaving.delete(key)
+    a.onfinish = a.oncancel = null
+    a.cancel()
+    el.style.pointerEvents = ''
+    delete el.dataset.leaving
+  })
 }
 
 /**

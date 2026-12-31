@@ -553,9 +553,14 @@ function ImageWindowBody({ a }: { a: Attachment }) {
   useEffect(() => {
     const el = stage.current
     if (!el || !ready) return
+    let wheel = 0
     const onWheel = (e: WheelEvent) => {
       e.preventDefault()
-      if (Math.abs(e.deltaY) >= 4) zoomRef.current(e.deltaY < 0 ? 1 : -1, e)
+      // As in the lightbox: a mouse notch is one step, a trackpad's small deltas add up to one.
+      wheel = Math.max(-100, Math.min(100, wheel + (e.deltaMode ? e.deltaY * 33 : e.deltaY)))
+      if (Math.abs(wheel) < 100) return
+      zoomRef.current(wheel < 0 ? 1 : -1, e)
+      wheel = 0
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
