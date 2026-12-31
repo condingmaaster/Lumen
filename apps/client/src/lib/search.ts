@@ -109,6 +109,11 @@ export function parseQuery(query: string, withChannels: boolean): Query {
       q.notRe.push(wholeWord(t.slice(1)))
       continue
     }
+    // Discord's "pinned:true" is "hat:pin" here ("pinned:false" filters nothing, like an empty operator).
+    if (/^(pinned|angeheftet):(true|ja)$/.test(t)) {
+      q.has.push('pin')
+      continue
+    }
     const op = /^(von|from|erwahnt|erwaehnt|mentions|hat|has|am|during|on|vor|before|nach|after):(.*)$/.exec(t)
     if (op) {
       // A half-typed operator ("von:") filters nothing yet.
