@@ -183,13 +183,13 @@ const mentionsIn = (text: string) =>
 /** Whether a message passes every condition. The channel is the caller's business. `nameOf` gives the name shown
  *  for the author here (the server nickname), which `von:` matches as well. */
 export function matches(m: Message, q: Query, nameOf?: (u: Message['author']) => string): boolean {
-  if (
-    q.from &&
-    !foldText(m.author.username).startsWith(q.from) &&
-    !foldText(m.author.display_name ?? '').startsWith(q.from) &&
-    !(nameOf && foldText(nameOf(m.author)).startsWith(q.from))
-  )
-    return false
+  // Any word of a shown name counts: "von:müller" finds "Max Müller".
+  const from = q.from
+  const named = (name: string) => {
+    const f = foldText(name)
+    return f.startsWith(from!) || f.split(/\s+/).some((w) => w.startsWith(from!))
+  }
+  if (from && !foldText(m.author.username).startsWith(from) && !named(m.author.display_name ?? '') && !(nameOf && named(nameOf(m.author)))) return false
   if (q.mentions && !mentionsIn(m.content).some((n) => n.startsWith(q.mentions!))) return false
   if ((q.after !== null && m.created_at < q.after) || (q.before !== null && m.created_at >= q.before)) return false
   if (!q.has.every((h) => Object.hasOwn(HAS_TEST, h) && HAS_TEST[h](m))) return false
