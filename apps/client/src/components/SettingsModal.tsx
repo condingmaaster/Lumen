@@ -15,6 +15,7 @@ import type { OverlayCorner } from '../lib/overlay'
 import { useNow } from '../lib/timestamps'
 import { MESSAGE_TONES, messageTone, previewTone, setMessageTone } from '../lib/sounds'
 import { ToggleRow } from './Toggle'
+import { MAX_KEYWORDS, addKeyword, removeKeyword, useKeywords } from '../lib/keywords'
 import { useIsMobile } from '../lib/mobile'
 import type { Me, Session } from '../lib/protocol'
 import { displayName } from '../lib/protocol'
@@ -1275,6 +1276,62 @@ function QuietNow() {
 }
 
 /** Einblendung über anderen Apps (lib/overlay); only the desktop app can lay a window over games. */
+function KeywordRows() {
+  const words = useKeywords((s) => s.words)
+  const [draft, setDraft] = useState('')
+  const [note, setNote] = useState<string | null>(null)
+  const add = () => {
+    const w = draft.trim()
+    if (!w) return
+    if (addKeyword(w)) return void (setDraft(''), setNote(null))
+    setNote(words.length >= MAX_KEYWORDS ? `Höchstens ${MAX_KEYWORDS} Stichwörter.` : 'Das Stichwort gibt es schon.')
+  }
+  return (
+    <div className="border-b border-line py-4">
+      <div className="font-medium">Stichwörter</div>
+      <div className="text-sm text-muted">
+        Schreibt jemand eines dieser Wörter, wirst du benachrichtigt wie bei einer Erwähnung und die Nachricht ist gelb markiert. Ganze Wörter, Groß- und Kleinschreibung egal. Stummgeschaltete Kanäle bleiben still. Nur auf diesem Gerät.
+      </div>
+      <form
+        className="mt-3 flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault()
+          add()
+        }}
+      >
+        <input
+          value={draft}
+          onChange={(e) => (setDraft(e.target.value), setNote(null))}
+          maxLength={40}
+          placeholder="z. B. CousinSMP"
+          aria-label="Neues Stichwort"
+          className="min-w-0 flex-1 rounded-md border border-line bg-surface px-3 py-1.5 text-sm outline-none focus:border-accent"
+        />
+        <button type="submit" disabled={!draft.trim()} className="rounded-md bg-accent px-3 py-1.5 text-sm font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-40">
+          Hinzufügen
+        </button>
+      </form>
+      {note && (
+        <p className="mt-2 text-sm text-danger" role="alert">
+          {note}
+        </p>
+      )}
+      {words.length > 0 && (
+        <ul className="mt-3 flex flex-wrap gap-2" aria-label="Stichwörter">
+          {words.map((w) => (
+            <li key={w} className="flex items-center gap-1 rounded-full border border-warning/50 bg-warning/10 py-0.5 pr-1 pl-3 text-sm">
+              {w}
+              <button type="button" onClick={() => removeKeyword(w)} aria-label={`„${w}“ entfernen`} className="grid h-5 w-5 place-items-center rounded-full text-muted hover:bg-black/10 hover:text-fg">
+                <X size={12} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
 function OverlayRows() {
   const { on, corner } = useOverlaySettings()
   const key = useOverlayKey((s) => s.key)
@@ -1358,6 +1415,7 @@ function NotificationsPage() {
         on={prefs.mentionsOnly}
         onChange={(v) => prefs.set({ mentionsOnly: v })}
       />
+      <KeywordRows />
       <ToggleRow title="Sounds" desc="Töne für Nachrichten, Anrufe und Sprachkanäle abspielen." on={prefs.sounds} onChange={(v) => prefs.set({ sounds: v })}>
         {prefs.sounds && (
           <div className="mt-3 grid gap-2 text-sm sm:grid-cols-2">

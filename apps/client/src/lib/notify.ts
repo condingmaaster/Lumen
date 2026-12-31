@@ -10,6 +10,7 @@ import { noteForOverlay } from './overlay'
 import { mediaUrl, onFrame } from './connection'
 import { linkTarget, openMessageLink } from './links'
 import { recordMention } from './mentionsInbox'
+import { hasKeyword } from './keywords'
 import { channelNotifyLevel, isMuted, notifyLevel, useMuted } from './muted'
 import { keepQuiet, usePrefs } from './prefs'
 import { displayName } from './protocol'
@@ -78,13 +79,15 @@ function handle(m: Message) {
     updateBadge()
   }
 
-  const relevant = level === 'all' || (prefs.mentionsOnly ? mentioned : info.isDm || mentioned)
+  // A keyword ("Stichwörter" in the settings) notifies like a mention, but a muted channel or server stays quiet.
+  const keyword = !mentioned && hasKeyword(m.content)
+  const relevant = level === 'all' || keyword || (prefs.mentionsOnly ? mentioned : info.isDm || mentioned)
   if (!relevant || keepQuiet()) return
   const focused = document.hasFocus()
   const viewing = focused && shown
   if (viewing) return
 
-  playMessageSound(mentioned)
+  playMessageSound(mentioned || keyword)
 
   if (!focused && !streamerHides('notifications')) {
     const said = plainFx(plainText(m.content)) || (m.event ? `Termin: ${m.event.title}` : m.poll ? `Umfrage: ${m.poll.question}` : '')

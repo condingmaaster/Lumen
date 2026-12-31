@@ -35,6 +35,7 @@ import { UserAvatar } from './Avatar'
 import { StyledName } from './Cosmetics'
 import { EmojiPicker } from './EmojiPicker'
 import { Markdown, mentions } from './Markdown'
+import { hasKeyword, useKeywords } from '../lib/keywords'
 import { ConfirmDialog, Floating, MenuItem, MenuSeparator, Modal, ModalHeader, anchorOf, copyText, useContextMenu } from './Overlay'
 import { UserMenuItems } from './UserMenu'
 import { VideoEmbeds } from './VideoEmbed'
@@ -126,6 +127,8 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
   const [error, setError] = useState<string | null>(null)
   const mine = m.author.id === me?.id
   const mentioned = !mine && (mentions(m.content, me?.username) || m.reply_to?.author.id === me?.id)
+  const keywords = useKeywords((s) => s.words)
+  const keyword = !mine && !mentioned && hasKeyword(m.content, keywords)
   const jumbo = jumboCount(m.content) > 0
   const sticker = stickerIdOf(m.content)
   const openPopout = useUi((s) => s.openPopout)
@@ -223,9 +226,14 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
       }}
       {...(actionable ? swipe : undefined)}
       data-mention={mentioned || undefined}
+      data-keyword={keyword || undefined}
       data-grouped={grouped || undefined}
       className={`lm-msg group relative -mx-4 px-4 transition-colors ${menu.isOpen ? 'bg-surface-2/70' : ''} ${grouped ? 'py-0.5' : 'mt-[17px] pt-0.5 pb-0.5'} ${
-        mentioned ? 'border-l-2 border-accent/70 bg-accent/[0.07] pl-[14px] hover:bg-accent/[0.11]' : 'hover:bg-surface-2/70'
+        mentioned
+          ? 'border-l-2 border-accent/70 bg-accent/[0.07] pl-[14px] hover:bg-accent/[0.11]'
+          : keyword
+            ? 'border-l-2 border-warning/70 bg-warning/[0.07] pl-[14px] hover:bg-warning/[0.11]'
+            : 'hover:bg-surface-2/70'
       } ${editing ? 'bg-surface-2/70' : ''}`}
     >
       {m.reply_to && <ReplyQuote reply={m.reply_to} onJump={onJump} spaceId={spaceId} />}
