@@ -7,7 +7,7 @@ import { load, save } from './storage'
 
 export type MotionPref = 'on' | 'system' | 'off'
 
-export const useMotion = create<{ motion: MotionPref }>(() => ({ motion: load<MotionPref>('lumen.motion', 'on') }))
+export const useMotion = create<{ motion: MotionPref }>(() => ({ motion: ((v) => (v === 'system' || v === 'off' ? v : 'on'))(load<unknown>('lumen.motion', 'on')) }))
 
 const system = matchMedia('(prefers-reduced-motion: reduce)')
 

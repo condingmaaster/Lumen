@@ -71,7 +71,7 @@ export function DmList({ docked = false }: { docked?: boolean }) {
     (dm) =>
       dm.id === activeId ||
       ((!onlyHistory || dm.last_message_at != null) &&
-        (!onlyNote || (dm.kind === 'dm' && !!dm.recipients[0] && !!load<string>(`lumen.note.${dm.recipients[0].id}`, '').trim()))),
+        (!onlyNote || (dm.kind === 'dm' && !!dm.recipients[0] && ((n) => typeof n === 'string' && !!n.trim())(load<unknown>(`lumen.note.${dm.recipients[0].id}`, ''))))),
   )
   const filtering = onlyHistory || onlyNote
   const pinIds = useDmPins((s) => s.ids)

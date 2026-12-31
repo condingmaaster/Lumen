@@ -8,6 +8,14 @@ export type View =
   | { kind: 'home'; dmId: string | null } // dmId null = friends page
   | { kind: 'space'; spaceId: string; channelId: string | null }
 
+// The view saved last time; anything else (null, hand-edited, an old shape) opens the friends page.
+const id = (v: unknown) => (typeof v === 'string' ? v : null)
+function viewOr(v: unknown): View {
+  const x = v as Record<string, unknown> | null
+  if (x?.kind === 'space' && typeof x.spaceId === 'string') return { kind: 'space', spaceId: x.spaceId, channelId: id(x.channelId) }
+  return { kind: 'home', dmId: x?.kind === 'home' ? id(x.dmId) : null }
+}
+
 export const SETTINGS_PAGES = ['account', 'profile', 'appearance', 'notifications', 'voice', 'data', 'shortcuts', 'emojis', 'stickers', 'light', 'server-profile', 'streamer'] as const
 export type SettingsPage = (typeof SETTINGS_PAGES)[number]
 
@@ -104,10 +112,12 @@ interface UiState {
 }
 
 export const useUi = create<UiState>((set, get) => ({
-  view: load<View>('lumen.view', { kind: 'home', dmId: null }),
+  view: viewOr(load<unknown>('lumen.view', null)),
   back: [],
   forward: [],
-  lastChannel: load<Record<string, string>>('lumen.lastChannel', {}),
+  lastChannel: ((v): Record<string, string> => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).filter(([, c]) => typeof c === 'string')) : {}))(
+    load<unknown>('lumen.lastChannel', {}),
+  ),
   lastDm: null,
   settings: null,
   profileUserId: null,
