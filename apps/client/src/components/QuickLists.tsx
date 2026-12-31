@@ -109,7 +109,7 @@ export function QuickListHost() {
     // Ctrl+I: the mentions (as in Discord); in the message field only without a selection (Composer), in
     // other fields never.
     const onInbox = (e: KeyboardEvent) => {
-      if (e.code !== 'KeyI' || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.repeat || e.defaultPrevented) return
+      if (e.key.toLowerCase() !== 'i' || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.repeat || e.defaultPrevented) return
       const field = (e.target as Element | null)?.closest?.('input, textarea, select, [contenteditable="true"]')
       if (field && !field.closest('.lm-composer')) return
       if (useQuickList.getState().kind || useUi.getState().settings || hasOpenLayer()) return
@@ -118,7 +118,7 @@ export function QuickListHost() {
     }
     // Open, it closes again from anywhere: caught before the list's dialog keeps its keys to itself.
     const offInbox = (e: KeyboardEvent) => {
-      if (e.code !== 'KeyI' || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.repeat) return
+      if (e.key.toLowerCase() !== 'i' || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.repeat) return
       if (useQuickList.getState().kind !== 'mentions') return
       e.preventDefault()
       e.stopPropagation()

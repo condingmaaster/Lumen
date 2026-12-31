@@ -256,7 +256,7 @@ export function useNavShortcuts() {
       }
       // Ctrl+U: member list on/off (as in Discord; the narrow window's drawer closes again with it too); in the
       // message field only without a selection (Composer).
-      if (mod && !e.shiftKey && e.code === 'KeyU' && !ui.settings && (!hasOpenLayer() || ui.membersDrawer) && !isMobile()) {
+      if (mod && !e.shiftKey && e.key.toLowerCase() === 'u' && !ui.settings && (!hasOpenLayer() || ui.membersDrawer) && !isMobile()) {
         const field = (e.target as Element | null)?.closest?.('input, textarea, select, [contenteditable="true"]')
         if (field && !field.closest('.lm-composer')) return
         e.preventDefault()
