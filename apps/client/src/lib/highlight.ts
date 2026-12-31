@@ -15,6 +15,10 @@ interface Spec {
   char?: boolean
   /** Keywords regardless of case (SQL). */
   ci?: boolean
+  /** A line comment starts only at a word's start ("${#arr}", "url: a#b" are none). */
+  wordStart?: boolean
+  /** """Strings""" over several lines (Python). */
+  triple?: boolean
 }
 
 const C_LIKE_LIT = 'true false null undefined nil NaN Infinity this self super'
@@ -38,13 +42,13 @@ const SPECS: Record<string, Spec> = {
   java: C_LIKE(JAVA_KW),
   c: C_LIKE(C_KW),
   go: C_LIKE(GO_KW),
-  py: { line: ['#'], quotes: `"'`, kw: PY_KW, lit: 'True False None self' },
-  sh: { line: ['#'], quotes: `"'`, kw: SH_KW, lit: 'true false' },
+  py: { line: ['#'], quotes: `"'`, kw: PY_KW, lit: 'True False None self', triple: true },
+  sh: { line: ['#'], quotes: `"'`, kw: SH_KW, lit: 'true false', wordStart: true },
   json: { quotes: '"', kw: '', lit: 'true false null' },
-  yaml: { line: ['#'], quotes: `"'`, kw: '', lit: 'true false null yes no' },
+  yaml: { line: ['#'], quotes: `"'`, kw: '', lit: 'true false null yes no', wordStart: true },
   css: { block: [['/*', '*/']], quotes: `"'`, kw: 'important media import keyframes from to root' },
   sql: { line: ['--'], block: [['/*', '*/']], quotes: `'"`, kw: SQL_KW, lit: 'true false', ci: true },
-  lua: { line: ['--'], quotes: `"'`, kw: LUA_KW, lit: 'true false nil self' },
+  lua: { line: ['--'], block: [['--[[', ']]']], quotes: `"'`, kw: LUA_KW, lit: 'true false nil self' },
 }
 const ALIAS: Record<string, string> = {
   javascript: 'js', jsx: 'js', ts: 'js', tsx: 'js', typescript: 'js', mjs: 'js', cjs: 'js', kotlin: 'java', kt: 'java', cs: 'java', csharp: 'java', swift: 'js', dart: 'js', php: 'js',
@@ -60,9 +64,10 @@ function compile(id: string) {
   const s = SPECS[id]!
   const parts: string[] = []
   for (const [a, b] of s.block ?? []) parts.push(`${esc(a)}[\\s\\S]*?(?:${esc(b)}|$)`)
-  for (const l of s.line ?? []) parts.push(`${esc(l)}[^\\n]*`)
+  for (const l of s.line ?? []) parts.push(`${s.wordStart ? '(?<!\\S)' : ''}${esc(l)}[^\\n]*`)
   const com = parts.length ? `(${parts.join('|')})` : '(?!)'
-  const str = `(${[...(s.char ? ["'"] : []), ...s.quotes].map((q) => (s.char && q === "'" ? "'(?:\\\\[^\\n]|[^'\\\\\\n])'" : q === '`' ? '`(?:\\\\[\\s\\S]|[^`\\\\])*`?' : `${esc(q)}(?:\\\\.|[^${esc(q)}\\\\\\n])*${esc(q)}?`)).join('|')})`
+  const triple = s.triple ? ['"""[\\s\\S]*?(?:"""|$)', "'''[\\s\\S]*?(?:'''|$)"] : []
+  const str = `(${[...triple, ...[...(s.char ? ["'"] : []), ...s.quotes].map((q) => (s.char && q === "'" ? "'(?:\\\\[^\\n]|[^'\\\\\\n])'" : q === '`' ? '`(?:\\\\[\\s\\S]|[^`\\\\])*`?' : `${esc(q)}(?:\\\\.|[^${esc(q)}\\\\\\n])*${esc(q)}?`))].join('|')})`
   const num = '(\\b(?:0x[\\da-fA-F_]+|\\d[\\d_]*(?:\\.\\d+)?(?:[eE][+-]?\\d+)?)\\b)'
   const word = '([A-Za-z_$][\\w$]*)'
   const out = { re: new RegExp(`${com}|${str}|${num}|${word}`, 'g'), kw: new Set(s.ci ? s.kw.split(' ') : s.kw.split(' ').filter(Boolean)), lit: new Set((s.lit ?? '').split(' ').filter(Boolean)), ci: !!s.ci }
