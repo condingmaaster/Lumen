@@ -97,7 +97,7 @@ function StickerPanel({ onPick }: { onPick: (s: Sticker) => void }) {
   useEffect(() => () => clearTimeout(noteTimer.current), [])
   const flip = (s: Sticker) => {
     const was = lists.fav.includes(s.id)
-    const on = toggleStickerFavorite(s.id)
+    const on = toggleStickerFavorite(s.id, (id) => stickerById.has(id))
     setNote(on ? `„${s.name}“ ist jetzt ein Favorit.` : was ? `„${s.name}“ ist kein Favorit mehr.` : 'Mehr Favoriten gehen nicht – entferne erst einen.')
     clearTimeout(noteTimer.current)
     noteTimer.current = window.setTimeout(() => setNote(null), 2500)

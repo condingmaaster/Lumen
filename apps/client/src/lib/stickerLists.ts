@@ -22,9 +22,13 @@ export function subscribeStickerLists(f: () => void) {
   listeners.add(f)
   return () => void listeners.delete(f)
 }
-/** Adds or removes a favourite; returns whether it is one now (false also when the list is full). */
-export function toggleStickerFavorite(id: string): boolean {
+/**
+ * Adds or removes a favourite; returns whether it is one now (false also when the list is full). `exists` tells
+ * which stickers are still there: when full, gone ones (deleted, server left) make room first.
+ */
+export function toggleStickerFavorite(id: string, exists: (id: string) => boolean): boolean {
   const on = !lists.fav.includes(id)
+  if (on && lists.fav.length >= MAX.fav && lists.fav.some((x) => !exists(x))) put('fav', lists.fav.filter(exists))
   if (on && lists.fav.length >= MAX.fav) return false
   put('fav', on ? [...lists.fav, id] : lists.fav.filter((x) => x !== id))
   return on
