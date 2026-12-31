@@ -1138,6 +1138,20 @@ function SearchResults({
     rememberSearch(query)
     onJump(m.channel_id, m.id)
   }
+  // Discord's name list after "von:" / "erwähnt:": the people who wrote here, matching what is typed so far.
+  const nameOp = /(?:^|\s)((?:von|from|erwähnt|erwahnt|erwaehnt|mentions):)@?(\S*)$/i.exec(query)
+  const people = useMemo(() => {
+    if (!nameOp) return []
+    const typed = foldText(nameOp[2])
+    const seen = new Map<string, PublicUser>()
+    for (const m of [...(all[channelId] ?? EMPTY)].reverse()) if (!seen.has(m.author.id)) seen.set(m.author.id, m.author)
+    return [...seen.values()]
+      .filter((u) => !typed || [u.username, u.display_name ?? '', nameOf(u)].some((n) => foldText(n).startsWith(typed)))
+      .filter((u) => foldText(u.username) !== typed)
+      .slice(0, 6)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- nameOp is derived from query
+  }, [query, all, channelId, nameOf])
+  const pickPerson = (u: PublicUser) => nameOp && onQuery(`${query.slice(0, nameOp.index + nameOp[0].length - nameOp[1].length - nameOp[2].length - (nameOp[0].includes('@') ? 1 : 0))}${nameOp[1]}${u.username} `)
   const toggle = (token: string) => {
     const tokens = query.split(/\s+/).filter(Boolean)
     // has:image switches the same chip as hat:bild.
@@ -1196,6 +1210,24 @@ function SearchResults({
       </div>
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
         {!query.trim() && <RecentSearches onPick={onQuery} />}
+        {people.length > 0 && (
+          <div className="mb-2" role="group" aria-label="Personen">
+            <p className="px-1 pb-1 text-[11px] font-bold tracking-wider text-faint uppercase">{/^(erw|men)/i.test(nameOp![1]) ? 'Erwähnt' : 'Von'}</p>
+            {people.map((u) => (
+              <button
+                key={u.id}
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => pickPerson(u)}
+                className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-sm hover:bg-surface-2"
+              >
+                <UserAvatar user={u} size={20} />
+                <span className="min-w-0 flex-1 truncate">{nameOf(u)}</span>
+                <span className="shrink-0 truncate text-xs text-faint">{u.username}</span>
+              </button>
+            ))}
+          </div>
+        )}
         {results.length === 0 && (
           <p className="px-2 py-8 text-center text-sm text-muted">
             Nichts gefunden. Gesucht wird in den Nachrichten auf deinem Gerät. Tipp: <span className="lm-kbd">von:name</span> <span className="lm-kbd">erwähnt:name</span> <span className="lm-kbd">am:gestern</span> <span className="lm-kbd">vor:24.12.</span> <span className="lm-kbd">"genau so"</span> <span className="lm-kbd">-ohne</span>{' '}
