@@ -4,12 +4,13 @@ import { forComposer, leftWindow } from '../lib/dropTo'
 import { LargeUploadError, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, SPOILER, formatSize, isSpoiler, uploadAttachment } from '../lib/attachments'
 import { ApiError } from '../lib/api'
 import { notifyTyping, resetTyping } from '../lib/actions'
-import { sendMessage } from '../lib/connection'
+import { mediaUrl, sendMessage } from '../lib/connection'
 import { getDraft, setDraft } from '../lib/drafts'
 import { plainText, resolveShortcodes, stickerMarker, useEmojiIndex } from '../lib/customEmoji'
 import { pushRecent, searchEmojis, shortName, shortcodeQuery } from '../lib/emoji'
 import type { Emoji } from '../lib/emoji'
 import type { Attachment, Channel, CustomEmoji, PublicUser } from '../lib/protocol'
+import { useReading } from '../lib/reading'
 import { useStore } from '../lib/store'
 import { staleFocus, useUi } from '../lib/ui'
 import { setNickname, useChannelSpaceId, useMemberNamer } from '../lib/nicknames'
@@ -117,7 +118,8 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
   const meId = useStore((s) => s.me?.id)
   const space = useStore((s) => s.spaces.find((x) => x.id === spaceId))
   const offline = conn !== 'online'
-  const customEmojis = useEmojiIndex().emojis
+  const { emojis: customEmojis, stickers } = useEmojiIndex()
+  const stickerHints = useReading((s) => s.stickerHints)
   const [allUploads, setUploads] = useState<Upload[]>([])
   const uploads = allUploads.filter((u) => u.channelId === channelId)
   const fileInput = useRef<HTMLInputElement>(null)
@@ -387,6 +389,25 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
 
   useEffect(() => setSel(0), [token])
 
+  // Sticker suggestions (Discord's "Sticker-Vorschläge"): text that is just one word or emoji matching a sticker's
+  // name or emoji offers those stickers; a click sends the sticker instead of the text. Never with files waiting,
+  // which a sticker message would leave behind.
+  const word = text.trim().toLowerCase()
+  const stickerFits = useMemo(() => {
+    if (!stickerHints || word.length < 2 || word.length > 32 || /\s/.test(word) || !stickers.length) return []
+    const bare = word.replace(/^:|:$/g, '')
+    return stickers
+      .filter((st) => st.emoji === text.trim() || (bare.length >= 2 && st.name.toLowerCase().includes(bare)))
+      .sort((a, b) => Number(b.name.toLowerCase().startsWith(bare)) - Number(a.name.toLowerCase().startsWith(bare)))
+      .slice(0, 4)
+  }, [stickerHints, word, text, stickers])
+  const sendSticker = (st: { id: string }) => {
+    if (offline) return
+    sendMessage(channelId, stickerMarker(st.id), reply ? replyId : undefined)
+    setReply(channelId, undefined)
+    clearField()
+  }
+
   const insertAt = (start: number, end: number, value: string) => {
     const next = text.slice(0, start) + value + text.slice(end)
     setText(next)
@@ -525,6 +546,27 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
   return (
     <div className="lm-composer relative px-4">
       {hasSel && suggestions.length === 0 && <FormatBar wrap={wrap} quote={quoteLines} />}
+      {suggestions.length === 0 && !hasSel && !uploads.length && stickerFits.length > 0 && (
+        <div className="glass absolute bottom-full left-4 z-20 mb-2 rounded-card border border-line bg-elevated p-1.5 shadow-2xl animate-in">
+          <div className="px-1.5 pb-1 text-[11px] font-bold uppercase tracking-wider text-faint">Sticker senden</div>
+          <div className="flex gap-1.5">
+            {stickerFits.map((st) => (
+              <button
+                key={st.id}
+                type="button"
+                title={`Sticker „${st.name}“ senden`}
+                onMouseDown={(e) => {
+                  e.preventDefault()
+                  sendSticker(st)
+                }}
+                className="grid h-20 w-20 place-items-center rounded-lg p-1 hover:bg-accent-soft"
+              >
+                <img src={mediaUrl(st.url) ?? ''} alt={st.name} draggable={false} className="max-h-full max-w-full object-contain" />
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {suggestions.length > 0 && (
         <div className="glass absolute right-4 bottom-full left-4 z-20 mb-2 overflow-hidden rounded-card border border-line bg-elevated p-1.5 shadow-2xl animate-in">
           <div className="px-2 pt-1 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-faint">

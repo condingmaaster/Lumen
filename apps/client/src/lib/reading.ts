@@ -1,5 +1,5 @@
 // Reading tools, all local to this device: reading mode (Alt+L, outer columns hidden, narrow text column),
-// message text size, line height, a higher-contrast switch, compact messages (no avatars, name on the text line), spoilers shown right away, video previews on/off, animated emoji playing or still and reactions shown or hidden. Size and line height stay "null" until the
+// message text size, line height, a higher-contrast switch, compact messages (no avatars, name on the text line), spoilers shown right away, video previews on/off, animated emoji playing or still, reactions shown or hidden and sticker suggestions while typing. Size and line height stay "null" until the
 // user moves a slider, so the theme's own values are untouched by default.
 
 import { create } from 'zustand'
@@ -23,6 +23,8 @@ interface ReadingState {
   animEmoji: boolean
   /** Reaction chips below messages ("Emoji-Reaktionen auf Nachrichten anzeigen"). */
   reactions: boolean
+  /** Stickers offered above the message field when the text is just a sticker's name or emoji ("Sticker-Vorschläge"). */
+  stickerHints: boolean
 }
 
 export const useReading = create<ReadingState>(() => ({
@@ -35,6 +37,7 @@ export const useReading = create<ReadingState>(() => ({
   embeds: load('lumen.read.embeds', true),
   animEmoji: load('lumen.read.animEmoji', true),
   reactions: load('lumen.read.reactions', true),
+  stickerHints: load('lumen.read.stickerHints', true),
 }))
 
 export const toggleReading = () => useReading.setState((s) => ({ reading: !s.reading }))
@@ -47,6 +50,7 @@ export const setSpoilers = (spoilers: boolean) => useReading.setState({ spoilers
 export const setEmbeds = (embeds: boolean) => useReading.setState({ embeds })
 export const setAnimEmoji = (animEmoji: boolean) => useReading.setState({ animEmoji })
 export const setShowReactions = (reactions: boolean) => useReading.setState({ reactions })
+export const setStickerHints = (stickerHints: boolean) => useReading.setState({ stickerHints })
 
 // CSS reads <html data-reading data-contrast data-compact data-read-size data-read-line> and --lm-read-size / --lm-read-line.
 function apply(s: ReadingState) {
@@ -80,4 +84,5 @@ useReading.subscribe((s) => {
   save('lumen.read.embeds', s.embeds)
   save('lumen.read.animEmoji', s.animEmoji)
   save('lumen.read.reactions', s.reactions)
+  save('lumen.read.stickerHints', s.stickerHints)
 })
