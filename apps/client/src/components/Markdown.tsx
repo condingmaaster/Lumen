@@ -303,8 +303,8 @@ function Inline({ text, self, onMention, known }: Omit<Props, 'jumbo' | 'taskId'
       else {
         const name = t.slice(1).replace(/[.]+$/, '')
         const isSelf = !!self && name.toLowerCase() === self
-        // @everyone / @here: a plain pill, nobody's profile behind it.
-        if (/^(everyone|here)$/i.test(name)) {
+        // @everyone / @here: a plain pill, nobody's profile behind it (only where the caller says it pings).
+        if (/^(everyone|here)$/i.test(name) && (!known || known(name))) {
           out.push(
             <span key={i} className="rounded bg-accent-soft px-0.5 font-medium text-accent">
               @{name}

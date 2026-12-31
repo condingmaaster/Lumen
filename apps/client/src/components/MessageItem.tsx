@@ -136,7 +136,9 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
   const [error, setError] = useState<string | null>(null)
   const mine = m.author.id === me?.id
   const suppressedAll = useSuppressEveryone((s) => s.spaces)
-  const mentioned = !mine && (mentions(m.content, me?.username) || m.reply_to?.author.id === me?.id || pingsAll(m, suppressedAll))
+  // A boolean selector: it follows the server list (owner) arriving later without re-rendering on every change.
+  const pingAll = useStore(() => pingsAll(m, suppressedAll))
+  const mentioned = !mine && (mentions(m.content, me?.username) || m.reply_to?.author.id === me?.id || pingAll)
   const keywords = useKeywords((s) => s.words)
   const keyword = !mine && !mentioned && hasKeyword(m.content, keywords)
   const jumbo = jumboCount(m.content) > 0
@@ -314,7 +316,8 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
                 self={me?.username.toLowerCase()}
                 jumbo={jumbo}
                 taskId={actionable ? m.id : undefined}
-                known={(name) => !!findUser(name)}
+                // @everyone / @here only stand out where they really reach everyone.
+                known={(name) => (/^(everyone|here)$/i.test(name) ? pingAll : !!findUser(name))}
                 onMention={(name, el) => {
                   const u = findUser(name)
                   if (u) openPopout(u.id, el)
