@@ -170,15 +170,18 @@ const DEFAULT_RECENT = ['👍', '❤️', '😂', '🔥', '🎉', '👀', '😭'
 
 // How often and how lately each one was used (Discord's "Häufig verwendet"): [count, last use in ms].
 const USAGE_KEY = 'lumen.emoji.usage'
+const USAGE_MAX = 120
 type Usage = Record<string, [number, number]>
 const readUsage = (): Usage => ((v) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Usage) : {}))(load<unknown>(USAGE_KEY, null))
 const DAY = 86_400_000
 // A use this week counts far more than one last month, so a new favourite climbs fast and an old one fades.
 const weight = (age: number) => (age < DAY ? 100 : age < 3 * DAY ? 70 : age < 7 * DAY ? 50 : age < 30 * DAY ? 30 : 10)
 
+const readRecent = () => ((v) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && !!x) : []))(load<unknown>(RECENT_KEY, []))
+
 /** The remembered emoji, most used first (by uses weighted by how recent); without any yet, a few defaults. */
 export function getRecent(now = Date.now()): string[] {
-  const list = load<string[]>(RECENT_KEY, [])
+  const list = readRecent()
   if (!list.length) return DEFAULT_RECENT
   const usage = readUsage()
   const score = (c: string) => {
@@ -192,12 +195,19 @@ export function getRecent(now = Date.now()): string[] {
 /** Remembered without its skin tone: the list shows the tone chosen now. */
 export function pushRecent(toned: string) {
   const char = findEmoji(toned)?.char ?? toned
-  const list = [char, ...load<string[]>(RECENT_KEY, []).filter((c) => c !== char)].slice(0, RECENT_MAX)
-  save(RECENT_KEY, list)
+  const now = Date.now()
   const usage = readUsage()
-  const n = Array.isArray(usage[char]) && typeof usage[char][0] === 'number' ? usage[char][0] : 0
-  // Only the remembered ones keep a count: the map never grows past the list.
-  save(USAGE_KEY, Object.fromEntries(list.map((c) => [c, c === char ? [Math.min(n + 1, 999), Date.now()] : usage[c]]).filter(([, u]) => u)))
+  const ok = (u: unknown): u is [number, number] => Array.isArray(u) && typeof u[0] === 'number' && typeof u[1] === 'number'
+  usage[char] = [Math.min((ok(usage[char]) ? usage[char][0] : 0) + 1, 999), now]
+  // The counts outlive the shown list (a much used one that slipped out comes back with its count), up to a cap.
+  const kept = Object.entries(usage)
+    .filter((x): x is [string, [number, number]] => ok(x[1]))
+    .sort((a, b) => b[1][0] * weight(now - b[1][1]) - a[1][0] * weight(now - a[1][1]))
+    .slice(0, USAGE_MAX)
+  save(USAGE_KEY, Object.fromEntries(kept))
+  // The shown list: the one just used, the best scored, then older entries from before there were counts.
+  const list = [char, ...kept.map(([c]) => c), ...readRecent()]
+  save(RECENT_KEY, [...new Set(list)].slice(0, RECENT_MAX))
 }
 
 /** Six quick reactions: the most used first, padded with defaults. */

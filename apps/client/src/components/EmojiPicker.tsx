@@ -70,10 +70,12 @@ interface Props {
 export function EmojiPicker({ onPick, onClose, mode = 'text', bare, className = '' }: Props) {
   const spaces = useStore((s) => s.spaces)
   const { emojis: customAll } = useEmojiIndex()
+  // Every server's custom emoji are loaded (a server without its list yet would make its favourites look gone).
+  const spacesReady = spaces.length > 0 && spaces.every((sp) => Array.isArray(sp.emojis))
   const [hoverCustom, setHoverCustom] = useState<CustomEmoji | null>(null)
   const [query, setQuery] = useState('')
   const [hover, setHover] = useState<Emoji | null>(null)
-  const [activeCat, setActiveCat] = useState(() => (getFavorites().length ? 'favorites' : 'recent'))
+  const [pickedCat, setPickedCat] = useState('')
   const [recent] = useState(() => getRecent())
   const tone = useSyncExternalStore(subscribeTone, getTone)
   const favKeys = useSyncExternalStore(subscribeFavorites, getFavorites)
@@ -84,8 +86,8 @@ export function EmojiPicker({ onPick, onClose, mode = 'text', bare, className = 
   const flipFavorite = (key: string, name: string) => {
     const before = favKeys.includes(key)
     // Ones that cannot show any more (a server left, an emoji deleted) would fill the list unseen: they go first.
-    // Custom ones only once the servers' emoji are known (right after connecting the list may still be empty).
-    if (!before && favKeys.length >= FAV_MAX) dropFavorites(favKeys.filter((k) => (customAll.length || !k.startsWith('c:')) && !favorites.some((f) => ('char' in f ? f.char : reactionKey(f)) === k)))
+    // Custom ones only once every server's emoji are known (right after connecting some may still be missing).
+    if (!before && favKeys.length >= FAV_MAX) dropFavorites(favKeys.filter((k) => (!k.startsWith('c:') || spacesReady) && !favorites.some((f) => ('char' in f ? f.char : reactionKey(f)) === k)))
     const on = toggleFavorite(key)
     setFavNote(on ? `${name} ist jetzt ein Favorit.` : before ? `${name} ist kein Favorit mehr.` : 'Mehr Favoriten gehen nicht – entferne erst einen.')
     clearTimeout(favTimer.current)
@@ -129,9 +131,12 @@ export function EmojiPicker({ onPick, onClose, mode = 'text', bare, className = 
   )
   const favSection = favorites.length ? [{ id: 'favorites', label: 'Favoriten' }] : []
   const navSections = [...favSection, sections[0], ...spaceSections, ...sections.slice(1)]
+  // Until a scroll says otherwise, and when its section went away (the last favourite removed): the top one.
+  const activeCat = navSections.some((s) => s.id === pickedCat) ? pickedCat : navSections[0].id
 
   const pick = (e: Emoji, keepOpen: boolean, el?: Element) => {
-    pushRecent(e.char)
+    // A reaction counts once: the message's own react() remembers it.
+    if (mode !== 'reaction') pushRecent(e.char)
     if (mode === 'text') fly(el)
     onPick(withTone(e.char, tone))
     if (!keepOpen) onClose?.()
@@ -180,7 +185,7 @@ export function EmojiPicker({ onPick, onClose, mode = 'text', bare, className = 
 
   const jump = (id: string) => {
     setQuery('')
-    setActiveCat(id)
+    setPickedCat(id)
     requestAnimationFrame(() => {
       if (sectionRefs.current[id]) glideTo(() => (sectionRefs.current[id]?.offsetTop ?? 4) - 4)
     })
@@ -198,7 +203,7 @@ export function EmojiPicker({ onPick, onClose, mode = 'text', bare, className = 
       const el = sectionRefs.current[s.id]
       if (el && el.offsetTop <= top) current = s.id
     }
-    if (current !== activeCat) setActiveCat(current)
+    if (current !== activeCat) setPickedCat(current)
   }
 
   const showMarker = !results
