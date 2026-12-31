@@ -26,7 +26,7 @@ import { setMotion, useMotion } from '../lib/motion'
 import type { MotionPref } from '../lib/motion'
 import { COLOR_PRESETS, MAX_CUSTOM, colorGradient, setColorTheme, setCustomAngle, setCustomColors, useColorTheme } from '../lib/colorTheme'
 import { setEmoticons, useEmoticons } from '../lib/emoticons'
-import { LINE_RANGE, SIZE_RANGE, setCompact, setContrast, setAnimEmoji, setEmbeds, setSpoilers, setReadLine, setReadSize, useReading } from '../lib/reading'
+import { LINE_RANGE, SIZE_RANGE, setCompact, setContrast, setAnimEmoji, setEmbeds, setShowReactions, setSpoilers, setReadLine, setReadSize, useReading } from '../lib/reading'
 import { setSaver, useSaver } from '../lib/saver'
 import { restartTour } from '../lib/tour'
 import { setFewImages, useFewImages } from '../lib/fewImages'
@@ -1160,7 +1160,7 @@ function ColorThemePicker() {
 
 /** Message text size, line height and contrast, local to this device (Alt+L toggles the reading mode itself). */
 function ReadingControls() {
-  const { size, line, contrast, compact, spoilers, embeds, animEmoji } = useReading()
+  const { size, line, contrast, compact, spoilers, embeds, animEmoji, reactions } = useReading()
   const emoticons = useEmoticons((s) => s.on)
   const slider = (label: string, value: number | null, fallback: number, range: { min: number; max: number; step: number }, onChange: (v: number | null) => void, show: (v: number) => string) => (
     <label className="flex items-center gap-4 border-b border-line py-3 text-sm">
@@ -1190,6 +1190,7 @@ function ReadingControls() {
       <ToggleRow title="Emoticons in Emojis umwandeln" desc="Beim Senden wird aus :) ein 🙂, aus <3 ein ❤️ (nicht in Code oder Links). Gilt nur auf diesem Gerät." on={emoticons} onChange={setEmoticons} />
       <ToggleRow title="Link-Vorschauen anzeigen" desc="Verlinkte Videos bekommen einen Player unter der Nachricht. Aus: nur der Link. Einzelne Links ohne Vorschau: in <spitze Klammern> setzen. Gilt nur auf diesem Gerät." on={embeds} onChange={setEmbeds} />
       <ToggleRow title="Animierte Emojis abspielen" desc="Aus: bewegte Server-Emojis stehen still und bewegen sich erst, wenn du mit der Maus darauf zeigst. Gilt nur auf diesem Gerät." on={animEmoji} onChange={setAnimEmoji} />
+      <ToggleRow title="Emoji-Reaktionen anzeigen" desc="Aus: unter Nachrichten stehen keine Reaktionen. Reagieren geht weiter über das Menü der Nachricht. Gilt nur auf diesem Gerät." on={reactions} onChange={setShowReactions} />
       <p className="mt-3 text-xs text-faint">Lesemodus: Alt + L blendet Server-, Kanal- und Mitgliederleiste aus und hält den Text auf 800 px. Esc beendet ihn.</p>
     </>
   )

@@ -145,6 +145,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
   const actionable = !editing && !m.pending && !m.failed
   const saved = useBookmarks((s) => Object.hasOwn(s.items, m.id))
   const embeds = useReading((s) => s.embeds)
+  const showReactions = useReading((s) => s.reactions)
   // Threads: the one hanging off this message (the stored object, so only its own changes re-render).
   const thread = useStore((s) => {
     const id = s.threadByRoot[m.id]
@@ -346,7 +347,7 @@ export const MessageItem = memo(function MessageItem({ message: m, grouped, me, 
             </div>
           )}
           {/* Not before the server has the message: a reaction would go to its temporary id. */}
-          {!m.pending && !m.failed && <Reactions message={m} meId={me?.id} onToggle={react} onAdd={(a) => setReactAnchor(a)} onView={setWhoReacted} />}
+          {!m.pending && !m.failed && showReactions && <Reactions message={m} meId={me?.id} onToggle={react} onAdd={(a) => setReactAnchor(a)} onView={setWhoReacted} />}
           {thread && <ThreadChip thread={thread} />}
           {error && (
             <div className="text-xs text-danger">
