@@ -1,4 +1,4 @@
-import { Bell, BellOff, BellRing, Check, CheckCheck, ChevronDown, ChevronsDownUp, ChevronsUpDown, Copy, Eye, EyeOff, Search, HeadphoneOff, Hash, Link2, Mail, MessageSquare, MessagesSquare, MicOff, PanelTop, Pencil, PencilLine, PictureInPicture2, Plus, Settings, Star, Tag, Trash2, UserPlus, Users, Video, Volume2, VolumeX } from 'lucide-react'
+import { Bell, BellOff, BellRing, CalendarDays, Check, CheckCheck, ChevronDown, ChevronsDownUp, ChevronsUpDown, Copy, Eye, EyeOff, Search, HeadphoneOff, Hash, Link2, Mail, MessageSquare, MessagesSquare, MicOff, PanelTop, Pencil, PencilLine, PictureInPicture2, Plus, Settings, Star, Tag, Trash2, UserPlus, Users, Video, Volume2, VolumeX } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { HTMLAttributes } from 'react'
 import { useShallow } from 'zustand/react/shallow'
@@ -169,6 +169,7 @@ export function SpaceSidebar({ space }: { space: Space }) {
                   <MenuItem icon={<Plus size={16} />} label="Kanal erstellen" onClick={() => (menu.close(), setDialog({ category: firstCategory }))} />
                 )}
                 <MenuItem icon={<CheckCheck size={16} />} label="Als gelesen markieren" onClick={() => (menu.close(), markSpaceRead(space))} />
+                {!isMobile() && <MenuItem icon={<CalendarDays size={16} />} label="Ereignisse als Fenster" onClick={() => (menu.close(), popChat(panelKey('events', space.id)))} />}
                 <MenuItem
                   icon={hideMuted ? <Eye size={16} /> : <EyeOff size={16} />}
                   label={hideMuted ? 'Stummgeschaltete Kanäle zeigen' : 'Stummgeschaltete Kanäle verbergen'}
