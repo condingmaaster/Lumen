@@ -1,8 +1,9 @@
-import { AtSign, CalendarPlus, EyeOff, Hash, ListChecks, FileUp, Paperclip, PlusCircle, SendHorizontal, Smile, Sparkles, X } from 'lucide-react'
+import { AtSign, RotateCw, CalendarPlus, EyeOff, Hash, ListChecks, FileUp, Paperclip, PlusCircle, SendHorizontal, Smile, Sparkles, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { forComposer, leftWindow } from '../lib/dropTo'
 import { LargeUploadError, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, SPOILER, formatSize, isSpoiler, uploadAttachment } from '../lib/attachments'
 import { ApiError } from '../lib/api'
+import { uploadErrorText, uploadRetryable } from '../lib/uploadError'
 import { editMessage, notifyTyping, openDm, resetTyping, toggleReaction } from '../lib/actions'
 import { mediaUrl, sendMessage } from '../lib/connection'
 import { getDraft, setDraft, useDrafts } from '../lib/drafts'
@@ -60,6 +61,8 @@ interface Upload {
   progress: number
   att?: Attachment
   error?: string
+  /** The failure may pass on another go (server fault, no line); a refusal or a limit until some time does not. */
+  retry?: boolean
   abort: AbortController
 }
 
@@ -172,9 +175,9 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
           setLimited({ upload: u, message: e.message })
           return
         }
-        let error = e instanceof Error ? e.message : 'Hochladen fehlgeschlagen'
+        let error = uploadErrorText(e)
         if (e instanceof LargeUploadError && e.retryAt) error += ` Wieder möglich ${clockText(e.retryAt)}.`
-        patch(u.key, { error })
+        patch(u.key, { error, retry: uploadRetryable(e) })
       })
   }
   const addFiles = (files: File[]) => {
@@ -255,6 +258,15 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
       })
       .catch((e) => toast(e instanceof Error ? e.message : 'Die Sprachnachricht ließ sich nicht senden.', { kind: 'error' }))
       .finally(() => setVoiceSending(false))
+  }
+  // The card of a failed upload offers another go (the server was down, the line dropped): same file, same place.
+  const retryUpload = (u: Upload) => {
+    // Only the card as it is now: renamed or removed meanwhile, nothing starts.
+    const now = uploadsRef.current.find((x) => x.key === u.key)
+    if (!now?.error) return
+    const again: Upload = { ...now, progress: 0, error: undefined, retry: undefined, att: undefined, abort: new AbortController() }
+    setUploads((list) => list.map((x) => (x.key === u.key ? again : x)))
+    runUpload(again)
   }
   const removeUpload = (u: Upload) => {
     u.abort.abort()
@@ -834,7 +846,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
               />
             )}
             {uploads.map((u) => (
-              <UploadCard key={u.key} u={u} onRemove={() => removeUpload(u)} onSpoiler={u.file.size <= MAX_ATTACHMENT_BYTES ? () => toggleSpoiler(u) : undefined} onRename={u.file.size <= MAX_ATTACHMENT_BYTES ? (name) => renameUpload(u, name) : undefined} />
+              <UploadCard key={u.key} u={u} onRemove={() => removeUpload(u)} onRetry={u.error && u.retry && limited?.upload.key !== u.key ? () => retryUpload(u) : undefined} onSpoiler={u.file.size <= MAX_ATTACHMENT_BYTES ? () => toggleSpoiler(u) : undefined} onRename={u.file.size <= MAX_ATTACHMENT_BYTES ? (name) => renameUpload(u, name) : undefined} />
             ))}
           </div>
         )}
@@ -1112,7 +1124,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
 const fileEnding = (name: string) => /.(\.tar)?\.[^.\s/\\]{1,10}$/i.exec(name)?.[0].slice(1) ?? ''
 
 /** B11: the card springs in, fills with its progress and gets a shine once it's up. */
-function UploadCard({ u, onRemove, onSpoiler, onRename }: { u: Upload; onRemove: () => void; onSpoiler?: () => void; onRename?: (name: string) => void }) {
+function UploadCard({ u, onRemove, onRetry, onSpoiler, onRename }: { u: Upload; onRemove: () => void; onRetry?: () => void; onSpoiler?: () => void; onRename?: (name: string) => void }) {
   const spoiler = isSpoiler(u.file.name)
   const shownName = spoiler ? u.file.name.slice(SPOILER.length) : u.file.name
   const [renaming, setRenaming] = useState(false)
@@ -1196,6 +1208,11 @@ function UploadCard({ u, onRemove, onSpoiler, onRename }: { u: Upload; onRemove:
         <div className={`truncate text-[11px] ${u.error ? 'text-danger' : 'text-faint'}`} title={u.error}>
           {u.error ?? (u.att ? formatSize(u.file.size) : `${Math.round(u.progress * 100)} % · ${formatSize(u.file.size)}`)}
         </div>
+        {onRetry && (
+          <button type="button" onClick={onRetry} className="mt-0.5 flex items-center gap-1 text-[11px] font-semibold text-accent hover:underline">
+            <RotateCw size={11} /> Erneut versuchen
+          </button>
+        )}
       </div>
       {!u.att && !u.error && (
         <div className="absolute inset-x-0 bottom-0 z-[3] h-1 bg-line">
