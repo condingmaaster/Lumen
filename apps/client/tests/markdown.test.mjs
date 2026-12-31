@@ -56,3 +56,14 @@ test('a skipped _ or xyz does not swallow what follows; a lone ` stays inside bo
   assert.match(html('snake_case is *cool* and foo_ bar'), /<em>cool<\/em>/)
   assert.match(html('**Achtung ` wichtig**'), /<strong>Achtung ` wichtig<\/strong>/)
 })
+
+test('@mention: not in links or code', async () => {
+  const { mentions } = await import('../src/components/Markdown.tsx')
+  assert.ok(mentions('hey @jona!', 'jona'))
+  assert.ok(mentions('(@jona)', 'jona'))
+  assert.ok(!mentions('https://example.com/@jona/post', 'jona'))
+  assert.ok(!mentions('`@jona` ist die Schreibweise', 'jona'))
+  assert.ok(!mentions('```\n@jona\n```', 'jona'))
+  assert.ok(!mentions('foo@jona.de', 'jona'))
+  assert.ok(mentions('`x` und @jona', 'jona'))
+})

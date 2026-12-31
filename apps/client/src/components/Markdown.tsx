@@ -665,5 +665,7 @@ export function mentions(text: string, username: string | undefined): boolean {
   if (!username) return false
   const esc = username.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   // "@jo.na" is someone else than "@jo" (names may hold dots); a dot ending the sentence is fine. "\@jo" is written out.
-  return new RegExp(`(^|[^\\w.\\\\]|\\\\\\\\)@${esc}(?![\\w-]|\\.\\w)`, 'i').test(text)
+  // Not after a "/" ("https://x.com/@jo" is a link) and not in ```blocks``` or `code`, which show no mention either.
+  if (!text.includes('@')) return false
+  return new RegExp(`(^|[^\\w.\\\\/]|\\\\\\\\)@${esc}(?![\\w-]|\\.\\w)`, 'i').test(text.replace(/```[\s\S]*?```/g, ' ').replace(/`[^`]*`/g, ' '))
 }

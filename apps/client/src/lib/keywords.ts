@@ -46,8 +46,8 @@ function pattern(words: string[]) {
   return cache.re
 }
 
-// Tokens and links are not what someone wrote: "<sticker:…>", "<t:…:R>", "<:lumen:…>" or "https://lumen.example".
-const prose = (text: string) => text.replace(/<[^<>\s]+>/g, ' ').replace(/\bhttps?:\/\/\S+/gi, ' ')
+// Tokens, links and code are not what someone wrote: "<sticker:…>", "<t:…:R>", "<:lumen:…>", "https://lumen.example" or `lumen`.
+const prose = (text: string) => text.replace(/```[\s\S]*?```/g, ' ').replace(/`[^`]*`/g, ' ').replace(/<[^<>\s]+>/g, ' ').replace(/\bhttps?:\/\/\S+/gi, ' ')
 
 /** Whether a message text holds one of the keywords. */
 export const hasKeyword = (text: string, words = useKeywords.getState().words) => !!text && !!words.length && !!pattern(words)?.test(prose(text))

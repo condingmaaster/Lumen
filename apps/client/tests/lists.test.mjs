@@ -87,3 +87,9 @@ test('prefs: quiet hours need a real time of day', async () => {
   assert.equal(inQuietHours(new Date(2026, 0, 1, 12, 0)), false)
   usePrefs.getState().set({ quiet: false })
 })
+
+test('keywords in code do not notify', () => {
+  assert.ok(!k.hasKeyword('`lumen` ist der Befehl', ['Lumen']))
+  assert.ok(!k.hasKeyword('```\nlumen start\n```', ['Lumen']))
+  assert.ok(k.hasKeyword('`x` und Lumen', ['Lumen']))
+})
