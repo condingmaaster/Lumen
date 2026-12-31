@@ -1,5 +1,6 @@
-import { ArrowDown, Ban, EyeOff, AtSign, Check, CheckCheck, ChevronLeft, Hash, LogOut, MessagesSquare, MoreHorizontal, PanelRight, Pencil, PictureInPicture2, Search, Trash2, UserPlus, Users, X } from 'lucide-react'
+import { ArrowDown, ArrowUpDown, Ban, EyeOff, AtSign, Check, CheckCheck, ChevronLeft, Hash, LogOut, MessagesSquare, MoreHorizontal, PanelRight, Pencil, PictureInPicture2, Search, Trash2, UserPlus, Users, X } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { load, save } from '../lib/storage'
 import { removeGroupMember, renameGroup } from '../lib/actions'
 import { isDemoMode, loadHistory, loadOlder } from '../lib/connection'
 import type { Channel, DmChannel, Message, PublicUser, Thread } from '../lib/protocol'
@@ -1012,6 +1013,12 @@ function SearchResults({
   const channelNames = useMemo(() => new Map((space?.categories ?? []).flatMap((c) => c.channels).map((c) => [c.id, c.name])), [space])
   // hat:stern reads the saved messages: a change there has to refresh the hits.
   const bookmarks = useBookmarks((s) => s.items)
+  // Order of the hits, as Discord's "Neueste / Älteste" (kept on this device).
+  const [oldest, setOldest] = useState(() => load('lumen.search.oldest', false))
+  const flipOrder = () => {
+    save('lumen.search.oldest', !oldest)
+    setOldest(!oldest)
+  }
   const results = useMemo(() => {
     if (!q.words.length && !q.from && !q.mentions && !q.has.length && !q.channel && q.after === null && q.before === null) return []
     // Without #channel the search stays in the open channel; with it, in the named one(s) of this space.
@@ -1024,9 +1031,9 @@ function SearchResults({
     return ids
       .flatMap((id) => all[id] ?? EMPTY)
       .filter((m) => matches(m, q, nameOf) && (!q.has.includes('stern') || Object.hasOwn(bookmarks, m.id)))
-      .sort((a, b) => b.created_at - a.created_at)
+      .sort((a, b) => (oldest ? a.created_at - b.created_at : b.created_at - a.created_at))
       .slice(0, 100)
-  }, [all, q, channelId, channelNames, bookmarks, nameOf])
+  }, [all, q, channelId, channelNames, bookmarks, nameOf, oldest])
   const toggle = (token: string) => {
     const tokens = query.split(/\s+/).filter(Boolean)
     const has = tokens.some((t) => foldText(t) === token)
@@ -1038,6 +1045,15 @@ function SearchResults({
         <span role="status" className="mr-auto text-sm font-semibold">
           {results.length} {results.length === 1 ? 'Ergebnis' : 'Ergebnisse'}
         </span>
+        <button
+          type="button"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={flipOrder}
+          title={oldest ? 'Älteste zuerst – klicken für neueste zuerst' : 'Neueste zuerst – klicken für älteste zuerst'}
+          className="flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-muted hover:bg-surface-2 hover:text-fg"
+        >
+          <ArrowUpDown size={12} /> {oldest ? 'Älteste' : 'Neueste'}
+        </button>
         {!docked && (
           <>
             {/* Docked or in a window, the search stays while the chat changes. */}
