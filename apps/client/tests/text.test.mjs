@@ -81,3 +81,14 @@ test('slash: suggestions hide server-only commands in DMs', () => {
   assert.equal(sl.slashSuggestions('/ni', false), null)
   assert.equal(sl.slashSuggestions('hallo /m', false), null)
 })
+
+test('search: the longest word lights up whole, whatever the order', () => {
+  assert.deepEqual(s.highlightRanges('abc', ['ab', 'abc']), [[0, 3]])
+  assert.deepEqual(s.highlightRanges('Größe', [s.foldText('grosse')]).length, 1)
+})
+
+test('slash: /würfel takes plain digits only', () => {
+  assert.equal(sl.runSlash('/würfel 0x14', false).kind, 'error')
+  assert.equal(sl.runSlash('/würfel 1e3', false).kind, 'error')
+  assert.match(sl.runSlash('/würfel d12', false).content, /W12/)
+})

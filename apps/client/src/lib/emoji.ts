@@ -53,7 +53,8 @@ export function searchEmojis(query: string, limit = 120): Emoji[] {
   const q = query.trim().toLowerCase().replace(/^:|:$/g, '')
   if (!q) return []
   // The haystack has "_" as spaces, so "thumbs_up" has to be looked up as "thumbs up".
-  const terms = q.replace(/_/g, ' ').trim().split(/\s+/)
+  const terms = q.replace(/_/g, ' ').trim().split(/\s+/).filter(Boolean)
+  if (!terms.length) return []
   const scored: [number, Emoji][] = []
   for (const e of ALL_EMOJIS) {
     if (!terms.every((t) => e.search.includes(t))) continue
@@ -236,6 +237,29 @@ export function emojiOnlyCount(text: string, max = 27): number {
     if (++n > max) return 0
   }
   return n
+}
+
+const SHOWN_PICTO = /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20E3/u
+// © ™ ↔ without U+FE0F are text, not emoji.
+const SHOWN = /\uFE0F|\u20E3|\p{Emoji_Presentation}|\p{Regional_Indicator}/u
+
+/** The text split into plain runs and the known emoji in it (with their offset), for clickable emoji in messages. */
+export function emojiParts(text: string): (string | { char: string; emoji: Emoji; at: number })[] {
+  if (!segmenter || !SHOWN_PICTO.test(text)) return [text]
+  const out: (string | { char: string; emoji: Emoji; at: number })[] = []
+  let plain = ''
+  for (const { segment, index } of segmenter.segment(text)) {
+    const emoji = SHOWN_PICTO.test(segment) && SHOWN.test(segment) ? findEmoji(segment) : undefined
+    if (!emoji) {
+      plain += segment
+      continue
+    }
+    if (plain) out.push(plain)
+    plain = ''
+    out.push({ char: segment, emoji, at: index })
+  }
+  if (plain || !out.length) out.push(plain)
+  return out
 }
 
 /** Replaces complete `:shortcode:` occurrences with emoji (e.g. when sending). */

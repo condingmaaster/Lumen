@@ -3,34 +3,19 @@
 
 import { Fragment, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
-import { FAV_MAX, findEmoji, isFavorite, shortName, subscribeFavorites, toggleFavorite } from '../lib/emoji'
+import { FAV_MAX, emojiParts, isFavorite, shortName, subscribeFavorites, toggleFavorite } from '../lib/emoji'
 import type { Emoji } from '../lib/emoji'
 import { toast } from '../lib/toast'
 import { Floating, copyText, useAnchor, useMenuNav } from './Overlay'
 
-const PICTO = /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20E3/u
-// © ™ ↔ without U+FE0F are text, not emoji.
-const SHOWN = /\uFE0F|\u20E3|\p{Emoji_Presentation}|\p{Regional_Indicator}/u
-const graphemes = typeof Intl !== 'undefined' && 'Segmenter' in Intl ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null
-
 /** The text with each known emoji as a clickable one. */
 export function emojify(text: string, key: string | number): ReactNode {
-  if (!graphemes || !PICTO.test(text)) return text
-  const out: ReactNode[] = []
-  let plain = ''
-  for (const { segment, index } of graphemes.segment(text)) {
-    const emoji = PICTO.test(segment) && SHOWN.test(segment) ? findEmoji(segment) : undefined
-    if (!emoji) {
-      plain += segment
-      continue
-    }
-    if (plain) out.push(plain)
-    plain = ''
-    out.push(<UnicodeEmoji key={index} char={segment} emoji={emoji} />)
-  }
-  if (plain) out.push(plain)
-  // Its own key space: siblings are keyed by text offset.
-  return <Fragment key={`e${key}`}>{out}</Fragment>
+  const parts = emojiParts(text)
+  if (parts.length === 1 && typeof parts[0] === 'string') return text
+  return (
+    // Its own key space: siblings are keyed by text offset.
+    <Fragment key={`e${key}`}>{parts.map((p) => (typeof p === 'string' ? p : <UnicodeEmoji key={p.at} char={p.char} emoji={p.emoji} />))}</Fragment>
+  )
 }
 
 function UnicodeEmoji({ char, emoji }: { char: string; emoji: Emoji }) {

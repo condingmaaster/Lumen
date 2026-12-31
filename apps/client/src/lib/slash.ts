@@ -71,7 +71,9 @@ export function runSlash(text: string, inSpace: boolean): SlashResult | null {
   }
   // Rolled on this device and sent as text: a game among friends, not a proof.
   if (name === 'würfel') {
-    const sides = arg ? Number(arg.replace(/^[wWdD]/, '')) : 6
+    const digits = arg.replace(/^[wWdD]/, '')
+    // Only plain digits: Number() would also take "0x14" or "1e3".
+    const sides = !arg ? 6 : /^\d+$/.test(digits) ? Number(digits) : NaN
     if (!Number.isInteger(sides) || sides < 2 || sides > 1000) return { kind: 'error', message: 'Ein Würfel braucht 2 bis 1000 Seiten, z. B. „/würfel 20“.' }
     return { kind: 'send', content: `🎲 würfelt (W${sides}): **${1 + Math.floor(Math.random() * sides)}**` }
   }

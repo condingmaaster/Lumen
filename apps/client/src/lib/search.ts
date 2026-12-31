@@ -204,7 +204,8 @@ export function matches(m: Message, q: Query, nameOf?: (u: Message['author']) =>
 export function highlightRanges(text: string, words: string[]): [number, number][] {
   if (!words.length) return []
   const { s, map } = fold(text)
-  const re = new RegExp(words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g')
+  // Longest first: with "ab" and "abc" all of "abc" lights up.
+  const re = new RegExp([...words].sort((a, b) => b.length - a.length).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g')
   const out: [number, number][] = []
   for (const m of s.matchAll(re)) {
     if (!m[0]) continue

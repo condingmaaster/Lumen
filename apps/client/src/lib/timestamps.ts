@@ -93,7 +93,13 @@ export function timeTokenFrom(arg: string, now = new Date()): { token: string } 
     d.setHours(hour, minute)
     // "24.12." without a year means the next one once that day is over (today stays today).
     const today = new Date(now).setHours(0, 0, 0, 0)
-    if (!m[4] && new Date(d).setHours(0, 0, 0, 0) < today) d.setFullYear(year + 1)
+    if (!m[4] && new Date(d).setHours(0, 0, 0, 0) < today) {
+      // The next year that has this day ("29.02." waits for the next leap year).
+      for (let k = 0; k < 8; k++) {
+        d.setFullYear(++year, Number(m[3]) - 1, Number(m[2]))
+        if (d.getDate() === Number(m[2])) break
+      }
+    }
   } else {
     d.setHours(hour, minute)
     if (m[1]) d.setDate(d.getDate() + DAYS[m[1].toLowerCase()])

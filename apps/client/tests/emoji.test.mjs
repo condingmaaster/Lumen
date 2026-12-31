@@ -102,3 +102,14 @@ test('/zeit: today, tomorrow, a date, the next one once it is over', () => {
   assert.ok('error' in t.timeTokenFrom('31.02.2027 10:00', now))
   assert.ok('error' in t.timeTokenFrom('irgendwann', now))
 })
+
+test('/zeit 29.02. after this year\'s leap day waits for the next one', () => {
+  const r = t.timeTokenFrom('29.02. 20:00', new Date(2028, 2, 1, 10, 0))
+  const d = new Date(Number(/<t:(\d+):F>/.exec(r.token)[1]) * 1000)
+  assert.deepEqual([d.getFullYear(), d.getMonth(), d.getDate(), d.getHours()], [2032, 1, 29, 20])
+})
+
+test('emoji search: only underscores finds nothing', () => {
+  assert.deepEqual(e.searchEmojis('_'), [])
+  assert.deepEqual(e.searchEmojis(':__:'), [])
+})
