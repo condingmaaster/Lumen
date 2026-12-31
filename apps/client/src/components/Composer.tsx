@@ -28,6 +28,7 @@ import { Floating, Portal, anchorOf } from './Overlay'
 import type { Anchor } from './Overlay'
 import { EASE, motionOk, play, springFrames } from '../lib/anim'
 import { enterMessages } from '../lib/msgNav'
+import { convertEmoticons } from '../lib/emoticons'
 import { animating, launchSend, nowFrame, usePresence } from './chatFx'
 
 const MAX = 4000
@@ -440,7 +441,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
       clearField()
       return
     }
-    const content = cmd ? cmd.content : resolveShortcodes(text.trim())
+    const content = cmd ? cmd.content : resolveShortcodes(convertEmoticons(text.trim()))
     // Commands and server emoji (:name: becomes <:name:id>) make the text longer than the counter showed.
     if (content.length > MAX) {
       toast(`${cmd ? 'Mit dem Befehl' : 'Mit den Server-Emojis'} wird die Nachricht zu lang (höchstens ${MAX} Zeichen).`, { kind: 'error' })
