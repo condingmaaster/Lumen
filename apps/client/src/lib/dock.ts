@@ -237,14 +237,17 @@ export function dockChat(channelId: string, side: DockSide = 'right', thread = f
     const rest = s.chats.filter((c) => c !== had)
     const me: DockedChat = { channelId, side, ...(thread ? { thread } : {}), ...(had?.collapsed ? { collapsed: true } : {}) }
     // Let go between two panels just now: there, else at the end.
-    const gap = lastGap && lastGap.side === side && Date.now() - lastGap.t < 1500 ? lastGap.before : null
+    const gap = lastGap && lastGap.side === side && Date.now() - lastGap.t < GAP_MS ? lastGap.before : null
     lastGap = null
     const at = gap ? rest.findIndex((c) => c.channelId === gap && c.side === side) : -1
-    const next = at < 0 ? [...rest, me] : [...rest.slice(0, at), me, ...rest.slice(at)]
-    tooMany(next.slice(0, -MAX_DOCKED_CHATS).map((chat) => ({ chat, at: 0 })))
+    const all = at < 0 ? [...rest, me] : [...rest.slice(0, at), me, ...rest.slice(at)]
+    // Over the limit the oldest others give way, never the one just docked (it may have gone in first).
+    const gone = all.filter((c) => c !== me).slice(0, Math.max(0, all.length - MAX_DOCKED_CHATS))
+    tooMany(gone.map((chat) => ({ chat, at: 0 })))
+    const next = all.filter((c) => !gone.includes(c))
     // Docked into a folded zone: it opens, else the new panel would only be an icon.
     const slim = s.slim[side] ? { ...s.slim, [side]: undefined } : s.slim
-    return { chats: next.slice(-MAX_DOCKED_CHATS), active: { ...s.active, [side]: channelId }, pops: s.pops.filter((p) => p.channelId !== channelId), slim }
+    return { chats: next, active: { ...s.active, [side]: channelId }, pops: s.pops.filter((p) => p.channelId !== channelId), slim }
   })
 }
 
@@ -378,14 +381,21 @@ function gapAt(side: DockSide, x: number, y: number): string | null | undefined 
   return null
 }
 
-/** The last spot chosen while dragging, for dockChat right after the release (the hover is cleared by then). */
+/**
+ * The spot shown when the drag ended, for dockChat right after the release (the drag clears the hover just
+ * before it docks). Only that moment: a cancelled drag followed by a menu's "dock right" goes to the end.
+ */
 let lastGap: { side: DockSide; before: string | null; t: number } | null = null
+const GAP_MS = 250
+/** A drag given up (Esc, a cancelled pointer): no spot to remember. */
+export const forgetGap = () => void (lastGap = null)
 
-/** With the pointer: also which spot among the zone's panels. */
+/** With the pointer: also which spot among the zone's panels (not for the call, which has one place). */
 export const setDockHover = (side: DockSide | null, x?: number, y?: number) => {
-  const before = side && x != null && y != null ? gapAt(side, x, y) : undefined
-  lastGap = side && before !== undefined ? { side, before, t: Date.now() } : side ? null : lastGap
   const s = useDock.getState()
+  const before = side && x != null && y != null ? gapAt(side, x, y) : undefined
+  // Hover ending: what was shown is what the release means.
+  lastGap = !side && s.hover && s.hoverBefore !== undefined ? { side: s.hover, before: s.hoverBefore, t: Date.now() } : null
   if (s.hover !== side || s.hoverBefore !== before) useDock.setState({ hover: side, hoverBefore: before })
 }
 

@@ -793,6 +793,7 @@ function VoiceChannelRow({
     },
     true,
     { name: () => `Anruf · ${channel.name}`, stay: '[data-channel-row]' },
+    false,
   )
   const callDragProps: typeof callDrag = connected
     ? {

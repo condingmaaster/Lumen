@@ -6,7 +6,7 @@ import { AppWindow, ChevronDown, ChevronUp, Droplet, ExternalLink, GripVertical,
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, WheelEvent as ReactWheelEvent } from 'react'
 import { chatRect } from '../lib/callWindow'
-import { MAX_POPS, POP_BASE, POP_MIN, arrangePops, restorePop, toggleMaxPop, closePop, dockChat, placePop, raisePop, setDockHover, parkPop, setPopFlag, shakePop, stepPopFade, snapBox, snapPop, snapZone, useDock, parsePanel } from '../lib/dock'
+import { MAX_POPS, POP_BASE, POP_MIN, arrangePops, restorePop, toggleMaxPop, closePop, dockChat, placePop, raisePop, setDockHover, forgetGap, parkPop, setPopFlag, shakePop, stepPopFade, snapBox, snapPop, snapZone, useDock, parsePanel } from '../lib/dock'
 import type { PoppedChat, SnapSpot } from '../lib/dock'
 import { lastBox, onScreen, osWindowsPossible, popOut } from '../lib/osWindows'
 import { toast } from '../lib/toast'
@@ -388,6 +388,7 @@ function PopWindow({ pop, z, top }: { pop: PoppedChat; z: number; top: boolean }
     const zone = d.resize || e.type !== 'pointerup' ? null : useDock.getState().hover
     const snap = d.resize || e.type !== 'pointerup' ? null : (d.edge ?? null)
     setDockHover(null)
+    if (e.type !== 'pointerup') forgetGap()
     setEdge(null)
     if (zone) {
       dockChat(pop.channelId, zone, pop.thread)

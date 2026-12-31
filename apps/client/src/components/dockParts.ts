@@ -6,7 +6,7 @@ import { useEffect, useRef } from 'react'
 import type { HTMLAttributes, PointerEvent as ReactPointerEvent } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { chatRect } from '../lib/callWindow'
-import { SIDE_NAMES, dockChat, parsePanel, popChat, setDockHover, setFloatHover, snapZone, takeFresh, useDock } from '../lib/dock'
+import { SIDE_NAMES, dockChat, forgetGap, parsePanel, popChat, setDockHover, setFloatHover, snapZone, takeFresh, useDock } from '../lib/dock'
 import { announce } from '../lib/reorder'
 import type { DockSide } from '../lib/dock'
 import { displayName } from '../lib/protocol'
@@ -58,6 +58,8 @@ export function useDockDrag(
   fromButton = false,
   /** `stay`: where letting go does nothing (a selector), so the chip says so. */
   chipFor?: { name: () => string; home?: string; stay?: string },
+  /** False for the call: it has one place in a zone, so no line between the panels. */
+  gap = true,
 ): HTMLAttributes<HTMLElement> {
   const drag = useRef<{ id: number; x: number; y: number; moved: boolean; el: HTMLElement; esc?: (e: KeyboardEvent) => void } | null>(null)
   const stop = () => {
@@ -100,12 +102,14 @@ export function useDockDrag(
           ev.preventDefault()
           ev.stopPropagation()
           stop()
+          forgetGap()
         }
         addEventListener('keydown', d.esc, true)
       }
       d.moved = true
       const at = landing(e.clientX, e.clientY, chipFor?.home, undefined, chipFor?.stay)
-      setDockHover(at.side, e.clientX, e.clientY)
+      if (gap) setDockHover(at.side, e.clientX, e.clientY)
+      else setDockHover(at.side)
       setFloatHover(!!chipFor && at.float)
       if (chipFor) showChip(chipFor.name(), at.action, e.clientX, e.clientY)
     },
@@ -123,7 +127,10 @@ export function useDockDrag(
       }
       onDrop(side, e.clientX, e.clientY)
     },
-    onPointerCancel: () => void stop(),
+    onPointerCancel: () => {
+      stop()
+      forgetGap()
+    },
   }
 }
 
@@ -173,7 +180,7 @@ function itemEnd(e: PointerEvent | null) {
   document.body.classList.remove('lm-moving', 'lm-docking')
   delete d.el.dataset.dragging
   delete document.documentElement.dataset.sorting
-  if (!e || e.type !== 'pointerup') return
+  if (!e || e.type !== 'pointerup') return forgetGap()
   // Let go back on the element itself: a shaky click stays a click; a real drag back there cancels.
   const self = !side && d.el.contains(document.elementFromPoint(e.clientX, e.clientY))
   if (self && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 14) return

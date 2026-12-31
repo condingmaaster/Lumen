@@ -588,10 +588,15 @@ function DockedCall({ channelId, side }: { channelId: string; side: DockSide }) 
     undockCall()
     useCallWindow.setState({ mini: true })
   }
-  const drag = useDockDrag((to) => {
-    if (to) dockCall(to)
-    else float()
-  })
+  const drag = useDockDrag(
+    (to) => {
+      if (to) dockCall(to)
+      else float()
+    },
+    false,
+    undefined,
+    false,
+  )
   const items = (close: () => void) => (
     <>
       <DockSideItems current={side} onPick={dockCall} close={close} />
