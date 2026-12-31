@@ -38,7 +38,7 @@ const GROW_MAX = 8
  * chat. They use a key of their own in place of a channel id ("members:<spaceId>", "pins:<channelId>", "threads:<channelId>", "media:<channelId>"),
  * and the quick lists (mentions, saved, tasks …: "quick:<kind>"), the friends page ("friends:all") and the search of a chat ("search:<channelId>").
  */
-export type PanelKind = 'members' | 'pins' | 'threads' | 'media' | 'quick' | 'friends' | 'search' | 'dms' | 'profile' | 'sounds' | 'voice'
+export type PanelKind = 'members' | 'pins' | 'threads' | 'media' | 'quick' | 'friends' | 'search' | 'dms' | 'profile' | 'sounds' | 'voice' | 'image'
 export const panelKey = (kind: PanelKind, id: string) => `${kind}:${id}`
 export const FRIENDS_PANEL = panelKey('friends', 'all')
 /** The list of direct messages beside a server's channels. */
@@ -46,7 +46,7 @@ export const DMS_PANEL = panelKey('dms', 'all')
 /** The soundboard of the running call. */
 export const SOUNDS_PANEL = panelKey('sounds', 'call')
 export function parsePanel(key: string): { kind: PanelKind; id: string } | null {
-  const m = /^(members|pins|threads|media|quick|friends|search|dms|profile|sounds|voice):(.+)$/.exec(key)
+  const m = /^(members|pins|threads|media|quick|friends|search|dms|profile|sounds|voice|image):(.+)$/.exec(key)
   return m ? { kind: m[1] as PanelKind, id: m[2] } : null
 }
 

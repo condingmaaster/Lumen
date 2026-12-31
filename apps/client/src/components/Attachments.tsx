@@ -19,6 +19,7 @@ import {
   Loader2,
   Maximize2,
   Minus,
+  PictureInPicture2,
   Play,
   Plus,
   X,
@@ -42,6 +43,9 @@ import {
   type LocalCopy,
 } from '../lib/attachments'
 import { useFewImages } from '../lib/fewImages'
+import { panelKey, popChat } from '../lib/dock'
+import { isMobile } from '../lib/mobile'
+import { useStore } from '../lib/store'
 import { reducedMotion } from '../lib/motion'
 import { toast } from '../lib/toast'
 import type { Attachment } from '../lib/protocol'
@@ -490,6 +494,69 @@ async function copyImage(url: string) {
   }
 }
 
+// Pictures opened as a window ("image:<attachment id>"): remembered here, and looked up in the loaded messages after a reload.
+const openImages = new Map<string, Attachment>()
+export function popImage(a: Attachment) {
+  openImages.set(a.id, a)
+  popChat(panelKey('image', a.id))
+}
+function findImage(s: ReturnType<typeof useStore.getState>, id: string): Attachment | undefined {
+  const known = openImages.get(id)
+  if (known) return known
+  for (const list of Object.values(s.messages)) for (const m of list) for (const a of m.attachments ?? []) if (a.id === id) return a
+}
+export const imageName = (s: ReturnType<typeof useStore.getState>, id: string) => findImage(s, id)?.filename
+
+/** A picture as a dockable window: fitted, a click switches to full size (scrolls), with copy and download. */
+export function ImageWindow({ id }: { id: string }) {
+  const a = useStore((s) => findImage(s, id))
+  if (!a) return <p className="flex-1 bg-surface p-6 text-center text-sm text-muted">Das Bild ist nicht mehr geladen.</p>
+  return <ImageWindowBody key={a.id} a={a} />
+}
+
+function ImageWindowBody({ a }: { a: Attachment }) {
+  const src = useAttachmentSrc(a)
+  const [full, setFull] = useState(false)
+  const ready = src.state === 'ready'
+  return (
+    <div className="flex min-h-0 flex-1 flex-col bg-black/90">
+      <div className="flex items-center gap-1 px-2 py-1 text-xs text-white/60">
+        <span className="min-w-0 flex-1 truncate">
+          {a.width && a.height ? `${a.width} × ${a.height} · ` : ''}
+          {formatSize(a.size)}
+        </span>
+        {ready && 'ClipboardItem' in window && (
+          <button onClick={() => void copyImage(src.url)} className="rounded-full p-1.5 text-white/80 hover:bg-white/10 hover:text-white" title="Bild kopieren">
+            <Copy size={15} />
+          </button>
+        )}
+        <button onClick={() => void saveAttachment(a)} className="rounded-full p-1.5 text-white/80 hover:bg-white/10 hover:text-white" title="Herunterladen">
+          <Download size={15} />
+        </button>
+      </div>
+      <div className={`min-h-0 flex-1 ${full ? 'overflow-auto' : 'flex items-center justify-center overflow-hidden p-2'}`}>
+        {ready ? (
+          <img
+            src={src.url}
+            alt={a.filename}
+            draggable={false}
+            onClick={() => setFull((f) => !f)}
+            title={full ? 'Einpassen' : 'Volle Größe'}
+            className={full ? 'max-w-none cursor-zoom-out' : 'max-h-full max-w-full cursor-zoom-in rounded object-contain'}
+          />
+        ) : src.state === 'expired' ? (
+          <span className="flex flex-col items-center gap-2 text-sm text-white/70">
+            <ImageOff size={28} />
+            Nicht auf diesem Gerät gespeichert.
+          </span>
+        ) : (
+          <Loader2 size={26} className="animate-spin text-white/70" />
+        )}
+      </div>
+    </div>
+  )
+}
+
 export function Lightbox({
   images,
   index,
@@ -686,6 +753,11 @@ export function Lightbox({
           <button onClick={() => void saveAttachment(a)} className="lm-att-dl rounded-full p-2 text-white/80 hover:bg-white/10 hover:text-white" title="Herunterladen">
             <Download size={20} />
           </button>
+          {!isMobile() && (
+            <button onClick={() => (popImage(a), onClose())} className="rounded-full p-2 text-white/80 hover:bg-white/10 hover:text-white" title="Als Fenster (weiterlesen, während das Bild offen bleibt)">
+              <PictureInPicture2 size={20} />
+            </button>
+          )}
           <button onClick={close} className="rounded-full p-2 text-white/80 hover:bg-white/10 hover:text-white" title="Schließen (Esc)">
             <X size={22} />
           </button>
