@@ -219,6 +219,7 @@ const SHORTCUTS: [string, [string, string[]][]][] = [
       ['Server wechseln', [mod, 'Alt', '↑', '↓']],
       ['Nächster ungelesener Kanal', ['Alt', 'U']],
       ['Vorheriger / nächster ungelesener Kanal', ['Alt', 'Shift', '↑', '↓']],
+      ['Vorheriger / nächster Kanal mit Erwähnung', ['Strg', 'Alt', 'Shift', '↑', '↓']],
       ['Favoriten', ['Alt', 'P']],
       ['Entwürfe', ['Alt', 'J']],
       ['Offene Aufgaben', ['Alt', 'T']],

@@ -12,6 +12,7 @@ import type { DockSide } from './dock'
 import { hasOpenLayer } from '../components/Overlay'
 import type { Space } from './protocol'
 import { isMobile } from './mobile'
+import { mentionCount } from './notify'
 import { isMuted, useHiddenChannels, useHideMuted, useMuted } from './muted'
 import { sortByOrder, sortedCategories, sortedChannels, useOrder } from './order'
 import { setReading, toggleReading, useReading } from './reading'
@@ -122,14 +123,18 @@ export function useNavShortcuts() {
         else ui.openHome(ui.lastDm)
         return
       }
-      // Alt+Shift+↑/↓: previous/next channel of this server with unread messages (as in Discord), skipping muted ones.
-      // Also from the message field, but not on a Mac, where Option+Shift+arrows select text there. Comes after a
+      // Alt+Shift+↑/↓: previous/next channel of this server with unread messages (as in Discord), skipping muted ones;
+      // with Ctrl as well, only channels where I'm mentioned (those count even when muted, as their badge does).
+      // Also from the main message field, but not on a Mac, where Option+Shift+arrows select text there. Comes after a
       // focused list entry or window, which move with the same keys and take them first.
-      if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.defaultPrevented && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      if (e.altKey && e.shiftKey && !e.metaKey && !e.defaultPrevented && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+        const mentions = e.ctrlKey
         const ui = useUi.getState()
         if (ui.settings || hasOpenLayer() || ui.view.kind !== 'space') return
         const t = e.target as HTMLElement | null
-        if (t?.closest?.('input, select, [contenteditable="true"]') || (t?.closest?.('textarea') && /Mac/.test(navigator.platform))) return
+        // A text field counts only if it is the main view's message field: a chat window's field is about another chat.
+        const field = t?.closest?.('textarea')
+        if (t?.closest?.('input, select, [contenteditable="true"]') || (field && (/Mac/.test(navigator.platform) || !field.closest('.lm-dock-main')))) return
         e.preventDefault()
         if (e.repeat) return
         const { spaceId, channelId } = ui.view
@@ -144,11 +149,11 @@ export function useNavShortcuts() {
         const start = from >= 0 ? from : step > 0 ? -1 : n
         for (let k = 1; k <= n; k++) {
           const c = channels[(((start + step * k) % n) + n) % n]
-          if (c.id === channelId || isMuted(c.id) || !(unread[c.id] > 0)) continue
+          if (c.id === channelId || (mentions ? !(mentionCount(c.id) > 0) : isMuted(c.id) || !(unread[c.id] > 0))) continue
           ui.openSpace(space.id, c.id)
           return
         }
-        flash('Keine ungelesenen Kanäle mehr in diesem Server.')
+        flash(mentions ? 'Keine Erwähnungen mehr in diesem Server.' : 'Keine ungelesenen Kanäle mehr in diesem Server.')
         return
       }
       if (e.defaultPrevented || e.altKey || e.repeat) return
