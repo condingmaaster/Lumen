@@ -1,4 +1,4 @@
-import { Crown, PanelRight, PictureInPicture2, UserMinus } from 'lucide-react'
+import { ChevronRight, Crown, PanelRight, PictureInPicture2, UserMinus } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { ensureUser, removeGroupMember } from '../lib/actions'
@@ -16,6 +16,7 @@ import { Nameplate, StyledName } from './Cosmetics'
 import { ConfirmDialog, useContextMenu } from './Overlay'
 import { UserMenuItems } from './UserMenu'
 import { useIsMobile } from '../lib/mobile'
+import { load, save } from '../lib/storage'
 
 /**
  * Space members: READY seeds `users` with every space member; new members arrive as `user_update`.
@@ -40,6 +41,11 @@ export function GroupMemberList({ dm, fill }: { dm: DmChannel; fill?: boolean })
   return <Grouped users={members} ownerId={dm.owner_id} dm={dm} fill={fill} />
 }
 
+// "Online" / "Offline" folded away by a click on the heading; one choice for every list on this device.
+type Fold = { online?: boolean; offline?: boolean }
+const FOLD_KEY = 'lumen.members.fold'
+const readFold = (): Fold => ((v) => (v && typeof v === 'object' ? (v as Fold) : {}))(load<unknown>(FOLD_KEY, null))
+
 /** Presence and member changes re-sort the list: note the rows' places just before (A8). */
 const beforeMembers = (cb: () => void) => useStore.subscribe((s, p) => (s.presences !== p.presences || s.users !== p.users) && cb())
 
@@ -56,6 +62,13 @@ function Grouped({ users, ownerId, dm, spaceId, fill }: { users: PublicUser[]; o
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [users, presences, nicknames, friendNicks])
   // Someone who goes online or offline glides to the new place instead of jumping (A8).
+  const [fold, setFold] = useState<Fold>(readFold)
+  const flip = (k: keyof Fold) =>
+    setFold((f) => {
+      const next = { ...f, [k]: !f[k] }
+      save(FOLD_KEY, next.online || next.offline ? next : null)
+      return next
+    })
   const box = useRef<HTMLElement>(null)
   useFlipList(box, `${online.map((u) => u.id).join()}|${offline.map((u) => u.id).join()}`, beforeMembers)
 
@@ -70,12 +83,20 @@ function Grouped({ users, ownerId, dm, spaceId, fill }: { users: PublicUser[]; o
     >
       {(spaceId || dm) && !fill && <MembersDockButtons id={spaceId ?? dm!.id} />}
       {dm && <Heading count={users.length} className="mb-3">Mitglieder</Heading>}
-      {online.length > 0 && <Heading count={online.length}>Online</Heading>}
-      {online.map((u) => (
+      {online.length > 0 && (
+        <Heading count={online.length} folded={!!fold.online} onToggle={() => flip('online')}>
+          Online
+        </Heading>
+      )}
+      {!fold.online && online.map((u) => (
         <MemberRow key={u.id} user={u} owner={u.id === ownerId} dm={dm} spaceId={spaceId} />
       ))}
-      {offline.length > 0 && <Heading count={offline.length} className={online.length ? 'mt-5' : ''}>Offline</Heading>}
-      {offline.map((u) => (
+      {offline.length > 0 && (
+        <Heading count={offline.length} className={online.length ? 'mt-5' : ''} folded={!!fold.offline} onToggle={() => flip('offline')}>
+          Offline
+        </Heading>
+      )}
+      {!fold.offline && offline.map((u) => (
         <MemberRow key={u.id} user={u} owner={u.id === ownerId} dm={dm} spaceId={spaceId} dim />
       ))}
     </aside>
@@ -102,11 +123,42 @@ export function MembersDockButtons({ id, what = 'Mitgliederliste', className = '
   )
 }
 
-function Heading({ children, count, className = '' }: { children: React.ReactNode; count: number; className?: string }) {
+function Heading({
+  children,
+  count,
+  className = '',
+  folded,
+  onToggle,
+}: {
+  children: React.ReactNode
+  count: number
+  className?: string
+  /** With onToggle the heading is a button that folds its rows away (as a channel category). */
+  folded?: boolean
+  onToggle?: () => void
+}) {
+  const badge = <span className="rounded-full bg-surface-2 px-1.5 text-[10px] leading-4 font-semibold tracking-normal tabular-nums">{count}</span>
+  const look = `lm-member-head mb-1 flex items-center gap-1.5 px-2 text-[11px] font-bold tracking-wider text-faint uppercase ${className}`
+  if (!onToggle)
+    return (
+      <h3 className={look}>
+        {children}
+        {badge}
+      </h3>
+    )
   return (
-    <h3 className={`lm-member-head mb-1 flex items-center gap-1.5 px-2 text-[11px] font-bold tracking-wider text-faint uppercase ${className}`}>
-      {children}
-      <span className="rounded-full bg-surface-2 px-1.5 text-[10px] leading-4 font-semibold tracking-normal tabular-nums">{count}</span>
+    <h3 className={look}>
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={!folded}
+        title={folded ? 'Aufklappen' : 'Zuklappen'}
+        className="-mx-1 flex items-center gap-1.5 rounded px-1 uppercase hover:text-muted"
+      >
+        <ChevronRight size={12} className={`-ml-1 shrink-0 transition-transform ${folded ? '' : 'rotate-90'}`} />
+        {children}
+        {badge}
+      </button>
     </h3>
   )
 }
