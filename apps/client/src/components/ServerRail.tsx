@@ -205,11 +205,13 @@ function SpaceButton({ space, active, sortProps }: { space: Space; active: boole
 /** "In Ordner legen": into one of the folders, a new one, or out of its own. */
 function FolderItems({ spaceId, close }: { spaceId: string; close: () => void }) {
   const folders = useServerFolders((s) => s.folders)
+  const spaceIds = useStore(useShallow((s) => s.spaces.map((sp) => sp.id)))
   const own = folderOf(folders, spaceId)
   return (
     <>
       {folders
-        .filter((f) => f !== own)
+        // A folder whose servers I all left isn't in the rail any more: not offered either.
+        .filter((f) => f !== own && f.spaceIds.some((id) => spaceIds.includes(id)))
         .map((f) => (
           <MenuItem key={f.id} icon={<Folder size={16} style={{ color: f.color }} />} label={`In „${f.name}“ legen`} onClick={() => (close(), addToFolder(spaceId, f.id))} />
         ))}
@@ -406,6 +408,8 @@ function moveServer(ids: string[], id: string, target: Target) {
   const folders = useServerFolders.getState().folders
   const mine = folderOf(folders, id)
   const there = folderOf(folders, target.id)
+  // After a closed folder (its head carries its first server) means after all its hidden servers too.
+  if (there && !there.open && there !== mine && target.after) target = { id: ids.filter((x) => there.spaceIds.includes(x)).at(-1) ?? target.id, after: true }
   if (mine && !mine.open) {
     if (mine === there) return
     const members = ids.filter((x) => mine.spaceIds.includes(x))
