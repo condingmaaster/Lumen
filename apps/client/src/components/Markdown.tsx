@@ -1,5 +1,5 @@
 import { Check, Copy, Hash, MessageCircle, MessagesSquare, PictureInPicture2 } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { checkBurst } from '../lib/fx'
@@ -20,6 +20,7 @@ import { TIME_TOKEN, formatTime, parseTimeToken, useNow } from '../lib/timestamp
 import type { TimeStyle } from '../lib/timestamps'
 import { dockable } from './dockParts'
 import { codeOf, popCode, rememberCode } from '../lib/codeWindows'
+import { highlight } from '../lib/highlight'
 import { isMobile } from '../lib/mobile'
 
 // Small, safe subset: ```code blocks```, **bold**, *italic*, __underline__, ~~strike~~, `code`, ||spoiler||,
@@ -336,6 +337,7 @@ function Inline({ text, self, onMention, known }: Omit<Props, 'jumbo' | 'taskId'
  * another opens it as a window (lib/codeWindows; also pulled to the edge to dock). In a window it fills the space. */
 function CodeBlock({ text, lang, fill }: { text: string; lang?: string; fill?: boolean }) {
   const code = text.replace(/^\n|\n$/g, '')
+  const toks = useMemo(() => highlight(code, lang), [code, lang])
   const [done, setDone] = useState(false)
   const btn = `rounded-md border border-line bg-elevated p-1.5 text-muted transition-opacity hover:text-fg focus-visible:opacity-100 group-hover:opacity-100`
   return (
@@ -354,7 +356,7 @@ function CodeBlock({ text, lang, fill }: { text: string; lang?: string; fill?: b
       )}
       <pre className={`max-w-full overflow-x-auto border-line bg-surface-2 p-2.5 font-mono ${fill ? 'min-h-0 flex-1 overflow-y-auto pr-12' : `rounded-lg border ${isMobile() ? 'pr-10' : 'pr-20'}`} text-[0.85em] leading-relaxed whitespace-pre-wrap`}>
         {lang && <span className="mb-1 block font-sans text-[11px] font-semibold tracking-wide text-faint uppercase select-none">{lang}</span>}
-        {code}
+        {toks ? toks.map((t, i) => (t.k ? <span key={i} className={`lm-hl-${t.k}`}>{t.t}</span> : t.t)) : code}
       </pre>
       <button
         type="button"
