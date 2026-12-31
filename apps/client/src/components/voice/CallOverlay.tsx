@@ -15,6 +15,7 @@ import type { WindowHandle } from './CallWindow'
 import { type Slot, closeRing, endCallSession, openRing, startCallSession, useCallWindow } from '../../lib/callWindow'
 import { useIsMobile } from '../../lib/mobile'
 import { useUi } from '../../lib/ui'
+import { hasOpenLayer } from '../Overlay'
 import { useReducedMotion } from '../../lib/motion'
 import { saverOn, useSaverOn } from '../../lib/saver'
 import { useTheme } from '../../lib/theme'
@@ -157,13 +158,15 @@ function IncomingCall({ call }: { call: Call }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.repeat || e.isComposing) return
+      // Not out of another call (that would end it without the card's warning seen), nor from a dialog or menu.
+      if (busyElsewhere(call.channel_id) || hasOpenLayer()) return
       e.preventDefault()
       e.stopPropagation()
       void acceptRef.current(false)
     }
     addEventListener('keydown', onKey, true)
     return () => removeEventListener('keydown', onKey, true)
-  }, [])
+  }, [call.channel_id])
 
   // Glint follows the mouse across the glass, like the design: mouse only, not while dragging,
   // at most one write per frame.

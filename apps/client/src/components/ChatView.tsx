@@ -1013,7 +1013,7 @@ function SearchResults({
   // hat:stern reads the saved messages: a change there has to refresh the hits.
   const bookmarks = useBookmarks((s) => s.items)
   const results = useMemo(() => {
-    if (!q.words.length && !q.from && !q.has.length && !q.channel && q.after === null && q.before === null) return []
+    if (!q.words.length && !q.from && !q.mentions && !q.has.length && !q.channel && q.after === null && q.before === null) return []
     // Without #channel the search stays in the open channel; with it, in the named one(s) of this space.
     let ids = [channelId]
     if (q.channel) {

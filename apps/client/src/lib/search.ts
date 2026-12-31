@@ -132,7 +132,7 @@ const HAS_TEST: Record<string, (m: Message) => boolean> = {
 
 /** The (folded) names @mentioned in a text, without code spans or e-mail addresses. */
 const mentionsIn = (text: string) =>
-  [...foldText(text.replace(/`[^`]*`/g, ' ')).matchAll(/(?:^|[^\w@])@([\w.-]+)/g)].map((x) => x[1])
+  [...foldText(text.replace(/`[^`]*`/g, ' ')).matchAll(/(?:^|[^\w.@])@([\w.-]+)/g)].map((x) => x[1])
 
 /** Whether a message passes every condition. The channel is the caller's business. `nameOf` gives the name shown
  *  for the author here (the server nickname), which `von:` matches as well. */

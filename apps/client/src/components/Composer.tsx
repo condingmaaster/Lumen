@@ -718,7 +718,9 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
               if (!e.shiftKey && ((k === 'e' && t.selectionStart === t.selectionEnd) || k === 's')) {
                 e.preventDefault()
                 if (emojiBtn.current) {
-                  setPickerTab((p) => ({ tab: k === 'e' ? 'emoji' : 'sticker', n: p.n + 1 }))
+                  const tab = k === 'e' ? 'emoji' : 'sticker'
+                  // Same tab while open: keep it as it is (search, scroll).
+                  setPickerTab((p) => (picker && p.tab === tab ? p : { tab, n: p.n + 1 }))
                   if (!picker) setPicker(anchorOf(emojiBtn.current))
                 }
                 return
