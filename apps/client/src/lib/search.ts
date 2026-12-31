@@ -1,7 +1,8 @@
 // Local message search: free words plus `von:name` (or `from:`, also matching the server nickname), `erwähnt:name`
 // (or `mentions:`, an @mention of them in the text),
 // `hat:bild|video|datei|link|reaktion|pin|antwort|ort|stern|aufgabe|umfrage|event`, `#kanal` and the days
-// `am:` / `vor:` / `nach:` (also `during:` / `before:` / `after:`) with heute, gestern, 24.12. or 2026-12-24.
+// `am:` / `vor:` / `nach:` (also `during:` / `before:` / `after:`) with heute, gestern, 24.12. or 2026-12-24,
+// "an exact phrase" in quotes and -word to leave out messages with that word.
 // Everything is compared "folded": lower case, without accents or umlaut dots, ß as ss.
 
 import { mediaType } from './attachments'
@@ -45,7 +46,10 @@ export function fold(text: string): { s: string; map: number[] } {
 export const foldText = (text: string) => fold(text).s
 
 export interface Query {
+  /** Folded words and "quoted phrases" that must all appear. */
   words: string[]
+  /** Folded -words: messages containing one of them are left out. */
+  not: string[]
   from: string | null
   /** Messages with an @mention of this (folded) name prefix. */
   mentions: string | null
@@ -88,10 +92,20 @@ const nextDay = (start: number) => {
 }
 
 export function parseQuery(query: string, withChannels: boolean): Query {
-  const q: Query = { words: [], from: null, mentions: null, has: [], channel: null, after: null, before: null }
-  for (const raw of query.split(/\s+/)) {
+  const q: Query = { words: [], not: [], from: null, mentions: null, has: [], channel: null, after: null, before: null }
+  // "a phrase" stays one piece (an unclosed quote runs to the end, while it is being typed).
+  for (const [, phrase, raw] of query.matchAll(/"([^"]*)"?|(\S+)/g)) {
+    if (phrase !== undefined) {
+      const p = foldText(phrase).trim().replace(/\s+/g, ' ')
+      if (p) q.words.push(p)
+      continue
+    }
     const t = foldText(raw)
     if (!t) continue
+    if (t.length > 1 && t.startsWith('-')) {
+      q.not.push(t.slice(1))
+      continue
+    }
     const op = /^(von|from|erwahnt|mentions|hat|has|am|during|on|vor|before|nach|after):(.*)$/.exec(t)
     if (op) {
       // A half-typed operator ("von:") filters nothing yet.
@@ -147,9 +161,9 @@ export function matches(m: Message, q: Query, nameOf?: (u: Message['author']) =>
   if (q.mentions && !mentionsIn(m.content).some((n) => n.startsWith(q.mentions!))) return false
   if ((q.after !== null && m.created_at < q.after) || (q.before !== null && m.created_at >= q.before)) return false
   if (!q.has.every((h) => Object.hasOwn(HAS_TEST, h) && HAS_TEST[h](m))) return false
-  if (!q.words.length) return true
-  const hay = foldText([m.content, ...(m.attachments ?? []).map((a) => a.filename)].join(' '))
-  return q.words.every((w) => hay.includes(w))
+  if (!q.words.length && !q.not.length) return true
+  const hay = foldText([m.content, ...(m.attachments ?? []).map((a) => a.filename)].join(' ')).replace(/\s+/g, ' ')
+  return q.words.every((w) => hay.includes(w)) && !q.not.some((w) => hay.includes(w))
 }
 
 /** Character ranges of `text` that match one of the (already folded) words. */
