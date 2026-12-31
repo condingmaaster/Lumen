@@ -258,6 +258,7 @@ const SHORTCUTS: [string, [string, string[]][]][] = [
   [
     'Nachrichten',
     [
+      ['Einfach lostippen (nichts ausgewählt) = ins Nachrichtenfeld', ['A … Z']],
       ['Senden', ['Enter']],
       ['Neue Zeile', ['Shift', 'Enter']],
       ['Letzte eigene Nachricht bearbeiten', ['↑']],

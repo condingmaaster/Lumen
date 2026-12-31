@@ -125,6 +125,18 @@ export function useNavShortcuts() {
       if (e.defaultPrevented || e.altKey || e.repeat) return
       const ui = useUi.getState()
       const mod = e.ctrlKey || e.metaKey
+      // Typing with nothing focused goes into the open chat's message field (as in Discord): the key that
+      // moves the focus lands there too. Space and Enter stay with what they would scroll or press.
+      if (!mod && e.key.length === 1 && e.key !== ' ' && !e.isComposing && !ui.settings && !hasOpenLayer() && !isMobile()) {
+        const at = document.activeElement
+        if (!at || at === document.body) {
+          const field = document.querySelector<HTMLTextAreaElement>('.lm-dock-main .lm-composer textarea:not([disabled])')
+          if (field && field.getClientRects().length > 0) {
+            field.focus()
+            return
+          }
+        }
+      }
       // F6 (Shift+F6 back), like in browsers and Office: the cursor goes round the main view, the docked panels
       // and the floating windows, into each one's message field where it has one.
       if (e.key === 'F6' && !mod && !ui.settings && !hasOpenLayer() && !isMobile()) {
