@@ -11,7 +11,7 @@ import { pushRecent, searchEmojis, shortName, shortcodeQuery } from '../lib/emoj
 import type { Emoji } from '../lib/emoji'
 import type { Attachment, Channel, CustomEmoji, PublicUser } from '../lib/protocol'
 import { useReading } from '../lib/reading'
-import { isMobile } from '../lib/mobile'
+import { needsSendButton } from '../lib/mobile'
 import { useStore } from '../lib/store'
 import { staleFocus, useUi } from '../lib/ui'
 import { setNickname, useChannelSpaceId, useMemberNamer } from '../lib/nicknames'
@@ -122,7 +122,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
   const { emojis: customEmojis, stickers } = useEmojiIndex()
   const stickerHints = useReading((s) => s.stickerHints)
   const spellcheck = useReading((s) => s.spellcheck)
-  const sendButton = useReading((s) => s.sendButton) || isMobile()
+  const sendButton = useReading((s) => s.sendButton) || needsSendButton()
   const [allUploads, setUploads] = useState<Upload[]>([])
   const uploads = allUploads.filter((u) => u.channelId === channelId)
   const fileInput = useRef<HTMLInputElement>(null)

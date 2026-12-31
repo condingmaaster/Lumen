@@ -36,6 +36,8 @@ interface ReadingState {
   spellcheck: boolean
   /** The send button beside the message box (off: Enter only, as Discord's default; always there on phones). */
   sendButton: boolean
+  /** Compact messages: a small avatar in front of the name (Discord's "Avatare im kompakten Modus anzeigen"). */
+  compactAvatars: boolean
 }
 
 export const useReading = create<ReadingState>(() => ({
@@ -54,6 +56,7 @@ export const useReading = create<ReadingState>(() => ({
   typing: load('lumen.read.typing', true),
   spellcheck: load('lumen.read.spellcheck', true),
   sendButton: load('lumen.read.sendButton', true),
+  compactAvatars: load('lumen.read.compactAvatars', false),
 }))
 
 export const toggleReading = () => useReading.setState((s) => ({ reading: !s.reading }))
@@ -72,14 +75,16 @@ export const setUnderline = (underline: boolean) => useReading.setState({ underl
 export const setShowTyping = (typing: boolean) => useReading.setState({ typing })
 export const setSpellcheck = (spellcheck: boolean) => useReading.setState({ spellcheck })
 export const setSendButton = (sendButton: boolean) => useReading.setState({ sendButton })
+export const setCompactAvatars = (compactAvatars: boolean) => useReading.setState({ compactAvatars })
 
-// CSS reads <html data-reading data-contrast data-compact data-underline data-read-size data-read-line> and --lm-read-size / --lm-read-line / --lm-group-gap.
+// CSS reads <html data-reading data-contrast data-compact data-underline data-compact-av data-read-size data-read-line> and --lm-read-size / --lm-read-line / --lm-group-gap.
 function apply(s: ReadingState) {
   const root = document.documentElement
   root.dataset.reading = s.reading ? 'on' : 'off'
   root.dataset.contrast = s.contrast ? 'on' : 'off'
   root.dataset.compact = s.compact ? 'on' : 'off'
   root.dataset.underline = s.underline ? 'on' : 'off'
+  root.dataset.compactAv = s.compactAvatars ? 'on' : 'off'
   if (s.size == null) {
     delete root.dataset.readSize
     root.style.removeProperty('--lm-read-size')
@@ -114,4 +119,5 @@ useReading.subscribe((s) => {
   save('lumen.read.typing', s.typing)
   save('lumen.read.spellcheck', s.spellcheck)
   save('lumen.read.sendButton', s.sendButton)
+  save('lumen.read.compactAvatars', s.compactAvatars)
 })

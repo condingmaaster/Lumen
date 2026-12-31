@@ -7,6 +7,9 @@ const phone = window.matchMedia('(max-width: 767px)')
 
 export const isMobile = () => phone.matches
 
+/** Phone layout, or a touch screen as the main pointer (tablets): on-screen keyboards may not send Enter. */
+export const needsSendButton = () => phone.matches || matchMedia('(pointer: coarse)').matches
+
 export function useIsMobile() {
   return useSyncExternalStore(
     (cb) => {
