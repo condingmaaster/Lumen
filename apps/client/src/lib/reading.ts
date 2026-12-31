@@ -1,5 +1,5 @@
 // Reading tools, all local to this device: reading mode (Alt+L, outer columns hidden, narrow text column),
-// message text size, line height, a higher-contrast switch and compact messages (no avatars, name on the text line). Size and line height stay "null" until the
+// message text size, line height, a higher-contrast switch, compact messages (no avatars, name on the text line) and spoilers shown right away. Size and line height stay "null" until the
 // user moves a slider, so the theme's own values are untouched by default.
 
 import { create } from 'zustand'
@@ -15,6 +15,8 @@ interface ReadingState {
   line: number | null
   contrast: boolean
   compact: boolean
+  /** Spoilers (text and pictures) shown right away, as Discord's "Spoiler-Inhalte zeigen: immer". */
+  spoilers: boolean
 }
 
 export const useReading = create<ReadingState>(() => ({
@@ -23,6 +25,7 @@ export const useReading = create<ReadingState>(() => ({
   line: load<number | null>('lumen.read.line', null),
   contrast: load('lumen.read.contrast', false),
   compact: load('lumen.read.compact', false),
+  spoilers: load('lumen.read.spoilers', false),
 }))
 
 export const toggleReading = () => useReading.setState((s) => ({ reading: !s.reading }))
@@ -31,6 +34,7 @@ export const setReadSize = (size: number | null) => useReading.setState({ size }
 export const setReadLine = (line: number | null) => useReading.setState({ line })
 export const setContrast = (contrast: boolean) => useReading.setState({ contrast })
 export const setCompact = (compact: boolean) => useReading.setState({ compact })
+export const setSpoilers = (spoilers: boolean) => useReading.setState({ spoilers })
 
 // CSS reads <html data-reading data-contrast data-compact data-read-size data-read-line> and --lm-read-size / --lm-read-line.
 function apply(s: ReadingState) {
@@ -60,4 +64,5 @@ useReading.subscribe((s) => {
   save('lumen.read.line', s.line)
   save('lumen.read.contrast', s.contrast)
   save('lumen.read.compact', s.compact)
+  save('lumen.read.spoilers', s.spoilers)
 })

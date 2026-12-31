@@ -9,6 +9,7 @@ import { linkTarget, openMessageLink, parseMessageLink } from '../lib/links'
 import { useStore } from '../lib/store'
 import { plainText } from '../lib/customEmoji'
 import { useUi } from '../lib/ui'
+import { useReading } from '../lib/reading'
 import { toast } from '../lib/toast'
 import { ConfirmDialog, copyText } from './Overlay'
 import { load, save } from '../lib/storage'
@@ -470,13 +471,14 @@ function MessageLink({ url }: { url: string }) {
   const { channelId, messageId } = parseMessageLink(url)!
   const target = useStore(useShallow((s) => linkTarget(s, channelId)))
   // Hovering shows who wrote the linked message and how it starts, when it is loaded on this device.
-  const preview = useStore((s) => {
-    const m = messageId ? s.messages[channelId]?.find((x) => x.id === messageId) : undefined
-    if (!m) return null
-    const text = plainText(m.content).replace(/\s+/g, ' ').trim()
-    const body = text ? (text.length > 140 ? `${text.slice(0, 140)}…` : text) : m.attachments?.length ? 'Anhang' : ''
-    return `${m.author.display_name || m.author.username}: ${body}`
-  })
+  const m = useStore((s) => (messageId ? s.messages[channelId]?.find((x) => x.id === messageId) : undefined))
+  let preview: string | null = null
+  if (m) {
+    // By code points, so an emoji at the cut stays whole.
+    const text = [...plainText(m.content).replace(/\s+/g, ' ').trim()]
+    const body = text.length ? (text.length > 140 ? `${text.slice(0, 140).join('')}…` : text.join('')) : m.attachments?.length ? 'Anhang' : ''
+    preview = `${m.author.display_name || m.author.username}: ${body}`
+  }
   if (!target)
     return (
       <a href={url} target="_blank" rel="noreferrer" className="text-accent hover:underline">
@@ -567,19 +569,22 @@ function MaskedLink({ url, children }: { url: string; children: ReactNode }) {
   )
 }
 
-/** Hidden until clicked; another click hides it again. */
+/** Hidden until clicked; another click hides it again. With "Spoiler immer zeigen" it starts open. */
 function Spoiler({ children }: { children: ReactNode }) {
-  const [shown, setShown] = useState(false)
+  const always = useReading((s) => s.spoilers)
+  const [flipped, setFlipped] = useState(false)
+  const shown = always !== flipped
+  const toggle = () => setFlipped((v) => !v)
   return (
     <span
       role="button"
       tabIndex={0}
       aria-expanded={shown}
-      onClick={() => setShown((v) => !v)}
+      onClick={toggle}
       onKeyDown={(e) => {
         if (e.key !== 'Enter' && e.key !== ' ') return
         e.preventDefault()
-        setShown((v) => !v)
+        toggle()
       }}
       className={`lm-spoiler cursor-pointer rounded px-1 transition-colors ${shown ? 'bg-surface-2 text-fg' : 'bg-fg/80 text-transparent'}`}
     >

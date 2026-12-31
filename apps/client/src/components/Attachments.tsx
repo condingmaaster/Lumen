@@ -51,6 +51,7 @@ import { load, save } from '../lib/storage'
 import { reducedMotion } from '../lib/motion'
 import { toast } from '../lib/toast'
 import type { Attachment } from '../lib/protocol'
+import { useReading } from '../lib/reading'
 import { MenuItem, Portal, useContextMenu, useLayer } from './Overlay'
 import './attachments.css'
 
@@ -102,7 +103,7 @@ export function ImageTile({ a, single, onOpen, msg }: { a: Attachment; single: b
   // Keeps loading in Bildarm too, so the lightbox opens at once and the local copy stays as before.
   const src = useAttachmentSrc(a)
   const fewImages = useFewImages((s) => s.fewImages)
-  const [hidden, setHidden] = useState(() => isSpoiler(a.filename))
+  const [hidden, setHidden] = useState(() => isSpoiler(a.filename) && !useReading.getState().spoilers)
   const menu = useContextMenu()
   if (fewImages) {
     return (
@@ -809,7 +810,7 @@ export function Lightbox({
   const src = useAttachmentSrc(a)
   // A spoiler picture reached with the arrows stays covered until clicked (the opened one was chosen on purpose).
   const [revealed, setRevealed] = useState(() => new Set([a.id]))
-  const veiled = isSpoiler(a.filename) && !revealed.has(a.id)
+  const veiled = isSpoiler(a.filename) && !revealed.has(a.id) && !useReading.getState().spoilers
   const ready = src.state === 'ready'
   const many = images.length > 1
   const step = (d: number) => onIndex((index + d + images.length) % images.length)
