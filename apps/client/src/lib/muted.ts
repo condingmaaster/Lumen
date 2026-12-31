@@ -44,7 +44,7 @@ function expire() {
   const done = Object.entries(until).filter(([, at]) => at <= now).map(([id]) => id)
   if (done.length) useMuted.setState({ ids: ids.filter((x) => !done.includes(x)), until: Object.fromEntries(Object.entries(until).filter(([id]) => !done.includes(id))) })
   clearTimeout(timer)
-  const next = Math.min(...Object.values(useMuted.getState().until))
+  const next = Object.values(useMuted.getState().until).reduce((a, b) => Math.min(a, b), Infinity)
   // setTimeout holds at most ~24.8 days; a longer mute is checked again then.
   if (Number.isFinite(next)) timer = setTimeout(expire, Math.min(Math.max(next - Date.now(), 1000), 2 ** 31 - 1))
 }

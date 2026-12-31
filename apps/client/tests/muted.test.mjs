@@ -1,4 +1,4 @@
-// Mutes and notification levels (lib/muted.ts): hostile stored values, expiry, other tabs.
+// Mutes and notification levels (lib/muted.ts) and settings (lib/prefs.ts): hostile stored values, expiry, other tabs.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
@@ -32,4 +32,16 @@ test('another tab changes the lists: this one follows', () => {
   assert.deepEqual(m.useMuted.getState().ids, ['z'])
   assert.equal(m.isMuted('z'), true)
   assert.deepEqual(m.useChannelNotify.getState().ids, { k: 'none' })
+})
+
+test('settings follow another tab instead of writing old values back', async () => {
+  const { usePrefs } = await import('../src/lib/prefs.ts')
+  usePrefs.getState().set({ sounds: true })
+  localStorage.setItem('lumen.sounds', 'false')
+  localStorage.setItem('lumen.notify.quietFrom', '"99:99"')
+  dispatchEvent(Object.assign(new Event('storage'), { key: 'lumen.sounds' }))
+  assert.equal(usePrefs.getState().sounds, false)
+  assert.equal(usePrefs.getState().quietFrom, '22:00')
+  usePrefs.getState().set({ hidePreview: true })
+  assert.equal(localStorage.getItem('lumen.sounds'), 'false')
 })

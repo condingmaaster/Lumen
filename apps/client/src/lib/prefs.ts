@@ -41,7 +41,7 @@ const bool = (key: string, d: boolean) => ((v) => (typeof v === 'boolean' ? v : 
 const STATUSES: OwnStatus[] = ['online', 'idle', 'dnd', 'invisible']
 const hhmm = (key: string, d: string) => ((v) => (typeof v === 'string' && minutes(v) !== null ? v : d))(load<unknown>(key, d))
 
-export const usePrefs = create<PrefsState>((set) => ({
+const read = (): Omit<PrefsState, 'set'> => ({
   desktopNotifications: bool('lumen.notify.desktop', true),
   sounds: bool('lumen.sounds', true),
   mentionsOnly: bool('lumen.notify.mentionsOnly', false),
@@ -56,8 +56,17 @@ export const usePrefs = create<PrefsState>((set) => ({
   flashTaskbar: bool('lumen.notify.flashTaskbar', true),
   quietFrom: hhmm('lumen.notify.quietFrom', '22:00'),
   quietTo: hhmm('lumen.notify.quietTo', '07:00'),
-  set: (p) => set(p),
-}))
+})
+
+export const usePrefs = create<PrefsState>((set) => ({ ...read(), set: (p) => set(p) }))
+
+// Changed in another tab: this one follows (it saves every setting on each change, so it would
+// otherwise write its old values back over the other tab's).
+const OURS = /^lumen\.(notify\.|presence\.|sounds$|discord\.activity$)/
+if (typeof window !== 'undefined')
+  addEventListener('storage', (e) => {
+    if (e.key === null || OURS.test(e.key)) usePrefs.setState(read())
+  })
 
 usePrefs.subscribe((s) => {
   save('lumen.notify.desktop', s.desktopNotifications)
