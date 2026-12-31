@@ -184,14 +184,14 @@ function FolderItems({ spaceId, close }: { spaceId: string; close: () => void })
   )
 }
 
-/** A folder in the rail: closed, a tile of its servers' icons (a click opens it); open, its servers below its head. */
+/** A folder in the rail (its colour is #rrggbb, tinted with a hex alpha: Safari 15 has no color-mix): closed, a tile of its servers' icons (a click opens it); open, its servers below its head. */
 function FolderGroup({ folder, spaces, activeId, sortItem }: { folder: ServerFolder; spaces: Space[]; activeId: string | null; sortItem: (id: string) => HTMLAttributes<HTMLDivElement> }) {
   const muted = useMuted((s) => s.ids)
   const unread = useStore((s) => spaces.reduce((n, sp) => n + spaceUnread(s, sp, muted), 0))
   const menu = useContextMenu()
   const holdsActive = spaces.some((sp) => sp.id === activeId)
   return (
-    <div className="flex w-[56px] shrink-0 flex-col items-center gap-2 rounded-2xl transition-colors" style={folder.open ? { backgroundColor: `color-mix(in srgb, ${folder.color} 16%, transparent)`, paddingBottom: 6 } : undefined}>
+    <div className="flex w-[56px] shrink-0 flex-col items-center gap-2 rounded-2xl transition-colors" style={folder.open ? { backgroundColor: `${folder.color}29`, paddingBottom: 6 } : undefined}>
       <RailButton
         label={folder.open ? `${folder.name} (zuklappen)` : folder.name}
         active={!folder.open && holdsActive}
@@ -204,7 +204,7 @@ function FolderGroup({ folder, spaces, activeId, sortItem }: { folder: ServerFol
         {folder.open ? (
           <Folder size={24} style={{ color: folder.color }} fill="currentColor" fillOpacity={0.35} />
         ) : (
-          <span className="grid h-full w-full grid-cols-2 place-content-center gap-0.5 p-1.5" style={{ backgroundColor: `color-mix(in srgb, ${folder.color} 30%, transparent)` }}>
+          <span className="grid h-full w-full grid-cols-2 place-content-center gap-0.5 p-1.5" style={{ backgroundColor: `${folder.color}4d` }}>
             {spaces.slice(0, 4).map((sp) => {
               const icon = mediaUrl(sp.icon_url)
               return icon ? (
