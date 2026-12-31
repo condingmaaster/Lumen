@@ -221,7 +221,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
   }
   // Spoiler like in Discord: the file name starts with "SPOILER_". The name is fixed once uploaded, so the
   // file goes up again under the other name (the server drops the unsent first upload by itself).
-  const toggleSpoiler = (u: Upload) => reupload(u, isSpoiler(u.file.name) ? u.file.name.slice(SPOILER.length) : SPOILER + u.file.name)
+  const toggleSpoiler = (u: Upload) => reupload(u, isSpoiler(u.file.name) ? u.file.name.slice(SPOILER.length) || 'datei' : SPOILER + u.file.name)
   // Renaming before sending (Discord's pencil on an upload) goes the same way. The ending stays, so the file
   // still opens as what it is; the SPOILER_ mark too.
   const renameUpload = (u: Upload, wanted: string) => {
@@ -618,6 +618,9 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
       return
     }
     if ((!content && !ready.length) || uploading || offline || content.length > MAX) return
+    // Photos still being made smaller aren't in the list yet, and a failed file would quietly stay behind.
+    if (pendingShrinks.current > 0) return toast('Die Bilder werden noch vorbereitet, einen Moment.')
+    if (uploads.some((u) => u.error)) return toast('Eine Datei ist nicht hochgeladen. Versuch es erneut oder nimm sie raus.', { kind: 'error' })
     sendMessage(channelId, content, reply ? replyId : undefined, ready)
     // B2: the text lifts off as a ghost (measured before the field clears) and lands in its new row.
     const list = useStore.getState().messages[channelId]
