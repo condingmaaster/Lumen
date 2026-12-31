@@ -1,5 +1,6 @@
 // Desktop notifications, message sounds, window title and desktop badge for new messages.
 
+import { setIconDot } from './appIcon'
 import { pingsAll } from './everyone'
 import { auraBloom } from './aura'
 import { onReminder } from './bookmarks'
@@ -169,6 +170,7 @@ function updateBadge() {
     else if (n && (!s.dms[id] || isMuted(id))) count += n
   }
   document.title = count ? `(${count}) Lumen` : 'Lumen'
+  setIconDot(count > 0)
   try {
     desktop()?.setBadge?.(usePrefs.getState().taskbarBadge ? count : 0)
   } catch {
@@ -214,6 +216,7 @@ export function useNotifications() {
       offMuted()
       offBadgePref()
       document.title = 'Lumen'
+      setIconDot(false)
       desktop()?.setBadge?.(0)
     }
   }, [])

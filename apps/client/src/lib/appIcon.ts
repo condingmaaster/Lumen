@@ -88,6 +88,11 @@ const DEFAULT_ID = 'nebula'
 
 export const iconDataUrl = (icon: AppIcon) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(icon.svg)}`
 
+// Discord's red dot on the tab icon: something unread meant for me (DMs, mentions), only on the favicon.
+const DOT = '<circle cx="50" cy="14" r="13" fill="#ed4245" stroke="#fff" stroke-width="4"/>'
+let dotted = false
+const faviconUrl = (icon: AppIcon) => (dotted ? iconDataUrl({ ...icon, svg: icon.svg.replace(/<\/svg>$/, `${DOT}</svg>`) }) : iconDataUrl(icon))
+
 const stored = load<string>(KEY, DEFAULT_ID)
 export const useAppIcon = create<{ id: string }>(() => ({ id: APP_ICONS.some((i) => i.id === stored) ? stored : DEFAULT_ID }))
 
@@ -128,7 +133,7 @@ export async function applyAppIcon() {
     document.head.appendChild(link)
   }
   link.type = 'image/svg+xml'
-  link.href = iconDataUrl(icon)
+  link.href = faviconUrl(icon)
   const set = bridge()?.setIcon
   if (!set) return
   const png = icon.id === DEFAULT_ID ? null : await toPng(icon)
@@ -145,3 +150,12 @@ export function setAppIcon(id: string) {
 
 /** True in the desktop app when the window icon can be changed. */
 export const canSetWindowIcon = () => typeof bridge()?.setIcon === 'function'
+
+/** Puts the red dot on the tab icon or takes it off (lib/notify, with the unread count). */
+export function setIconDot(on: boolean) {
+  if (on === dotted) return
+  dotted = on
+  const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
+  const icon = APP_ICONS.find((i) => i.id === useAppIcon.getState().id) ?? APP_ICONS[0]
+  if (link) link.href = faviconUrl(icon)
+}
