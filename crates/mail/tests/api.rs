@@ -74,7 +74,7 @@ async fn enqueue_and_send_via_file_transport() {
     let eml = std::fs::read_to_string(dir.path().join("outbox").join(format!("{id}.eml"))).unwrap();
     assert!(eml.contains("To: jona@gmail.com"));
     assert!(eml.contains("multipart/alternative"));
-    assert!(eml.contains(&format!("Message-ID: <{id}@cousinsmp.de>")));
+    assert!(eml.contains(&format!("Message-ID: <{id}@lumen.cousinsmp.de>")));
     assert!(eml.contains("text/html"));
 
     let jobs: i64 = sqlx::query("SELECT COUNT(*) AS n FROM jobs")
