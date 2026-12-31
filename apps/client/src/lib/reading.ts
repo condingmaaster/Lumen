@@ -1,5 +1,5 @@
 // Reading tools, all local to this device: reading mode (Alt+L, outer columns hidden, narrow text column),
-// message text size, line height, a higher-contrast switch, compact messages (no avatars, name on the text line), spoilers shown right away, video previews on/off, animated emoji playing or still, reactions shown or hidden and sticker suggestions while typing, links underlined, my typing shown to others or not, spell checking. Size and line height stay "null" until the
+// message text size, line height, a higher-contrast switch, compact messages (no avatars, name on the text line), spoilers shown right away, video previews on/off, animated emoji playing or still, reactions shown or hidden and sticker suggestions while typing, links underlined, my typing shown to others or not, spell checking, the send button. Size and line height stay "null" until the
 // user moves a slider, so the theme's own values are untouched by default.
 
 import { create } from 'zustand'
@@ -34,6 +34,8 @@ interface ReadingState {
   typing: boolean
   /** Misspelled words underlined in the message box (the browser's / system's own spell checker). */
   spellcheck: boolean
+  /** The send button beside the message box (off: Enter only, as Discord's default; always there on phones). */
+  sendButton: boolean
 }
 
 export const useReading = create<ReadingState>(() => ({
@@ -51,6 +53,7 @@ export const useReading = create<ReadingState>(() => ({
   underline: load('lumen.read.underline', false),
   typing: load('lumen.read.typing', true),
   spellcheck: load('lumen.read.spellcheck', true),
+  sendButton: load('lumen.read.sendButton', true),
 }))
 
 export const toggleReading = () => useReading.setState((s) => ({ reading: !s.reading }))
@@ -68,6 +71,7 @@ export const setStickerHints = (stickerHints: boolean) => useReading.setState({ 
 export const setUnderline = (underline: boolean) => useReading.setState({ underline })
 export const setShowTyping = (typing: boolean) => useReading.setState({ typing })
 export const setSpellcheck = (spellcheck: boolean) => useReading.setState({ spellcheck })
+export const setSendButton = (sendButton: boolean) => useReading.setState({ sendButton })
 
 // CSS reads <html data-reading data-contrast data-compact data-underline data-read-size data-read-line> and --lm-read-size / --lm-read-line / --lm-group-gap.
 function apply(s: ReadingState) {
@@ -109,4 +113,5 @@ useReading.subscribe((s) => {
   save('lumen.read.underline', s.underline)
   save('lumen.read.typing', s.typing)
   save('lumen.read.spellcheck', s.spellcheck)
+  save('lumen.read.sendButton', s.sendButton)
 })

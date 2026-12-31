@@ -2,6 +2,7 @@
 // message link becomes a chip back to the original. A new ordinary message, so nothing new on the gateway; files
 // stay with the original (the quote says how many there were).
 
+import { useReading } from '../lib/reading'
 import { Hash, MessageCircle, MessagesSquare, Send } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
@@ -167,7 +168,7 @@ function ForwardDialog({ message, share, onClose }: { message?: Message; share?:
             ? message.content.trim() || (message.poll ? `Umfrage: ${message.poll.question}` : message.event ? `Event: ${message.event.title}` : 'Anhang')
             : [share!.text.trim(), ...share!.files.map((f) => `📎 ${f.name}`)].filter(Boolean).join('\n') || 'Leer'}
         </div>
-        <input value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Eigene Nachricht dazu (optional)" maxLength={500} className={inputClass} />
+        <input value={comment} onChange={(e) => setComment(e.target.value)} spellCheck={useReading.getState().spellcheck} placeholder="Eigene Nachricht dazu (optional)" maxLength={500} className={inputClass} />
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className="rounded-lg px-4 py-2 text-sm font-medium text-muted hover:text-fg">
             Abbrechen
