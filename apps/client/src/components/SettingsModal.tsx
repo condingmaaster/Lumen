@@ -1219,7 +1219,7 @@ function ReadingControls() {
           className="shrink-0 rounded-lg border border-line bg-surface-2 px-2 py-1 outline-none focus:border-accent"
         >
           <option value="name">Im Namen</option>
-          <option value="dot">Als Punkt daneben</option>
+          <option value="dot">Als Punkt davor</option>
           <option value="off">Nicht anzeigen</option>
         </select>
       </label>

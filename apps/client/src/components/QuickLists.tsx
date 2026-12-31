@@ -1,6 +1,7 @@
-import { AlarmClock, AtSign, Bell, Bookmark, Check, Hash, MessagesSquare, PanelRight, Pencil, PictureInPicture2, Star, Volume2, X } from 'lucide-react'
+import { AlarmClock, AtSign, Bell, Bookmark, Check, CheckCheck, Hash, MessagesSquare, PanelRight, Pencil, PictureInPicture2, Star, Volume2, X } from 'lucide-react'
 import { useEffect } from 'react'
 import type { ReactNode } from 'react'
+import { markRead } from '../lib/actions'
 import { removeBookmark, useBookmarks } from '../lib/bookmarks'
 import { useDrafts } from '../lib/drafts'
 import { markMentionsSeen, mentionEntry, removeMention, useMentionsInbox } from '../lib/mentionsInbox'
@@ -193,6 +194,7 @@ function QuickBody({ kind, onPicked, docked }: { kind: Kind; onPicked?: () => vo
   const me = useStore((s) => s.me)
   const favorites = useFavorites((s) => s.ids)
   const unreadIds = useActivityIds()
+  const unread = useStore((s) => s.unread)
   const drafts = useDrafts((s) => s.drafts)
   const bookmarks = useBookmarks((s) => s.items)
   const messages = useStore((s) => s.messages)
@@ -238,9 +240,11 @@ function QuickBody({ kind, onPicked, docked }: { kind: Kind; onPicked?: () => vo
       if (p) entries.push({ ...p, hint: p.space ?? '' })
     }
   } else if (kind === 'activity') {
+    // As Discord's inbox "Ungelesen": how many are new, and a check to mark one read without opening it.
     for (const id of unreadIds) {
       const p = places.get(id)
-      if (p) entries.push({ ...p, hint: p.space ?? '' })
+      const n = unread[id] ?? 0
+      if (p) entries.push({ ...p, hint: `${n > 99 ? '99+' : n} neu${p.space ? ` · ${p.space}` : ''}`, remove: () => markRead(id) })
     }
   } else if (kind === 'bookmarks') {
     for (const b of Object.values(bookmarks).sort((x, y) => y.savedAt - x.savedAt)) {
@@ -341,7 +345,15 @@ function QuickBody({ kind, onPicked, docked }: { kind: Kind; onPicked?: () => vo
             </p>
           </div>
         ) : (
-          shown.map((e) => (
+          <>
+          {kind === 'activity' && entries.length > 1 && (
+            <div className="flex justify-end px-1 pb-1">
+              <button onClick={() => unreadIds.forEach(markRead)} className="flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-muted hover:bg-surface-2 hover:text-fg">
+                <CheckCheck size={14} /> Alle als gelesen markieren
+              </button>
+            </div>
+          )}
+          {shown.map((e) => (
             <div key={e.id} {...sort.item(e.id)} className="flex items-center">
               <button
                 onClick={() => open(e)}
@@ -355,12 +367,18 @@ function QuickBody({ kind, onPicked, docked }: { kind: Kind; onPicked?: () => vo
                 </span>
               </button>
               {e.remove && (
-                <button onClick={e.remove} title={kind === 'mentions' ? 'Aus der Liste entfernen' : 'Aus Gemerkt entfernen'} className="ml-1 shrink-0 rounded-md p-1.5 text-faint hover:bg-surface-2 hover:text-fg">
-                  <X size={16} />
+                <button
+                  onClick={e.remove}
+                  title={kind === 'activity' ? 'Als gelesen markieren' : kind === 'mentions' ? 'Aus der Liste entfernen' : 'Aus Gemerkt entfernen'}
+                  aria-label={kind === 'activity' ? `${e.title} als gelesen markieren` : undefined}
+                  className="ml-1 shrink-0 rounded-md p-1.5 text-faint hover:bg-surface-2 hover:text-fg"
+                >
+                  {kind === 'activity' ? <Check size={16} /> : <X size={16} />}
                 </button>
               )}
             </div>
-          ))
+          ))}
+          </>
         )}
       </div>
     </>

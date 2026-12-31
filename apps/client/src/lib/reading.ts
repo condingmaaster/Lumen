@@ -11,6 +11,9 @@ export const GAP_RANGE = { min: 0, max: 24, step: 1 }
 export const SATURATION_RANGE = { min: 0, max: 100, step: 5 }
 export const SPEECH_RANGE = { min: 0.5, max: 2, step: 0.1 }
 
+/** A stored number outside its slider's range (edited by hand, an older version) counts as unset. */
+const inRange = (v: number | null, r: { min: number; max: number }) => (typeof v === 'number' && v >= r.min && v <= r.max ? v : null)
+
 interface ReadingState {
   /** Reading mode is a momentary view: never persisted, so the app never starts with hidden columns. */
   reading: boolean
@@ -72,7 +75,7 @@ export const useReading = create<ReadingState>(() => ({
   gifs: load('lumen.read.gifs', true),
   nameStyles: load('lumen.read.nameStyles', true),
   saturation: load<number | null>('lumen.read.saturation', null),
-  speechRate: load<number | null>('lumen.read.speechRate', null),
+  speechRate: inRange(load<number | null>('lumen.read.speechRate', null), SPEECH_RANGE),
   nameColor: load<'name' | 'dot' | 'off'>('lumen.read.nameColor', 'name'),
 }))
 
