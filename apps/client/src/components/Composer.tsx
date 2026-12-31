@@ -5,7 +5,7 @@ import { LargeUploadError, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, SPOILER, forma
 import { ApiError } from '../lib/api'
 import { editMessage, notifyTyping, openDm, resetTyping, toggleReaction } from '../lib/actions'
 import { mediaUrl, sendMessage } from '../lib/connection'
-import { getDraft, setDraft } from '../lib/drafts'
+import { getDraft, setDraft, useDrafts } from '../lib/drafts'
 import { emojiIndex, plainText, reactionKey, resolveShortcodes, stickerIdOf, stickerMarker, useEmojiIndex } from '../lib/customEmoji'
 import { emojiByCode, emojiOnlyCount, findEmoji, pushRecent, searchEmojis, shortName, shortcodeQuery, withTone } from '../lib/emoji'
 import type { Emoji } from '../lib/emoji'
@@ -316,6 +316,12 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
   useEffect(() => {
     setDraft(channelId, text)
   }, [channelId, text])
+  // Changed from outside (text dropped on this chat's row, the draft list): take it over, so the next
+  // keystroke doesn't write the old text back. A blank text is stored as no draft, so it counts as equal.
+  const storedDraft = useDrafts((s) => s.drafts[channelId] ?? '')
+  useEffect(() => {
+    setText((t) => (storedDraft !== (t.trim() ? t : '') ? storedDraft : t))
+  }, [storedDraft])
   // "Schreiben" from a channel menu or the draft list: put the cursor in this composer.
   const focusRequest = useUi((s) => s.focusRequest)
   useEffect(() => {
@@ -528,7 +534,7 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
     const sub = /^s\/([^/\n]+)\/([^/\n]*)\/?$/.exec(t)
     if (!sub) return false
     // My last message with text: a picture or a sticker after it is skipped.
-    const own = [...list].reverse().find((m) => m.author.id === meId && !m.pending && !!m.content.trim() && !stickerIdOf(m.content))
+    const own = [...list].reverse().find((m) => m.author.id === meId && !m.pending && !m.failed && !!m.content.trim() && !stickerIdOf(m.content))
     if (!own) return false
     if (!own.content.includes(sub[1])) {
       toast(`„${sub[1]}“ steht nicht in deiner letzten Nachricht.`, { kind: 'error' })

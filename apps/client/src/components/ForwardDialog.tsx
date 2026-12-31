@@ -128,7 +128,8 @@ function ForwardDialog({ message, share, onClose }: { message?: Message; share?:
     else if (share) {
       const name = targets.find((t) => t.id === to)?.name ?? 'Chat'
       const label = state.dms[to] ? name : `#${name}`
-      const text = [comment.trim(), share.text.trim()].filter(Boolean).join('\n').slice(0, MAX_MESSAGE_LEN)
+      // Cut by whole characters (the server counts them so), never through an emoji.
+      const text = [...[comment.trim(), share.text.trim()].filter(Boolean).join('\n')].slice(0, MAX_MESSAGE_LEN).join('')
       void sendFiles(to, share.files, label, text)
     }
     onClose()
