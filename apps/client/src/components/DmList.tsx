@@ -1,5 +1,5 @@
 import { CheckCheck, Copy, HeadphoneOff, IdCard, LogOut, PanelRight, PictureInPicture2, Pin, PinOff, Plus, Search, UserRound, Users, X } from 'lucide-react'
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { HTMLAttributes } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { addGroupMember, markRead, openDm, removeGroupMember } from '../lib/actions'
@@ -15,7 +15,7 @@ import { chatRect } from '../lib/callWindow'
 import { isMobile } from '../lib/mobile'
 import { load } from '../lib/storage'
 import { muteFor, unmute, useMuted } from '../lib/muted'
-import { useStore } from '../lib/store'
+import { typingIn, useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { nameplateOf } from '../lib/cosmetics'
 import { Avatar, UserAvatar } from './Avatar'
@@ -25,6 +25,7 @@ import { MUTE_TIMES, untilText } from './ChannelSidebar'
 import { ConfirmDialog, MenuItem, MenuSeparator, Modal, ModalHeader, copyText, useContextMenu } from './Overlay'
 import { FriendMenuItems } from './UserMenu'
 import { DockChatChoice, DockChatItem } from './DockMenu'
+import './chatfx.css'
 
 export function dmTitle(dm: DmChannel, me: Me | null): string {
   if (dm.kind === 'dm') return dm.recipients[0] ? displayName(dm.recipients[0]) : 'Unbekannt'
@@ -148,12 +149,27 @@ export function DmList({ docked = false }: { docked?: boolean }) {
   )
 }
 
+/** Who is typing in a conversation right now, as in Discord's DM list; checked again when the last typing runs out. */
+function useTyping(channelId: string) {
+  const until = useStore((s) => Math.max(0, ...Object.values(s.typing[channelId] ?? {})))
+  const [, tick] = useState(0)
+  useEffect(() => {
+    const left = until - Date.now()
+    if (left <= 0) return
+    const t = setTimeout(() => tick((n) => n + 1), left + 50)
+    return () => clearTimeout(t)
+  }, [until])
+  return useStore(useShallow((s) => typingIn(s, channelId).map((u) => u.id)))
+}
+
 function DmRow({ dm, active, pinned, sortProps }: { dm: DmChannel; active: boolean; pinned?: boolean; sortProps?: HTMLAttributes<HTMLDivElement> }) {
   const me = useStore((s) => s.me)
   const unread = useStore((s) => s.unread[dm.id] ?? 0)
   const other = dm.kind === 'dm' ? dm.recipients[0] : undefined
   const plated = useStore((s) => (other ? !!nameplateOf(s.users[other.id] ?? other) : false))
   const custom = useStore((s) => (other ? s.presences[other.id]?.custom_status : null))
+  const typing = useTyping(dm.id)
+  const typerName = useStore((s) => (typing[0] && s.users[typing[0]] ? displayName(s.users[typing[0]]) : ''))
   const openHome = useUi((s) => s.openHome)
   const [leaving, setLeaving] = useState(false)
   const menu = useContextMenu()
@@ -195,7 +211,16 @@ function DmRow({ dm, active, pinned, sortProps }: { dm: DmChannel; active: boole
       {other ? <UserAvatar user={other} size={32} showStatus ring="border-app" /> : <GroupIcon dm={dm} size={32} />}
       <div className="min-w-0 flex-1 leading-tight">
         <div className={`truncate text-[15px] ${unread && !muted ? 'font-semibold' : 'font-medium'}`}>{dmTitle(dm, me)}</div>
-        {dm.kind === 'group_dm' ? (
+        {typing.length > 0 ? (
+          <div className="flex items-center gap-1.5 text-xs text-muted">
+            <span className="inline-flex gap-[3px]" aria-hidden>
+              {[0, 1, 2].map((i) => (
+                <span key={i} className="lm-typing-dot h-1 w-1 rounded-full bg-muted" />
+              ))}
+            </span>
+            <span className="truncate">{dm.kind !== 'group_dm' ? 'schreibt …' : typing.length > 1 ? `${typing.length} schreiben …` : `${typerName} schreibt …`}</span>
+          </div>
+        ) : dm.kind === 'group_dm' ? (
           <div className="truncate text-xs text-faint">{dm.recipients.length + 1} Mitglieder</div>
         ) : (
           custom && <div className="truncate text-xs text-faint">{custom}</div>
