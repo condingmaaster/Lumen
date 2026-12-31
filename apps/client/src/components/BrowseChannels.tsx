@@ -1,4 +1,5 @@
-import { Hash, Volume2 } from 'lucide-react'
+import { Hash, Search, Volume2 } from 'lucide-react'
+import { useState } from 'react'
 import { setChannelHidden, useHiddenChannels } from '../lib/muted'
 import { sortedCategories, sortedChannels, useOrder } from '../lib/order'
 import type { Space } from '../lib/protocol'
@@ -11,12 +12,22 @@ export function BrowseChannels({ space, onClose }: { space: Space; onClose: () =
   const categories = sortedCategories(space, lists)
   const all = categories.flatMap((c) => c.channels.map((ch) => ch.id))
   const shown = all.filter((id) => !hidden.includes(id)).length
+  const [query, setQuery] = useState('')
+  const q = query.trim().toLowerCase()
   return (
     <Modal onClose={onClose} label="Kanäle durchsuchen">
       <ModalHeader title="Kanäle durchsuchen" subtitle={`${shown} von ${all.length} Kanälen in deiner Liste. Gilt nur auf diesem Gerät.`} onClose={onClose} />
+      {all.length > 8 && (
+        <label className="mx-5 mb-3 flex items-center gap-2 rounded-lg border border-line bg-surface px-2.5 py-1.5 focus-within:border-accent">
+          <Search size={15} className="shrink-0 text-faint" />
+          <input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Kanal suchen" aria-label="Kanal suchen" className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
+        </label>
+      )}
       <div className="max-h-[60vh] space-y-4 overflow-y-auto px-5 pb-5">
         {categories.map((cat) => {
-          const ids = cat.channels.map((ch) => ch.id)
+          const matches = q ? sortedChannels(cat, lists).filter((ch) => ch.name.toLowerCase().includes(q) || cat.name.toLowerCase().includes(q)) : sortedChannels(cat, lists)
+          if (q && !matches.length) return null
+          const ids = matches.map((ch) => ch.id)
           const allOn = ids.every((id) => !hidden.includes(id))
           return (
             <section key={cat.id}>
@@ -28,7 +39,7 @@ export function BrowseChannels({ space, onClose }: { space: Space; onClose: () =
                   </button>
                 )}
               </div>
-              {sortedChannels(cat, lists).map((ch) => {
+              {matches.map((ch) => {
                 const on = !hidden.includes(ch.id)
                 const Icon = ch.kind === 'text' ? Hash : Volume2
                 return (
