@@ -65,3 +65,25 @@ test('mention inbox: a long text is cut by characters, never inside an emoji', a
   const e = mentionEntry({ id: 'm', channel_id: 'c', author: { id: 'u', username: 'a' }, content: `${'x'.repeat(139)}😀 und mehr`, created_at: 1 })
   assert.equal(e.text, `${'x'.repeat(139)}😀`)
 })
+
+test('bookmarks: a waiting reminder is the last to make room; bad saved entries are tidied', async () => {
+  const b = await import('../src/lib/bookmarks.ts')
+  const m = (i) => ({ id: `b${i}`, channel_id: 'c', author: { id: 'u', username: 'a' }, content: 'x', created_at: i })
+  b.useBookmarks.setState({ items: {} })
+  b.remindLater(m(0), 3_600_000)
+  for (let i = 1; i <= 500; i++) b.toggleBookmark(m(i))
+  const items = b.useBookmarks.getState().items
+  assert.equal(Object.keys(items).length, 500)
+  assert.ok(items.b0 && !items.b1)
+  b.useBookmarks.setState({ items: {} })
+})
+
+test('prefs: quiet hours need a real time of day', async () => {
+  const { usePrefs, inQuietHours } = await import('../src/lib/prefs.ts')
+  usePrefs.getState().set({ quiet: true, quietFrom: '99:99', quietTo: '07:00' })
+  assert.equal(inQuietHours(new Date(2026, 0, 1, 3, 0)), false)
+  usePrefs.getState().set({ quietFrom: '22:00' })
+  assert.equal(inQuietHours(new Date(2026, 0, 1, 3, 0)), true)
+  assert.equal(inQuietHours(new Date(2026, 0, 1, 12, 0)), false)
+  usePrefs.getState().set({ quiet: false })
+})

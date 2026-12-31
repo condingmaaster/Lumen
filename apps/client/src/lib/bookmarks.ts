@@ -30,17 +30,26 @@ const objectOr = (v: unknown): Record<string, Bookmark> => {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return {}
   const out: Record<string, Bookmark> = {}
   for (const [id, b] of Object.entries(v as Record<string, unknown>)) {
-    if (!b || typeof b !== 'object' || typeof (b as Bookmark).messageId !== 'string') continue
-    const { remindAt, ...rest } = b as Bookmark
-    out[id] = typeof remindAt === 'number' && Number.isFinite(remindAt) ? { ...rest, remindAt } : rest
+    const x = b as Bookmark
+    if (!x || typeof x !== 'object' || typeof x.messageId !== 'string' || typeof x.channelId !== 'string') continue
+    const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
+    const rest = { channelId: x.channelId, messageId: x.messageId, author: typeof x.author === 'string' ? x.author : '', text: typeof x.text === 'string' ? x.text : '', at: num(x.at), savedAt: num(x.savedAt) }
+    out[id] = typeof x.remindAt === 'number' && Number.isFinite(x.remindAt) ? { ...rest, remindAt: x.remindAt } : rest
   }
   return out
 }
 
+const KEY = 'lumen.bookmarks'
 export const useBookmarks = create<{ items: Record<string, Bookmark>; pulse: number }>(() => ({
-  items: objectOr(load<unknown>('lumen.bookmarks', {})),
+  items: objectOr(load<unknown>(KEY, {})),
   pulse: 0,
 }))
+
+// Changed in another tab: this one follows, so it never writes its old list back over it.
+if (typeof window !== 'undefined')
+  addEventListener('storage', (e) => {
+    if (e.key === KEY || e.key === null) useBookmarks.setState({ items: objectOr(load<unknown>(KEY, {})) })
+  })
 
 export const isBookmarked = (messageId: string) => Object.hasOwn(useBookmarks.getState().items, messageId)
 
@@ -54,10 +63,11 @@ export function toggleBookmark(m: Message): boolean {
     return false
   }
   const text = [...m.content.trim().replace(/\s+/g, ' ')].slice(0, 140).join('') || (m.attachments?.length ? 'Anhang' : '')
-  const next = { ...items, [m.id]: { channelId: m.channel_id, messageId: m.id, author: displayName(m.author), text, at: m.created_at, savedAt: Date.now() } }
-  // Over the limit the oldest saves make room.
+  const next: Record<string, Bookmark> = { ...items, [m.id]: { channelId: m.channel_id, messageId: m.id, author: displayName(m.author), text, at: m.created_at, savedAt: Date.now() } }
+  // Over the limit the oldest saves make room; one still waiting to remind goes last.
   const keys = Object.keys(next)
-  if (keys.length > MAX) for (const k of keys.sort((a, b) => next[a].savedAt - next[b].savedAt).slice(0, keys.length - MAX)) delete next[k]
+  const waits = (k: string) => (next[k].remindAt ? 1 : 0)
+  if (keys.length > MAX) for (const k of keys.sort((a, b) => waits(a) - waits(b) || next[a].savedAt - next[b].savedAt).slice(0, keys.length - MAX)) delete next[k]
   useBookmarks.setState({ items: next, pulse: pulse + 1 })
   return true
 }
@@ -115,6 +125,6 @@ export function removeBookmark(messageId: string) {
 
 useBookmarks.subscribe((s, prev) => {
   if (s.items === prev.items) return
-  save('lumen.bookmarks', s.items)
+  save(KEY, s.items)
   due()
 })

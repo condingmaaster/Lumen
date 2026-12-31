@@ -34,6 +34,12 @@ function valid(v: unknown): DockLayout[] {
 export const useDockLayouts = create<{ layouts: DockLayout[] }>(() => ({ layouts: valid(load(KEY, [])) }))
 useDockLayouts.subscribe((s) => save(KEY, s.layouts))
 
+// Changed in another tab: this one follows, so it never writes its old layouts back over it.
+if (typeof window !== 'undefined')
+  addEventListener('storage', (e) => {
+    if (e.key === KEY || e.key === null) useDockLayouts.setState({ layouts: valid(load(KEY, [])) })
+  })
+
 const set = (layouts: DockLayout[]) => useDockLayouts.setState({ layouts })
 
 /** Saves the dock as it is now: a new layout, or over an existing one (id). False when the list is full. */

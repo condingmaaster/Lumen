@@ -14,6 +14,12 @@ const nicksOr = (v: unknown): Record<string, string> =>
 
 export const useFriendNicks = create<{ nicks: Record<string, string> }>(() => ({ nicks: nicksOr(load<unknown>(KEY, {})) }))
 
+// Changed in another tab: this one follows, so it never writes its old list back over it.
+if (typeof window !== 'undefined')
+  addEventListener('storage', (e) => {
+    if (e.key === KEY || e.key === null) useFriendNicks.setState({ nicks: nicksOr(load<unknown>(KEY, {})) })
+  })
+
 // Never on your own name (another account may have set one for you on this device). The store is read only
 // when called, so the import cycle store → protocol → here stays harmless.
 export const friendNickOf = (userId: string | undefined): string | undefined => {

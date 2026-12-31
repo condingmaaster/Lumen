@@ -30,21 +30,32 @@ interface PrefsState {
   set: (p: Partial<Omit<PrefsState, 'set'>>) => void
 }
 
+const minutes = (hhmm: string) => {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm)
+  // "99:99" is no time of day.
+  return m && Number(m[1]) < 24 && Number(m[2]) < 60 ? Number(m[1]) * 60 + Number(m[2]) : null
+}
+
+// Valid JSON of the wrong type (hand-edited or from an old version) falls back to the default.
+const bool = (key: string, d: boolean) => ((v) => (typeof v === 'boolean' ? v : d))(load<unknown>(key, d))
+const STATUSES: OwnStatus[] = ['online', 'idle', 'dnd', 'invisible']
+const hhmm = (key: string, d: string) => ((v) => (typeof v === 'string' && minutes(v) !== null ? v : d))(load<unknown>(key, d))
+
 export const usePrefs = create<PrefsState>((set) => ({
-  desktopNotifications: load('lumen.notify.desktop', true),
-  sounds: load('lumen.sounds', true),
-  mentionsOnly: load('lumen.notify.mentionsOnly', false),
-  status: load<OwnStatus>('lumen.presence.status', 'online'),
-  customStatus: load<string | null>('lumen.presence.custom', null),
+  desktopNotifications: bool('lumen.notify.desktop', true),
+  sounds: bool('lumen.sounds', true),
+  mentionsOnly: bool('lumen.notify.mentionsOnly', false),
+  status: ((v) => (STATUSES.includes(v as OwnStatus) ? (v as OwnStatus) : 'online'))(load<unknown>('lumen.presence.status', 'online')),
+  customStatus: ((v) => (typeof v === 'string' ? v : null))(load<unknown>('lumen.presence.custom', null)),
   customStatusUntil: ((v) => (typeof v === 'number' && Number.isFinite(v) ? v : null))(load<unknown>('lumen.presence.customUntil', null)),
   statusUntil: ((v) => (typeof v === 'number' && Number.isFinite(v) ? v : null))(load<unknown>('lumen.presence.statusUntil', null)),
-  discordActivity: load('lumen.discord.activity', true),
-  quiet: load('lumen.notify.quiet', false),
-  hidePreview: load('lumen.notify.hidePreview', false),
-  taskbarBadge: load('lumen.notify.taskbarBadge', true),
-  flashTaskbar: load('lumen.notify.flashTaskbar', true),
-  quietFrom: load('lumen.notify.quietFrom', '22:00'),
-  quietTo: load('lumen.notify.quietTo', '07:00'),
+  discordActivity: bool('lumen.discord.activity', true),
+  quiet: bool('lumen.notify.quiet', false),
+  hidePreview: bool('lumen.notify.hidePreview', false),
+  taskbarBadge: bool('lumen.notify.taskbarBadge', true),
+  flashTaskbar: bool('lumen.notify.flashTaskbar', true),
+  quietFrom: hhmm('lumen.notify.quietFrom', '22:00'),
+  quietTo: hhmm('lumen.notify.quietTo', '07:00'),
   set: (p) => set(p),
 }))
 
@@ -65,10 +76,6 @@ usePrefs.subscribe((s) => {
   save('lumen.notify.quietTo', s.quietTo)
 })
 
-const minutes = (hhmm: string) => {
-  const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm)
-  return m ? Number(m[1]) * 60 + Number(m[2]) : null
-}
 
 /** Whether the quiet hours are on right now. */
 export function inQuietHours(now = new Date()): boolean {
