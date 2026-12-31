@@ -144,7 +144,7 @@ function DockLayouts({ empty }: { empty: boolean }) {
     <div className="mt-5">
       <h5 className="mb-1 text-sm font-semibold">Gespeicherte Layouts</h5>
       <p className="mb-2 text-sm text-muted">
-        Die Anordnung von gerade (angedockte Felder, Größen, Reiter und Fenster) unter einem Namen merken und später mit einem Klick oder Strg+Shift+Zahl zurückholen.
+        Die Anordnung von gerade (angedockte Felder, Größen, Reiter und Fenster) unter einem Namen merken und später mit einem Klick oder Strg+Shift+Zahl zurückholen (auf deutscher Tastatur ist Strg+Shift+7 die Kürzel-Liste, Layout 7 dann per Klick).
       </p>
       <div className="flex gap-2">
         <input
