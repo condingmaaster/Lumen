@@ -3,11 +3,11 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { forComposer, leftWindow } from '../lib/dropTo'
 import { LargeUploadError, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, SPOILER, formatSize, isSpoiler, uploadAttachment } from '../lib/attachments'
 import { ApiError } from '../lib/api'
-import { notifyTyping, resetTyping } from '../lib/actions'
+import { editMessage, notifyTyping, resetTyping, toggleReaction } from '../lib/actions'
 import { mediaUrl, sendMessage } from '../lib/connection'
 import { getDraft, setDraft } from '../lib/drafts'
-import { plainText, resolveShortcodes, stickerMarker, useEmojiIndex } from '../lib/customEmoji'
-import { pushRecent, searchEmojis, shortName, shortcodeQuery, withTone } from '../lib/emoji'
+import { emojiIndex, plainText, reactionKey, resolveShortcodes, stickerIdOf, stickerMarker, useEmojiIndex } from '../lib/customEmoji'
+import { emojiByCode, emojiOnlyCount, findEmoji, pushRecent, searchEmojis, shortName, shortcodeQuery, withTone } from '../lib/emoji'
 import type { Emoji } from '../lib/emoji'
 import type { Attachment, Channel, CustomEmoji, PublicUser } from '../lib/protocol'
 import { useReading } from '../lib/reading'
@@ -463,7 +463,42 @@ export function Composer({ channelId, placeholder, mentionable, onEditLast }: Pr
     resetTyping(channelId)
   }
 
+  // Discord's two shorthands: "+:emoji:" (or +😂) reacts to the last message, "s/alt/neu" fixes my last one.
+  // Anything that does not fit (an unknown emoji, no message yet) is sent as plain text, as Discord does.
+  const quickCommand = (t: string): boolean => {
+    const list = useStore.getState().messages[channelId] ?? []
+    const plus = /^\+(\S+)$/.exec(t)
+    if (plus) {
+      const target = [...list].reverse().find((m) => !m.pending)
+      const key = reactionFor(plus[1])
+      if (!target || !key) return false
+      if (offline) return true
+      if (!key.startsWith('c:')) pushRecent(key)
+      toggleReaction(target, key).catch((e) => toast(e instanceof Error ? e.message : 'Reaktion fehlgeschlagen', { kind: 'error' }))
+      clearField()
+      return true
+    }
+    const sub = /^s\/([^/\n]+)\/([^/\n]*)\/?$/.exec(t)
+    if (!sub) return false
+    const own = [...list].reverse().find((m) => m.author.id === meId && !m.pending && !stickerIdOf(m.content))
+    if (!own) return false
+    if (!own.content.includes(sub[1])) {
+      toast(`„${sub[1]}“ steht nicht in deiner letzten Nachricht.`, { kind: 'error' })
+      return true
+    }
+    const next = own.content.replace(sub[1], () => sub[2]).trim()
+    if (!next || next.length > MAX) {
+      toast(next ? `Die Nachricht würde zu lang (höchstens ${MAX} Zeichen).` : 'Danach wäre die Nachricht leer – zum Löschen nimm das Menü der Nachricht.', { kind: 'error' })
+      return true
+    }
+    if (offline) return true
+    if (next !== own.content) editMessage(own, next).catch((e) => toast(e instanceof Error ? e.message : 'Bearbeiten fehlgeschlagen', { kind: 'error' }))
+    clearField()
+    return true
+  }
+
   const submit = () => {
+    if (!ready.length && quickCommand(text.trim())) return
     const cmd = ready.length ? null : runSlash(text.trim(), inSpace)
     if (cmd?.kind === 'error') {
       toast(cmd.message, { kind: 'error' })
@@ -1109,4 +1144,16 @@ function FormatBar({ wrap, quote }: { wrap: (open: string, close?: string) => vo
       ))}
     </div>
   )
+}
+
+/** The reaction a "+…" shorthand means: `:name:` (a server emoji first, as when typing) or one emoji itself; null if none. */
+function reactionFor(token: string): string | null {
+  const code = /^:([a-z0-9_+-]{2,}):$/i.exec(token)?.[1]
+  if (code) {
+    const custom = emojiIndex().emojiByName.get(code.toLowerCase())
+    if (custom) return reactionKey(custom)
+    const e = emojiByCode(code)
+    return e ? withTone(e.char) : null
+  }
+  return emojiOnlyCount(token, 1) === 1 && findEmoji(token) ? token : null
 }
