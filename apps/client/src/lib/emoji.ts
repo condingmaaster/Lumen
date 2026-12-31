@@ -113,6 +113,35 @@ export function subscribeTone(l: () => void) {
   return () => void toneListeners.delete(l)
 }
 
+// Favourites ("Zu Favoriten hinzufügen", as in Discord): unicode emoji by their untoned character, custom ones by
+// their reaction key `c:<id>`. Local to this device, newest last, shown on top of the picker.
+const FAV_KEY = 'lumen.emoji.favorites'
+const FAV_MAX = 60
+const readFavs = () => ((v) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, FAV_MAX) : []))(load<unknown>(FAV_KEY, []))
+let favs: string[] = readFavs()
+const favListeners = new Set<() => void>()
+export const getFavorites = () => favs
+export const isFavorite = (key: string) => favs.includes(key)
+/** Adds or removes `key`; returns whether it is a favourite now (false also when the list is full). */
+export function toggleFavorite(key: string): boolean {
+  const on = !favs.includes(key)
+  if (on && favs.length >= FAV_MAX) return false
+  favs = on ? [...favs, key] : favs.filter((k) => k !== key)
+  save(FAV_KEY, favs)
+  for (const l of favListeners) l()
+  return on
+}
+if (typeof window !== 'undefined')
+  addEventListener('storage', (e) => {
+    if (e.key !== FAV_KEY) return
+    favs = readFavs()
+    for (const l of favListeners) l()
+  })
+export function subscribeFavorites(l: () => void) {
+  favListeners.add(l)
+  return () => void favListeners.delete(l)
+}
+
 /**
  * `char` in the chosen skin tone, when it takes one: the modifier goes right after the one person in it (in place
  * of a following FE0F). Emoji with several people (families) or none stay as they are, they have no single tone.

@@ -1,9 +1,9 @@
-import { Apple, Car, Clock, Flag, Gamepad2, Heart, Lightbulb, PawPrint, Search, Smile, User, X } from 'lucide-react'
+import { Apple, Car, Clock, Flag, Gamepad2, Heart, Lightbulb, PawPrint, Search, Smile, Star, User, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { EASE, motionOk, play, springFrames } from '../lib/anim'
 import { reactionKey, useEmojiIndex } from '../lib/customEmoji'
-import { CATEGORIES, TONES, findEmoji, getRecent, getTone, pushRecent, searchEmojis, setTone, shortName, subscribeTone, withTone } from '../lib/emoji'
+import { CATEGORIES, TONES, findEmoji, getFavorites, getRecent, getTone, pushRecent, searchEmojis, setTone, shortName, subscribeFavorites, subscribeTone, toggleFavorite, withTone } from '../lib/emoji'
 import type { Emoji } from '../lib/emoji'
 import type { CustomEmoji } from '../lib/protocol'
 import { useStore } from '../lib/store'
@@ -11,6 +11,7 @@ import { EmojiImage } from './CustomEmoji'
 import './stagger.css'
 
 const ICONS: Record<string, LucideIcon> = {
+  favorites: Star,
   recent: Clock,
   smileys: Smile,
   people: User,
@@ -75,6 +76,20 @@ export function EmojiPicker({ onPick, onClose, mode = 'text', bare, className = 
   const [activeCat, setActiveCat] = useState('recent')
   const [recent] = useState(() => getRecent())
   const tone = useSyncExternalStore(subscribeTone, getTone)
+  const favKeys = useSyncExternalStore(subscribeFavorites, getFavorites)
+  // Right click (long press on touch) adds or removes a favourite; the footer says which it became.
+  const [favNote, setFavNote] = useState<string | null>(null)
+  const favTimer = useRef(0)
+  useEffect(() => () => clearTimeout(favTimer.current), [])
+  const flipFavorite = (key: string, name: string) => {
+    const before = favKeys.includes(key)
+    const on = toggleFavorite(key)
+    setFavNote(on ? `${name} ist jetzt ein Favorit.` : before ? `${name} ist kein Favorit mehr.` : 'Mehr Favoriten gehen nicht – entferne erst einen.')
+    clearTimeout(favTimer.current)
+    favTimer.current = window.setTimeout(() => setFavNote(null), 2500)
+  }
+  const onMenu = (e: Emoji) => flipFavorite(e.char, `:${shortName(e)}:`)
+  const onMenuCustom = (e: CustomEmoji) => flipFavorite(reactionKey(e), `:${e.name}:`)
   const [toneOpen, setToneOpen] = useState(false)
   const chooseTone = (t: number) => {
     setTone(t)
@@ -101,7 +116,16 @@ export function EmojiPicker({ onPick, onClose, mode = 'text', bare, className = 
     () => spaces.filter((sp) => sp.emojis?.length).map((sp) => ({ id: `space:${sp.id}`, label: sp.name, emojis: sp.emojis ?? [] })),
     [spaces],
   )
-  const navSections = [sections[0], ...spaceSections, ...sections.slice(1)]
+  // Favourites as tiles of both kinds, in the order they were added; a custom one from a server I left drops out.
+  const favorites = useMemo(
+    () =>
+      favKeys
+        .map((k) => (k.startsWith('c:') ? customAll.find((c) => reactionKey(c) === k) : findEmoji(k)))
+        .filter((x): x is Emoji | CustomEmoji => !!x),
+    [favKeys, customAll],
+  )
+  const favSection = favorites.length ? [{ id: 'favorites', label: 'Favoriten' }] : []
+  const navSections = [...favSection, sections[0], ...spaceSections, ...sections.slice(1)]
 
   const pick = (e: Emoji, keepOpen: boolean, el?: Element) => {
     pushRecent(e.char)
@@ -166,7 +190,7 @@ export function EmojiPicker({ onPick, onClose, mode = 'text', bare, className = 
   const onScroll = () => {
     if (results || gliding.current || !scroller.current) return
     const top = scroller.current.scrollTop + 24
-    let current = sections[0].id
+    let current = navSections[0].id
     for (const s of navSections) {
       const el = sectionRefs.current[s.id]
       if (el && el.offsetTop <= top) current = s.id
@@ -262,8 +286,8 @@ export function EmojiPicker({ onPick, onClose, mode = 'text', bare, className = 
           {results ? (
             results.length || customResults?.length ? (
               <>
-                {!!customResults?.length && <CustomSection label="Eigene Emojis" emojis={customResults} onPick={pickCustom} onHover={setHoverCustom} />}
-                {!!results.length && <Section label={`Suchergebnisse – ${results.length}`} emojis={results} onPick={pick} onHover={hoverUnicode} tone={tone} />}
+                {!!customResults?.length && <CustomSection label="Eigene Emojis" emojis={customResults} onPick={pickCustom} onHover={setHoverCustom} onMenu={onMenuCustom} />}
+                {!!results.length && <Section label={`Suchergebnisse – ${results.length}`} emojis={results} onPick={pick} onHover={hoverUnicode} onMenu={onMenu} tone={tone} />}
               </>
             ) : (
               <div className="grid h-full place-items-center text-center text-sm text-muted">
@@ -275,17 +299,31 @@ export function EmojiPicker({ onPick, onClose, mode = 'text', bare, className = 
             )
           ) : (
             <>
+              {!!favorites.length && (
+                <div ref={(el) => void (sectionRefs.current.favorites = el)}>
+                  <FavoriteSection
+                    items={favorites}
+                    tone={tone}
+                    onPick={pick}
+                    onPickCustom={pickCustom}
+                    onHover={hoverUnicode}
+                    onHoverCustom={setHoverCustom}
+                    onMenu={onMenu}
+                    onMenuCustom={onMenuCustom}
+                  />
+                </div>
+              )}
               <div ref={(el) => void (sectionRefs.current.recent = el)}>
-                <Section label={sections[0].label} emojis={sections[0].emojis} onPick={pick} onHover={hoverUnicode} tone={tone} />
+                <Section label={sections[0].label} emojis={sections[0].emojis} onPick={pick} onHover={hoverUnicode} onMenu={onMenu} tone={tone} />
               </div>
               {spaceSections.map((s) => (
                 <div key={s.id} ref={(el) => void (sectionRefs.current[s.id] = el)}>
-                  <CustomSection label={s.label} emojis={s.emojis} onPick={pickCustom} onHover={setHoverCustom} />
+                  <CustomSection label={s.label} emojis={s.emojis} onPick={pickCustom} onHover={setHoverCustom} onMenu={onMenuCustom} />
                 </div>
               ))}
               {sections.slice(1).map((s) => (
                 <div key={s.id} ref={(el) => void (sectionRefs.current[s.id] = el)}>
-                  <Section label={s.label} emojis={s.emojis} onPick={pick} onHover={hoverUnicode} tone={tone} lazy={s.id !== 'smileys'} />
+                  <Section label={s.label} emojis={s.emojis} onPick={pick} onHover={hoverUnicode} onMenu={onMenu} tone={tone} lazy={s.id !== 'smileys'} />
                 </div>
               ))}
             </>
@@ -294,7 +332,11 @@ export function EmojiPicker({ onPick, onClose, mode = 'text', bare, className = 
       </div>
 
       <div className="flex h-12 shrink-0 items-center gap-3 border-t border-line bg-surface px-3">
-        {hoverCustom ? (
+        {favNote ? (
+          <span role="status" className="flex items-center gap-2 text-sm text-fg">
+            <Star size={15} className="shrink-0 text-accent" /> {favNote}
+          </span>
+        ) : hoverCustom ? (
           <>
             <EmojiImage emoji={hoverCustom} big />
             <div className="min-w-0 leading-tight">
@@ -311,7 +353,7 @@ export function EmojiPicker({ onPick, onClose, mode = 'text', bare, className = 
             </div>
           </>
         ) : (
-          <span className="text-xs text-faint">Shift + Klick wählt mehrere Emojis aus</span>
+          <span className="text-xs text-faint">Shift + Klick wählt mehrere aus · Rechtsklick: Favorit</span>
         )}
       </div>
     </div>
@@ -323,11 +365,13 @@ const CustomSection = memo(function CustomSection({
   emojis,
   onPick,
   onHover,
+  onMenu,
 }: {
   label: string
   emojis: CustomEmoji[]
   onPick: (e: CustomEmoji, keepOpen: boolean, el?: Element) => void
   onHover: (e: CustomEmoji | null) => void
+  onMenu: (e: CustomEmoji) => void
 }) {
   return (
     <section>
@@ -337,6 +381,7 @@ const CustomSection = memo(function CustomSection({
           <button
             key={e.id}
             onClick={(ev) => onPick(e, ev.shiftKey, ev.currentTarget)}
+            onContextMenu={(ev) => (ev.preventDefault(), onMenu(e))}
             onMouseEnter={() => onHover(e)}
             onMouseLeave={() => onHover(null)}
             className="grid aspect-square place-items-center rounded-lg p-1 transition-transform hover:scale-110 hover:bg-surface-2"
@@ -355,6 +400,7 @@ const Section = memo(function Section({
   emojis,
   onPick,
   onHover,
+  onMenu,
   lazy,
   tone,
 }: {
@@ -362,6 +408,7 @@ const Section = memo(function Section({
   emojis: Emoji[]
   onPick: (e: Emoji, keepOpen: boolean, el?: Element) => void
   onHover: (e: Emoji | null) => void
+  onMenu: (e: Emoji) => void
   lazy?: boolean
   tone: number
 }) {
@@ -381,6 +428,7 @@ const Section = memo(function Section({
           <button
             key={e.char}
             onClick={(ev) => onPick(e, ev.shiftKey, ev.currentTarget)}
+            onContextMenu={(ev) => (ev.preventDefault(), onMenu(e))}
             onMouseEnter={() => onHover(e)}
             // The rows on screen at opening unfold diagonally; later ones just appear.
             style={!lazy && i < COLS * 6 ? ({ '--lm-d': Math.floor(i / COLS) + (i % COLS) } as React.CSSProperties) : undefined}
@@ -395,6 +443,61 @@ const Section = memo(function Section({
   )
 })
 
+
+/** Favourites on top: unicode and custom emoji mixed, as added. */
+function FavoriteSection({
+  items,
+  tone,
+  onPick,
+  onPickCustom,
+  onHover,
+  onHoverCustom,
+  onMenu,
+  onMenuCustom,
+}: {
+  items: (Emoji | CustomEmoji)[]
+  tone: number
+  onPick: (e: Emoji, keepOpen: boolean, el?: Element) => void
+  onPickCustom: (e: CustomEmoji, keepOpen: boolean, el?: Element) => void
+  onHover: (e: Emoji | null) => void
+  onHoverCustom: (e: CustomEmoji | null) => void
+  onMenu: (e: Emoji) => void
+  onMenuCustom: (e: CustomEmoji) => void
+}) {
+  return (
+    <section>
+      <h4 className="sticky top-0 z-10 -mx-2 bg-elevated px-3 pt-2.5 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-faint">Favoriten</h4>
+      <div className="grid gap-0.5" style={{ gridTemplateColumns: `repeat(${COLS}, minmax(0, 1fr))` }}>
+        {items.map((e) =>
+          'char' in e ? (
+            <button
+              key={e.char}
+              onClick={(ev) => onPick(e, ev.shiftKey, ev.currentTarget)}
+              onContextMenu={(ev) => (ev.preventDefault(), onMenu(e))}
+              onMouseEnter={() => onHover(e)}
+              className="grid aspect-square place-items-center rounded-lg text-[26px] leading-none transition-transform hover:scale-110 hover:bg-surface-2"
+              title={`:${shortName(e)}: · Rechtsklick entfernt`}
+            >
+              {withTone(e.char, tone)}
+            </button>
+          ) : (
+            <button
+              key={e.id}
+              onClick={(ev) => onPickCustom(e, ev.shiftKey, ev.currentTarget)}
+              onContextMenu={(ev) => (ev.preventDefault(), onMenuCustom(e))}
+              onMouseEnter={() => onHoverCustom(e)}
+              onMouseLeave={() => onHoverCustom(null)}
+              className="grid aspect-square place-items-center rounded-lg p-1 transition-transform hover:scale-110 hover:bg-surface-2"
+              title={`:${e.name}: · Rechtsklick entfernt`}
+            >
+              <EmojiImage emoji={e} big className="!h-full !w-full" />
+            </button>
+          ),
+        )}
+      </div>
+    </section>
+  )
+}
 
 // The hand in the header shows the skin tone; open, the six tones fan out beside it, as in Discord.
 function ToneChooser({ tone, open, onOpen, onChoose }: { tone: number; open: boolean; onOpen: (open: boolean) => void; onChoose: (t: number) => void }) {
