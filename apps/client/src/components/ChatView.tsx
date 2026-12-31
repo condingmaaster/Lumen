@@ -564,6 +564,17 @@ export function ChatView({
       if (v.kind === 'home' && v.dmId === channelId) useUi.getState().openHome(null)
     }
   }, [dm, docked, channelId])
+  // The open channel deleted: on to the server itself (its first channel), as in Discord.
+  const hadChannel = useRef<string | null>(null)
+  useEffect(() => {
+    if (channel) hadChannel.current = channel.space_id
+    else if (hadChannel.current && !docked && !inThread) {
+      const spaceId = hadChannel.current
+      hadChannel.current = null
+      const v = useUi.getState().view
+      if (v.kind === 'space' && v.channelId === channelId) useUi.getState().openSpace(spaceId, null)
+    }
+  }, [channel, docked, inThread, channelId])
 
   if (!channel && !dm && !thread) {
     return (
