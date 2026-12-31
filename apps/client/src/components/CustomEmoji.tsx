@@ -1,14 +1,72 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { customIdOf, customToken, useEmojiIndex } from '../lib/customEmoji'
 import { mediaUrl } from '../lib/connection'
 import { useReading } from '../lib/reading'
 import type { CustomEmoji } from '../lib/protocol'
+import { FAV_MAX, isFavorite, subscribeFavorites, toggleFavorite } from '../lib/emoji'
+import { useStore } from '../lib/store'
+import { toast } from '../lib/toast'
+import { Floating, anchorOf, copyText } from './Overlay'
+import type { Anchor } from './Overlay'
 
 /** One custom emoji as an inline image; unknown (deleted) ones stay as `:name:` text. */
 export function CustomEmojiImg({ id, name, big }: { id: string; name: string; big?: boolean }) {
   const emoji = useEmojiIndex().emojiById.get(id)
+  // A click shows where it comes from, as in Discord (with "Zu Favoriten" for the picker).
+  const [at, setAt] = useState<Anchor | null>(null)
   if (!emoji) return <span className="text-faint">:{name}:</span>
-  return <EmojiImage emoji={emoji} big={big} />
+  const open = (el: Element) => setAt((a) => (a ? null : anchorOf(el)))
+  return (
+    <>
+      <span
+        role="button"
+        tabIndex={0}
+        aria-label={`:${emoji.name}: – Emoji-Infos`}
+        className="cursor-pointer"
+        onClick={(e) => (e.stopPropagation(), open(e.currentTarget))}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter' && e.key !== ' ') return
+          e.preventDefault()
+          e.stopPropagation()
+          open(e.currentTarget)
+        }}
+      >
+        <EmojiImage emoji={emoji} big={big} />
+      </span>
+      {at && (
+        <Floating anchor={at} side="top" align="center" onClose={() => setAt(null)}>
+          <EmojiCard emoji={emoji} />
+        </Floating>
+      )}
+    </>
+  )
+}
+
+function EmojiCard({ emoji }: { emoji: CustomEmoji }) {
+  const key = `c:${emoji.id}`
+  const fav = useSyncExternalStore(subscribeFavorites, () => isFavorite(key))
+  const space = useStore((s) => s.spaces.find((sp) => sp.id === emoji.space_id)?.name)
+  const flip = () => {
+    if (!fav && !toggleFavorite(key)) toast(`Höchstens ${FAV_MAX} Favoriten – nimm erst einen raus.`, { kind: 'error' })
+    else if (fav) toggleFavorite(key)
+  }
+  return (
+    <div className="lm-menu glass flex w-64 items-center gap-3 rounded-card border border-line bg-elevated p-3 shadow-2xl">
+      <EmojiImage emoji={emoji} big className="!h-12 !w-12 shrink-0" />
+      <div className="min-w-0 flex-1">
+        <p className="truncate font-semibold text-fg">:{emoji.name}:</p>
+        <p className="truncate text-xs text-muted">{space ? `Eigenes Emoji von ${space}` : 'Eigenes Emoji'}</p>
+        <div className="mt-2 flex gap-1.5">
+          <button onClick={flip} className={`rounded-full border px-2 py-0.5 text-xs transition-colors ${fav ? 'border-warning/60 text-warning' : 'border-line text-muted hover:text-fg'}`}>
+            {fav ? '★ Favorit' : '☆ Zu Favoriten'}
+          </button>
+          <button onClick={() => void copyText(`:${emoji.name}:`, true)} className="rounded-full border border-line px-2 py-0.5 text-xs text-muted hover:text-fg">
+            Kürzel kopieren
+          </button>
+        </div>
+      </div>
+    </div>
+  )
 }
 
 export function EmojiImage({ emoji, big, className = '' }: { emoji: CustomEmoji; big?: boolean; className?: string }) {
