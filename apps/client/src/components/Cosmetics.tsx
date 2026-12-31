@@ -4,6 +4,7 @@ import type { CSSProperties } from 'react'
 import { frameOf, nameStyleProps, nameTextFx, nameplateOf, useLiveUser } from '../lib/cosmetics'
 import type { PublicUser } from '../lib/protocol'
 import { useMemberName } from '../lib/nicknames'
+import { useReading } from '../lib/reading'
 import { fxById } from '../lib/textfx'
 import { TextFxRun } from './TextFx'
 import './cosmetics.css'
@@ -30,9 +31,11 @@ export function StyledName({
 }) {
   const stored = useLiveUser(user)
   const u = live ? stored : user
-  const { style: own, ...data } = nameStyleProps(u)
+  // Switched off on this device: plain names (the settings preview still shows the style being picked).
+  const plain = !useReading((s) => s.nameStyles) && live
+  const { style: own, ...data } = plain ? {} : nameStyleProps(u)
   const name = useMemberName(spaceId, u)!
-  const fx = fxById(nameTextFx(u.name_effect) ?? '')
+  const fx = plain ? undefined : fxById(nameTextFx(u.name_effect) ?? '')
   return (
     <span className={`cz-name ${className}`} data-anim={anim} {...data} style={{ ...style, ...own }}>
       {fx ? (

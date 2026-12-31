@@ -36,9 +36,10 @@ function StillEmoji({ emoji, big, className }: { emoji: CustomEmoji; big?: boole
 export function StillImage({ src, label, className }: { src: string; label: string; className: string }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const [hover, setHover] = useState(false)
+  // The canvas stays mounted (hidden while the moving picture shows), so leaving brings the still frame back at once.
   useEffect(() => {
     const c = canvas.current
-    if (hover || !c) return
+    if (!c) return
     // Blank until the (new) picture is there, never the one before.
     c.width = c.height = 1
     const img = new Image()
@@ -57,9 +58,24 @@ export function StillImage({ src, label, className }: { src: string; label: stri
       seen.disconnect()
       img.onload = null
     }
-  }, [src, hover])
-  if (hover) return <img src={src} alt={label} title={label} draggable={false} className={className} onMouseLeave={() => setHover(false)} />
-  return <canvas ref={canvas} width={1} height={1} role="img" aria-label={label} title={label} className={className} onMouseEnter={() => setHover(true)} />
+  }, [src])
+  return (
+    <>
+      {hover && <img src={src} alt={label} title={label} draggable={false} className={className} onMouseLeave={() => setHover(false)} />}
+      <canvas
+        ref={canvas}
+        width={1}
+        height={1}
+        role="img"
+        aria-label={label}
+        title={label}
+        className={className}
+        hidden={hover}
+        style={hover ? { display: 'none' } : undefined}
+        onMouseEnter={() => setHover(true)}
+      />
+    </>
+  )
 }
 
 /** The glyph of a reaction: unicode text, or the image of a custom emoji (nothing once it was deleted). */

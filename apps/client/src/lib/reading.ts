@@ -40,6 +40,8 @@ interface ReadingState {
   compactAvatars: boolean
   /** Uploaded GIF pictures move in the chat; off, they stand still until pointed at ("GIFs automatisch abspielen"). */
   gifs: boolean
+  /** Others' name styles (font, colors, effects) shown; off, every name in plain text ("Namensstile anzeigen"). */
+  nameStyles: boolean
 }
 
 export const useReading = create<ReadingState>(() => ({
@@ -60,6 +62,7 @@ export const useReading = create<ReadingState>(() => ({
   sendButton: load('lumen.read.sendButton', true),
   compactAvatars: load('lumen.read.compactAvatars', false),
   gifs: load('lumen.read.gifs', true),
+  nameStyles: load('lumen.read.nameStyles', true),
 }))
 
 export const toggleReading = () => useReading.setState((s) => ({ reading: !s.reading }))
@@ -80,6 +83,7 @@ export const setSpellcheck = (spellcheck: boolean) => useReading.setState({ spel
 export const setSendButton = (sendButton: boolean) => useReading.setState({ sendButton })
 export const setCompactAvatars = (compactAvatars: boolean) => useReading.setState({ compactAvatars })
 export const setGifs = (gifs: boolean) => useReading.setState({ gifs })
+export const setNameStyles = (nameStyles: boolean) => useReading.setState({ nameStyles })
 
 // CSS reads <html data-reading data-contrast data-compact data-underline data-compact-av data-read-size data-read-line> and --lm-read-size / --lm-read-line / --lm-group-gap.
 function apply(s: ReadingState) {
@@ -125,4 +129,5 @@ useReading.subscribe((s) => {
   save('lumen.read.sendButton', s.sendButton)
   save('lumen.read.compactAvatars', s.compactAvatars)
   save('lumen.read.gifs', s.gifs)
+  save('lumen.read.nameStyles', s.nameStyles)
 })
