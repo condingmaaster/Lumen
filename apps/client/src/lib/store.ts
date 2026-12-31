@@ -314,7 +314,8 @@ export const useStore = create<LumenState>((set, get) => ({
         set({
           messages: {
             ...s.messages,
-            [f.channel_id]: (s.messages[f.channel_id] ?? []).filter((m) => m.id !== f.message_id),
+            // Replies keep no quote of it (as the server sends them, and as purgeAuthor does).
+            [f.channel_id]: (s.messages[f.channel_id] ?? []).filter((m) => m.id !== f.message_id).map((m) => (m.reply_to?.id === f.message_id ? { ...m, reply_to: null } : m)),
           },
           // A deleted message is unpinned too (the gateway sends no pin_update for it).
           pins: pinsAfter(s.pins, undefined, { channel_id: f.channel_id, message_id: f.message_id, pinned: false }),
@@ -510,8 +511,8 @@ export const useStore = create<LumenState>((set, get) => ({
       if (deletedIds.has(m.id)) continue
       const have = list.find((x) => x.id === m.id)
       const keepLocal = have && !have.pending && (m.edited_at ?? 0) <= (have.edited_at ?? 0)
-      // Reactions, pins, RSVPs and poll votes don't touch edited_at, so always take them from the snapshot.
-      list = upsertMessage(list, keepLocal ? { ...have, reactions: m.reactions, pinned: m.pinned, event: m.event, poll: m.poll } : m)
+      // Reactions, pins, RSVPs, poll votes and the quote (its message deleted or edited) don't touch edited_at, so always take them from the snapshot.
+      list = upsertMessage(list, keepLocal ? { ...have, reactions: m.reactions, pinned: m.pinned, event: m.event, poll: m.poll, reply_to: m.reply_to } : m)
     }
     set({
       messages: { ...s.messages, [channelId]: list },
