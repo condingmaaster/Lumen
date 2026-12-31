@@ -557,7 +557,7 @@ function ImageWindowBody({ a }: { a: Attachment }) {
     const onWheel = (e: WheelEvent) => {
       e.preventDefault()
       // As in the lightbox: a mouse notch is one step, a trackpad's small deltas add up to one.
-      wheel = Math.max(-100, Math.min(100, wheel + (e.deltaMode ? e.deltaY * 33 : e.deltaY)))
+      wheel = Math.max(-100, Math.min(100, wheel + (e.deltaMode ? e.deltaY * 40 : e.deltaY)))
       if (Math.abs(wheel) < 100) return
       zoomRef.current(wheel < 0 ? 1 : -1, e)
       wheel = 0
@@ -743,7 +743,7 @@ export function Lightbox({
     const onWheel = (e: WheelEvent) => {
       e.preventDefault()
       // A mouse notch (~100 px) is one step; a trackpad's many small deltas add up to one, not a jump to 400%.
-      wheel = Math.max(-100, Math.min(100, wheel + (e.deltaMode ? e.deltaY * 33 : e.deltaY)))
+      wheel = Math.max(-100, Math.min(100, wheel + (e.deltaMode ? e.deltaY * 40 : e.deltaY)))
       if (Math.abs(wheel) < 100) return
       const dir = wheel < 0 ? 1 : -1
       wheel = 0

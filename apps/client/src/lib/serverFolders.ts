@@ -15,8 +15,10 @@ export interface ServerFolder {
 const KEY = 'lumen.serverFolders'
 export const FOLDER_COLORS = ['#5865f2', '#3ba55c', '#faa61a', '#eb459e', '#ed4245', '#00a8fc', '#9b59b6']
 
-const valid = (f: ServerFolder) => !!f && typeof f.id === 'string' && Array.isArray(f.spaceIds)
-export const useServerFolders = create<{ folders: ServerFolder[] }>(() => ({ folders: load<ServerFolder[]>(KEY, []).filter(valid) }))
+const valid = (f: ServerFolder) =>
+  !!f && typeof f.id === 'string' && typeof f.name === 'string' && /^#[0-9a-f]{6}$/i.test(f.color) && Array.isArray(f.spaceIds) && f.spaceIds.every((id) => typeof id === 'string')
+const stored = load<unknown>(KEY, [])
+export const useServerFolders = create<{ folders: ServerFolder[] }>(() => ({ folders: Array.isArray(stored) ? stored.filter(valid) : [] }))
 
 function put(next: ServerFolder[]) {
   // A folder without servers is gone.
@@ -41,10 +43,14 @@ export function addToFolder(spaceId: string, folderId: string | null): string {
   return id
 }
 
-/** A server dragged onto another one: into that one's folder, or both into a new folder. */
+/** A server dragged onto another one: into that one's folder, or both into a new folder. A closed folder goes along whole. */
 export function mergeServers(id: string, onto: string) {
-  const there = folderOf(useServerFolders.getState().folders, onto)
-  addToFolder(id, there ? there.id : addToFolder(onto, null))
+  const folders = useServerFolders.getState().folders
+  const mine = folderOf(folders, id)
+  const there = folderOf(folders, onto)
+  if (mine && mine === there) return
+  const target = there ? there.id : addToFolder(onto, null)
+  for (const m of mine && !mine.open ? mine.spaceIds : [id]) addToFolder(m, target)
 }
 
 export const removeFromFolder = (spaceId: string) => put(useServerFolders.getState().folders.map((f) => ({ ...f, spaceIds: f.spaceIds.filter((id) => id !== spaceId) })))

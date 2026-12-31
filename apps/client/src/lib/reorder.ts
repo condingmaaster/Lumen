@@ -296,6 +296,7 @@ function end(commit: boolean) {
     announce(dock === 'float' ? 'Als Fenster geöffnet.' : 'Angedockt.')
   } else if (commit && mergeId) {
     s.opts.current.onMerge?.(s.id, mergeId)
+    announce('Zusammengelegt.')
   } else if (commit && s.target) {
     const o = s.opts.current
     o.onMove(s.id, s.target)
