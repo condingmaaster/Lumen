@@ -116,7 +116,7 @@ export function subscribeTone(l: () => void) {
 // Favourites ("Zu Favoriten hinzufügen", as in Discord): unicode emoji by their untoned character, custom ones by
 // their reaction key `c:<id>`. Local to this device, newest last, shown on top of the picker.
 const FAV_KEY = 'lumen.emoji.favorites'
-const FAV_MAX = 60
+export const FAV_MAX = 60
 const readFavs = () => ((v) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, FAV_MAX) : []))(load<unknown>(FAV_KEY, []))
 let favs: string[] = readFavs()
 const favListeners = new Set<() => void>()
@@ -137,6 +137,13 @@ if (typeof window !== 'undefined')
     favs = readFavs()
     for (const l of favListeners) l()
   })
+/** Removes these keys at once (favourites that cannot be shown any more). */
+export function dropFavorites(keys: string[]) {
+  if (!keys.length) return
+  favs = favs.filter((k) => !keys.includes(k))
+  save(FAV_KEY, favs)
+  for (const l of favListeners) l()
+}
 export function subscribeFavorites(l: () => void) {
   favListeners.add(l)
   return () => void favListeners.delete(l)
@@ -155,26 +162,45 @@ export function withTone(char: string, t = tone): string {
   return cps[0] + mod + cps.slice(cps[1] === '\uFE0F' ? 2 : 1).join('')
 }
 
-// ---------- Recently used ----------
+// ---------- Frequently used ----------
 
 const RECENT_KEY = 'lumen.emoji.recent'
 const RECENT_MAX = 32
 const DEFAULT_RECENT = ['👍', '❤️', '😂', '🔥', '🎉', '👀', '😭', '🙏']
 
-export function getRecent(): string[] {
+// How often and how lately each one was used (Discord's "Häufig verwendet"): [count, last use in ms].
+const USAGE_KEY = 'lumen.emoji.usage'
+type Usage = Record<string, [number, number]>
+const readUsage = (): Usage => ((v) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Usage) : {}))(load<unknown>(USAGE_KEY, null))
+const DAY = 86_400_000
+// A use this week counts far more than one last month, so a new favourite climbs fast and an old one fades.
+const weight = (age: number) => (age < DAY ? 100 : age < 3 * DAY ? 70 : age < 7 * DAY ? 50 : age < 30 * DAY ? 30 : 10)
+
+/** The remembered emoji, most used first (by uses weighted by how recent); without any yet, a few defaults. */
+export function getRecent(now = Date.now()): string[] {
   const list = load<string[]>(RECENT_KEY, [])
-  return list.length ? list : DEFAULT_RECENT
+  if (!list.length) return DEFAULT_RECENT
+  const usage = readUsage()
+  const score = (c: string) => {
+    const u = usage[c]
+    return Array.isArray(u) && typeof u[0] === 'number' && typeof u[1] === 'number' ? u[0] * weight(now - u[1]) : 1
+  }
+  // Stable: equal scores keep the order of last use (the list itself is newest first).
+  return list.map((c, i) => [c, score(c), i] as const).sort((a, b) => b[1] - a[1] || a[2] - b[2]).map((x) => x[0])
 }
 
 /** Remembered without its skin tone: the list shows the tone chosen now. */
 export function pushRecent(toned: string) {
   const char = findEmoji(toned)?.char ?? toned
-  const list = load<string[]>(RECENT_KEY, []).filter((c) => c !== char)
-  list.unshift(char)
-  save(RECENT_KEY, list.slice(0, RECENT_MAX))
+  const list = [char, ...load<string[]>(RECENT_KEY, []).filter((c) => c !== char)].slice(0, RECENT_MAX)
+  save(RECENT_KEY, list)
+  const usage = readUsage()
+  const n = Array.isArray(usage[char]) && typeof usage[char][0] === 'number' ? usage[char][0] : 0
+  // Only the remembered ones keep a count: the map never grows past the list.
+  save(USAGE_KEY, Object.fromEntries(list.map((c) => [c, c === char ? [Math.min(n + 1, 999), Date.now()] : usage[c]]).filter(([, u]) => u)))
 }
 
-/** Six quick reactions: recent ones first, padded with defaults. */
+/** Six quick reactions: the most used first, padded with defaults. */
 export function quickReactions(): string[] {
   const out: string[] = []
   for (const c of [...getRecent(), ...DEFAULT_RECENT]) if (!out.includes(c) && out.length < 6) out.push(c)

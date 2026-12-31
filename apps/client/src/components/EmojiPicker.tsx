@@ -3,7 +3,7 @@ import type { LucideIcon } from 'lucide-react'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { EASE, motionOk, play, springFrames } from '../lib/anim'
 import { reactionKey, useEmojiIndex } from '../lib/customEmoji'
-import { CATEGORIES, TONES, findEmoji, getFavorites, getRecent, getTone, pushRecent, searchEmojis, setTone, shortName, subscribeFavorites, subscribeTone, toggleFavorite, withTone } from '../lib/emoji'
+import { CATEGORIES, FAV_MAX, TONES, dropFavorites, findEmoji, getFavorites, getRecent, getTone, pushRecent, searchEmojis, setTone, shortName, subscribeFavorites, subscribeTone, toggleFavorite, withTone } from '../lib/emoji'
 import type { Emoji } from '../lib/emoji'
 import type { CustomEmoji } from '../lib/protocol'
 import { useStore } from '../lib/store'
@@ -73,16 +73,18 @@ export function EmojiPicker({ onPick, onClose, mode = 'text', bare, className = 
   const [hoverCustom, setHoverCustom] = useState<CustomEmoji | null>(null)
   const [query, setQuery] = useState('')
   const [hover, setHover] = useState<Emoji | null>(null)
-  const [activeCat, setActiveCat] = useState('recent')
+  const [activeCat, setActiveCat] = useState(() => (getFavorites().length ? 'favorites' : 'recent'))
   const [recent] = useState(() => getRecent())
   const tone = useSyncExternalStore(subscribeTone, getTone)
   const favKeys = useSyncExternalStore(subscribeFavorites, getFavorites)
-  // Right click (long press on touch) adds or removes a favourite; the footer says which it became.
+  // Right click (a long press on touch, where the browser turns it into one) adds or removes a favourite; the footer says which it became.
   const [favNote, setFavNote] = useState<string | null>(null)
   const favTimer = useRef(0)
   useEffect(() => () => clearTimeout(favTimer.current), [])
   const flipFavorite = (key: string, name: string) => {
     const before = favKeys.includes(key)
+    // Ones that cannot show any more (a server left, an emoji deleted) would fill the list unseen: they go first.
+    if (!before && favKeys.length >= FAV_MAX) dropFavorites(favKeys.filter((k) => !favorites.some((f) => ('char' in f ? f.char : reactionKey(f)) === k)))
     const on = toggleFavorite(key)
     setFavNote(on ? `${name} ist jetzt ein Favorit.` : before ? `${name} ist kein Favorit mehr.` : 'Mehr Favoriten gehen nicht – entferne erst einen.')
     clearTimeout(favTimer.current)
@@ -110,7 +112,7 @@ export function EmojiPicker({ onPick, onClose, mode = 'text', bare, className = 
 
   const sections = useMemo(() => {
     const recentEmojis = recent.map((c) => findEmoji(c)).filter((e): e is Emoji => !!e)
-    return [{ id: 'recent', label: 'Zuletzt verwendet', emojis: recentEmojis }, ...CATEGORIES]
+    return [{ id: 'recent', label: 'Häufig verwendet', emojis: recentEmojis }, ...CATEGORIES]
   }, [recent])
   const spaceSections = useMemo(
     () => spaces.filter((sp) => sp.emojis?.length).map((sp) => ({ id: `space:${sp.id}`, label: sp.name, emojis: sp.emojis ?? [] })),
@@ -217,7 +219,7 @@ export function EmojiPicker({ onPick, onClose, mode = 'text', bare, className = 
       const { frames, duration } = springFrames((t) => ({ transform: `translateY(${prev + (y - prev) * t}px)` }), { stiffness: 480, damping: 28 })
       play(m, frames, { duration, easing: 'linear', key: 'marker' })
     }
-  }, [activeCat, showMarker, spaceSections.length])
+  }, [activeCat, showMarker, spaceSections.length, navSections.length])
 
   const preview = hoverCustom ? null : (hover ?? (results?.[0] || null))
 
