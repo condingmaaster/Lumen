@@ -220,13 +220,13 @@ function FolderGroup({ folder, spaces, activeId, sortItem }: { folder: ServerFol
       </RailButton>
       {folder.open && spaces.map((sp) => <SpaceButton key={sp.id} space={sp} active={sp.id === activeId} sortProps={sortItem(sp.id)} />)}
       {menu.render((close) => (
-        <FolderMenu folder={folder} close={close} />
+        <FolderMenu folder={folder} spaces={spaces} unread={unread} close={close} />
       ))}
     </div>
   )
 }
 
-function FolderMenu({ folder, close }: { folder: ServerFolder; close: () => void }) {
+function FolderMenu({ folder, spaces, unread, close }: { folder: ServerFolder; spaces: Space[]; unread: number; close: () => void }) {
   const [name, setName] = useState(folder.name)
   const done = () => (renameFolder(folder.id, name), close())
   return (
@@ -257,6 +257,7 @@ function FolderMenu({ folder, close }: { folder: ServerFolder; close: () => void
         ))}
       </div>
       <MenuSeparator />
+      {unread > 0 && <MenuItem icon={<CheckCheck size={16} />} label="Alle als gelesen markieren" onClick={() => (close(), spaces.forEach(markSpaceRead))} />}
       <MenuItem icon={<FolderMinus size={16} />} label="Ordner auflösen" onClick={() => (close(), dissolveFolder(folder.id))} />
     </>
   )
