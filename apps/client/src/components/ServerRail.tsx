@@ -18,7 +18,9 @@ import type { Space } from '../lib/protocol'
 import { openQuickList } from '../lib/quickList'
 import { useStore } from '../lib/store'
 import { useUi } from '../lib/ui'
-import { Badge } from './DmList'
+import { Badge, GroupIcon, dmTitle } from './DmList'
+import { UserAvatar } from './Avatar'
+import { markRead } from '../lib/actions'
 import { InviteItem, MUTE_TIMES, markSpaceRead, NotifyLevelItems, untilText } from './ChannelSidebar'
 import { MenuItem, MenuSeparator, Portal, copyText, useContextMenu } from './Overlay'
 import { ChannelDialog } from './ChannelDialog'
@@ -416,6 +418,37 @@ function moveServer(ids: string[], id: string, target: Target) {
   else if (mine && mine !== there) removeFromFolder(id)
 }
 
+const RAIL_DMS = 5
+
+/** A conversation with unread messages in the rail: its picture with the count; a click opens it. */
+function UnreadDm({ id }: { id: string }) {
+  const dm = useStore((s) => s.dms[id])
+  const count = useStore((s) => s.unread[id] ?? 0)
+  const me = useStore((s) => s.me)
+  const menu = useContextMenu()
+  if (!dm) return null
+  const title = dmTitle(dm, me)
+  return (
+    <div className="animate-in w-full">
+      <RailButton
+        label={`${title}, ${count} ungelesen`}
+        badge={count}
+        unread
+        onClick={() => {
+          useUi.getState().openHome(id)
+          if (isMobile()) useUi.getState().setMobileMain(true)
+        }}
+        onContextMenu={menu.open}
+      >
+        {dm.kind === 'dm' && dm.recipients[0] ? <UserAvatar user={dm.recipients[0]} size={48} /> : <GroupIcon dm={dm} size={48} />}
+      </RailButton>
+      {menu.render((close) => (
+        <MenuItem icon={<CheckCheck size={16} />} label="Als gelesen markieren" onClick={() => (close(), markRead(id))} />
+      ))}
+    </div>
+  )
+}
+
 export function ServerRail() {
   // Servers in this device's own order (drag them, or Alt+Shift+↑/↓); new servers join at the end.
   const spaces = useOrdered('servers', useStore((s) => s.spaces), (s) => s.id, 'end')
@@ -428,7 +461,18 @@ export function ServerRail() {
   const openHome = useUi((s) => s.openHome)
   // DM unread total + incoming friend requests on the home button.
   const muted = useMuted((s) => s.ids)
-  const dmUnread = useStore(useShallow((s) => Object.keys(s.dms).reduce((n, id) => n + (muted.includes(id) ? 0 : (s.unread[id] ?? 0)), 0)))
+  // As in Discord: conversations with unread messages show their pictures under the home button (newest first);
+  // the home button counts only the ones that did not fit, plus friend requests.
+  const unreadDms = useStore(
+    useShallow((s) =>
+      Object.values(s.dms)
+        .filter((d) => (s.unread[d.id] ?? 0) > 0 && !muted.includes(d.id))
+        .sort((a, b) => (b.last_message_at ?? 0) - (a.last_message_at ?? 0))
+        .map((d) => d.id),
+    ),
+  )
+  const railDms = unreadDms.slice(0, RAIL_DMS)
+  const dmUnread = useStore((s) => unreadDms.slice(RAIL_DMS).reduce((n, id) => n + (s.unread[id] ?? 0), 0))
   const incoming = useStore((s) => Object.values(s.friends).filter((f) => f.kind === 'incoming').length)
   // Saved messages (this device): the count sits on the bookmark, and it lights up when this chat holds one.
   const saved = useBookmarks((s) => Object.keys(s.items).length)
@@ -454,6 +498,9 @@ export function ServerRail() {
       >
         <MessageCircle size={24} className="lm-logo" />
       </RailButton>
+      {railDms.map((id) => (
+        <UnreadDm key={id} id={id} />
+      ))}
       <div className="my-0.5 h-0.5 w-8 rounded-full bg-line" />
       {spaces.map((sp) => {
         const folder = folderOf(folders, sp.id)
