@@ -9,7 +9,13 @@ import { isMobile } from '../lib/mobile'
 import { fenceParts } from '../lib/tasks'
 import { dockable } from './dockParts'
 
-const YT = /https?:\/\/(?:www\.|m\.|music\.)?(?:youtube\.com\/(?:watch\?(?:[^\s#]*&)?v=|shorts\/|live\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])(?:[^\s<]*?[?&#](?:t|start)=(\d+)s?)?/g
+const YT = /https?:\/\/(?:www\.|m\.|music\.)?(?:youtube\.com\/(?:watch\?(?:[^\s#]*&)?v=|shorts\/|live\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])(?:[^\s<]*?[?&#](?:t|start)=((?:\d+h)?(?:\d+m)?(?:\d+s?)?))?/g
+
+/** "90", "90s", "1m30s", "1h2m3s" in seconds. */
+const seconds = (t: string | undefined) => {
+  const m = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/.exec(t ?? '')
+  return m ? Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0) : 0
+}
 
 /** YouTube video ids (and start seconds) linked in the text, outside code blocks and spoilers, at most three. */
 export function youtubeLinks(text: string): { id: string; start: number }[] {
@@ -19,7 +25,7 @@ export function youtubeLinks(text: string): { id: string; start: number }[] {
     // Spoilers stay hidden, inline `code` stays text, and "<link>" asks for no preview (as in Discord).
     for (const m of part.text.replace(/\|\|[\s\S]*?\|\||`[^`\n]+`/g, ' ').matchAll(YT)) {
       if (m.input[(m.index ?? 0) - 1] === '<' || out.some((x) => x.id === m[1])) continue
-      out.push({ id: m[1], start: Number(m[2] ?? 0) })
+      out.push({ id: m[1], start: seconds(m[2]) })
       if (out.length === 3) return out
     }
   }

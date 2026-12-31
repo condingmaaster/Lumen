@@ -335,6 +335,9 @@ function MediaSource({ a, type, fill, autoPlay = true, startAt }: { a: Attachmen
   // By the address, not the object: an edited message brings new attachment objects, the clip must play on.
   const ready = src.state === 'ready' ? src.url : null
   useEffect(() => {
+    // Another source: start over (the old copy is freed below, and its error was about it).
+    setUrl(null)
+    setFailed(false)
     if (!ready) return
     let live = true
     let made: string | null = null
@@ -919,8 +922,8 @@ export function Lightbox({
   // On the window (capture, as the original arrow handling did): keys keep working when focus falls to
   // <body>, e.g. after the +/− button it was on turns disabled. Escape stays with useLayer.
   const onKey = (e: KeyboardEvent) => {
-    // Leave Strg/Cmd combinations (app zoom, copy) and Alt alone; Escape belongs to useLayer.
-    if (e.ctrlKey || e.metaKey || e.altKey) return
+    // Leave Strg/Cmd combinations (app zoom, copy) and Alt alone; Escape belongs to useLayer. Flying back closed: no more steps.
+    if (e.ctrlKey || e.metaKey || e.altKey || closing.current) return
     const arrow = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]
     if (ready && (e.key === '+' || e.key === '=')) zoom((z) => z + ZOOM_STEP)
     else if (ready && e.key === '-') zoom((z) => z - ZOOM_STEP)
