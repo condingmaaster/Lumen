@@ -723,25 +723,37 @@ function ThreadRow({ threadId, muted, open, hidden }: { threadId: string; muted:
   const thread = useStore((s) => s.threads[threadId])
   // Threads follow their channel's mute.
   const unread = useStore((s) => (muted || open ? 0 : (s.unread[threadId] ?? 0)))
+  // Like channels and DMs: right-click docks it or opens it as a window (not on phones, which have no dock).
+  const menu = useContextMenu()
   if (!thread || (hidden && !unread)) return null
   return (
-    <button
-      type="button"
-      onClick={() => openThread(threadId)}
-      {...dockable(threadId, { thread: true })}
-      data-intent-chat={threadId}
-      data-active={open || undefined}
-      aria-current={open ? 'page' : undefined}
-      title={`Thread „${thread.name}“`}
-      className={`lm-thread-row relative my-px flex w-full items-center gap-1.5 rounded-lg px-2 py-1 text-[14px] transition-colors ${
-        open ? 'bg-accent-soft text-fg' : unread ? 'font-semibold text-fg hover:bg-surface-2' : 'text-muted hover:bg-surface-2 hover:text-fg'
-      } ${muted && !open ? 'opacity-55 hover:opacity-100' : ''}`}
-    >
-      {unread > 0 && <span className="lm-unread-dot absolute top-1/2 -left-[9px] h-1.5 w-1 -translate-y-1/2 rounded-r-full bg-fg" />}
-      <MessagesSquare size={14} className={`shrink-0 ${open ? 'text-accent' : 'text-faint'}`} />
-      <span className="min-w-0 flex-1 truncate text-left">{thread.name}</span>
-      <Badge count={unread} className="opacity-90" />
-    </button>
+    <>
+      <button
+        type="button"
+        onClick={() => openThread(threadId)}
+        onContextMenu={(e) => !isMobile() && menu.open(e)}
+        {...dockable(threadId, { thread: true })}
+        data-intent-chat={threadId}
+        data-active={open || undefined}
+        aria-current={open ? 'page' : undefined}
+        title={`Thread „${thread.name}“`}
+        className={`lm-thread-row relative my-px flex w-full items-center gap-1.5 rounded-lg px-2 py-1 text-[14px] transition-colors ${
+          open ? 'bg-accent-soft text-fg' : unread ? 'font-semibold text-fg hover:bg-surface-2' : 'text-muted hover:bg-surface-2 hover:text-fg'
+        } ${muted && !open ? 'opacity-55 hover:opacity-100' : ''}`}
+      >
+        {unread > 0 && <span className="lm-unread-dot absolute top-1/2 -left-[9px] h-1.5 w-1 -translate-y-1/2 rounded-r-full bg-fg" />}
+        <MessagesSquare size={14} className={`shrink-0 ${open ? 'text-accent' : 'text-faint'}`} />
+        <span className="min-w-0 flex-1 truncate text-left">{thread.name}</span>
+        <Badge count={unread} className="opacity-90" />
+      </button>
+      {menu.render((close) => (
+        <>
+          <MenuItem icon={<MessagesSquare size={16} />} label="Thread öffnen" onClick={() => (close(), openThread(threadId))} />
+          <MenuSeparator />
+          <DockChatChoice channelId={threadId} name={`„${thread.name}“`} thread close={close} />
+        </>
+      ))}
+    </>
   )
 }
 
